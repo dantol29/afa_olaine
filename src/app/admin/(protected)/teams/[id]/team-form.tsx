@@ -7,7 +7,7 @@ import { useUnsavedChangesGuard } from "@/components/admin/unsaved-changes";
 
 import { createTeam, updateTeam } from "../actions";
 
-type Team = { id: number; name: string; groupPhotoUrl: string | null; isMain: boolean };
+type Team = { id: number; name: string; groupPhotoUrl: string | null; isMain: boolean; isFutsal: boolean };
 
 export function TeamForm(props: { mode: "create" } | { mode: "edit"; team: Team }) {
   const action = props.mode === "create" ? createTeam : updateTeam.bind(null, props.team.id);
@@ -38,6 +38,11 @@ export function TeamForm(props: { mode: "create" } | { mode: "edit"; team: Team 
         </label>
         <p className="mt-2 text-sm text-slate-500">Galvenā komanda netiek rādīta Akadēmijā. Atzīmējot šo komandu, iepriekšējā galvenā komanda tiks aizstāta.</p>
       </div>
+
+      <label className="mt-5 flex items-center gap-2 text-sm font-semibold text-club-navy">
+        <input type="checkbox" name="isFutsal" defaultChecked={props.mode === "edit" && props.team.isFutsal} />
+        Rādīt futzāla lapā
+      </label>
 
       <label className="mt-5 block text-sm font-semibold text-club-navy">
         Komandas kopbilde (JPEG, PNG vai WebP, līdz 5 MB)

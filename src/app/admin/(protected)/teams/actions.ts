@@ -24,6 +24,7 @@ export async function createTeam(
 
   const name = String(formData.get("name") ?? "").trim();
   const isMain = formData.get("isMain") === "on";
+  const isFutsal = formData.get("isFutsal") === "on";
   if (!name) return { error: "Nosaukums ir obligāts." };
 
   let groupPhotoUrl: string | null = null;
@@ -34,7 +35,7 @@ export async function createTeam(
       if (isMain) await tx.update(teams).set({ isMain: false }).where(eq(teams.isMain, true));
       // A new team goes to the end of the display order instead of jumping ahead of teams already ordered.
       const [{ lastSort }] = await tx.select({ lastSort: max(teams.sort) }).from(teams);
-      await tx.insert(teams).values({ name, groupPhotoUrl, isMain, sort: (lastSort ?? -1) + 1, createdAt: Date.now() });
+      await tx.insert(teams).values({ name, groupPhotoUrl, isMain, isFutsal, sort: (lastSort ?? -1) + 1, createdAt: Date.now() });
     });
   } catch (error) {
     await deleteUploadedPhoto(groupPhotoUrl);
@@ -45,6 +46,7 @@ export async function createTeam(
   revalidatePath("/komanda");
   revalidatePath("/sitemap.xml");
   revalidatePath("/akademija");
+  revalidatePath("/futzals");
   revalidatePath("/");
   redirect("/admin/teams");
 }
@@ -58,6 +60,7 @@ export async function updateTeam(
 
   const name = String(formData.get("name") ?? "").trim();
   const isMain = formData.get("isMain") === "on";
+  const isFutsal = formData.get("isFutsal") === "on";
   if (!name) return { error: "Nosaukums ir obligāts." };
 
   const [existing] = await db.select().from(teams).where(eq(teams.id, id));
@@ -74,7 +77,7 @@ export async function updateTeam(
     }
     await db.transaction(async (tx) => {
       if (isMain) await tx.update(teams).set({ isMain: false }).where(eq(teams.isMain, true));
-      await tx.update(teams).set({ name, groupPhotoUrl, isMain }).where(eq(teams.id, id));
+      await tx.update(teams).set({ name, groupPhotoUrl, isMain, isFutsal }).where(eq(teams.id, id));
     });
   } catch (error) {
     await deleteUploadedPhoto(uploadedPhotoUrl);
@@ -86,6 +89,7 @@ export async function updateTeam(
   revalidatePath("/komanda");
   revalidatePath("/sitemap.xml");
   revalidatePath("/akademija");
+  revalidatePath("/futzals");
   revalidatePath("/");
   redirect("/admin/teams");
 }
@@ -101,6 +105,7 @@ export async function deleteTeam(id: number) {
   revalidatePath("/komanda");
   revalidatePath("/sitemap.xml");
   revalidatePath("/akademija");
+  revalidatePath("/futzals");
 }
 
 /** Saves the display order of all teams from the admin team list in one request. */
@@ -123,6 +128,7 @@ export async function saveTeamOrder(teamIds: number[]): Promise<{ error?: string
   updateTag(PUBLIC_CONTENT_CACHE_TAG);
   revalidatePath("/admin/teams");
   revalidatePath("/akademija");
+  revalidatePath("/futzals");
   revalidatePath("/sitemap.xml");
   revalidatePath("/speles");
   revalidatePath("/");

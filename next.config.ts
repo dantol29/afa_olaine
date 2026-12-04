@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@olaine/database"],
+  async redirects() {
+    return [{ source: "/trenini", destination: "/kalendars", permanent: true }];
+  },
   async headers() {
     return [
       {

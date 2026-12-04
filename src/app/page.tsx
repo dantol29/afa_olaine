@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { NewsCards } from "@/components/news-grid";
 import { Suspense } from "react";
 
 import { LeagueStandingsSection } from "@/components/league-standings-section";
@@ -8,10 +9,10 @@ import { SponsorsTicker } from "@/components/sponsors-ticker";
 import { TeamSection } from "@/components/team-section";
 import { AfaOlaineTvSection } from "@/components/afa-olaine-tv-section";
 import { TiktokVideosRail } from "@/components/tiktok-videos-rail";
-import { getAllGamesFromDb } from "@/lib/games-server";
 import { getArticles } from "@/lib/jaunumi-server";
 import { UpcomingGamesSection } from "@/components/upcoming-games-section";
 import { StructuredData } from "@/components/structured-data";
+import { getHomepagePhoto } from "@/lib/site-settings";
 import { getSiteUrl } from "@/lib/site-url";
 
 // Dates of the current year are shown without it, so a page kept from the old year is rebuilt within an hour of
@@ -23,8 +24,7 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const [articles, games] = await Promise.all([getArticles(3), getAllGamesFromDb()]);
-  const lastGame = games.filter((game) => game.isPast).at(-1);
+  const [articles, heroPhoto] = await Promise.all([getArticles(3), getHomepagePhoto()]);
 
   return (
     <main className="min-h-screen bg-[#050505]">
@@ -37,20 +37,13 @@ export default async function HomePage() {
         inLanguage: "lv-LV",
         publisher: { "@id": `${getSiteUrl()}/#organization` },
       }} />
-      <SiteHero
-        articles={articles.slice(0, 3)}
-        lastGame={
-          lastGame
-            ? {
-                homeTeam: lastGame.home.name,
-                awayTeam: lastGame.away.name,
-                homeLogo: lastGame.home.logo,
-                awayLogo: lastGame.away.logo,
-                score: lastGame.homeScore !== null && lastGame.awayScore !== null ? `${lastGame.homeScore} : ${lastGame.awayScore}` : undefined,
-              }
-            : undefined
-        }
-      />
+      <SiteHero photoUrl={heroPhoto} />
+      {articles.length > 0 && (
+        <section id="jaunumi" aria-labelledby="home-news-title" className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] py-12 text-white md:w-[calc(100%-10rem)] md:py-16">
+          <h2 id="home-news-title" className="mb-7 font-heading text-4xl font-semibold uppercase leading-none md:text-5xl">Jaunumi</h2>
+          <NewsCards articles={articles} headingLevel="h3" />
+        </section>
+      )}
       <SponsorsTicker />
       <div className="relative z-0">
         <Suspense fallback={<div aria-label="Ielādē spēles" className="min-h-[1360px] md:min-h-[980px] xl:min-h-[680px]" />}>

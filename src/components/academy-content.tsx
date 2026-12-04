@@ -10,15 +10,16 @@ type AcademyTeam = {
   name: string;
   groupPhotoUrl: string | null;
   players: { id: number; name: string; number: number | null; position: string | null }[];
+  coaches: { id: number; name: string; position: string; photoUrl: string | null }[];
 };
 
-export function AcademyContent({ teams, initialTeam }: { teams: AcademyTeam[]; initialTeam: string | null }) {
+export function AcademyContent({ teams, initialTeam, heading = "Akadēmijas komandas" }: { teams: AcademyTeam[]; initialTeam: string | null; heading?: string }) {
   const selectedTeamId = parseIdParam(useUrlParam(TEAM_FILTER_PARAM, initialTeam), teams);
   const visibleTeams = selectedTeamId === null ? teams : teams.filter((team) => team.id === selectedTeamId);
 
   return (
-    <section aria-label="Akadēmijas komandas" className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-20 pt-6 text-white md:w-[calc(100%-10rem)] sm:pt-8 xl:pb-28">
-      {teams.length === 0 && <p className="text-white/60">Akadēmijas komandas tiks pievienotas.</p>}
+    <section aria-label={heading} className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-20 pt-6 text-white md:w-[calc(100%-10rem)] sm:pt-8 xl:pb-28">
+      {teams.length === 0 && <p className="text-white/60">{heading} tiks pievienotas.</p>}
       {teams.length > 0 && (
         <div className="mb-8 flex gap-2 overflow-x-auto sm:mb-10 sm:gap-3" role="group" aria-label="Filtrēt pēc komandas">
           {[null, ...teams.map((team) => team.id)].map((teamId) => {
@@ -47,11 +48,31 @@ export function AcademyContent({ teams, initialTeam }: { teams: AcademyTeam[]; i
               <span className="text-sm text-white/50">{team.players.length} spēlētāji</span>
             </div>
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-12">
-              <div className="relative aspect-[16/10] overflow-hidden bg-[#171717]">
-                {team.groupPhotoUrl ? (
-                  <Image src={team.groupPhotoUrl} alt={`${team.name} komandas kopbilde`} fill sizes="(min-width: 1024px) 55vw, 100vw" className="object-cover" unoptimized />
-                ) : (
-                  <div className="flex h-full items-center justify-center px-5 text-center text-sm text-white/45">Komandas foto tiks pievienots</div>
+              <div>
+                <div className="relative aspect-[16/10] overflow-hidden bg-[#171717]">
+                  {team.groupPhotoUrl ? (
+                    <Image src={team.groupPhotoUrl} alt={`${team.name} komandas kopbilde`} fill sizes="(min-width: 1024px) 55vw, 100vw" className="object-cover" unoptimized />
+                  ) : (
+                    <div className="flex h-full items-center justify-center px-5 text-center text-sm text-white/45">Komandas foto tiks pievienots</div>
+                  )}
+                </div>
+                {team.coaches.length > 0 && (
+                  <section aria-labelledby={`team-${team.id}-coaches`} className="mt-8">
+                    <h3 id={`team-${team.id}-coaches`} className="mb-4 font-heading text-2xl font-semibold uppercase">Treneri</h3>
+                    <ul className="grid gap-4 sm:grid-cols-2">
+                      {team.coaches.map((coach) => (
+                        <li key={coach.id}>
+                          <Link href={`/komanda/treneri/${coach.id}`} className="group flex h-full items-center gap-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbb040]">
+                            {coach.photoUrl && <Image src={coach.photoUrl} alt={coach.name} width={72} height={88} sizes="72px" className="h-[88px] w-[72px] shrink-0 object-contain object-bottom" />}
+                            <div className="min-w-0">
+                              <p className="break-words font-heading text-xl font-semibold uppercase transition-colors group-hover:text-[#fbb040]">{coach.name}</p>
+                              <p className="mt-1 text-sm text-white/55">{coach.position}</p>
+                            </div>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 )}
               </div>
               <div>

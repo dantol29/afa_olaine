@@ -7,8 +7,9 @@ const footerLinks = [
   { label: "Sākums", href: "/" },
   { label: "Jaunumi", href: "/jaunumi" },
   { label: "Spēles", href: "/speles" },
-  { label: "Treniņi", href: "/trenini" },
+  { label: "Kalendārs", href: "/kalendars" },
   { label: "Akadēmija", href: "/akademija" },
+  { label: "Futzāls", href: "/futzals" },
   { label: "Kontakti", href: "/kontakti" },
 ];
 

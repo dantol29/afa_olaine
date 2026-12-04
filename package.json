@@ -12,8 +12,8 @@
     "test": "node --import tsx --import ./test/setup.ts --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
-    "db:migrate": "node scripts/check-hosting-env.mjs --require-backup && node node_modules/@olaine/database/migrate.mjs",
-    "local:setup": "node scripts/local/run.mjs drizzle-kit push && node scripts/local/run.mjs node node_modules/@olaine/database/migrate.mjs && node scripts/local/run.mjs tsx scripts/local/seed.mjs",
+    "db:migrate": "node scripts/check-hosting-env.mjs --require-backup && node node_modules/@olaine/database/migrate.mjs && node scripts/migrate-futsal.mjs",
+    "local:setup": "node scripts/local/run.mjs drizzle-kit push && node scripts/local/run.mjs node node_modules/@olaine/database/migrate.mjs && node scripts/local/run.mjs node scripts/migrate-futsal.mjs && node scripts/local/run.mjs tsx scripts/local/seed.mjs",
     "local:dev": "node scripts/local/run.mjs --with-mail-sink next dev",
     "local:sync": "node scripts/local/run.mjs node scripts/local/sync.mjs",
     "local:snapshot": "node scripts/local/run.mjs node scripts/local/snapshot.mjs"
@@ -21,7 +21,7 @@
   "dependencies": {
     "@base-ui/react": "^1.7.0",
     "@libsql/client": "^0.18.0",
-    "@olaine/database": "npm:@dantol29/database@0.1.4",
+    "@olaine/database": "npm:@dantol29/database@0.1.5",
     "@tailwindcss/postcss": "^4",
     "@tiptap/extension-table": "3.31.3",
     "@tiptap/extensions": "^3.31.3",
