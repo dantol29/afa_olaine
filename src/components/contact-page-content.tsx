@@ -26,7 +26,7 @@ export function ContactPageContent({ settings }: { settings: SiteSettings }) {
         <h1 className="font-heading text-[34px] font-semibold uppercase leading-[0.96] tracking-[-0.02em] sm:text-[46px] lg:text-[56px]">Kontakti</h1>
       </div>
 
-      <section aria-label="Kontaktinformācija un rekvizīti" className="mx-auto max-w-[860px] px-6 pb-20 pt-10 sm:px-10 sm:pb-28 sm:pt-14">
+      <section aria-label="Kontaktinformācija un rekvizīti" className="mx-auto max-w-[860px] pb-20 pl-12 pr-6 pt-10 sm:px-10 sm:pb-28 sm:pt-14">
         <div className="divide-y divide-white/20 border-y border-white/20">
           <div className="grid gap-3 py-6 sm:grid-cols-[190px_1fr] sm:gap-6 sm:py-7">
             <div className="flex items-center gap-3 text-sm font-semibold uppercase tracking-wide text-white/60"><Phone className="size-5 text-[#fbb040]" aria-hidden="true" /> Tālrunis</div>

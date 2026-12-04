@@ -12,7 +12,7 @@ export async function SponsorsTicker() {
   const loopItems = loopSponsorTickerItems(movingItems);
 
   return (
-    <section aria-label="Partneri" className="relative z-0 bg-[#050505] pb-7 pt-32 md:pb-9 md:pt-36">
+    <section aria-label="Partneri" className="relative z-0 bg-[#050505] pb-7 pt-7 md:pb-9 md:pt-9">
       <div className="mx-auto flex w-[calc(100%-3rem)] max-w-[1500px] items-center gap-8 md:w-[calc(100%-10rem)] md:gap-12">
         {staticItem && <div className="shrink-0">
           <Image

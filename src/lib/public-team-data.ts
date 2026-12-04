@@ -24,14 +24,33 @@ export const getPublicCoaches = cachePublicData("coaches", async () =>
 );
 
 /** Academy teams in the admin team order (see compareTeamOrder); the players of each team are in Latvian name order. */
-export const getPublicAcademyTeams = cachePublicData("academy-teams", async () => {
+async function loadTeamRosters(futsal: boolean) {
   const academyTeams = await db.query.teams.findMany({
-    where: (teams, { eq }) => eq(teams.isMain, false),
+    where: (teams, { and, eq }) => futsal
+      ? eq(teams.isFutsal, true)
+      : and(eq(teams.isMain, false), eq(teams.isFutsal, false)),
     orderBy: (teams, { asc }) => [asc(teams.sort), asc(teams.id)],
-    with: { playerTeams: { with: { player: true } } },
+    with: {
+      playerTeams: { with: { player: true } },
+      coachTeams: { with: { coach: true } },
+    },
   });
   return academyTeams.map((team) => ({
     ...team,
     playerTeams: sortByName(team.playerTeams, ({ player }) => player.name),
+    coachTeams: orderRoster(team.coachTeams, ({ coach }) => coach.name, ({ coach }) => Boolean(coach.photoUrl)),
   }));
-});
+}
+
+export const getPublicAcademyTeams = cachePublicData("academy-football-teams", () => loadTeamRosters(false));
+export const getPublicFutsalTeams = cachePublicData("futsal-teams", () => loadTeamRosters(true));
+
+export function toPublicTeamRosters(rows: Awaited<ReturnType<typeof loadTeamRosters>>) {
+  return rows.map(({ id, name, groupPhotoUrl, playerTeams, coachTeams }) => ({
+    id,
+    name,
+    groupPhotoUrl,
+    players: playerTeams.map(({ player }) => ({ id: player.id, name: player.name, number: player.number, position: player.position })),
+    coaches: coachTeams.map(({ coach }) => ({ id: coach.id, name: coach.name, position: coach.position, photoUrl: coach.photoUrl })),
+  }));
+}

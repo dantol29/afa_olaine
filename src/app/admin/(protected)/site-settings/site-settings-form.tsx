@@ -1,7 +1,11 @@
 "use client";
 
+import Image from "next/image";
+import { handleImageInputChange } from "@/lib/client-image-resize";
 import { useActionState } from "react";
 
+import { RichTextEditor } from "@/components/admin/rich-text-editor";
+import { MAX_BODY_LENGTH } from "@/lib/content-limits";
 import type { SiteSettings } from "@/lib/site-settings";
 import { useUnsavedChangesGuard } from "@/components/admin/unsaved-changes";
 
@@ -35,7 +39,7 @@ function Field({
   );
 }
 
-export function SiteSettingsForm({ settings }: { settings: SiteSettings }) {
+export function SiteSettingsForm({ settings, futsalDescription, homepagePhoto }: { settings: SiteSettings; futsalDescription: string; homepagePhoto: string | null }) {
   const [state, formAction, pending] = useActionState(
     updateSiteSettings,
     undefined,
@@ -114,6 +118,26 @@ export function SiteSettingsForm({ settings }: { settings: SiteSettings }) {
           Saglabāts!
         </p>
       )}
+
+      <section aria-labelledby="homepage-photo-title" className="mt-8 border-t border-slate-200 pt-6">
+        <h2 id="homepage-photo-title" className="mb-4 text-lg font-bold text-club-navy">Sākumlapas attēls</h2>
+        <Image src={homepagePhoto || "/info-akademija.jpg"} alt="Pašreizējais sākumlapas attēls" width={640} height={360} className="mb-4 aspect-video w-full object-cover" />
+        <label className="block text-sm font-semibold text-club-navy">
+          Augšupielādēt attēlu (JPEG, PNG vai WebP, līdz 5 MB)
+          <input type="file" name="homepagePhoto" accept="image/jpeg,image/png,image/webp" onChange={handleImageInputChange} className={FIELD_CLASS} />
+        </label>
+        {homepagePhoto && (
+          <label className="mt-3 flex items-center gap-2 text-sm text-club-navy">
+            <input type="checkbox" name="resetHomepagePhoto" />
+            Atjaunot noklusējuma attēlu
+          </label>
+        )}
+      </section>
+
+      <section aria-labelledby="futsal-settings-title" className="mt-8 border-t border-slate-200 pt-6">
+        <h2 id="futsal-settings-title" className="mb-4 text-lg font-bold text-club-navy">Futzāla lapa</h2>
+        <RichTextEditor name="futsalDescription" label="Apraksts" defaultValue={futsalDescription} enableTables maxLength={MAX_BODY_LENGTH} />
+      </section>
 
       <button
         type="submit"

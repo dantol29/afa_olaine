@@ -1,6 +1,6 @@
 import "server-only";
 import { cachePublicData } from "@/lib/public-data-cache";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { siteSettings } from "@/db/schema";
@@ -70,3 +70,19 @@ export async function getSiteSettings(): Promise<SiteSettings> {
     return DEFAULT_SITE_SETTINGS;
   }
 }
+
+const DEFAULT_FUTSAL_DESCRIPTION = "<p>Futzāls ir telpu futbols, kurā katrā komandā laukumā ir pieci spēlētāji. Mazāks laukums un ātrs spēles temps palīdz attīstīt bumbas kontroli, piespēles un ātru lēmumu pieņemšanu.</p>";
+
+export async function getFutsalDescription(): Promise<string> {
+  const [settings] = await db.select({ description: sql<string | null>`futsal_description` })
+    .from(siteSettings)
+    .where(eq(siteSettings.id, SETTINGS_ID));
+  return settings?.description ?? DEFAULT_FUTSAL_DESCRIPTION;
+}
+
+export const getHomepagePhoto = cachePublicData("homepage-photo", async () => {
+  const [settings] = await db.select({ photos: siteSettings.sakumlapasAtteli })
+    .from(siteSettings)
+    .where(eq(siteSettings.id, SETTINGS_ID));
+  return settings?.photos?.split("\n").map((url) => url.trim()).find(Boolean) ?? null;
+});

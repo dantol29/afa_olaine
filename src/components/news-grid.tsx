@@ -34,6 +34,28 @@ function NewsImage({ article }: { article: Article }) {
   );
 }
 
+export function NewsCards({ articles, headingLevel = "h2" }: { articles: Article[]; headingLevel?: "h2" | "h3" }) {
+  const Heading = headingLevel;
+  return (
+    <div className="site-panel-enter grid gap-6 md:grid-cols-2 xl:grid-cols-3 xl:gap-x-7 xl:gap-y-10">
+      {articles.map((article) => (
+        <Link key={article.slug} href={article.path} className="group block min-w-0 bg-[#19191b] text-white outline-offset-4 focus-visible:outline-2 focus-visible:outline-[#fbb040]">
+          <article className="h-full">
+            <div className="relative aspect-video overflow-hidden bg-[#19191b]">
+              <NewsImage article={article} />
+              <span aria-hidden="true" className="absolute bottom-0 left-0 z-10 h-6 w-12 bg-[#19191b]"><span className="absolute right-0 top-0 h-3 w-6 bg-[#fbb040]" /><span className="absolute bottom-0 left-0 h-3 w-6 bg-[#050505]" /></span>
+            </div>
+            <div className="relative min-h-[132px] px-4 pb-5 pt-4 sm:min-h-[146px] sm:px-5">
+              <p className="flex flex-wrap gap-x-2 font-sans text-sm leading-5"><span className="font-semibold text-[#fbb040]">{article.category}</span><time dateTime={article.dateKey} className="text-white/60">{article.date}</time></p>
+              <Heading className="mt-3 line-clamp-3 font-heading text-[25px] font-semibold uppercase leading-[1.03] sm:text-[28px]">{article.title}</Heading>
+            </div>
+          </article>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 type FilterOption = { value: string; label: string };
 
 function Filter({ label, value, options, onChange }: { label: string; value: string; options: FilterOption[]; onChange: (value: string) => void }) {
@@ -89,22 +111,7 @@ export function NewsGrid({ articles, initialTeam, initialCategory }: { articles:
         </div>
 
         {visibleArticles.length > 0 ? (
-          <div key={`${teamId}:${category}`} className="site-panel-enter grid gap-6 md:grid-cols-2 xl:grid-cols-3 xl:gap-x-7 xl:gap-y-10">
-            {visibleArticles.map((article) => (
-              <Link key={article.slug} href={article.path} className="group block min-w-0 bg-[#19191b] text-white outline-offset-4 focus-visible:outline-2 focus-visible:outline-[#fbb040]">
-                <article className="h-full">
-                  <div className="relative aspect-video overflow-hidden bg-[#19191b]">
-                    <NewsImage article={article} />
-                    <span aria-hidden="true" className="absolute bottom-0 left-0 z-10 h-6 w-12 bg-[#19191b]"><span className="absolute right-0 top-0 h-3 w-6 bg-[#fbb040]" /><span className="absolute bottom-0 left-0 h-3 w-6 bg-[#050505]" /></span>
-                  </div>
-                  <div className="relative min-h-[132px] px-4 pb-5 pt-4 sm:min-h-[146px] sm:px-5">
-                    <p className="flex flex-wrap gap-x-2 font-sans text-sm leading-5"><span className="font-semibold text-[#fbb040]">{article.category}</span><time dateTime={article.dateKey} className="text-white/60">{article.date}</time></p>
-                    <h2 className="mt-3 line-clamp-3 font-heading text-[25px] font-semibold uppercase leading-[1.03] sm:text-[28px]">{article.title}</h2>
-                  </div>
-                </article>
-              </Link>
-            ))}
-          </div>
+          <NewsCards key={`${teamId}:${category}`} articles={visibleArticles} />
         ) : (
           <p className="py-14 text-base text-white/70">Šiem filtriem jaunumu nav.</p>
         )}
