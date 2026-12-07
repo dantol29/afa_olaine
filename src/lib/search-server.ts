@@ -20,7 +20,7 @@ export type SearchResults = {
     license: string;
     authority: "UEFA" | "LFF";
   }[];
-  teams: { id: number; name: string; isMain: boolean }[];
+  teams: { id: number; name: string; isMain: boolean; isFutsal: boolean }[];
 };
 
 /** SQL cannot order Latvian names, so every name match is loaded and the first results are taken after sorting. */
@@ -52,9 +52,9 @@ export async function searchSite(query: string): Promise<SearchResults> {
     db.query.coaches.findMany({
       where: like(coaches.name, pattern),
     }),
-    db.query.teams.findMany({
-      where: like(teams.name, pattern),
-    }),
+    db.select({ id: teams.id, name: teams.name, isMain: teams.isMain, isFutsal: teams.isFutsal })
+      .from(teams)
+      .where(like(teams.name, pattern)),
   ]);
 
   return {
@@ -79,6 +79,6 @@ export async function searchSite(query: string): Promise<SearchResults> {
       license: coach.license,
       authority: coach.authority,
     })),
-    teams: firstByName(teamRows, (team) => team.name).map((team) => ({ id: team.id, name: team.name, isMain: team.isMain })),
+    teams: firstByName(teamRows, (team) => team.name).map((team) => ({ id: team.id, name: team.name, isMain: team.isMain, isFutsal: team.isFutsal })),
   };
 }

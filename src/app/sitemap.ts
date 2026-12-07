@@ -13,13 +13,13 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
-  const pages = ["", "/jaunumi", "/komanda", "/akademija", "/speles", "/trenini", "/kontakti"];
+  const pages = ["", "/jaunumi", "/komanda", "/akademija", "/futzals", "/speles", "/kalendars", "/kontakti"];
   const [articleRows, playerRows, coachRows, customPages, teamRows, eventRows] = await Promise.all([
     db.select({ id: articles.id, slug: articles.slug, image: articles.image }).from(articles).orderBy(desc(articles.date)),
     db.select({ id: players.id, photoUrl: players.photoUrl }).from(players),
     db.select({ id: coaches.id, photoUrl: coaches.photoUrl }).from(coaches),
     getPublishedClubPages(),
-    db.select({ groupPhotoUrl: teams.groupPhotoUrl, isMain: teams.isMain }).from(teams).orderBy(asc(teams.sort), asc(teams.id)),
+    db.select({ groupPhotoUrl: teams.groupPhotoUrl, isMain: teams.isMain, isFutsal: teams.isFutsal }).from(teams).orderBy(asc(teams.sort), asc(teams.id)),
     db.select({ id: events.id, title: events.title, image: events.image, gallery: events.gallery }).from(events).orderBy(desc(events.date)),
   ]);
   const imagesFor = (images: (string | null | undefined)[]) => [...new Set(images.flatMap((image) => {
@@ -35,7 +35,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...pages.map((path) => ({
       url: `${siteUrl}${path}`,
-      ...(path === "/akademija" ? { images: imagesFor(teamRows.filter((team) => !team.isMain).map((team) => team.groupPhotoUrl)) } : {}),
+      ...(path === "/futzals" ? { images: imagesFor(teamRows.filter((team) => team.isFutsal).map((team) => team.groupPhotoUrl)) } : {}),
+      ...(path === "/akademija" ? { images: imagesFor(teamRows.filter((team) => !team.isMain && !team.isFutsal).map((team) => team.groupPhotoUrl)) } : {}),
     })),
     ...articleRows.map((article) => ({
       url: `${siteUrl}${articlePath(article)}`,

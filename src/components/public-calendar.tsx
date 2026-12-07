@@ -1,20 +1,12 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, MapPin, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useState } from "react";
 
-import type { TrainingListItem } from "@/lib/trainings-server";
-import { MONTHS } from "@/lib/games";
-import {
-  filterTrainingsByTeam,
-  parseDateKeyParam,
-  parseTeamIdParam,
-  TRAINING_DATE_PARAM,
-  TRAINING_TEAM_PARAM,
-  trainingTeamOptions,
-} from "@/lib/training-filters";
+import { ScheduleCard, type ScheduleCardEntry } from "./games-tabs";
+import { filterScheduleByTeam, scheduleTeamOptions } from "@/lib/schedule";
+import { parseDateKeyParam, parseTeamIdParam, TRAINING_DATE_PARAM, TRAINING_TEAM_PARAM } from "@/lib/training-filters";
 import { replaceSearchParam } from "@/lib/url-state";
-import { TeamCalendarSubscribe } from "@/components/team-calendar-subscribe";
 import { TeamFilterSelect } from "@/components/team-filter-select";
 import { yearUnlessCurrent } from "@/lib/date-display";
 import { useUrlParam } from "@/lib/use-url-param";
@@ -61,26 +53,26 @@ function toggleSelectedDate(currentDate: string | null, clickedDate: string) {
   return currentDate === clickedDate ? null : clickedDate;
 }
 
-function relevantMonth(trainings: TrainingListItem[], todayKey: string) {
-  const nextTraining = trainings.find((training) => training.rawDate >= todayKey);
-  const referenceDate = nextTraining?.rawDate ?? trainings[trainings.length - 1]?.rawDate ?? todayKey;
-  return monthStart(dateFromKey(referenceDate));
+function overlaps(entry: ScheduleCardEntry, from: string, to: string) {
+  if (entry.kind === "game") return entry.game.rawDate >= from && entry.game.rawDate <= to;
+  return entry.event.rawDate <= to && (entry.event.rawEndDate ?? entry.event.rawDate) >= from;
 }
 
-/** `trainings` arrive in date, time, id order (`getAllTrainingsFromDb`); the list and `relevantMonth` rely on it.
- *  The selected team and day live in the URL (`?komanda=<team id>&datums=YYYY-MM-DD`); `initialTeam` and `initialDate`
- *  are the raw URL values the server saw, so the HTML and the first client render agree. */
-export function TrainingSchedule({ trainings, todayKey, initialTeam, initialDate, siteUrl }: { trainings: TrainingListItem[]; todayKey: string; initialTeam: string | null; initialDate: string | null; siteUrl: string }) {
-  const teamOptions = trainingTeamOptions(trainings);
+export function PublicCalendar({ entries, todayKey, initialTeam, initialDate, eventBorderStripe }: {
+  entries: ScheduleCardEntry[];
+  todayKey: string;
+  initialTeam: string | null;
+  initialDate: string | null;
+  eventBorderStripe: string;
+}) {
+  const teamOptions = scheduleTeamOptions(entries);
   const teamId = parseTeamIdParam(useUrlParam(TRAINING_TEAM_PARAM, initialTeam), teamOptions);
   const selectedDate = parseDateKeyParam(useUrlParam(TRAINING_DATE_PARAM, initialDate));
-  // null = follow the selected day, or the month of the next training of the current team.
   const [browsedMonth, setBrowsedMonth] = useState<Date | null>(null);
-  const filtered = filterTrainingsByTeam(trainings, teamId);
-  const visibleMonth = selectedDate ? monthStart(dateFromKey(selectedDate)) : browsedMonth ?? relevantMonth(filtered, todayKey);
-  const visibleItems = selectedDate ? filtered.filter((training) => training.rawDate === selectedDate) : filtered;
-  const trainingCounts = new Map<string, number>();
-  for (const training of filtered) trainingCounts.set(training.rawDate, (trainingCounts.get(training.rawDate) ?? 0) + 1);
+  const filtered = filterScheduleByTeam(entries, teamId);
+  const visibleMonth = selectedDate ? monthStart(dateFromKey(selectedDate)) : browsedMonth ?? monthStart(dateFromKey(todayKey));
+  const lastDay = new Date(Date.UTC(visibleMonth.getUTCFullYear(), visibleMonth.getUTCMonth() + 1, 0));
+  const visibleItems = filtered.filter(entry => overlaps(entry, selectedDate ?? dateKey(visibleMonth), selectedDate ?? dateKey(lastDay)));
 
   function selectTeam(nextTeamId: number | null) {
     setBrowsedMonth(null);
@@ -99,7 +91,7 @@ export function TrainingSchedule({ trainings, todayKey, initialTeam, initialDate
   }
 
   return (
-    <section aria-label="Treniņu grafiks" className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-20 pt-6 text-white md:w-[calc(100%-10rem)] sm:pt-8 xl:pb-28">
+    <section aria-label="Spēļu un pasākumu kalendārs" className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-20 pt-6 text-white md:w-[calc(100%-10rem)] sm:pt-8 xl:pb-28">
       {teamOptions.length > 0 && (
         <div className="mb-8 sm:mb-10 sm:w-fit sm:max-w-full">
           <TeamFilterSelect teamOptions={teamOptions} teamId={teamId} onChange={selectTeam} />
@@ -109,36 +101,21 @@ export function TrainingSchedule({ trainings, todayKey, initialTeam, initialDate
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0">
           {visibleItems.length > 0 ? (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] gap-5" aria-label={selectedDate ? "Izvēlētās dienas treniņi" : "Visi treniņi"}>
-              {visibleItems.map((training) => (
-                <li key={training.id} className="flex min-w-0 flex-col bg-[#19191B] p-5 sm:p-6">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-heading text-[57px] font-semibold leading-none tabular-nums text-white sm:text-[64px]">{training.startTime}</span>
-                    <time dateTime={training.rawDate} aria-label={displayDate(dateFromKey(training.rawDate))} className="text-sm font-semibold text-white">
-                      {dateFromKey(training.rawDate).getUTCDate()}. {MONTHS[dateFromKey(training.rawDate).getUTCMonth()]}
-                    </time>
-                  </div>
-                  <p className="mt-1 font-sans text-lg font-medium text-white/80">Līdz {training.endTime}</p>
-                  <div className="mt-7">
-                    <h3 className="font-heading text-[25px] font-semibold uppercase leading-none sm:text-[29px]">{training.teamName}</h3>
-                    <dl className="mt-3 space-y-2 border-t border-white/20 pt-3 font-sans text-sm leading-snug">
-                      <div><dt className="sr-only">Vieta</dt><dd className="flex items-start gap-2 text-white/90"><MapPin className="mt-0.5 size-4 shrink-0 text-[#fbb040]" aria-hidden="true" />{training.location}</dd></div>
-                      {training.coaches.length > 0 && <div><dt className="sr-only">Treneris</dt><dd className="flex items-start gap-2 text-white/90"><UserRound className="mt-0.5 size-4 shrink-0 text-[#fbb040]" aria-hidden="true" />{training.coaches.map((coach) => coach.name).join(", ")}</dd></div>}
-                    </dl>
-                  </div>
-                </li>
+            <ul className="grid gap-5 xl:grid-cols-2" aria-label="Spēles un pasākumi">
+              {visibleItems.map(entry => (
+                <li key={entry.key}><ScheduleCard entry={entry} eventBorderStripe={eventBorderStripe} /></li>
               ))}
             </ul>
           ) : (
             <div className="border border-white/20 px-6 py-10 sm:px-8 sm:py-12">
-              <p className="font-heading text-[26px] font-semibold uppercase sm:text-[32px]">{filtered.length === 0 ? "Treniņi nav ieplānoti" : "Šajā datumā treniņu nav"}</p>
+              <p className="font-heading text-[26px] font-semibold uppercase sm:text-[32px]">{selectedDate ? "Šajā dienā nav spēļu vai pasākumu" : "Šajā mēnesī nav spēļu vai pasākumu"}</p>
               <p className="mt-2 font-sans text-sm text-white/60 sm:text-base">Izvēlies kalendārā citu dienu vai komandu.</p>
             </div>
           )}
         </div>
 
         <div className="self-start">
-        <div className="bg-[#1b1b1b] p-5 sm:p-7 lg:p-5 xl:p-7" aria-label="Treniņu kalendārs">
+        <div className="bg-[#1b1b1b] p-5 sm:p-7 lg:p-5 xl:p-7" aria-label="Kalendārs">
           <div className="mb-6 flex items-center justify-between gap-3">
             <h2 className="font-heading text-[29px] font-semibold uppercase leading-none sm:text-[35px] lg:text-[29px] xl:text-[35px]">{displayMonth(visibleMonth)}</h2>
             <div className="flex gap-2">
@@ -150,29 +127,26 @@ export function TrainingSchedule({ trainings, todayKey, initialTeam, initialDate
             {weekdays.map((day) => <div key={day} className="pb-3 font-sans text-[11px] font-semibold uppercase tracking-wide text-white/45 sm:text-xs">{day}</div>)}
             {calendarDays(visibleMonth).map((day) => {
               const key = dateKey(day);
-              const count = trainingCounts.get(key) ?? 0;
+              const hasEntries = filtered.some(entry => overlaps(entry, key, key));
               const isCurrentMonth = day.getUTCMonth() === visibleMonth.getUTCMonth();
               const isSelected = key === selectedDate;
               return (
                 <button
                   key={key}
                   type="button"
-                  aria-label={`${displayDate(day)}${count ? `, ${count} treniņ${count === 1 ? "š" : "i"}` : ""}`}
+                  aria-label={`${displayDate(day)}${hasEntries ? ", spēles vai pasākumi" : ""}`}
                   aria-pressed={isSelected}
                   onClick={() => selectDay(day)}
                   className={`relative mx-auto flex size-10 flex-col items-center justify-center rounded-full font-sans text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040] sm:size-12 sm:text-base lg:size-10 xl:size-12 ${isSelected ? "bg-[#fbb040] text-[#050505]" : isCurrentMonth ? "text-white hover:bg-white/15" : "text-white/25 hover:bg-white/10"}`}
                 >
                   {day.getUTCDate()}
-                  {count > 0 && <span className={`absolute bottom-1 size-1 rounded-full ${isSelected ? "bg-[#050505]" : "bg-[#fbb040]"}`} aria-hidden="true" />}
+                  {hasEntries && <span className={`absolute bottom-1 size-1 rounded-full ${isSelected ? "bg-[#050505]" : "bg-[#fbb040]"}`} aria-hidden="true" />}
                 </button>
               );
             })}
           </div>
-          <div className="mt-5 flex items-center gap-2 border-t border-white/15 pt-4 font-sans text-xs text-white/60"><span className="size-1.5 rounded-full bg-[#fbb040]" /> Dienas ar treniņiem</div>
+          <div className="mt-5 flex items-center gap-2 border-t border-white/15 pt-4 font-sans text-xs text-white/60"><span className="size-1.5 rounded-full bg-[#fbb040]" /> Dienas ar spēlēm vai pasākumiem</div>
         </div>
-        {teamId !== null && (
-          <TeamCalendarSubscribe teamId={teamId} teamName={teamOptions.find((team) => team.id === teamId)?.name ?? ""} siteUrl={siteUrl} />
-        )}
         </div>
       </div>
     </section>
