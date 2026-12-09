@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { db } from "@/db/client";
-import { eventTeams, games, teams } from "@/db/schema";
+import { teams } from "@/db/schema";
 import { getScheduleForRange } from "@/lib/calendar";
 import { buildIcal } from "@/lib/ical";
 import { getSiteUrl } from "@/lib/site-url";
@@ -19,8 +19,10 @@ const FUTURE_DAYS = 365;
 const CACHE_SECONDS = 900;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-/** `/kalendars/komanda/<team id>.ics`: the team's games and events as a calendar
- *  feed. Only what the public site already shows: no notes, scores or players. */
+/** `/kalendars/komanda/<team id>.ics`: the team's games and events as a calendar feed. Only what the public site
+ *  already shows: no notes, scores or players. A game is the team's when either side is an entry linked to it (a game
+ *  between two of our entries is in each of their teams' feeds, once); an event, when it lists the team. Cancelled games
+ *  and games postponed without a date are not in it. An inactive team keeps its feed: subscriptions go on working. */
 export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
   const match = TEAM_CALENDAR_FILE.exec((await params).file);
   const teamId = match ? Number(match[1]) : NaN;
@@ -31,17 +33,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
     if (!team) return new NextResponse("Not found", { status: 404 });
 
     const now = new Date();
-    const [schedule, gameRows, eventRows] = await Promise.all([
-      getScheduleForRange(new Date(now.getTime() - PAST_DAYS * MS_PER_DAY), new Date(now.getTime() + FUTURE_DAYS * MS_PER_DAY)),
-      db.select({ id: games.id }).from(games).where(eq(games.teamId, teamId)),
-      // Only the team's own events: an event without teams (a town event that takes a place, say) is in no team's feed.
-      db.select({ id: eventTeams.eventId }).from(eventTeams).where(eq(eventTeams.teamId, teamId)),
-    ]);
-    // The schedule's uids are "game-<id>" and "event-<id>".
-    const teamUids = new Set([
-      ...gameRows.map((row) => `game-${row.id}`),
-      ...eventRows.map((row) => `event-${row.id}`),
-    ]);
+    const schedule = await getScheduleForRange(new Date(now.getTime() - PAST_DAYS * MS_PER_DAY), new Date(now.getTime() + FUTURE_DAYS * MS_PER_DAY));
     const siteUrl = getSiteUrl();
 
     const body = buildIcal({
@@ -49,7 +41,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
       domain: new URL(siteUrl).hostname,
       now,
       items: schedule
-        .filter((item) => teamUids.has(item.uid))
+        // By the team's id, not its name: the football and the futsal U15 are two teams. An event without teams (a town
+        // event that takes a place, say) is in no team's feed.
+        .filter((item) => item.teamIds.includes(teamId))
         .map((item) => ({ uid: item.uid, title: item.title, location: item.location, start: item.start, end: item.end })),
     });
     return new NextResponse(body, {

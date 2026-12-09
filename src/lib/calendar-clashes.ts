@@ -7,7 +7,7 @@ import { clashDates, venueClashPairs, type BookingKind, type VenueBooking } from
 const rigaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Riga", year: "numeric", month: "2-digit", day: "2-digit" });
 const rigaTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Riga", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-const KIND_BY_EVENT_TYPE: Record<CalendarEvent["eventType"], BookingKind> = { game: "game", training: "training", other: "event" };
+const KIND_BY_EVENT_TYPE: Record<CalendarEvent["eventType"], BookingKind> = { game: "game", other: "event" };
 
 export function toVenueBooking(event: CalendarEvent): VenueBooking {
   const date = rigaDate.format(event.start);
@@ -17,6 +17,7 @@ export function toVenueBooking(event: CalendarEvent): VenueBooking {
     kind: KIND_BY_EVENT_TYPE[event.eventType],
     title: event.title,
     location: event.location,
+    venueId: event.venueId,
     date,
     startTime: rigaTime.format(event.start),
     endTime: rigaTime.format(event.end),

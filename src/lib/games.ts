@@ -6,10 +6,7 @@ export type Team = {
 };
 
 export type UpcomingGame = {
-  /** The games-table row id — used to deep-link to this game's entry in
-   *  the homepage calendar (see MatchesShowcase / WeekCalendar's "event"
-   *  URL param). Fallback/placeholder games use a negative id that will
-   *  never match a real calendar event. */
+  /** The game's record id; the admin preview of an unsaved game uses a negative id. */
   id: number;
   day: string;
   month: string;
@@ -26,10 +23,6 @@ export type UpcomingGame = {
 /** How a club shows on a card: its logo, or initials on a stable color when no logo is on file. */
 export function clubDisplay(name: string, logo: string | null): Team {
   return logo ? { name, logo } : { name, initials: initialsFor(name), color: colorFor(name) };
-}
-
-export function isOlaine(name: string) {
-  return /olaine/i.test(name);
 }
 
 export const MONTHS = [

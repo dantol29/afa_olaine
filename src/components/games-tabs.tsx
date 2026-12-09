@@ -5,8 +5,8 @@ import { useState } from "react";
 import { EventCard } from "./event-card";
 import { MatchCard, type MatchCardGame } from "./match-card";
 import { TeamFilterSelect } from "./team-filter-select";
-import { filterScheduleByTeam, scheduleTeamOptions, type ScheduleEntry, type ScheduleGameFields } from "@/lib/schedule";
-import { TEAM_FILTER_PARAM, parseIdParam, replaceSearchParam } from "@/lib/url-state";
+import { filterScheduleByTeam, parseScheduleTeamParam, scheduleTeamOptions, type ScheduleEntry, type ScheduleFilterTeam, type ScheduleGameFields } from "@/lib/schedule";
+import { TEAM_FILTER_PARAM, replaceSearchParam } from "@/lib/url-state";
 import { useUrlParam } from "@/lib/use-url-param";
 
 export type ScheduleCardGame = MatchCardGame & ScheduleGameFields & { homeBorderStripe: string; awayBorderStripe: string };
@@ -19,12 +19,13 @@ export function ScheduleCard({ entry, eventBorderStripe }: { entry: ScheduleCard
 }
 
 /** Games and events of /speles. The selected team lives in the URL (`?komanda=<team id>`); `initialTeam` is the
- *  server-parsed value so a link or refresh renders the same selection without a flash. */
-export function GamesTabs({ upcoming, past, initialTeam, eventBorderStripe }: { upcoming: ScheduleCardEntry[]; past: ScheduleCardEntry[]; initialTeam: string | null; eventBorderStripe: string }) {
+ *  server-parsed value so a link or refresh renders the same selection without a flash. `teams` are all of the club's
+ *  teams: an inactive one is not offered in the list, but its link still filters. */
+export function GamesTabs({ upcoming, past, teams, initialTeam, eventBorderStripe }: { upcoming: ScheduleCardEntry[]; past: ScheduleCardEntry[]; teams: ScheduleFilterTeam[]; initialTeam: string | null; eventBorderStripe: string }) {
   const [view, setView] = useState<"upcoming" | "past">(upcoming.length > 0 ? "upcoming" : "past");
-  const teamOptions = scheduleTeamOptions([...upcoming, ...past]);
-  const teamId = parseIdParam(useUrlParam(TEAM_FILTER_PARAM, initialTeam), teamOptions);
-  const teamName = teamOptions.find((team) => team.id === teamId)?.name;
+  const teamOptions = scheduleTeamOptions([...upcoming, ...past], teams);
+  const teamId = parseScheduleTeamParam(useUrlParam(TEAM_FILTER_PARAM, initialTeam), teams);
+  const teamName = teams.find((team) => team.id === teamId)?.name;
 
   return (
     <section aria-label="Spēļu saraksts" className="pt-6 sm:pt-8">
@@ -36,10 +37,10 @@ export function GamesTabs({ upcoming, past, initialTeam, eventBorderStripe }: { 
         <button type="button" aria-pressed={view === "past"} onClick={() => setView("past")} className={`min-h-12 px-4 py-3 font-heading text-[18px] font-semibold uppercase leading-none transition-colors sm:px-7 sm:text-[22px] ${view === "past" ? "bg-white text-[#050505]" : "border border-white/40 text-white hover:border-white"}`}>
           Aizvadītās
         </button>
-        {teamOptions.length > 0 && (
+        {(teamOptions.length > 0 || teamName) && (
           // On a phone the team filter takes its own row under the tabs; from sm up it sits at the right.
           <div className="col-span-2 min-w-0 sm:ml-auto sm:w-fit sm:max-w-full">
-            <TeamFilterSelect teamOptions={teamOptions} teamId={teamId} onChange={(nextTeamId) => replaceSearchParam(TEAM_FILTER_PARAM, nextTeamId === null ? null : String(nextTeamId))} />
+            <TeamFilterSelect teamOptions={teamOptions} teamId={teamId} selectedName={teamName} onChange={(nextTeamId) => replaceSearchParam(TEAM_FILTER_PARAM, nextTeamId === null ? null : String(nextTeamId))} />
           </div>
         )}
       </div>

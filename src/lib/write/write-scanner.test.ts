@@ -16,15 +16,7 @@ const STRICT_SCAN = false;
 const SOURCE_ROOT = path.join(process.cwd(), "src");
 const ALLOWED_WRITERS = ["lib/write/audit-write.ts", "lib/write/service-write.ts"];
 
-const KNOWN_OFFENDERS = [
-  "app/admin/(protected)/club-pages/actions.ts",
-  "app/admin/(protected)/events/actions.ts",
-  "app/admin/(protected)/jaunumi/actions.ts",
-  "app/admin/(protected)/partners/actions.ts",
-  "app/admin/(protected)/site-settings/actions.ts",
-  "lib/club-logos.ts",
-  "lib/league-sync.ts",
-];
+const KNOWN_OFFENDERS: string[] = [];
 
 // Receivers that hold a drizzle database or transaction in this code base.
 const DATABASE = String.raw`\b(?:db|tx|trx|database|transaction|client)`;

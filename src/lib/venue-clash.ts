@@ -1,28 +1,30 @@
-import { isSameVenue } from "@/lib/venue";
-
 // Whether two bookings of one venue get in each other's way. Used by the admin forms and lists. Times are Riga wall-clock ("YYYY-MM-DD" + "HH:MM"), compared as minutes on one line, so no
 // time zone is involved and a booking that runs past midnight still compares correctly.
 //
 // - red ("cannot"): a game shares the venue with anything at an overlapping time, or anything ends less than
 //   GAME_BUFFER_MINUTES before a game starts or starts less than that after it ends (warm-up, pitch preparation);
-// - orange ("check"): two bookings without a game overlap: trainings of different teams usually share a pitch, an
-//   event may or may not need all of it;
+// - orange ("check"): two bookings without a game overlap: an event may or may not need all of the place;
 // - anything else, a different venue or a free gap, is no clash.
+// One venue is one venue record (plan §7, required change 12): its spellings in the sources are its aliases, so two
+// bookings of one record clash whatever they were called, and two records with similar names never do.
 // Neither level blocks saving: the admin decides.
 
 export const GAME_BUFFER_MINUTES = 30;
 const MINUTES_PER_DAY = 1440;
 const DAY_MS = 86_400_000;
 
-export type BookingKind = "game" | "training" | "event";
+export type BookingKind = "game" | "event";
 export type ClashLevel = "red" | "orange";
 
 export type VenueBooking = {
-  /** The calendar uid, e.g. "training-3", "game-12". */
+  /** The calendar uid, e.g. "event-3", "game-12". */
   key: string;
   kind: BookingKind;
   title: string;
+  /** The venue's name, for display. */
   location: string | null;
+  /** The venue record: what clashes are decided by. Null only for an entry a form is still planning. */
+  venueId: number | null;
   date: string;
   startTime: string;
   /** The day it ends, when that is not `date`. */
@@ -30,8 +32,10 @@ export type VenueBooking = {
   endTime: string;
 };
 
-/** What is being planned, from a form or a list row. */
-export type PlannedBooking = Pick<VenueBooking, "kind" | "location" | "date" | "startTime" | "endDate" | "endTime">;
+/** What is being planned, from a form or a list row. Without a venue record it clashes with nothing. */
+export type PlannedBooking = Pick<VenueBooking, "kind" | "location" | "date" | "startTime" | "endDate" | "endTime"> & {
+  venueId?: number | null;
+};
 
 export type VenueClash = { booking: VenueBooking; level: ClashLevel };
 
@@ -49,7 +53,7 @@ function span(booking: PlannedBooking): { start: number; end: number } | null {
 }
 
 export function clashLevel(first: PlannedBooking, second: PlannedBooking): ClashLevel | null {
-  if (!isSameVenue(first.location, second.location)) return null;
+  if (first.venueId == null || first.venueId !== second.venueId) return null;
   const a = span(first);
   const b = span(second);
   if (!a || !b) return null;

@@ -1,9 +1,24 @@
-// Pure rules for the public lists that show games and events together (the homepage block and /speles), shared by
-// server pages and client components. Events are what is neither a game nor a training: tournament days, trips,
-// club gatherings. An event without teams belongs to no team: it may be a town event that only takes a place.
-import { teamOptionsInOrder } from "@/lib/ordering";
+// Pure rules for the public lists that show games and events together (the homepage block, /speles and /kalendars),
+// shared by server pages and client components. Events are what is not a game: tournament days, trips, club
+// gatherings. An event without teams belongs to no team: it may be a town event that only takes a place. A game belongs
+// to every team of both our entries; a game of an entry without teams belongs to no team.
+import { parseIdParam } from "@/lib/url-state";
 
 type ScheduleTeam = { id: number; name: string; sort: number };
+
+/** The chosen day of /kalendars, `?datums=YYYY-MM-DD`. */
+export const CALENDAR_DATE_PARAM = "datums";
+
+/** A YYYY-MM-DD value that is a real calendar date, or null. */
+export function parseDateKeyParam(value: string | null | undefined): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T12:00:00Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? null : value;
+}
+
+/** A team as the filters know it: teams of the same name in two sports are told apart by id and listed under their
+ *  sport; an inactive team is not listed but its id is still accepted (plan §5.1). */
+export type ScheduleFilterTeam = ScheduleTeam & { sport: string; isActive: boolean };
 
 export type ScheduleEvent = {
   id: number;
@@ -30,9 +45,8 @@ export type ScheduleGameFields = {
   id: number;
   rawDate: string;
   time: string;
-  teamId: number;
-  teamName: string;
-  teamSort: number;
+  /** Teams of both our entries, in the club's team order; empty for an entry without teams. */
+  teams: ScheduleTeam[];
   isMainTeam: boolean;
   isPast: boolean;
 };
@@ -76,20 +90,24 @@ export function splitSchedule<Game extends ScheduleGameFields>(entries: readonly
   };
 }
 
-/** A team's games and events. An event without teams is shown only with no team chosen (null keeps everything). */
+/** A team's games and events, by the team's id. An entry without teams is shown only with no team chosen (null keeps
+ *  everything). */
 export function filterScheduleByTeam<Game extends ScheduleGameFields>(entries: readonly ScheduleEntry<Game>[], teamId: number | null): ScheduleEntry<Game>[] {
   if (teamId === null) return [...entries];
-  return entries.filter((entry) =>
-    entry.kind === "game" ? entry.game.teamId === teamId : entry.event.teams.some((team) => team.id === teamId),
-  );
+  return entries.filter((entry) => (entry.kind === "game" ? entry.game.teams : entry.event.teams).some((team) => team.id === teamId));
 }
 
-/** Every team that has a game or an event, in the admin team order. */
-export function scheduleTeamOptions(entries: readonly ScheduleEntry<ScheduleGameFields>[]): { id: number; name: string }[] {
-  return teamOptionsInOrder(entries.flatMap((entry) => {
-    if (entry.kind === "game") return [{ id: entry.game.teamId, name: entry.game.teamName, sort: entry.game.teamSort }];
-    return entry.event.teams;
-  }));
+/** The filter's list: active teams that have a game or an event, in the order of `teams` (by sport, then the admin
+ *  team order). */
+export function scheduleTeamOptions(entries: readonly ScheduleEntry<ScheduleGameFields>[], teams: readonly ScheduleFilterTeam[]): ScheduleFilterTeam[] {
+  const used = new Set(entries.flatMap((entry) => (entry.kind === "game" ? entry.game.teams : entry.event.teams).map((team) => team.id)));
+  return teams.filter((team) => team.isActive && used.has(team.id));
+}
+
+/** The chosen team from `?komanda=<id>`: any team of the club, an inactive one included, so its links and filter keep
+ *  working (plan §5.1); null for a missing or unknown id. */
+export function parseScheduleTeamParam(value: string | null | undefined, teams: readonly ScheduleFilterTeam[]): number | null {
+  return parseIdParam(value, teams);
 }
 
 /** The homepage block: the main team's next game always comes first, then the nearest other games and events. */

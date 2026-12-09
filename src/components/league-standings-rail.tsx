@@ -11,7 +11,7 @@ import { initialStandingCardIndex } from "@/lib/league-standings-cards";
 import { FullWidthGallery } from "./full-width-gallery";
 import { TeamLogo } from "./team-logo";
 
-type StandingCard = { pos: number; team: string; logo: string | null; played: number; points: number; isOlaine: boolean };
+type StandingCard = { pos: number; team: string; logo: string | null; played: number; points: number; isOurs: boolean };
 
 export function LeagueStandingsRail({ url, standings }: { url: string; standings: StandingCard[] }) {
   const [swiper, setSwiper] = useState<SwiperType | null>(null);
@@ -56,8 +56,8 @@ export function LeagueStandingsRail({ url, standings }: { url: string; standings
       >
         {standings.map((team) => (
           <SwiperSlide key={`${team.pos}-${team.team}`} className="!h-[260px] !w-[230px] sm:!h-[300px] sm:!w-[280px]">
-            <article className={`relative flex h-full min-w-0 flex-col overflow-hidden p-5 sm:p-6 ${team.isOlaine ? "bg-[linear-gradient(135deg,#8a6019,#3c2608)]" : "bg-[#19191B]"}`}>
-              {team.isOlaine && team.logo && <Image src="/afaolaine-logo-outline.png" alt="" fill aria-hidden="true" className="pointer-events-none object-contain p-5 opacity-[0.3]" />}
+            <article className={`relative flex h-full min-w-0 flex-col overflow-hidden p-5 sm:p-6 ${team.isOurs ? "bg-[linear-gradient(135deg,#8a6019,#3c2608)]" : "bg-[#19191B]"}`}>
+              {team.isOurs && team.logo && <Image src="/afaolaine-logo-outline.png" alt="" fill aria-hidden="true" className="pointer-events-none object-contain p-5 opacity-[0.3]" />}
               <span className="relative z-10 font-heading text-[64px] font-semibold leading-none text-white sm:text-[76px]">{team.pos}</span>
               <TeamLogo src={team.logo} name={team.team} width={64} height={64} className="absolute right-5 top-6 z-10 size-[52px] object-contain sm:right-6 sm:top-7 sm:size-[64px]" fallbackClassName="absolute right-5 top-6 z-10 grid size-[52px] place-items-center rounded-full border border-white/30 font-heading text-xl sm:right-6 sm:top-7 sm:size-[64px]" />
               <h3 className="relative z-10 mt-auto max-w-[190px] font-heading text-[24px] font-semibold uppercase leading-[0.98] sm:text-[29px]">{team.team}</h3>

@@ -4,7 +4,7 @@ import { SiteEnding } from "@/components/site-ending";
 import { GamesTabs } from "@/components/games-tabs";
 import { InnerPageHero } from "@/components/inner-page-hero";
 import { splitSchedule } from "@/lib/schedule";
-import { getEventBorderStripe, getScheduleCardEntries } from "@/lib/schedule-server";
+import { getEventBorderStripe, getScheduleCards } from "@/lib/schedule-server";
 import { TEAM_FILTER_PARAM, firstSearchParam, type SearchParamValue } from "@/lib/url-state";
 
 export const metadata = pageMetadata({
@@ -15,7 +15,8 @@ export const metadata = pageMetadata({
 
 export default async function GamesPage({ searchParams }: { searchParams: Promise<Record<string, SearchParamValue>> }) {
   const params = await searchParams;
-  const [entries, eventBorderStripe] = await Promise.all([getScheduleCardEntries(), getEventBorderStripe()]);
+  // "Upcoming or a result" is decided for this request's moment, by Riga time.
+  const [{ entries, teams }, eventBorderStripe] = await Promise.all([getScheduleCards(new Date()), getEventBorderStripe()]);
   const { upcoming, past } = splitSchedule(entries);
 
   return (
@@ -23,7 +24,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
       <SiteHeader />
       <InnerPageHero title="Spēles" id="games-page-title" />
       <div className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-20 md:w-[calc(100%-10rem)] xl:pb-28">
-        <GamesTabs upcoming={upcoming} past={past} eventBorderStripe={eventBorderStripe} initialTeam={firstSearchParam(params[TEAM_FILTER_PARAM]) ?? null} />
+        <GamesTabs upcoming={upcoming} past={past} teams={teams} eventBorderStripe={eventBorderStripe} initialTeam={firstSearchParam(params[TEAM_FILTER_PARAM]) ?? null} />
       </div>
       <SiteEnding />
     </main>

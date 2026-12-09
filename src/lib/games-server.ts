@@ -1,150 +1,199 @@
 import "server-only";
 import { cache } from "react";
-import { eq } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { events as eventsTable, games as gamesTable, teams as teamsTable } from "@/db/schema";
-import { toDateKey } from "@/lib/calendar";
-import { resolveClubLogos } from "@/lib/club-logos";
-import { eventPath } from "@/lib/event-path";
-import { getTeamsByEvent } from "@/lib/event-teams";
-import { clubDisplay, MONTHS, type UpcomingGame } from "@/lib/games";
-import type { ScheduleEvent } from "@/lib/schedule";
-import { leagueLogoForGame } from "@/lib/league-logo";
-import { getLeagueSourceMetadata } from "@/lib/league-source-metadata";
+import {
+  championships as championshipsTable,
+  entries as entriesTable,
+  entryTeams as entryTeamsTable,
+  events as eventsTable,
+  eventTeams as eventTeamsTable,
+  games as gamesTable,
+  opponents as opponentsTable,
+  sports as sportsTable,
+  teams as teamsTable,
+  venues as venuesTable,
+} from "@/db/schema";
+import { compareLatvian, compareTeamOrder } from "@/lib/ordering";
+import { loadPhotoUrls } from "@/lib/public-team-data";
+import { HOME_SPORT_KEY } from "@/lib/rules/home-championship";
+import type { ScheduleFilterTeam } from "@/lib/schedule";
+import { isGameShown } from "@/lib/rules/time";
 
-const WEEKDAY_ABBR: Record<string, string> = {
-  pirmdiena: "PIRMD.",
-  otrdiena: "OTRD.",
-  trešdiena: "TREŠD.",
-  ceturtdiena: "CETURTD.",
-  piektdiena: "PIEKTD.",
-  sestdiena: "SESTD.",
-  svētdiena: "SVĒTD.",
+// Games and events as the public pages and calendars read them (plan §5.3, §6):
+// - a side of a game is one of our entries (shown with the club crest) or an opponent (its own logo, when there is one);
+// - a game belongs to every team linked to either of our entries, so a game between two of our entries is one game
+//   that each of their teams sees; a game of an entry without linked teams belongs to no team and shows only in the
+//   general lists;
+// - cancelled games and games postponed without a new date are not shown anywhere (rules/time isGameShown);
+// - "upcoming or played" is not decided here: it depends on the moment of the request (rules/time), and these rows are
+//   cached for the length of a render.
+
+/** Our side of every game card is drawn with the club crest (plan §7). */
+export const CLUB_CREST = "/hero-logo.png";
+
+type Game = typeof gamesTable.$inferSelect;
+type Championship = typeof championshipsTable.$inferSelect;
+
+/** A team as the filters and calendars know it: its sport tells apart teams with the same name. */
+export type ClubTeam = ScheduleFilterTeam;
+
+export type GameSide = { name: string; logo: string | null; isOurs: boolean };
+
+export type ClubGame = Pick<Game, "id" | "date" | "startTime" | "endTime" | "status" | "homeScore" | "awayScore" | "periods" | "periodMinutes"> & {
+  home: GameSide;
+  away: GameSide;
+  venue: { id: number; name: string };
+  championship: (Pick<Championship, "name" | "isFriendly" | "periods" | "periodMinutes"> & { logoUrl: string | null }) | null;
+  /** Teams of both our entries, each once, in the club's team order. */
+  teams: ClubTeam[];
+  /** A game of the main football team: the homepage shows its next one first. */
+  isMainTeam: boolean;
 };
 
-function weekdayAbbrFor(dateKey: string): string {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  const noonUtc = new Date(Date.UTC(year, month - 1, day, 12));
-  const weekday = new Intl.DateTimeFormat("lv-LV", {
-    timeZone: "Europe/Riga",
-    weekday: "long",
-  })
-    .format(noonUtc)
-    .toLowerCase();
-  return WEEKDAY_ABBR[weekday] ?? "";
+export type ClubEvent = {
+  id: number;
+  title: string;
+  date: string;
+  startTime: string;
+  endDate: string | null;
+  endTime: string;
+  venue: { id: number; name: string };
+  teams: ClubTeam[];
+};
+
+export type ClubSchedule = {
+  games: ClubGame[];
+  events: ClubEvent[];
+  /** Every team of the club, active or not: the filters list the active ones and accept any of them. */
+  teams: ClubTeam[];
+};
+
+/** By sport name, then in the admin's team order inside a sport. */
+export function compareClubTeams(a: ClubTeam, b: ClubTeam): number {
+  return compareLatvian(a.sport, b.sport) || compareTeamOrder(a, b);
 }
 
-export type GameListItem = UpcomingGame & {
-  /** Which of the club's own teams plays this fixture (e.g. "U14", "Sieviešu 1"). */
-  teamName: string;
-  teamId: number;
-  /** The team's admin display order, for ordering the team filter. */
-  teamSort: number;
-  /** The main (senior) team's game: the homepage always shows its next one first. */
-  isMainTeam: boolean;
-  /** "YYYY-MM-DD" — used for calendar-grid placement. */
-  rawDate: string;
-  isPast: boolean;
-  homeScore: number | null;
-  awayScore: number | null;
-};
+function byDateAndStart(a: { date: string; startTime: string; id: number }, b: { date: string; startTime: string; id: number }): number {
+  return a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.id - b.id;
+}
 
-/** Every game on file — upcoming and past — for the public /speles listing.
- *  Server-only: never import this from a "use client" component. */
-export const getAllGamesFromDb = cache(async function getAllGamesFromDb(): Promise<GameListItem[]> {
-  try {
-    const todayKey = toDateKey(new Date());
-    const rows = await db
-      .select({
-        id: gamesTable.id,
-        teamId: gamesTable.teamId,
-        homeTeam: gamesTable.homeTeam,
-      awayTeam: gamesTable.awayTeam,
+/** Every shown game and every event with their teams, venues and championships, plus the club's teams. A few whole-table
+ *  reads joined in memory: the club has hundreds of rows, not millions. The admin's private notes are not read. */
+export async function loadClubSchedule(): Promise<ClubSchedule> {
+  const [gameRows, eventRows, eventTeamRows, entryRows, entryTeamRows, championshipRows, sportRows, teamRows, opponentRows, venueRows] = await Promise.all([
+    db.select({
+      id: gamesTable.id,
+      homeEntryId: gamesTable.homeEntryId,
+      homeOpponentId: gamesTable.homeOpponentId,
+      awayEntryId: gamesTable.awayEntryId,
+      awayOpponentId: gamesTable.awayOpponentId,
+      venueId: gamesTable.venueId,
+      date: gamesTable.date,
+      startTime: gamesTable.startTime,
+      endTime: gamesTable.endTime,
+      status: gamesTable.status,
       homeScore: gamesTable.homeScore,
       awayScore: gamesTable.awayScore,
-        date: gamesTable.date,
-        startTime: gamesTable.startTime,
-        location: gamesTable.location,
-        league: gamesTable.league,
-        teamName: teamsTable.name,
-        teamSort: teamsTable.sort,
-        isMainTeam: teamsTable.isMain,
-      })
-      .from(gamesTable)
-      .innerJoin(teamsTable, eq(gamesTable.teamId, teamsTable.id))
-      .orderBy(gamesTable.date, gamesTable.startTime, gamesTable.id);
+      periods: gamesTable.periods,
+      periodMinutes: gamesTable.periodMinutes,
+    }).from(gamesTable),
+    db.select({
+      id: eventsTable.id,
+      title: eventsTable.title,
+      date: eventsTable.date,
+      startTime: eventsTable.startTime,
+      endDate: eventsTable.endDate,
+      endTime: eventsTable.endTime,
+      venueId: eventsTable.venueId,
+    }).from(eventsTable),
+    db.select().from(eventTeamsTable),
+    db.select({ id: entriesTable.id, championshipId: entriesTable.championshipId, name: entriesTable.name }).from(entriesTable),
+    db.select().from(entryTeamsTable),
+    db.select().from(championshipsTable),
+    db.select({ id: sportsTable.id, key: sportsTable.key, name: sportsTable.name, mainTeamId: sportsTable.mainTeamId }).from(sportsTable),
+    db.select({ id: teamsTable.id, name: teamsTable.name, sort: teamsTable.sort, sportId: teamsTable.sportId, isActive: teamsTable.isActive }).from(teamsTable),
+    db.select({ id: opponentsTable.id, name: opponentsTable.name, logoPhotoId: opponentsTable.logoPhotoId }).from(opponentsTable),
+    db.select({ id: venuesTable.id, name: venuesTable.name }).from(venuesTable),
+  ]);
 
-    const [logos, sources] = await Promise.all([resolveClubLogos(rows.flatMap((row) => [row.homeTeam, row.awayTeam])), getLeagueSourceMetadata()]);
+  const sportsById = new Map(sportRows.map((sport) => [sport.id, sport]));
+  const clubTeams: ClubTeam[] = teamRows
+    .map((team) => ({ id: team.id, name: team.name, sort: team.sort, sport: sportsById.get(team.sportId)?.name ?? "", isActive: team.isActive }))
+    .sort(compareClubTeams);
+  const teamsById = new Map(clubTeams.map((team) => [team.id, team]));
+  const teamsOf = (teamIds: Iterable<number>): ClubTeam[] =>
+    [...new Set(teamIds)].flatMap((id) => teamsById.get(id) ?? []).sort(compareClubTeams);
 
-    return rows.map((row) => {
-      const [year, month, day] = row.date.split("-").map(Number);
-      return {
-        id: row.id,
-        day: String(day).padStart(2, "0"),
-        month: MONTHS[month - 1] ?? "",
-        year: String(year),
-        weekday: weekdayAbbrFor(row.date),
-        time: row.startTime,
-        league: row.league ?? "Draudzības spēle",
-        leagueLogoUrl: leagueLogoForGame(sources, row.teamId, row.league),
-        home: clubDisplay(row.homeTeam, logos.get(row.homeTeam) ?? null),
-        away: clubDisplay(row.awayTeam, logos.get(row.awayTeam) ?? null),
-        venue: row.location,
-        teamName: row.teamName,
-        teamId: row.teamId,
-        teamSort: row.teamSort,
-        isMainTeam: row.isMainTeam,
-        rawDate: row.date,
-        isPast: row.date < todayKey,
-        homeScore: row.homeScore,
-        awayScore: row.awayScore,
-      };
-    });
-  } catch {
-    return [];
+  const teamIdsByEntry = new Map<number, number[]>();
+  for (const link of entryTeamRows) teamIdsByEntry.set(link.entryId, [...(teamIdsByEntry.get(link.entryId) ?? []), link.teamId]);
+  const teamIdsByEvent = new Map<number, number[]>();
+  for (const link of eventTeamRows) teamIdsByEvent.set(link.eventId, [...(teamIdsByEvent.get(link.eventId) ?? []), link.teamId]);
+
+  const entriesById = new Map(entryRows.map((entry) => [entry.id, entry]));
+  const championshipsById = new Map(championshipRows.map((championship) => [championship.id, championship]));
+  const opponentsById = new Map(opponentRows.map((opponent) => [opponent.id, opponent]));
+  const venuesById = new Map(venueRows.map((venue) => [venue.id, venue]));
+  const mainFootballTeamId = sportRows.find((sport) => sport.key === HOME_SPORT_KEY)?.mainTeamId ?? null;
+
+  const shownGames = gameRows.filter(isGameShown);
+  const photoUrls = await loadPhotoUrls([
+    ...shownGames.flatMap((game) => [game.homeOpponentId, game.awayOpponentId]).map((id) => (id === null ? null : opponentsById.get(id)?.logoPhotoId ?? null)),
+    ...championshipRows.map((championship) => championship.logoPhotoId),
+  ]);
+  const photoUrl = (id: number | null) => (id === null ? null : photoUrls.get(id) ?? null);
+
+  function sideOf(entryId: number | null, opponentId: number | null): GameSide {
+    if (entryId !== null) return { name: entriesById.get(entryId)?.name ?? "", logo: CLUB_CREST, isOurs: true };
+    const opponent = opponentId === null ? undefined : opponentsById.get(opponentId);
+    return { name: opponent?.name ?? "", logo: photoUrl(opponent?.logoPhotoId ?? null), isOurs: false };
   }
-});
 
-/** Every event on file — upcoming and past — for the public game lists. The admin's private notes are not read.
- *  Server-only: never import this from a "use client" component. */
-export const getAllEventsFromDb = cache(async function getAllEventsFromDb(): Promise<ScheduleEvent[]> {
-  try {
-    const todayKey = toDateKey(new Date());
-    const rows = await db
-      .select({
-        id: eventsTable.id,
-        title: eventsTable.title,
-        date: eventsTable.date,
-        startTime: eventsTable.startTime,
-        endDate: eventsTable.endDate,
-        endTime: eventsTable.endTime,
-        location: eventsTable.location,
-      })
-      .from(eventsTable)
-      .orderBy(eventsTable.date, eventsTable.startTime, eventsTable.id);
-    const teamsByEvent = await getTeamsByEvent();
+  const games: ClubGame[] = shownGames.sort(byDateAndStart).map((game) => {
+    const ourEntryIds = [game.homeEntryId, game.awayEntryId].filter((id): id is number => id !== null);
+    // Both of our entries in one game are always of one championship; the first one names it.
+    const championship = championshipsById.get(entriesById.get(ourEntryIds[0])?.championshipId ?? -1);
+    const teams = teamsOf(ourEntryIds.flatMap((entryId) => teamIdsByEntry.get(entryId) ?? []));
+    return {
+      id: game.id,
+      date: game.date,
+      startTime: game.startTime,
+      endTime: game.endTime,
+      status: game.status,
+      homeScore: game.homeScore,
+      awayScore: game.awayScore,
+      periods: game.periods,
+      periodMinutes: game.periodMinutes,
+      home: sideOf(game.homeEntryId, game.homeOpponentId),
+      away: sideOf(game.awayEntryId, game.awayOpponentId),
+      venue: { id: game.venueId, name: venuesById.get(game.venueId)?.name ?? "" },
+      championship: championship
+        ? {
+            name: championship.name,
+            isFriendly: championship.isFriendly,
+            periods: championship.periods,
+            periodMinutes: championship.periodMinutes,
+            logoUrl: photoUrl(championship.logoPhotoId),
+          }
+        : null,
+      teams,
+      isMainTeam: mainFootballTeamId !== null && teams.some((team) => team.id === mainFootballTeamId),
+    };
+  });
 
-    return rows.map((row) => {
-      const [year, month, day] = row.date.split("-").map(Number);
-      return {
-        id: row.id,
-        title: row.title,
-        day: String(day).padStart(2, "0"),
-        month: MONTHS[month - 1] ?? "",
-        year: String(year),
-        rawDate: row.date,
-        rawEndDate: row.endDate,
-        startTime: row.startTime,
-        endTime: row.endTime,
-        location: row.location,
-        teams: teamsByEvent.get(row.id) ?? [],
-        href: eventPath(row.id, row.title),
-        // A multi-day event is current until its last day is over.
-        isPast: (row.endDate ?? row.date) < todayKey,
-      };
-    });
-  } catch {
-    return [];
-  }
-});
+  const events: ClubEvent[] = eventRows.sort(byDateAndStart).map((event) => ({
+    id: event.id,
+    title: event.title,
+    date: event.date,
+    startTime: event.startTime,
+    endDate: event.endDate,
+    endTime: event.endTime,
+    venue: { id: event.venueId, name: venuesById.get(event.venueId)?.name ?? "" },
+    teams: teamsOf(teamIdsByEvent.get(event.id) ?? []),
+  }));
+
+  return { games, events, teams: clubTeams };
+}
+
+/** The same, read once per server render. Server-only: never import this from a "use client" component. */
+export const getClubSchedule = cache(loadClubSchedule);

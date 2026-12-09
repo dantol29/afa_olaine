@@ -4,7 +4,8 @@ import { TeamLogo } from "./team-logo";
 import { colorFor, initialsFor, MONTHS, type Team, type UpcomingGame } from "@/lib/games";
 import { yearUnlessCurrent } from "@/lib/date-display";
 
-export type MatchCardGame = UpcomingGame & { homeScore?: number | null; awayScore?: number | null };
+/** `isTechnical`: a technical result, its score awarded; the card marks it "tehn." (plan §5.3). */
+export type MatchCardGame = UpcomingGame & { homeScore?: number | null; awayScore?: number | null; isTechnical?: boolean };
 
 function dateLabel(game: UpcomingGame) {
   const month = MONTHS.indexOf(game.month) + 1;
@@ -62,7 +63,10 @@ export function MatchCard({
           <h3 className={`mt-5 max-w-[520px] font-heading font-semibold uppercase leading-[0.98] ${compact ? "text-[24px] sm:text-[28px]" : "text-[24px] sm:text-[30px] xl:text-[36px]"}`}>
             {game.home.name}<br />{game.away.name}
           </h3>
-          <p className="mt-4 font-sans text-[15px] font-semibold text-white sm:text-base">{dateLabel(game)}</p>
+          <p className="mt-4 font-sans text-[15px] font-semibold text-white sm:text-base">
+            {dateLabel(game)}
+            {game.isTechnical && <abbr title="Tehniskais rezultāts" className="ml-2 font-normal text-white/65 no-underline">tehn.</abbr>}
+          </p>
           <p className="mt-1 max-w-md font-sans text-sm text-white/80">{game.venue}</p>
         </div>
       </div>

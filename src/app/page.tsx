@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { NewsCards } from "@/components/news-grid";
 import { Suspense } from "react";
 
+import { LeagueStandingsSection } from "@/components/league-standings-section";
 import { SiteHero } from "@/components/site-hero";
 import { SiteEnding } from "@/components/site-ending";
 import { SponsorsTicker } from "@/components/sponsors-ticker";
@@ -9,6 +10,7 @@ import { TeamSection } from "@/components/team-section";
 import { AfaOlaineTvSection } from "@/components/afa-olaine-tv-section";
 import { TiktokVideosRail } from "@/components/tiktok-videos-rail";
 import { getArticles } from "@/lib/jaunumi-server";
+import { UpcomingGamesSection } from "@/components/upcoming-games-section";
 import { StructuredData } from "@/components/structured-data";
 import { getHomepagePhoto } from "@/lib/site-settings";
 import { getSiteUrl } from "@/lib/site-url";
@@ -43,7 +45,14 @@ export default async function HomePage() {
         </section>
       )}
       <SponsorsTicker />
-      {/* The games blocks (upcoming games and results, league table) return here with the games pages. */}
+      <div className="relative z-0">
+        <Suspense fallback={<div aria-label="Ielādē spēles" className="min-h-[1360px] md:min-h-[980px] xl:min-h-[680px]" />}>
+          <UpcomingGamesSection />
+        </Suspense>
+      </div>
+      <Suspense fallback={<div aria-label="Ielādē līgas tabulu" className="min-h-[420px]" />}>
+        <LeagueStandingsSection />
+      </Suspense>
       <Suspense fallback={<div aria-label="Ielādē komandu" className="min-h-[640px]" />}>
         <TeamSection />
       </Suspense>

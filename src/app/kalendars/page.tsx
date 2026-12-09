@@ -5,10 +5,9 @@ import { SiteEnding } from "@/components/site-ending";
 import { SiteHeader } from "@/components/site-header";
 import { PublicCalendar } from "@/components/public-calendar";
 import { toDateKey } from "@/lib/calendar";
-import { TRAINING_DATE_PARAM, TRAINING_TEAM_PARAM } from "@/lib/training-filters";
-
-import { getScheduleCardEntries, getEventBorderStripe } from "@/lib/schedule-server";
-import { firstSearchParam, type SearchParamValue } from "@/lib/url-state";
+import { CALENDAR_DATE_PARAM } from "@/lib/schedule";
+import { getEventBorderStripe, getScheduleCards } from "@/lib/schedule-server";
+import { TEAM_FILTER_PARAM, firstSearchParam, type SearchParamValue } from "@/lib/url-state";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +19,8 @@ export const metadata = pageMetadata({
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<Record<string, SearchParamValue>> }) {
   const params = await searchParams;
-  const [entries, eventBorderStripe] = await Promise.all([getScheduleCardEntries(), getEventBorderStripe()]);
+  const now = new Date();
+  const [{ entries, teams }, eventBorderStripe] = await Promise.all([getScheduleCards(now), getEventBorderStripe()]);
 
   return (
     <main className="min-h-screen bg-[#050505] text-white">
@@ -28,10 +28,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <InnerPageHero title="Kalendārs" id="calendar-page-title" />
       <PublicCalendar
         entries={entries}
+        teams={teams}
         eventBorderStripe={eventBorderStripe}
-        todayKey={toDateKey(new Date())}
-        initialTeam={firstSearchParam(params[TRAINING_TEAM_PARAM]) ?? null}
-        initialDate={firstSearchParam(params[TRAINING_DATE_PARAM]) ?? null}
+        todayKey={toDateKey(now)}
+        initialTeam={firstSearchParam(params[TEAM_FILTER_PARAM]) ?? null}
+        initialDate={firstSearchParam(params[CALENDAR_DATE_PARAM]) ?? null}
       />
       <SiteEnding />
     </main>

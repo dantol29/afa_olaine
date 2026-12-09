@@ -14,7 +14,8 @@ export function isEndAfterStart(startTime: string, endTime: string): boolean {
   return start !== null && end !== null && end > start;
 }
 
-/** Adds minutes to a "HH:MM" time but stops at 23:59, never wrapping past midnight. */
+/** Adds minutes to a "HH:MM" time but stops at 23:59, never wrapping past midnight. For a one-day event's suggested
+ *  end only: a game's end comes from rules/time gameEnd, which does run past midnight (required change 1). */
 export function addMinutesWithinDay(time: string, minutes: number): string {
   const start = toMinutes(time) ?? 0;
   const total = Math.min(start + minutes, MINUTES_PER_DAY - 1);

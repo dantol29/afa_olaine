@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { before, describe, test } from "node:test";
+import { before, describe, test, type TestContext } from "node:test";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
 import { loadLeagueStandingsForDisplay } from "@/lib/league-standings-server";
@@ -68,5 +68,60 @@ describe("league tables", () => {
     assert.ok(league.standings.some((row) => row.logo !== null));
     assert.deepEqual(await snapshotAllRows(), before);
     assert.deepEqual(before.audit_log, []);
+  });
+});
+
+// Required change 4: our row is found by the entry's LFF number and name variants, in whichever group's table it is;
+// never by the word "Olaine", and with no stand-in table when it is not found.
+describe("our table and row (required change 4)", () => {
+  const OUR_NUMBER = "13841";
+  /** The first group gets another club called "FK Olaine"; a reading by the word "Olaine" would take its table. */
+  const twoOlaines = page.replaceAll('href="/klubi/bfc-daugavpils-2-11945/', 'href="/klubi/fk-olaine-99999/').replaceAll(">BFC Daugavpils-2<", ">FK Olaine<");
+  /** Our club as the page spells it, unlike the entry's name. */
+  const respelled = (html: string) => html.replaceAll(">AFA Olaine<", ">AFA Olaine / Parauga<");
+
+  async function addAlias(t: TestContext, values: { kind: "name" | "external_id"; sourceType: string | null; value: string }) {
+    const [alias] = await db.insert(schema.entryAliases).values({ ownerId: data.entries.first, ...values, ...at }).returning();
+    t.after(() => db.delete(schema.entryAliases).where(eq(schema.entryAliases.id, alias.id)));
+  }
+
+  const marked = (rows: { pos: number; team: string; isOurs: boolean }[]) => rows.filter((row) => row.isOurs).map((row) => [row.pos, row.team]);
+
+  test("two groups with AFA and FK Olaine: the entry's number picks its group's table and its row", async (t) => {
+    await addAlias(t, { kind: "external_id", sourceType: "lff", value: OUR_NUMBER });
+    mockFetch(t, respelled(twoOlaines));
+    const [league] = await loadLeagueStandingsForDisplay();
+    assert.deepEqual(league.standings.map((row) => row.team), ["FK Liepāja-2 / LFS", "FK Ķekava / Auda", "AFA Olaine / Parauga", "FK Iecava"]);
+    assert.deepEqual(marked(league.standings), [[7, "AFA Olaine / Parauga"]]);
+  });
+
+  test("a name variant of the entry finds the row when the link carries no number", async (t) => {
+    await addAlias(t, { kind: "name", sourceType: null, value: "AFA Olaine / Parauga" });
+    mockFetch(t, respelled(twoOlaines).replaceAll(`/klubi/afa-olaine-${OUR_NUMBER}/`, "/klubi/afa-olaine/"));
+    const [league] = await loadLeagueStandingsForDisplay();
+    assert.deepEqual(marked(league.standings), [[7, "AFA Olaine / Parauga"]]);
+  });
+
+  test("two of our entries in one group share the club number; the name tells them apart", async (t) => {
+    await addAlias(t, { kind: "external_id", sourceType: "lff", value: OUR_NUMBER });
+    // The group's last row becomes our second entry, under the same club number.
+    mockFetch(t, page.replaceAll('href="/klubi/fk-iecava-36432/', `href="/klubi/afa-olaine-${OUR_NUMBER}/`).replaceAll(">FK Iecava<", ">AFA Olaine-2<"));
+    const [league] = await loadLeagueStandingsForDisplay();
+    assert.deepEqual(marked(league.standings), [[7, "AFA Olaine"]]);
+  });
+
+  test("no row of ours (neither the number nor a name): no table, not another group's", async (t) => {
+    mockFetch(t, respelled(twoOlaines));
+    const leagues = await loadLeagueStandingsForDisplay();
+    assert.deepEqual(leagues.map((league) => [league.label, league.standings.length]), [["Parauga līga U15", 0]]);
+  });
+
+  test("no table link: no table block at all", async (t) => {
+    const links = await db.select().from(schema.sourceLinks).where(eq(schema.sourceLinks.name, "standings"));
+    await db.delete(schema.sourceLinks).where(eq(schema.sourceLinks.name, "standings"));
+    t.after(() => db.insert(schema.sourceLinks).values(links));
+    const calls = mockFetch(t, page);
+    assert.deepEqual(await loadLeagueStandingsForDisplay(), []);
+    assert.equal(calls.length, 0);
   });
 });

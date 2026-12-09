@@ -1,11 +1,11 @@
 import { ScheduleCard } from "./games-tabs";
 import { pickHomeEntries, splitSchedule } from "@/lib/schedule";
-import { getEventBorderStripe, getScheduleCardEntries } from "@/lib/schedule-server";
+import { getEventBorderStripe, getScheduleCards } from "@/lib/schedule-server";
 
 const HOME_CARD_COUNT = 3;
 
 export async function UpcomingGamesSection() {
-  const [schedule, eventBorderStripe] = await Promise.all([getScheduleCardEntries(), getEventBorderStripe()]);
+  const [{ entries: schedule }, eventBorderStripe] = await Promise.all([getScheduleCards(new Date()), getEventBorderStripe()]);
   const { upcoming, past } = splitSchedule(schedule);
   // With nothing planned, the block shows the latest results instead; events have no result, so only games.
   const entries = upcoming.length > 0

@@ -4,10 +4,12 @@ import { describe, test } from "node:test";
 import {
   buildSchedule,
   filterScheduleByTeam,
+  parseScheduleTeamParam,
   pickHomeEntries,
   scheduleTeamOptions,
   splitSchedule,
   type ScheduleEvent,
+  type ScheduleFilterTeam,
   type ScheduleGameFields,
 } from "@/lib/schedule";
 
@@ -15,9 +17,20 @@ const MAIN = { id: 1, name: "2. liga", sort: 2 };
 const WU8 = { id: 7, name: "WU8", sort: 0 };
 const U10 = { id: 9, name: "U10", sort: 1 };
 
-function game(id: number, rawDate: string, time: string, team: typeof MAIN, isPast = false): ScheduleGameFields {
-  return { id, rawDate, time, teamId: team.id, teamName: team.name, teamSort: team.sort, isMainTeam: team === MAIN, isPast };
+/** An array gives a game of several teams (both of our entries, or an entry linked to several teams); null, a game of
+ *  an entry without teams. */
+function game(id: number, rawDate: string, time: string, team: typeof MAIN | (typeof MAIN)[] | null, isPast = false): ScheduleGameFields {
+  const teams = team === null ? [] : Array.isArray(team) ? team : [team];
+  return { id, rawDate, time, teams, isMainTeam: teams.includes(MAIN), isPast };
 }
+
+/** The club's teams as the server gives them: by sport, then in the admin team order. */
+const CLUB_TEAMS: ScheduleFilterTeam[] = [
+  { ...WU8, sport: "Futbols", isActive: true },
+  { ...U10, sport: "Futbols", isActive: true },
+  { ...MAIN, sport: "Futbols", isActive: true },
+];
+const options = (list: readonly ScheduleFilterTeam[]) => list.map((team) => ({ id: team.id, name: team.name }));
 
 /** `null` is an event of no team; an array gives an event of several teams. */
 function event(id: number, rawDate: string, startTime: string, team: typeof MAIN | (typeof MAIN)[] | null, isPast = false): ScheduleEvent {
@@ -77,7 +90,14 @@ describe("filterScheduleByTeam", () => {
     assert.deepEqual(keys(filterScheduleByTeam(shared, WU8.id)), ["event-3"]);
     assert.deepEqual(keys(filterScheduleByTeam(shared, U10.id)), ["event-3"]);
     assert.deepEqual(keys(filterScheduleByTeam(shared, MAIN.id)), []);
-    assert.deepEqual(scheduleTeamOptions(shared), [{ id: 7, name: "WU8" }, { id: 9, name: "U10" }]);
+    assert.deepEqual(options(scheduleTeamOptions(shared, CLUB_TEAMS)), [{ id: 7, name: "WU8" }, { id: 9, name: "U10" }]);
+  });
+
+  test("shows a game of several teams under each of them, and a game of no team only without a team chosen", () => {
+    const games = buildSchedule([game(5, "2026-12-05", "12:00", [U10, MAIN]), game(6, "2026-12-06", "12:00", null)], []);
+    assert.deepEqual(keys(filterScheduleByTeam(games, U10.id)), ["game-5"]);
+    assert.deepEqual(keys(filterScheduleByTeam(games, MAIN.id)), ["game-5"]);
+    assert.deepEqual(keys(filterScheduleByTeam(games, null)), ["game-5", "game-6"]);
   });
 });
 
@@ -87,7 +107,29 @@ describe("scheduleTeamOptions", () => {
       [game(1, "2026-12-01", "12:00", MAIN), game(2, "2026-12-02", "12:00", U10), game(3, "2026-12-09", "12:00", MAIN)],
       [event(1, "2026-12-03", "12:00", WU8), event(2, "2026-12-04", "12:00", null)],
     );
-    assert.deepEqual(scheduleTeamOptions(entries), [{ id: 7, name: "WU8" }, { id: 9, name: "U10" }, { id: 1, name: "2. liga" }]);
+    assert.deepEqual(options(scheduleTeamOptions(entries, CLUB_TEAMS)), [{ id: 7, name: "WU8" }, { id: 9, name: "U10" }, { id: 1, name: "2. liga" }]);
+  });
+
+  // Plan §6: two U15 of different sports and a game of two of our entries.
+  test("tells apart two teams of one name in two sports by id, each with its sport", () => {
+    const footballU15 = { id: 20, name: "U15", sort: 1 };
+    const futsalU15 = { id: 30, name: "U15", sort: 0 };
+    const teams: ScheduleFilterTeam[] = [{ ...footballU15, sport: "Futbols", isActive: true }, { ...futsalU15, sport: "Futzāls", isActive: true }];
+    const entries = buildSchedule([game(1, "2026-12-01", "12:00", [footballU15]), game(2, "2026-12-02", "12:00", futsalU15)], []);
+    assert.deepEqual(scheduleTeamOptions(entries, teams).map((team) => [team.id, team.name, team.sport]), [[20, "U15", "Futbols"], [30, "U15", "Futzāls"]]);
+    assert.deepEqual(keys(filterScheduleByTeam(entries, footballU15.id)), ["game-1"]);
+    assert.deepEqual(keys(filterScheduleByTeam(entries, futsalU15.id)), ["game-2"]);
+  });
+
+  test("does not list an inactive team, but its id in the address is accepted and filters (plan §5.1)", () => {
+    const former = { id: 40, name: "U17", sort: 3 };
+    const teams: ScheduleFilterTeam[] = [...CLUB_TEAMS, { ...former, sport: "Futbols", isActive: false }];
+    const entries = buildSchedule([game(1, "2026-12-01", "12:00", former), game(2, "2026-12-02", "12:00", U10)], []);
+    assert.deepEqual(options(scheduleTeamOptions(entries, teams)), [{ id: 9, name: "U10" }]);
+    assert.equal(parseScheduleTeamParam("40", teams), 40);
+    assert.deepEqual(keys(filterScheduleByTeam(entries, parseScheduleTeamParam("40", teams))), ["game-1"]);
+    assert.equal(parseScheduleTeamParam("41", teams), null);
+    assert.equal(parseScheduleTeamParam("4x", teams), null);
   });
 });
 

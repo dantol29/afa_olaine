@@ -10,6 +10,8 @@ export type PlannedEntry = {
   eventType: CalendarEvent["eventType"];
   title: string;
   location: string;
+  /** The venue record once picked: the planned entry's venue clashes are decided by it. */
+  venueId?: number | null;
   /** "YYYY-MM-DD"; empty while not picked. */
   date: string;
   /** The last day of a multi-day event, when it is not `date`. */
@@ -17,7 +19,7 @@ export type PlannedEntry = {
   /** "HH:MM"; empty while not picked. */
   startTime: string;
   endTime: string;
-  /** The calendar uid of the entry being edited ("training-12"), hidden so it is not drawn twice. */
+  /** The calendar uid of the entry being edited ("event-12"), hidden so it is not drawn twice. */
   editedUid?: string;
 };
 
@@ -40,6 +42,7 @@ export function plannedCalendarEvent(entry: PlannedEntry): CalendarEvent | null 
     uid: PLANNED_UID,
     title: entry.title || "Jaunais ieraksts",
     location: entry.location || null,
+    venueId: entry.venueId ?? null,
     allDay: false,
     start,
     end,
@@ -52,5 +55,6 @@ export function plannedCalendarEvent(entry: PlannedEntry): CalendarEvent | null 
     eventType: entry.eventType,
     team: null,
     teams: [],
+    teamIds: [],
   };
 }

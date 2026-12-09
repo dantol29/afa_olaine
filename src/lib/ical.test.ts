@@ -9,7 +9,7 @@ describe("icalTime and escapeText", () => {
   });
 
   test("escapes backslashes, semicolons, commas and line breaks", () => {
-    assert.equal(escapeText("A, B; C\\D\nE"), "A\\, B\; C\\\\D\\nE");
+    assert.equal(escapeText("A, B; C\\D\nE"), "A\\, B\\; C\\\\D\\nE");
   });
 });
 

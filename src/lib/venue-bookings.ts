@@ -8,7 +8,7 @@ function noonUtc(dateKey: string) {
   return new Date(`${dateKey}T12:00:00Z`);
 }
 
-/** The club's games, trainings and events from `from` to `to` (Riga dates, inclusive), for the venue clash checks. */
+/** The club's shown games and events from `from` to `to` (Riga dates, inclusive), for the venue clash checks. */
 export async function loadVenueBookings(from: string, to: string): Promise<VenueBooking[]> {
   return (await getScheduleForRange(noonUtc(from), noonUtc(to))).map(toVenueBooking);
 }

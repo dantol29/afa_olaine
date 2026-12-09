@@ -4,9 +4,8 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useState } from "react";
 
 import { ScheduleCard, type ScheduleCardEntry } from "./games-tabs";
-import { filterScheduleByTeam, scheduleTeamOptions } from "@/lib/schedule";
-import { parseDateKeyParam, parseTeamIdParam, TRAINING_DATE_PARAM, TRAINING_TEAM_PARAM } from "@/lib/training-filters";
-import { replaceSearchParam } from "@/lib/url-state";
+import { CALENDAR_DATE_PARAM, filterScheduleByTeam, parseDateKeyParam, parseScheduleTeamParam, scheduleTeamOptions, type ScheduleFilterTeam } from "@/lib/schedule";
+import { TEAM_FILTER_PARAM, replaceSearchParam } from "@/lib/url-state";
 import { TeamFilterSelect } from "@/components/team-filter-select";
 import { yearUnlessCurrent } from "@/lib/date-display";
 import { useUrlParam } from "@/lib/use-url-param";
@@ -58,16 +57,19 @@ function overlaps(entry: ScheduleCardEntry, from: string, to: string) {
   return entry.event.rawDate <= to && (entry.event.rawEndDate ?? entry.event.rawDate) >= from;
 }
 
-export function PublicCalendar({ entries, todayKey, initialTeam, initialDate, eventBorderStripe }: {
+/** `teams` are all of the club's teams: an inactive one is not offered in the list, but its link still filters. */
+export function PublicCalendar({ entries, teams, todayKey, initialTeam, initialDate, eventBorderStripe }: {
   entries: ScheduleCardEntry[];
+  teams: ScheduleFilterTeam[];
   todayKey: string;
   initialTeam: string | null;
   initialDate: string | null;
   eventBorderStripe: string;
 }) {
-  const teamOptions = scheduleTeamOptions(entries);
-  const teamId = parseTeamIdParam(useUrlParam(TRAINING_TEAM_PARAM, initialTeam), teamOptions);
-  const selectedDate = parseDateKeyParam(useUrlParam(TRAINING_DATE_PARAM, initialDate));
+  const teamOptions = scheduleTeamOptions(entries, teams);
+  const teamId = parseScheduleTeamParam(useUrlParam(TEAM_FILTER_PARAM, initialTeam), teams);
+  const teamName = teams.find((team) => team.id === teamId)?.name;
+  const selectedDate = parseDateKeyParam(useUrlParam(CALENDAR_DATE_PARAM, initialDate));
   const [browsedMonth, setBrowsedMonth] = useState<Date | null>(null);
   const filtered = filterScheduleByTeam(entries, teamId);
   const visibleMonth = selectedDate ? monthStart(dateFromKey(selectedDate)) : browsedMonth ?? monthStart(dateFromKey(todayKey));
@@ -76,25 +78,25 @@ export function PublicCalendar({ entries, todayKey, initialTeam, initialDate, ev
 
   function selectTeam(nextTeamId: number | null) {
     setBrowsedMonth(null);
-    replaceSearchParam(TRAINING_DATE_PARAM, null);
-    replaceSearchParam(TRAINING_TEAM_PARAM, nextTeamId === null ? null : String(nextTeamId));
+    replaceSearchParam(CALENDAR_DATE_PARAM, null);
+    replaceSearchParam(TEAM_FILTER_PARAM, nextTeamId === null ? null : String(nextTeamId));
   }
 
   function navigateMonth(amount: number) {
     setBrowsedMonth(changeMonth(visibleMonth, amount));
-    replaceSearchParam(TRAINING_DATE_PARAM, null);
+    replaceSearchParam(CALENDAR_DATE_PARAM, null);
   }
 
   function selectDay(day: Date) {
     setBrowsedMonth(monthStart(day));
-    replaceSearchParam(TRAINING_DATE_PARAM, toggleSelectedDate(selectedDate, dateKey(day)));
+    replaceSearchParam(CALENDAR_DATE_PARAM, toggleSelectedDate(selectedDate, dateKey(day)));
   }
 
   return (
     <section aria-label="Spēļu un pasākumu kalendārs" className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-20 pt-6 text-white md:w-[calc(100%-10rem)] sm:pt-8 xl:pb-28">
-      {teamOptions.length > 0 && (
+      {(teamOptions.length > 0 || teamName) && (
         <div className="mb-8 sm:mb-10 sm:w-fit sm:max-w-full">
-          <TeamFilterSelect teamOptions={teamOptions} teamId={teamId} onChange={selectTeam} />
+          <TeamFilterSelect teamOptions={teamOptions} teamId={teamId} selectedName={teamName} onChange={selectTeam} />
         </div>
       )}
 

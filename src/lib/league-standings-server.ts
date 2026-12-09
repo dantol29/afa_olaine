@@ -3,16 +3,25 @@ import { cache } from "react";
 import { eq, inArray } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { entries, entryTeams, sourceLinks, sources, sports } from "@/db/schema";
+import { entries, entryAliases, entryTeams, sourceLinks, sources, sports } from "@/db/schema";
 import { loadHomeChampionship } from "@/lib/home-championship-server";
 import { HOME_SPORT_KEY, homeStandingsLink } from "@/lib/rules/home-championship";
+import { homeStandingsTable, type StandingsRead } from "@/lib/rules/standings-row";
 import { getStandings, type StandingRow } from "@/lib/standings";
 
 // The homepage's league table: the main championship's table page (rules/home-championship), read live each time it
 // is shown. Showing it only reads: it never writes club logos or anything else to the database (plan §7, required
-// change 3). No link, no table; a page that cannot be read shows the table empty. There is no stand-in table.
+// change 3). Of all the tables on the page, ours is the one with our entry's row, found by the entry's LFF number and
+// name variants (rules/standings-row, required change 4). No link, a failed read or no row of ours leave the table
+// empty, and the homepage block then hides itself. There is no stand-in table.
 
-type LeagueStandings = { label: string; standings: StandingRow[]; url: string; logoUrl?: string | null; isMainLeague?: boolean };
+/** The LFF source type: club numbers in entry_aliases are kept per source type. */
+const LFF_SOURCE_TYPE = "lff";
+
+/** `isOurs` marks our entry's row, which the homepage highlights and scrolls to. */
+export type LeagueStandingRow = StandingRow & { isOurs: boolean };
+
+type LeagueStandings = { label: string; standings: LeagueStandingRow[]; url: string; logoUrl?: string | null; isMainLeague?: boolean };
 
 function withDevelopmentTestLeagues(leagues: LeagueStandings[]): LeagueStandings[] {
   if (process.env.NODE_ENV !== "development" || leagues.length === 0) return leagues;
@@ -56,12 +65,23 @@ export async function loadLeagueStandingsForDisplay(): Promise<LeagueStandings[]
   });
   if (!link) return [];
 
-  let standings: StandingRow[] = [];
+  const [[entry], aliases] = await Promise.all([
+    db.select({ name: entries.name }).from(entries).where(eq(entries.id, link.entryId)),
+    db.select({ kind: entryAliases.kind, sourceType: entryAliases.sourceType, value: entryAliases.value }).from(entryAliases).where(eq(entryAliases.ownerId, link.entryId)),
+  ]);
+  let tables: StandingRow[][] = [];
+  let read: StandingsRead<{ name: string; clubNumber: string | null }> = { ok: false };
   try {
-    standings = await getStandings(link.url);
+    tables = await getStandings(link.url);
+    // The rule compares a row's `name`; the parsed row calls it `team`, as the cards do.
+    read = { ok: true, tables: tables.map((table) => table.map((row) => ({ name: row.team, clubNumber: row.clubNumber }))) };
   } catch {
-    // Shown as an empty table: the homepage block then hides itself.
+    // A failed read: no table, the homepage block then hides itself.
   }
+  const ours = entry ? homeStandingsTable(link, read, { name: entry.name, aliases }, LFF_SOURCE_TYPE) : null;
+  const standings: LeagueStandingRow[] = ours
+    ? tables[ours.tableIndex].map((row, rowIndex) => ({ ...row, isOurs: rowIndex === ours.rowIndex }))
+    : [];
   return withDevelopmentTestLeagues([{ label: home.name, standings, url: link.url, logoUrl: home.logoUrl, isMainLeague: true }]);
 }
 
