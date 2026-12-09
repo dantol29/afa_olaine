@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local work copies (old builds, databases) and the bundled translation script are not project sources.
+    ".local/**",
+    "dist/**",
   ]),
 ]);
 

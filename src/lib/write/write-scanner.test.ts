@@ -7,11 +7,9 @@ import { describe, test } from "node:test";
 // "Nothing bypasses the audit log", checked on the source text: a database write anywhere in src/ outside the two
 // write modules is an offender. The behavioural side (what the modules log) is in audit-write.test.ts.
 //
-// STRICT_SCAN is off while the old admin actions, the sync and the background routes still write directly; they
-// move onto the write layer task by task, and the last of them turns it on (then every offender fails). Until then
-// the scan is a ratchet: a file not in KNOWN_OFFENDERS fails, so no new direct write can appear, and the list
-// below is the visible baseline of what is left.
-const STRICT_SCAN = false;
+// Strict since every site write moved onto the write layer: any file outside the two modules that writes to the
+// database fails the suite. KNOWN_OFFENDERS stays empty; it exists so a future temporary exception is visible here.
+const STRICT_SCAN = true;
 
 const SOURCE_ROOT = path.join(process.cwd(), "src");
 const ALLOWED_WRITERS = ["lib/write/audit-write.ts", "lib/write/service-write.ts"];
