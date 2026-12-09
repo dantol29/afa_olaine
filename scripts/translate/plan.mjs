@@ -7,6 +7,7 @@
 // job's rows are not carried over (product plan §8 "Не переносится").
 
 import { parseClubPageMediaStrict } from "../../src/lib/club-page-media.ts";
+import { findOldLinks, findOwnerItems } from "./lists.mjs";
 import { NO_MAIN_TEAM, SPORTS } from "./questions.mjs";
 
 /** The sports of schema 1.0.0, in their fixed order; their names are what the site shows. */
@@ -274,13 +275,18 @@ export function planTranslation(database, answersFile, { now, audit = {} }) {
   rows.polls = all("SELECT * FROM polls ORDER BY id");
   rows.poll_options = all("SELECT * FROM poll_options ORDER BY id");
   rows.admin_login_limits = all("SELECT * FROM admin_login_limits ORDER BY key");
-  rows.audit_log = [{ id: 1, created_at: now, ...MIGRATION_AUDIT, actor_source_id: null, before_json: null, after_json: JSON.stringify({ schema: "1.0.0", from: "0.1.5", ...audit, losses }) }];
+  const pairs = (map) => [...map.entries()];
+  const numberPairs = { teams: pairs(teamPairs), players: pairs(playerPairs), coaches: pairs(staffPairs) };
+  const lists = { ...findOwnerItems(database), oldLinks: findOldLinks(rows, numberPairs) };
+  rows.audit_log = [{
+    id: 1, created_at: now, ...MIGRATION_AUDIT, actor_source_id: null, before_json: null,
+    after_json: JSON.stringify({ schema: "1.0.0", from: "0.1.5", ...audit, pairs: numberPairs, losses, lists }),
+  }];
 
   // Counters of tables that keep their numbers: at least the old counter, even when the last records were deleted.
   const sequence = new Map(all("SELECT name, seq FROM sqlite_sequence").map((row) => [row.name, row.seq]));
   const counters = Object.fromEntries(KEPT_NUMBERS.map((name) => [name, Math.max(sequence.get(name) ?? 0, ...(rows[name] ?? []).map((row) => row.id))]));
 
   if (problems.length > 0) throw new PlanRefused(problems);
-  const pairs = (map) => [...map.entries()];
-  return { rows, counters, pairs: { teams: pairs(teamPairs), players: pairs(playerPairs), coaches: pairs(staffPairs) }, losses };
+  return { rows, counters, pairs: numberPairs, losses, lists };
 }

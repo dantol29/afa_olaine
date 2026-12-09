@@ -11,6 +11,10 @@
 //             (plan.mjs → write.mjs), the reconciliation (reconcile.mjs) and the version mark; any failure rolls back
 //             and leaves the old database as it was. The report (pairs of numbers, losses for the owner) is written
 //             after the commit; its losses are also kept in the migration's journal row.
+//   pre-snapshot --role test|local --database <file> (--decisions <file> | --decisions-out <file>) [--test-host <host>]
+//             Reads a translated database only. Refuses while a manual game or a league emblem from the migration's
+//             lists has no decision in the owner's decisions file that the database confirms, or while any text
+//             still holds the test site's address. --decisions-out writes the decisions file to fill in.
 //
 // Prints a JSON report; exit code 0 when everything checks out, 1 when refused.
 
@@ -30,16 +34,18 @@ import { buildReference, summariseReference } from "./reference.mjs";
 import { answersTemplate, buildQuestions, findAnswerProblems } from "./questions.mjs";
 import { findCopyOfTarget, outputProblem, resolveTarget } from "./safety.mjs";
 import { describeSchema } from "./schema-source.mjs";
+import { decisionsTemplate, DEFAULT_TEST_HOST, findDecisionProblems, findOldLinks, findTestAddress } from "./lists.mjs";
+import { MIGRATION_AUDIT } from "./plan.mjs";
 import { abandonTranslation, applyTranslation, beginTranslation, commitTranslation } from "./write.mjs";
 
-export const COMMANDS = Object.freeze(["check", "translate"]);
+export const COMMANDS = Object.freeze(["check", "translate", "pre-snapshot"]);
 
-function readAnswers(file) {
-  if (!existsSync(file)) throw new Refused([`No answers file at ${file}.`]);
+function readJsonFile(file, what) {
+  if (!existsSync(file)) throw new Refused([`No ${what} file at ${file}.`]);
   try {
     return JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    throw new Refused([`The answers file ${file} is not valid JSON: ${error.message}`]);
+    throw new Refused([`The ${what} file ${file} is not valid JSON: ${error.message}`]);
   }
 }
 
@@ -62,7 +68,7 @@ function checkDatabase(handle, { paths, target, answers, cwd, command }) {
   let answersFile = null;
   if (answers) {
     const file = path.resolve(cwd, answers);
-    answersFile = readAnswers(file);
+    answersFile = readJsonFile(file, "answers");
     const problems = findAnswerProblems(questions, answersFile);
     if (problems.length > 0) throw new Refused([`The answers in ${file} do not apply to this database:`, ...problems]);
     report.answers = { file, sha256: sha256(file) };
@@ -96,7 +102,7 @@ function translate(target, context, { now, hooks }) {
     committed = true;
     report.translated = {
       tables: Object.fromEntries(Object.entries(plan.rows).map(([table, rows]) => [table, rows.length])),
-      counters: plan.counters, pairs: plan.pairs, losses: plan.losses,
+      counters: plan.counters, pairs: plan.pairs, losses: plan.losses, lists: plan.lists,
     };
     return report;
   } catch (error) {
@@ -112,19 +118,67 @@ function translate(target, context, { now, hooks }) {
 /** A failure after the commit: the database is translated, only the report is missing. */
 export class TranslatedButIncomplete extends Error {}
 
+/** The migration's journal row of a translated database: its number pairs, losses and lists. */
+function readMigration(handle) {
+  const version = handle.prepare("PRAGMA user_version").get().user_version;
+  if (version !== SCHEMA_VERSION) throw new Refused([`The database has version mark ${version}, not ${SCHEMA_VERSION}: translate it first.`]);
+  const row = handle.prepare("SELECT after_json FROM audit_log WHERE actor = ? AND table_name = ? AND record_key = ? ORDER BY id LIMIT 1")
+    .get(MIGRATION_AUDIT.actor, MIGRATION_AUDIT.table_name, MIGRATION_AUDIT.record_key);
+  if (!row) throw new Refused(["The database has no journal row of the migration to 1.0.0, so its lists are unknown."]);
+  return JSON.parse(row.after_json);
+}
+
+/** The check before the snapshot for production (technical plan 4.1а). Reads only. */
+function preSnapshot(target, { paths, decisions, decisionsOut, testHost, cwd }) {
+  const handle = new DatabaseSync(target, { readOnly: true });
+  try {
+    const migration = readMigration(handle);
+    const report = {
+      command: "pre-snapshot", role: paths.role, database: { path: target, size: statSync(target).size, sha256: sha256(target) },
+      lists: { manualGames: migration.lists.manualGames, emblems: migration.lists.emblems },
+    };
+    if (decisionsOut) {
+      writeFileSync(path.resolve(cwd, decisionsOut), `${JSON.stringify(decisionsTemplate(migration.lists), null, 2)}\n`, { flag: "wx" });
+      report.decisionsFile = path.resolve(cwd, decisionsOut);
+      return report;
+    }
+    // Links to old addresses are the owner's to fix by hand; the check lists them, it does not refuse on them. Player
+    // and coach links are found anew; team links keep their shape with a new number, so the translation's list is
+    // repeated for the owner to check by eye.
+    const tables = ["articles", "events", "club_pages", "club_page_actions", "site_settings", "sports", "staff", "partners"];
+    const rows = Object.fromEntries(tables.map((table) => [table, handle.prepare(`SELECT * FROM "${table}"`).all()]));
+    report.oldLinksLeft = findOldLinks(rows, migration.pairs, { rescanOnly: true });
+    report.teamLinksToCheck = migration.lists.oldLinks.filter((link) => link.kind.startsWith("team"));
+    const decisionsFile = readJsonFile(path.resolve(cwd, decisions), "decisions");
+    const problems = [
+      ...findTestAddress(handle, testHost).map((place) => `${place} holds the test site's address ${testHost}.`),
+      ...findDecisionProblems(handle, migration.lists, decisionsFile),
+    ];
+    if (problems.length > 0) throw new Refused(problems);
+    report.decisions = { file: path.resolve(cwd, decisions), sha256: sha256(path.resolve(cwd, decisions)) };
+    return report;
+  } finally {
+    handle.close();
+  }
+}
+
 /**
  * Runs a command. Returns the report; throws Refused when a check fails, with the database unchanged. `check` only
  * reads; `translate` writes the database, then its report (--report-out). Output files are never replaced.
  */
 export function runTranslate({
-  command, role, database, answers, questionsOut, referenceOut, reportOut,
+  command, role, database, answers, questionsOut, referenceOut, reportOut, decisions, decisionsOut, testHost = DEFAULT_TEST_HOST,
   env = process.env, home = os.homedir(), cwd = process.cwd(), now = Date.now(), hooks,
 }) {
   if (!COMMANDS.includes(command)) throw new Refused([`Unknown command "${command}". Use: ${COMMANDS.join(", ")}.`]);
   const { paths, target } = resolveTarget({ role, database, env, home, cwd });
+  if (command === "pre-snapshot" && !decisions && !decisionsOut) {
+    throw new Refused(["The check needs the owner's decisions: --decisions <file> (or --decisions-out <file> to write one to fill in)."]);
+  }
   if (command === "translate" && !answers) throw new Refused(["The translation needs the owner's answers: --answers <file> (product plan §8)."]);
   if (command === "translate" && !reportOut) throw new Refused(["The translation needs a place for its report: --report-out <file>."]);
-  const outputs = (command === "translate" ? [reportOut] : [questionsOut, referenceOut]).filter(Boolean).map((file) => path.resolve(cwd, file));
+  const outputsOf = { translate: [reportOut], check: [questionsOut, referenceOut], "pre-snapshot": [decisionsOut] };
+  const outputs = outputsOf[command].filter(Boolean).map((file) => path.resolve(cwd, file));
   for (const file of outputs) {
     const problem = outputProblem(file, paths) ?? (existsSync(file) ? `${file} already exists; it is never replaced.` : null);
     if (problem) throw new Refused([problem]);
@@ -132,6 +186,7 @@ export function runTranslate({
   const write = (file, content) => writeFileSync(path.resolve(cwd, file), `${JSON.stringify(content, null, 2)}\n`, { flag: "wx" });
   const context = { paths, target, answers, cwd, command };
 
+  if (command === "pre-snapshot") return preSnapshot(target, { paths, decisions, decisionsOut, testHost, cwd });
   if (command === "translate") {
     const report = translate(target, context, { now, hooks });
     try {
@@ -180,9 +235,16 @@ export function main(argv) {
       questionsOut: optionValue(argv, "--questions-out"),
       referenceOut: optionValue(argv, "--reference-out"),
       reportOut: optionValue(argv, "--report-out"),
+      decisions: optionValue(argv, "--decisions"),
+      decisionsOut: optionValue(argv, "--decisions-out"),
+      testHost: optionValue(argv, "--test-host"),
     });
     console.log(JSON.stringify(report, null, 2));
-    if (report.translated) {
+    if (report.command === "pre-snapshot") {
+      console.error(report.decisionsFile
+        ? `Decisions file to fill in: ${report.decisionsFile}. The database was only read.`
+        : `Ready for the snapshot: every list item is decided, no text holds the test site's address; ${report.oldLinksLeft.length} old link(s) left. The database was only read.`);
+    } else if (report.translated) {
       console.error(`Translated to schema 1.0.0 and reconciled; ${report.translated.losses.length} loss(es) for the owner. Report: ${report.reportFile}.`);
     } else {
       console.error(`Checks passed: ${report.questions.length} question(s)${report.answers ? ", answers apply" : ""}, `

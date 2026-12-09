@@ -300,6 +300,11 @@ test("the bundle runs on bare Node from an empty folder, with schema 1.0.0 built
     const handle = new DatabaseSync(site.database, { readOnly: true });
     assert.equal(handle.prepare("PRAGMA user_version").get().user_version, SCHEMA_VERSION);
     handle.close();
+    const decisions = spawnSync(process.execPath, [outfile, "pre-snapshot", "--role", "test", "--database", site.database, "--decisions-out", path.join(site.home, "decisions.json")], {
+      cwd: emptyFolder, env: { HOME: site.home, PATH: process.env.PATH, ...site.env }, encoding: "utf8",
+    });
+    assert.equal(decisions.status, 0, decisions.stderr);
+    assert.equal(JSON.parse(readFileSync(path.join(site.home, "decisions.json"), "utf8")).items.length, 1);
 
     // db-ops is built in too, but its own command line stays off: a bundled run never acts on db-ops arguments.
     const dbOps = spawnSync(process.execPath, [outfile, "backup", "--role", "test"], { cwd: emptyFolder, env: { HOME: site.home, PATH: process.env.PATH, ...site.env }, encoding: "utf8" });
@@ -628,5 +633,108 @@ test("a table whose records were all deleted keeps its counter; the owner's list
     changed.exec("UPDATE club_pages SET updated_at = 1800000000000 WHERE id = 2");
     assert.match(reconcile(changed, { ...context, losses: report.translated.losses }).join(), /club page 2/);
     changed.close();
+  } finally { work.cleanup(); }
+});
+
+test("the translation lists manual games, emblems and old links; the check before the snapshot needs every item decided", () => {
+  const work = localCase("lists");
+  try {
+    const old = new DatabaseSync(work.database);
+    old.exec(`UPDATE articles SET body = '<p><a href="/komanda/speletaji/2">Keeper</a>, <a href="/komanda/treneri/1">coach</a>, '
+      || '<a href="https://afaolaine.lv/kalendars/komanda/3.ics">calendar</a>, <a href="/speles?komanda=2">games</a>, '
+      || '<a href="/komanda/speletaji/99">gone</a>, <a href="https://test.afaolaine.lv/jaunumi/x">draft</a>, '
+      || '<a href="/speles?sezona=2026&amp;komanda=2">season</a>, <a href="/akademija#team-2">U15</a></p>' WHERE id = 8`);
+    old.exec("INSERT INTO games (id, team_id, home_team, away_team, date, start_time, end_time, location, source, created_at) "
+      + "VALUES (3, 2, 'Example U15', 'Example Guests', '2026-11-08', '12:00', '13:00', 'Example Hall', 'manual', 1)");
+    old.close();
+    const answersFile = path.join(work.dir, "answers.json");
+    const answers = JSON.parse(readFileSync(answersFile, "utf8"));
+    answers.questions.find((question) => question.id === "main-team:futsal").answer = 3;
+    writeFileSync(answersFile, JSON.stringify(answers));
+    const report = work.run();
+
+    // Teams 3 and 2 swap numbers (the futsal main team comes second), so the suggested addresses differ from the old ones.
+    assert.deepEqual(report.translated.lists.manualGames, [{
+      key: "manual-game:2", date: "2026-11-08", time: "10:00", home: "Example U15", away: "Example Friends", score: null, place: "Example Hall", team: "Example U15",
+    }, {
+      key: "manual-game:3", date: "2026-11-08", time: "12:00", home: "Example U15", away: "Example Guests", score: null, place: "Example Hall", team: "Example U15",
+    }]);
+    assert.deepEqual(report.translated.lists.emblems, [{ key: "emblem:1", league: "Example League", photo: "/uploads/leagues/emblem.png" }]);
+    assert.deepEqual(report.translated.lists.oldLinks.map((link) => [link.where, link.found, link.useInstead]), [
+      ["article 8 body", "/komanda/speletaji/2", "/speletaji/2"],
+      ["article 8 body", "/komanda/speletaji/99", null],
+      ["article 8 body", "/komanda/treneri/1", "/vadiba/1"],
+      ["article 8 body", "/kalendars/komanda/3.ics", "/kalendars/komanda/2.ics"],
+      ["article 8 body", "?komanda=2", "?komanda=3"],
+      ["article 8 body", "&amp;komanda=2", "?komanda=3"],
+      ["article 8 body", "/akademija#team-2", "/akademija?komanda=3"],
+    ]);
+
+    const check = (options) => runTranslate({ command: "pre-snapshot", role: "local", database: work.database, env: {}, home: work.dir, cwd: projectRoot, ...options });
+    const before = sha256(work.database);
+    const decisionsFile = path.join(work.dir, "decisions.json");
+    assert.throws(() => check({}), /needs the owner's decisions/);
+    check({ decisionsOut: decisionsFile });
+    assert.deepEqual(JSON.parse(readFileSync(decisionsFile, "utf8")).items.map((item) => [item.key, item.decision]), [["manual-game:2", null], ["manual-game:3", null], ["emblem:1", null]]);
+    assert.throws(() => check({ decisionsOut: decisionsFile }), /already exists/);
+
+    // Nothing decided yet, and an article still points at the test site.
+    assert.throws(() => check({ decisions: decisionsFile }), (error) => {
+      assert.deepEqual(error.problems.map((problem) => problem.split(":")[0]), ["article 8 body holds the test site's address test.afaolaine.lv.",
+        "Manual game 2026-11-08 Example U15 – Example Friends (manual-game", "Manual game 2026-11-08 Example U15 – Example Guests (manual-game", "Emblem of Example League (emblem"]);
+      return true;
+    });
+
+    // The owner fixes the text, enters the game again and gives the emblem to a championship.
+    const translated = new DatabaseSync(work.database);
+    translated.exec(`
+      UPDATE articles SET body = replace(replace(body, 'https://test.afaolaine.lv/jaunumi/x', '/jaunumi/x'), '/kalendars/komanda/3.ics', '/kalendars/komanda/2.ics') WHERE id = 8;
+      INSERT INTO championships (id, season_id, name, logo_photo_id, created_at) VALUES (1, 1, 'Example League 2026', (SELECT id FROM photos WHERE url = '/uploads/leagues/emblem.png'), 1),
+        (2, 1, 'Cup', NULL, 1);
+      INSERT INTO entries (id, championship_id, name, created_at) VALUES (1, 1, 'AFA Olaine U15', 1);
+      INSERT INTO opponents (id, sport_id, name, created_at) VALUES (1, 1, 'Example Friends', 1);
+      INSERT INTO games (id, home_entry_id, away_opponent_id, venue_id, date, start_time, created_at) VALUES (1, 1, 1, 1, '2026-11-08', '10:00', 1),
+        (2, 1, 1, 1, '2026-11-09', '10:00', 1), (4, 1, 1, 1, '2026-11-08', '12:00', 1), (5, 1, 1, 1, '2026-11-08', '15:00', 1);
+      INSERT INTO sources (id, entry_id, type, created_at) VALUES (1, 1, 'lff', 1);
+      INSERT INTO game_sources (game_id, source_id, external_id, last_seen_at, created_at) VALUES (5, 1, '777', 1, 1);
+    `);
+    translated.close();
+    const decide = (game, emblem, secondGame = "skip") => {
+      const file = path.join(work.dir, `decisions-${Math.random()}.json`);
+      const template = JSON.parse(readFileSync(decisionsFile, "utf8"));
+      template.items[0].decision = game;
+      template.items[1].decision = secondGame;
+      template.items[2].decision = emblem;
+      writeFileSync(file, JSON.stringify(template));
+      return file;
+    };
+    const ready = check({ decisions: decide({ enteredAs: 1 }, { championship: 1 }, { enteredAs: 4 }) });
+    // Player and coach links are found anew; team links are the translation's list, and the fixed calendar link is not taken
+    // for an old one (the new number 2 is not "old team 2").
+    assert.deepEqual(ready.oldLinksLeft.map((link) => link.found), ["/komanda/speletaji/2", "/komanda/speletaji/99", "/komanda/treneri/1"]);
+    assert.deepEqual(ready.teamLinksToCheck.map((link) => [link.found, link.useInstead]), [
+      ["/kalendars/komanda/3.ics", "/kalendars/komanda/2.ics"], ["?komanda=2", "?komanda=3"], ["&amp;komanda=2", "?komanda=3"], ["/akademija#team-2", "/akademija?komanda=3"],
+    ]);
+    assert.throws(() => check({ decisions: decide({ enteredAs: 1 }, { championship: 1 }, { enteredAs: 1 }) }), /game 1 is already the decision for manual-game:2/);
+    assert.throws(() => check({ decisions: decide({ enteredAs: 1 }, { championship: 1 }, { enteredAs: 5 }) }), /game 5 came from a source/);
+    assert.ok(check({ decisions: decide("skip", "not-needed") }));
+    assert.throws(() => check({ decisions: decide({ enteredAs: 2 }, { championship: 1 }) }), /game 2 is on 2026-11-09, not 2026-11-08/);
+    assert.throws(() => check({ decisions: decide({ enteredAs: 7 }, { championship: 1 }) }), /game 7 does not exist/);
+    assert.throws(() => check({ decisions: decide("skip", { championship: 2 }) }), /championship 2 has logo none, not \/uploads\/leagues\/emblem\.png/);
+    assert.throws(() => check({ decisions: decide("later", "not-needed") }), /manual-game:2\): no decision/);
+    const extra = decide("skip", "not-needed");
+    const withExtra = JSON.parse(readFileSync(extra, "utf8"));
+    withExtra.items.push({ key: "manual-game:5", decision: "skip" });
+    writeFileSync(extra, JSON.stringify(withExtra));
+    assert.throws(() => check({ decisions: extra }), /names manual-game:5, which is on no list/);
+
+    // The check only reads; an old database has no lists yet.
+    const afterChecks = sha256(work.database);
+    assert.notEqual(afterChecks, before);
+    check({ decisions: decide("skip", "not-needed") });
+    assert.equal(sha256(work.database), afterChecks);
+    const untranslated = path.join(work.dir, "old.db");
+    createOldDatabase(untranslated);
+    assert.throws(() => check({ database: untranslated, decisions: extra }), /version mark 0, not 1: translate it first/);
   } finally { work.cleanup(); }
 });
