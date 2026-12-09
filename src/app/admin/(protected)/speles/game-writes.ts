@@ -1,0 +1,152 @@
+import "server-only";
+
+import { eq, inArray } from "drizzle-orm";
+
+import { championships, entries, gameEvents, gameLineups, games, gameStaff, opponents, seasons } from "@/db/schema";
+import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
+import { describeClash, findGameClashes, type GameClash } from "@/lib/admin-game-clashes";
+import { oppositeSide, parseGameInput, type Side } from "@/lib/admin-input/games";
+import type { AuditWriter } from "@/lib/write/audit-write";
+import type { Executor } from "@/lib/write/table-keys";
+
+import { createEntry } from "../cempionati/entry-writes";
+import { resolveVenue } from "../events/event-writes";
+
+// Saves of the game's header (Spēles), kept apart from the Server Actions so tests can run them. A game has two sides,
+// each either one of our entries or an opponent, at least one of them ours; both entries of one game belong to one
+// championship, and an opponent to the sport of that championship. The place is a venue of the directory (a typed name
+// picks the venue it already is, otherwise a new one is made). The game's protocol is edited in protocol-writes.ts.
+
+type AfterCommit = () => void | Promise<void>;
+type Game = typeof games.$inferSelect;
+
+export type GameSaveResult = SaveResult<{ id: number }> | { error: string; clashes: GameClash[] };
+
+export async function requireGame(executor: Executor, gameId: number): Promise<Game> {
+  const [game] = await executor.select().from(games).where(eq(games.id, gameId));
+  if (!game) throw new AdminInputError("Spēle nav atrasta.");
+  return game;
+}
+
+/** The entry of one side of a game, or null when that side is an opponent. */
+export function sideEntryId(game: Pick<Game, "homeEntryId" | "awayEntryId">, side: Side): number | null {
+  return side === "home" ? game.homeEntryId : game.awayEntryId;
+}
+
+type ParsedGame = Exclude<ReturnType<typeof parseGameInput>, { error: string }>;
+
+/** The championship the game is in and the sides as the database stores them, after checking that they fit together. */
+async function resolveSides(executor: Executor, parsed: ParsedGame) {
+  const [championship] = await executor.select({
+    id: championships.id, periods: championships.periods, periodMinutes: championships.periodMinutes, sportId: seasons.sportId,
+  }).from(championships).innerJoin(seasons, eq(seasons.id, championships.seasonId)).where(eq(championships.id, parsed.championshipId));
+  if (!championship) throw new AdminInputError("Čempionāts nav atrasts.");
+
+  const sides = { home: parsed.home, away: parsed.away };
+  const entryIds = Object.values(sides).flatMap((side) => (side.kind === "entry" ? [side.entryId] : []));
+  if (entryIds.length > 0) {
+    const found = await executor.select({ id: entries.id, championshipId: entries.championshipId }).from(entries).where(inArray(entries.id, entryIds));
+    if (found.length !== entryIds.length) throw new AdminInputError("Pieteikums nav atrasts.");
+    if (found.some((entry) => entry.championshipId !== championship.id)) {
+      throw new AdminInputError("Spēles pieteikumiem jābūt izvēlētajā čempionātā.");
+    }
+  }
+  const opponentIds = Object.values(sides).flatMap((side) => (side.kind === "opponent" ? [side.opponentId] : []));
+  if (opponentIds.length > 0) {
+    const found = await executor.select({ id: opponents.id, sportId: opponents.sportId }).from(opponents).where(inArray(opponents.id, opponentIds));
+    if (found.length !== opponentIds.length) throw new AdminInputError("Pretinieks nav atrasts.");
+    if (found.some((opponent) => opponent.sportId !== championship.sportId)) {
+      throw new AdminInputError("Pretiniekam jābūt tā paša sporta veida, kādā ir čempionāts.");
+    }
+  }
+  return {
+    championship,
+    columns: {
+      homeEntryId: parsed.home.kind === "entry" ? parsed.home.entryId : null,
+      homeOpponentId: parsed.home.kind === "opponent" ? parsed.home.opponentId : null,
+      awayEntryId: parsed.away.kind === "entry" ? parsed.away.entryId : null,
+      awayOpponentId: parsed.away.kind === "opponent" ? parsed.away.opponentId : null,
+    },
+  };
+}
+
+/** Whether a save changes what decides a venue clash: where and when the game is, whether it is shown, how long it lasts. */
+async function slotChanged(executor: Executor, before: Game, after: Pick<Game, "venueId" | "date" | "startTime" | "endTime" | "status" | "periods" | "periodMinutes">, championshipId: number): Promise<boolean> {
+  const ownEntryId = before.homeEntryId ?? before.awayEntryId;
+  const [previous] = ownEntryId === null ? [] : await executor.select({ championshipId: entries.championshipId }).from(entries).where(eq(entries.id, ownEntryId));
+  return previous?.championshipId !== championshipId
+    || (["venueId", "date", "startTime", "endTime", "status", "periods", "periodMinutes"] as const).some((field) => before[field] !== after[field]);
+}
+
+/** Our people stand only on our side: a side that becomes an opponent's must have none in the protocol. */
+async function requireProtocolFitsSides(executor: Executor, gameId: number, columns: { homeEntryId: number | null; awayEntryId: number | null }) {
+  const ours = (side: Side) => sideEntryId(columns, side) !== null;
+  const [lineups, staffRows, eventRows] = await Promise.all([
+    executor.select({ side: gameLineups.side }).from(gameLineups).where(eq(gameLineups.gameId, gameId)),
+    executor.select({ side: gameStaff.side }).from(gameStaff).where(eq(gameStaff.gameId, gameId)),
+    executor.select().from(gameEvents).where(eq(gameEvents.gameId, gameId)),
+  ]);
+  // An own goal stands on the side it counts for; its player is from the other side.
+  const eventPeopleSides = eventRows.flatMap((event) => [
+    ...(event.playerId === null ? [] : [event.kind === "own_goal" ? oppositeSide(event.side) : event.side]),
+    ...(event.secondPlayerId === null ? [] : [event.side]),
+  ]);
+  const used = [...lineups.map((row) => row.side), ...staffRows.map((row) => row.side), ...eventPeopleSides];
+  if (used.some((side) => !ours(side))) {
+    throw new AdminInputError("Šajā pusē protokolā ir mūsu spēlētāji vai vadība. Vispirms izņemiet tos no sastāva, vadības un notikumiem, tad nomainiet pusi uz pretinieku.");
+  }
+}
+
+/**
+ * Creates the game (gameId null) or saves its header. A game that gets in the way of another game or an event at the
+ * same venue (less than half an hour apart counts) is refused with what it clashes with, and saved when the same form is
+ * sent again with `saveAnyway` ("Saglabāt tik un tā").
+ */
+export async function saveGame(gameId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<GameSaveResult> {
+  const parsed = parseGameInput(formData);
+  if (parsed.error !== undefined) return { error: parsed.error };
+  let clashes: GameClash[] = [];
+  const result = await saveAsAdmin([], afterCommit, async (writer) => {
+    const existing = gameId === null ? null : await requireGame(writer.tx, gameId);
+    const { championship, columns } = await resolveSides(writer.tx, parsed);
+    if (gameId !== null) await requireProtocolFitsSides(writer.tx, gameId, columns);
+    const venueId = await resolveVenue(writer, parsed.venue);
+    const fields = {
+      ...columns, venueId, date: parsed.date, startTime: parsed.startTime, endTime: parsed.endTime,
+      homeScore: parsed.homeScore, awayScore: parsed.awayScore, extraTime: parsed.extraTime,
+      homePenalties: parsed.homePenalties, awayPenalties: parsed.awayPenalties, status: parsed.status, round: parsed.round,
+      playersPerSide: parsed.playersPerSide, periods: parsed.periods, periodMinutes: parsed.periodMinutes,
+      attendance: parsed.attendance, notes: parsed.notes,
+    };
+    // A game saved over a clash on purpose keeps being editable: the card's warning stays, but the save only asks again
+    // when the time, place or length of the game changes.
+    if (!parsed.saveAnyway && (existing === null || (await slotChanged(writer.tx, existing, fields, championship.id)))) {
+      clashes = await findGameClashes(writer.tx, { ...fields, id: gameId }, championship);
+      if (clashes.length > 0) {
+        throw new AdminInputError(`Vieta šajā laikā ir aizņemta: ${clashes.map(describeClash).join("; ")}. Mainiet laiku vai vietu, vai saglabājiet tik un tā.`);
+      }
+    }
+    if (gameId === null) return { id: (await writer.insert(games, { ...fields, createdAt: Date.now() })).id };
+    await writer.update(games, { id: gameId }, fields);
+    return { id: gameId };
+  });
+  return "error" in result ? { error: result.error, clashes } : result;
+}
+
+/**
+ * Deletes the game with all its parts (protocol, sources, proposals), each logged. A game that a source delivered
+ * comes back at the next check, so cancelling it is the better way; the screen says so before it asks.
+ */
+export async function deleteGame(gameId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
+  return saveAsAdmin([], afterCommit, async (writer: AuditWriter) => {
+    const [existing] = await writer.tx.select({ id: games.id }).from(games).where(eq(games.id, gameId));
+    if (existing) await writer.remove(games, { id: gameId });
+    return null;
+  });
+}
+
+/** The entry for "Izveidot pieteikumu" in the game form: only in a friendly championship, where the club's team has
+ *  no entry yet. The game itself is saved by the form afterwards. */
+export async function createFriendlyEntry(championshipId: number, formData: FormData, afterCommit: AfterCommit) {
+  return createEntry(championshipId, formData, afterCommit, { friendlyOnly: true });
+}

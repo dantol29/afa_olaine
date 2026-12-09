@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { clashDates, clashLevel, findVenueClashes, venueClashPairs, worstLevel, type PlannedBooking, type VenueBooking } from "./venue-clash";
+import { bookingsAtVenue, clashDates, clashLevel, findVenueClashes, venueClashPairs, worstLevel, type PlannedBooking, type VenueBooking } from "./venue-clash";
 
 // Venue records: one place is one record, whatever its spellings; two records with similar names are two places.
 const STADIUM = { venueId: 1, location: "Olaines pilsētas stadions" };
@@ -106,5 +106,21 @@ describe("clashDates", () => {
 
   test("no clash, no days", () => {
     assert.deepEqual(clashDates(plan("event", "10:00", "11:30"), plan("game", "12:00", "13:45")), []);
+  });
+});
+
+describe("bookingsAtVenue (the venue's load list)", () => {
+  test("a game and an event of one venue record are listed whatever their names say; a similar name is another venue", () => {
+    const bookings = [
+      booked("game-1", "game", "10:00", "11:25", { location: "Olaines pilsētas stadions" }),
+      booked("event-1", "event", "10:30", "12:00", { location: "olaines stadions." }),
+      booked("event-2", "event", "10:30", "12:00", { ...SIMILAR_STADIUM }),
+    ];
+    assert.deepEqual(bookingsAtVenue(plan("game", "10:00", "11:25"), bookings).map((booking) => booking.key), ["game-1", "event-1"]);
+    assert.deepEqual(bookingsAtVenue(plan("event", "10:00", "11:25", { ...SIMILAR_STADIUM }), bookings).map((booking) => booking.key), ["event-2"]);
+  });
+
+  test("a venue that is not picked yet has no load", () => {
+    assert.deepEqual(bookingsAtVenue({ venueId: null }, [booked("game-1", "game", "10:00", "11:00")]), []);
   });
 });

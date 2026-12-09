@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   CalendarDays,
   FileText,
+  Goal,
   Handshake,
   House,
   LogOut,
@@ -38,6 +39,7 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
   {
     label: "Sports",
     items: [
+      { href: "/admin/speles", label: "Spēles", icon: Goal },
       { href: "/admin/cempionati", label: "Čempionāti", icon: Medal },
       { href: "/admin/pretinieki", label: "Pretinieki", icon: Swords },
       { href: "/admin/vietas", label: "Vietas", icon: MapPin },

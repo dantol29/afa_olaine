@@ -1,7 +1,6 @@
 "use client";
 
-import { clashLevel, wallClockMinutes, worstLevel, type ClashLevel, type PlannedBooking, type VenueBooking, type VenueClash } from "@/lib/venue-clash";
-import { isSameVenue } from "@/lib/venue";
+import { bookingsAtVenue, clashLevel, wallClockMinutes, worstLevel, type ClashLevel, type PlannedBooking, type VenueBooking, type VenueClash } from "@/lib/venue-clash";
 
 import { useVenueBookings } from "./use-venue-bookings";
 import { formatDate } from "@/lib/date-display";
@@ -36,11 +35,15 @@ export function VenueLoad({ planned, excludeKey }: { planned: PlannedBooking; ex
   if (!date || !planned.location?.trim()) {
     return <p className="mt-2 text-xs text-slate-500">Vietas noslodze: izvēlies datumu un vietu.</p>;
   }
+  // Only a venue of the directory has a load; a typed name no venue has is created when saving, and starts empty.
+  if (planned.venueId == null) {
+    return <p className="mt-2 text-xs text-slate-500">Vietas noslodze: jauna vieta, tajā vēl nav ierakstu.</p>;
+  }
   if (venue.status === "loading" || venue.status === "idle") return <p className="mt-2 text-xs text-slate-500">Vietas noslodze: ielādē…</p>;
   if (venue.status === "failed") return <p className="mt-2 text-xs text-club-red">Vietas noslodzi neizdevās ielādēt.</p>;
   const plannedStart = planned.startTime ? wallClockMinutes(date, planned.startTime) : null;
-  const rows = venue.bookings
-    .filter((booking) => booking.key !== excludeKey && isSameVenue(booking.location, planned.location))
+  const rows = bookingsAtVenue(planned, venue.bookings)
+    .filter((booking) => booking.key !== excludeKey)
     .map((booking) => ({ booking, level: planned.startTime && planned.endTime ? clashLevel(planned, booking) : null }))
     // The neighbouring days only matter when they clash.
     .filter((row) => (row.booking.date <= lastDay && (row.booking.endDate ?? row.booking.date) >= date) || row.level !== null)

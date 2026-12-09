@@ -52,18 +52,28 @@ function nameTakenMessage(otherName: string): string {
   return `Šajā čempionātā jau ir pieteikums „${otherName}” ar šādu nosaukumu vai variantu.`;
 }
 
-/** Creates an entry in the championship with its name only; teams and variants are set on its card. */
-export async function createEntry(championshipId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+/**
+ * Creates an entry in the championship with its name and, when given, its linked teams; variants are set on its card.
+ * `friendlyOnly` is for the game form, which creates an entry on the spot only in a friendly championship.
+ */
+export async function createEntry(
+  championshipId: number,
+  formData: FormData,
+  afterCommit: AfterCommit,
+  { friendlyOnly = false }: { friendlyOnly?: boolean } = {},
+): Promise<SaveResult<{ id: number; name: string }>> {
   const parsed = parseEntryInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   return saveAsAdmin([], afterCommit, async (writer) => {
-    const [championship] = await writer.tx.select({ id: championships.id }).from(championships).where(eq(championships.id, championshipId));
+    const [championship] = await writer.tx.select({ id: championships.id, isFriendly: championships.isFriendly }).from(championships)
+      .where(eq(championships.id, championshipId));
     if (!championship) throw new AdminInputError("Čempionāts nav atrasts.");
+    if (friendlyOnly && !championship.isFriendly) throw new AdminInputError("Pieteikumu no spēles formas var izveidot tikai draudzības spēļu čempionātā.");
     const taken = await entryUsing(writer.tx, championshipId, { kind: "name", sourceType: null, value: parsed.name }, null);
     if (taken) throw new AdminInputError(nameTakenMessage(taken));
     const { id } = await writer.insert(entries, { championshipId, name: parsed.name, createdAt: Date.now() });
     await writeTeamLinks(writer, id, parsed.teamIds);
-    return { id };
+    return { id, name: parsed.name };
   });
 }
 

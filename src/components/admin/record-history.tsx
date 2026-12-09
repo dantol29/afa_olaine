@@ -15,6 +15,8 @@ const TABLE_LABELS: Record<string, string> = {
   venues: "Vieta", venue_aliases: "Vietas variants", opponents: "Pretinieks", opponent_aliases: "Pretinieka variants",
   championships: "Čempionāts", entries: "Pieteikums", entry_teams: "Saistītā komanda", entry_aliases: "Pieteikuma variants",
   entry_rosters: "Pieteikuma sastāvs", sources: "Avots", source_links: "Avota saite",
+  games: "Spēle", game_events: "Notikums", game_lineups: "Spēles sastāvs", game_staff: "Spēles vadība", game_referees: "Tiesnesis",
+  game_sources: "Spēles avots",
 };
 
 /** Fields not worth showing: the record number and the creation mark are in every created row. */

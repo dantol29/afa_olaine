@@ -63,6 +63,12 @@ export function clashLevel(first: PlannedBooking, second: PlannedBooking): Clash
   return hasGame ? "red" : "orange";
 }
 
+/** The bookings at the planned entry's venue record, whatever the names say: another venue with the same or a similar
+ *  name is another place, and a spelling of this one is still this place. None before a venue is picked. */
+export function bookingsAtVenue(planned: Pick<PlannedBooking, "venueId">, bookings: readonly VenueBooking[]): VenueBooking[] {
+  return planned.venueId == null ? [] : bookings.filter((booking) => booking.venueId === planned.venueId);
+}
+
 /** The bookings that clash with the planned one, red first, then by start. */
 export function findVenueClashes(planned: PlannedBooking, bookings: readonly VenueBooking[]): VenueClash[] {
   return bookings
