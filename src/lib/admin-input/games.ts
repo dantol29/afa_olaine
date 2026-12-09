@@ -55,6 +55,15 @@ function parseBounded(raw: FormDataEntryValue | null, min: number, max: number):
   return value >= min && value <= max ? value : "invalid";
 }
 
+/** The two numbers of the quick score entry on the admin home: both are required. */
+export function parseQuickScore(formData: FormData): { homeScore: number; awayScore: number } | { error: string } {
+  const homeScore = parseBounded(formData.get("homeScore"), 0, MAX_SCORE);
+  const awayScore = parseBounded(formData.get("awayScore"), 0, MAX_SCORE);
+  if (homeScore === "invalid" || awayScore === "invalid") return { error: `Rezultātam jābūt veselam skaitlim no 0 līdz ${MAX_SCORE}.` };
+  if (homeScore === null || awayScore === null) return { error: "Norādiet abu pušu rezultātu." };
+  return { homeScore, awayScore };
+}
+
 export function oppositeSide(side: Side): Side {
   return side === "home" ? "away" : "home";
 }

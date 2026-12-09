@@ -4,12 +4,13 @@ import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
-import { auditLog } from "@/db/schema";
+import { auditLog, entries, players, sourceLinks, sources, teamRosters, teams } from "@/db/schema";
 import { partsOf, tableName } from "@/lib/write/table-keys";
 
 // The "Vēsture" tab of a card: the journal rows of one record and of its parts (a person's positions and name
-// variants), newest first. The parts are found by the owner's number that every part snapshot carries, so a deleted
-// position still shows. Read-only.
+// variants, an entry's roster and sources), newest first. The parts are found by the owner's number that every part
+// snapshot carries, so a deleted position still shows. A roster row of a team belongs to its player and to its team
+// without being deleted with either: its snapshot names both, and both histories show it. Read-only.
 
 /** Enough for a card; the full journal has its own screen. */
 const HISTORY_LIMIT = 100;
@@ -24,8 +25,27 @@ export type HistoryRow = {
   after: Record<string, unknown> | null;
 };
 
+/** The number a journal row names in a column of its snapshot (after, else before for a deleted row). */
+function namedNumber(column: string): SQL {
+  const path = `$.${column}`;
+  return sql`coalesce(json_extract(${auditLog.afterJson}, ${path}), json_extract(${auditLog.beforeJson}, ${path}))`;
+}
+
+/** Journal rows of records that show in the history of this one without being deleted with it. */
+function linkedConditions(table: SQLiteTable, id: number): SQL[] {
+  if (table === players) return [and(eq(auditLog.tableName, tableName(teamRosters)), sql`${namedNumber("player_id")} = ${id}`)!];
+  if (table === teams) return [and(eq(auditLog.tableName, tableName(teamRosters)), sql`${namedNumber("team_id")} = ${id}`)!];
+  if (table === entries) {
+    // A link names its source only; the sources of the entry are the ones whose own rows name the entry.
+    const entrySources = sql`SELECT cast(record_key AS integer) FROM audit_log WHERE table_name = ${tableName(sources)}
+      AND coalesce(json_extract(after_json, '$.entry_id'), json_extract(before_json, '$.entry_id')) = ${id}`;
+    return [and(eq(auditLog.tableName, tableName(sourceLinks)), sql`${namedNumber("source_id")} IN (${entrySources})`)!];
+  }
+  return [];
+}
+
 export async function loadRecordHistory(table: SQLiteTable, id: number): Promise<HistoryRow[]> {
-  const conditions: SQL[] = [and(eq(auditLog.tableName, tableName(table)), eq(auditLog.recordKey, String(id)))!];
+  const conditions: SQL[] = [and(eq(auditLog.tableName, tableName(table)), eq(auditLog.recordKey, String(id)))!, ...linkedConditions(table, id)];
   for (const part of partsOf(table)) {
     for (const link of part.links) {
       const path = `$.${link.child.name}`;
@@ -58,6 +78,8 @@ export async function lastSetterOf(table: SQLiteTable, id: number, column: strin
       eq(auditLog.tableName, tableName(table)),
       eq(auditLog.recordKey, String(id)),
       sql`json_type(${auditLog.afterJson}, ${`$.${column}`}) IS NOT NULL`,
+      // An update row also carries unchanged owner columns: only a real change sets the field.
+      sql`json_extract(${auditLog.afterJson}, ${`$.${column}`}) IS NOT json_extract(${auditLog.beforeJson}, ${`$.${column}`})`,
     ))
     .orderBy(desc(auditLog.id))
     .limit(1);

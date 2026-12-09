@@ -5,7 +5,8 @@ import { eq, inArray } from "drizzle-orm";
 import { championships, entries, gameEvents, gameLineups, games, gameStaff, opponents, seasons } from "@/db/schema";
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
 import { describeClash, findGameClashes, type GameClash } from "@/lib/admin-game-clashes";
-import { oppositeSide, parseGameInput, type Side } from "@/lib/admin-input/games";
+import { oppositeSide, parseGameInput, parseQuickScore, type Side } from "@/lib/admin-input/games";
+import { isGamePlayed } from "@/lib/rules/time";
 import type { AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
@@ -131,6 +132,20 @@ export async function saveGame(gameId: number | null, formData: FormData, afterC
     return { id: gameId };
   });
   return "error" in result ? { error: result.error, clashes } : result;
+}
+
+/** The score of a game that has none yet (quick entry on the admin home). Nothing else of the game is touched; a game
+ *  that already has a score is refused, so an old form cannot overwrite a newer entry. */
+export async function saveQuickScore(gameId: number, formData: FormData, afterCommit: AfterCommit, now: number = Date.now()): Promise<SaveResult<null>> {
+  const parsed = parseQuickScore(formData);
+  if ("error" in parsed) return parsed;
+  return saveAsAdmin([], afterCommit, async (writer) => {
+    const game = await requireGame(writer.tx, gameId);
+    if (!isGamePlayed(game, now)) throw new AdminInputError("Rezultātu var ievadīt tikai notikušai spēlei (ne atceltai, ne pārceltai, ne vēl nesāktai).");
+    if (game.homeScore !== null) throw new AdminInputError("Spēlei jau ir rezultāts. Atveriet spēli, lai to labotu.");
+    await writer.update(games, { id: gameId }, { homeScore: parsed.homeScore, awayScore: parsed.awayScore });
+    return null;
+  });
 }
 
 /**

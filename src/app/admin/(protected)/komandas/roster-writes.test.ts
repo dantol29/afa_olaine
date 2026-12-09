@@ -114,7 +114,7 @@ describe("a roster row", () => {
     assert.ok("ok" in await saveRosterRow(row.id, rowForm(row, { number: "", position: "Aizsargs" }), afterCommit));
     const journal = await journalSince(mark);
     assert.deepEqual(journalSummary(journal), ["team_rosters update"]);
-    assert.deepEqual(journal[0].after, { number: null, position: "Aizsargs" });
+    assert.deepEqual(journal[0].after, { number: null, position: "Aizsargs", player_id: data.players.namesakeOlder, team_id: data.teams.futsalU15 }, "the row names its player and team, for their Vēsture");
     const [player] = await db.select().from(schema.players).where(eq(schema.players.id, data.players.namesakeOlder));
     assert.deepEqual([player.number, player.position], [9, "Uzbrucējs"], "the main number and position are not touched");
     assert.deepEqual(await saveRosterRow(row.id, rowForm(row, { position: "Libero" }), afterCommit), { error: "Jāizvēlas pozīcija no saraksta." });
@@ -127,7 +127,7 @@ describe("a roster row", () => {
     assert.ok("ok" in await saveRosterRow(row.id, rowForm(row, { position: "Uzbrucējs" }), afterCommit));
     const mark = await journalMark();
     assert.deepEqual(await takeFromProfile(row.id, afterCommit), { ok: null });
-    assert.deepEqual((await journalSince(mark))[0].after, { number: 14 });
+    assert.deepEqual((await journalSince(mark))[0].after, { number: 14, player_id: playerId, team_id: data.teams.main });
     const after = await rowOf(playerId, data.teams.main, data.seasons.football);
     assert.deepEqual([after.number, after.position], [14, "Uzbrucējs"]);
   });

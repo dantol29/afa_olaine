@@ -7,7 +7,7 @@ import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
-import { createFriendlyEntry as createFriendlyEntryRow, deleteGame as deleteGameRow, type GameSaveResult, saveGame } from "./game-writes";
+import { createFriendlyEntry as createFriendlyEntryRow, deleteGame as deleteGameRow, type GameSaveResult, saveGame, saveQuickScore as saveQuickScoreRow } from "./game-writes";
 import {
   deleteGameEvent as deleteGameEventRow, moveGameEvent as moveGameEventRow, removeGameStaffRow as removeGameStaffRowById,
   removeLineupRow as removeLineupRowById, removeReferee as removeRefereeById, saveGameEvent as saveGameEventRow,
@@ -26,6 +26,7 @@ function resetGamePages() {
   revalidatePath("/admin/speles", "layout");
   revalidatePath("/admin/cempionati", "layout");
   revalidatePath("/admin/speletaji", "layout");
+  revalidatePath("/admin");
 }
 
 export type GameFormState = { error?: string; message?: string; isClash?: boolean } | undefined;
@@ -46,6 +47,13 @@ export async function updateGame(id: number, _prevState: GameFormState, formData
   await requireAdminSession();
   const result = await saveGame(id, formData, resetGamePages);
   return "error" in result ? formStateOf(result) : { message: "Saglabāts." };
+}
+
+/** The quick score entry of the admin home: the score of a played game that has none. */
+export async function saveQuickScore(gameId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
+  await requireAdminSession();
+  const result = await saveQuickScoreRow(gameId, formData, resetGamePages);
+  return "error" in result ? result : { message: "Saglabāts." };
 }
 
 /** Deletes from the game's own card, so a success leaves for the list. */

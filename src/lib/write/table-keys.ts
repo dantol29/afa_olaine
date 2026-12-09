@@ -100,6 +100,12 @@ export function diffSnapshots(
     changedBefore[GAME_ID_COLUMN] = before[GAME_ID_COLUMN];
     changedAfter[GAME_ID_COLUMN] = after[GAME_ID_COLUMN];
   }
+  // Update rows also carry the owner / linked-record columns, unchanged, so a record's history can find them.
+  for (const column of ownerColumnNames(table)) {
+    if (column in changedAfter || !(column in after)) continue;
+    changedBefore[column] = before[column] ?? null;
+    changedAfter[column] = after[column];
+  }
   return { before: changedBefore, after: changedAfter };
 }
 
@@ -128,6 +134,34 @@ let cascadeParts: Map<SQLiteTable, CascadePart[]> | undefined;
 export function partsOf(owner: SQLiteTable): CascadePart[] {
   cascadeParts ??= collectCascadeParts();
   return cascadeParts.get(owner) ?? [];
+}
+
+/**
+ * Rows that belong to a record without being deleted with it (the roster row of a player in a team) but must show in
+ * its history: the columns that name those records are kept in every snapshot, like the owner of a part.
+ */
+const LINKED_RECORD_COLUMNS: ReadonlyMap<SQLiteTable, readonly string[]> = new Map([
+  [schema.teamRosters, ["player_id", "team_id"]],
+]);
+
+let ownerColumns: Map<SQLiteTable, string[]> | undefined;
+
+/**
+ * Columns of a part that name its owner (`entry_id` of a roster row, `staff_id` of a position) plus the linked-record
+ * columns above. An update snapshot keeps them next to the changed fields, so the history of the owner finds the row
+ * even when only its number changed.
+ */
+export function ownerColumnNames(table: SQLiteTable): readonly string[] {
+  if (!ownerColumns) {
+    ownerColumns = new Map();
+    for (const table of SCHEMA_TABLES) {
+      for (const part of partsOf(table)) {
+        const names = part.links.map((link) => link.child.name);
+        ownerColumns.set(part.table, [...new Set([...(ownerColumns.get(part.table) ?? []), ...names])]);
+      }
+    }
+  }
+  return [...(ownerColumns.get(table) ?? []), ...(LINKED_RECORD_COLUMNS.get(table) ?? [])];
 }
 
 function collectCascadeParts(): Map<SQLiteTable, CascadePart[]> {

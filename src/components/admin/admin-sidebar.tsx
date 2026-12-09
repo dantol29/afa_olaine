@@ -10,6 +10,7 @@ import {
   FileText,
   Goal,
   Handshake,
+  History,
   House,
   LogOut,
   MapPin,
@@ -64,6 +65,7 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
       { href: "/admin/site-settings", label: "Iestatījumi", icon: Settings },
     ],
   },
+  { label: "Serviss", items: [{ href: "/admin/zurnals", label: "Žurnāls", icon: History }] },
 ];
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
