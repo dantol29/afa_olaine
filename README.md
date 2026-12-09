@@ -66,15 +66,15 @@ League-source logos and the main-league flag (`is_main_league`) are set under **
 Deployment is manual, from the cPanel terminal (there is no automatic deploy hook).
 Before pushing the change you deploy, run `npm test && npm run lint` on your machine (see "Tests").
 
-**Back up the database and the photos first.** `scripts/backup-db.sh` copies the SQLite file (and any `-journal`, `-wal` or `-shm` file next to it) into `~/afa_olaine-backups` with the date and time in each name, e.g. `app.db.20261112-153045`, and packs the uploaded photos (`public/uploads`) into `uploads.<date-time>.tar.gz` there. It keeps the newest 100 database copies and the newest 10 photo archives (`KEEP_DB_BACKUPS`, `KEEP_UPLOADS_BACKUPS`) and deletes older ones only after the new copies are made. It prints the `TS` value and the commands to restore the database and the photos. Set `DATA_DIR`, `BACKUP_DIR` or `UPLOADS_SRC` if those point elsewhere.
+**Back up the database and the photos first.** `scripts/db-ops.mjs backup --role prod` writes a copy set `backup-<UTC date-time>` into `~/afa_olaine-backups`: a consistent copy of the database, all photos in `uploads.tar.gz` and `manifest.json` with the hashes. It refuses before writing anything when the active environment, the database or the photos folder belong to another site, and keeps the newest 10 sets. It prints the set and its database hash; the build prints the command that restores it. See "Backups" in [docs/hosting.md](docs/hosting.md).
 
 ```sh
-cd ~/repositories/afa_olaine
+source ~/nodevenv/repositories/afa_olaine/24/bin/activate && cd ~/repositories/afa_olaine
 git pull
-bash scripts/backup-db.sh
+node scripts/db-ops.mjs backup --role prod
 ```
 
-`app.db.<TS>` must appear and its size must match the original (check against `~/afa_olaine-data/app.db`). To roll the data back, stop the app in **Setup Node.js App**, copy `app.db.<TS>` over `~/afa_olaine-data/app.db` with `cp -p`, and start the app again. To restore the photos, run the `tar -xzf …` command the script printed (it unpacks `uploads` into `public/`).
+To roll the data back, stop the app in **Setup Node.js App**, run the `node scripts/db-ops.mjs install … --app-stopped` command that `npm run build:hosting` printed, and start the app again.
 
 Then build and install the update:
 

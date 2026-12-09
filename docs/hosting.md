@@ -12,7 +12,7 @@ here.
 | Application folder (the code the site runs from, a git checkout of `main`) | `~/repositories/afa_olaine` | `~/repositories/fk_olaine_code` |
 | Node.js environment (Node 24) | `~/nodevenv/repositories/afa_olaine/24` | `~/nodevenv/repositories/fk_olaine_code/24` |
 | Database (`TURSO_DATABASE_URL`) | `~/afa_olaine-data/app.db` | `~/fk_olaine-data/app.db` |
-| Database copies and photo archives (`scripts/backup-db.sh`) | `~/afa_olaine-backups` | `~/fk_olaine-backups` |
+| Database copies and photo archives (AFA: `scripts/db-ops.mjs`; FK: its `scripts/backup-db.sh`) | `~/afa_olaine-backups` | `~/fk_olaine-backups` |
 | Uploaded photos (`UPLOADS_DIR=public/uploads`) | `~/repositories/afa_olaine/public/uploads` | `~/repositories/fk_olaine_code/public/uploads` |
 | Build logs (`npm run build:hosting`) | `~/build-<date>-<time>.log` | same |
 | Application log (Passenger) | `~/logs/afa_passenger.log` | not located yet |
@@ -25,7 +25,11 @@ here.
   `--data-urlencode`, `node_modules.backup/`) are harmless.
 - *Checked 2026-11-23:* the uploaded photos are ordinary folders inside the application folders (not links). They are
   untracked by git, so `git pull` leaves them alone, but never run `git clean -fdx` or an rsync with `--delete` over an
-  application folder. `scripts/backup-db.sh` archives them.
+  application folder. The copy sets (see "Backups") archive them.
+- *Checked 2026-12-09:* the AFA test site (test.afaolaine.lv) runs from `~/repositories/afa_olaine_test` with the
+  database `~/afa_olaine_test-data/app.db`, `UPLOADS_DIR=public/uploads` and Production mode; its copies go to
+  `~/afa_olaine_test-backups`. A running site shows in `ps -u "$USER" -o args=` as
+  `Passenger NodeApp: <application folder>`.
 - The two sites share no data at run time: neither reads the other's calendar or database. Only the database schema
   package (`@olaine/database`) is shared.
 
@@ -118,9 +122,10 @@ source ~/nodevenv/repositories/fk_olaine_code/24/bin/activate && cd ~/repositori
   cannot load; Next.js falls back to WASM), "multiple lockfiles" (the separate build copy), "Retrying 1/3…",
   "Retrying 2/3…" and `write EPIPE` (a build worker hit the account's limits and was retried).
 - Before building it stops, changing nothing, when the shared database package is not installed in the version
-  `package.json` pins (run `npm install`) or, on the host, when no database backup was made in the last two hours (run
-  `bash scripts/backup-db.sh`; `BUILD_WITHOUT_BACKUP=1 npm run build:hosting` builds anyway). It prints the database,
-  the commit it builds and the last backup.
+  `package.json` pins (run `npm install`) or, on the host, when the site's newest copy set is older than two hours,
+  belongs to another site or was altered (run `node scripts/db-ops.mjs backup --role prod` — `test` on the test site;
+  `BUILD_WITHOUT_BACKUP=1 npm run build:hosting` builds anyway). It prints the database, the commit it builds and the
+  last copy set.
 - Only the database package is checked. *Checked* on 2026-11-24: the host's npm (CloudLinux) ignores
   `package-lock.json`: it installs the newest versions `package.json` allows (AFA had `lucide-react` 1.48.0 against
   1.40.0 in the lockfile, FK built with Next.js 16.3.8) and leaves some dev tools out (`eslint`). The sites always ran
@@ -139,15 +144,25 @@ source ~/nodevenv/repositories/fk_olaine_code/24/bin/activate && cd ~/repositori
 
 ## Backups
 
-`bash scripts/backup-db.sh` (shared; only the default folders differ) copies the database with the date and time in
-the name and packs the photos into `uploads.<date-time>.tar.gz`, keeping the newest 100 database copies and the newest
-10 photo archives; it prints the commands to restore both and records them in `.last-backup` in the application folder,
-where `npm run build:hosting` and `npm run db:migrate` look for a backup less than two hours old. Run it before every
-deploy. Nothing runs it on a schedule.
+`node scripts/db-ops.mjs` (AFA from database 1.0.0 on; FK keeps its own `scripts/backup-db.sh`) works only with the
+folders of the site it runs for. `--role prod` or `--role test` names the site; before writing anything it checks that
+the active environment, the database setting, the photos folder and the copies folder all belong to that site, with no
+links to other folders, and otherwise refuses. It needs only Node, so it can also run from a release bundle.
 
-The database copy keeps the original file's modification time (`cp -p`), so in File Manager it shows when the
-database was last written (often the LFF sync at :15), not when the copy was made; the time of the copy is in its
-name.
+- `backup --role prod|test`: a copy set `backup-<UTC date-time>` in the site's copies folder: `app.db` (a consistent
+  copy, the live database opened read-only), `uploads.tar.gz` (all photos) and `manifest.json` (the site, the paths,
+  sizes and SHA-256 of the database and the copy, the photo inventory). The newest 10 sets are kept. Run it before every
+  deploy; `npm run build:hosting` and `npm run db:migrate` accept a set less than two hours old by the time in its
+  record, made from this site's database and matching its hashes. Nothing runs it on a schedule.
+- `t0|release|return --role …`: the same, as a snapshot that is never rotated or replaced (read-only files). `release`
+  and `return` need the application stopped.
+- `verify <set>`: checks a set against its manifest.
+- `install <set> --role … --expect <database SHA-256> --app-stopped`: puts a set in place of the site's database and
+  photos (see "Rolling back"). It refuses while the site runs (`ps`), when the hash is not the one printed when the set
+  was made, for a set of another site (only prod's `t0-` to the test site and the test site's `release-` to prod are
+  allowed) and when a photo with the same name and other content exists. `check-install --role …` tells a finished
+  installation from an interrupted one; `npm run db:migrate` waits until it is finished.
+- `compare <t0 set> <later set>`: what changed on a site since T0; only what the background jobs write is allowed.
 
 ## Scheduled jobs
 
@@ -157,9 +172,9 @@ top-scorer sync is not scheduled.
 
 ## Database changes
 
-1. Back up: `bash scripts/backup-db.sh` (prints `TS` and the rollback command).
+1. Back up: `node scripts/db-ops.mjs backup --role prod` (prints the set and its database hash).
 2. Install packages if `package-lock.json` changed (a new database release always changes it).
-3. `npm run db:migrate` (checks the environment and a fresh backup first; the shared migrations are idempotent).
+3. `npm run db:migrate` (checks the environment, a fresh copy set and a finished snapshot installation first).
 4. Build as above. Between the migration and the new build the old build runs on the migrated database, so pages that
    read a changed table may fail for those minutes: deploy at a quiet time.
 
@@ -171,8 +186,9 @@ build:rollback` prints the database step again.
 - **Build**, in seconds: `npm run build:rollback` swaps `.next` and `.next.previous`. It does not touch the database or
   the packages.
 - **Database**, only when the deploy ran `db:migrate` (an old build cannot read a migrated database): stop the app in
-  Setup Node.js App, run the `DB_RESTORE` command from `.last-backup` (it removes the newer `-journal`/`-wal`/`-shm`
-  files before copying the backup, so SQLite does not replay them onto it), start the app.
+  Setup Node.js App, run the `db-ops.mjs install … --app-stopped` command the build printed (it removes the newer
+  `-journal`/`-wal`/`-shm` files before putting the copy in place, so SQLite does not replay them onto it), start the
+  app.
 - **Code and packages together**: `git checkout <commit before the deploy> && npm install && npm run build:hosting`
   (the build prints that commit; `git reflog` shows it too), and later `git checkout main`.
 

@@ -166,11 +166,16 @@ test("on the host a build needs a fresh backup, unless BUILD_WITHOUT_BACKUP is s
   };
   try {
     await assert.rejects(buildForHosting({ root, logDir: path.join(root, "logs"), checkEnv: onHost, findBuilds: () => [], readBackup: () => null, allowNoBackup: false, runBuild: build }),
-      /No database backup[\s\S]*bash scripts\/backup-db\.sh/);
+      /No database backup[\s\S]*node scripts\/db-ops\.mjs backup --role local/);
     assert.equal(readFileSync(path.join(root, ".next/BUILD_ID"), "utf8"), "working-build");
     const old = { ts: "20261124-070000", ageMinutes: 300, restoreDatabase: "cp -p b a", restorePhotos: null };
     await assert.rejects(buildForHosting({ root, logDir: path.join(root, "logs"), checkEnv: onHost, findBuilds: () => [], readBackup: () => old, allowNoBackup: false, runBuild: build }),
       /300 minutes old/);
+    // A copy that belongs to another site or was altered stops the build before any work, however fresh it is.
+    const foreign = { problem: "The newest copy backup-20261210-090000 was made for prod from /prod/app.db, not from this site's /test/app.db." };
+    await assert.rejects(buildForHosting({ root, logDir: path.join(root, "logs"), checkEnv: onHost, findBuilds: () => [], readBackup: () => foreign, allowNoBackup: false, runBuild: build }),
+      /was made for prod[\s\S]*Nothing has been built or changed/);
+    assert.equal(readFileSync(path.join(root, ".next/BUILD_ID"), "utf8"), "working-build");
     await buildForHosting({ root, logDir: path.join(root, "logs"), checkEnv: onHost, findBuilds: () => [], readBackup: () => null, allowNoBackup: true, runBuild: build });
     assert.equal(readFileSync(path.join(root, ".next/BUILD_ID"), "utf8"), "new-build");
   } finally { rmSync(root, { recursive: true, force: true }); }

@@ -1,5 +1,5 @@
 // Safety check before anything on the cPanel host touches the database: `npm run build:hosting` and
-// `npm run db:migrate`. Shared by AFA Olaine and FK Olaine (same file in both repositories); see docs/hosting.md.
+// `npm run db:migrate`. See docs/hosting.md. FK Olaine has its own version.
 //
 // On the host, `node` and `npm` are CloudLinux wrappers: each run loads the environment variables of the application
 // whose environment was activated (`source ~/nodevenv/repositories/<app>/24/bin/activate`), including
@@ -9,14 +9,16 @@
 //   site's database;
 // - no environment is active: the database defaults to an empty ./local.db and a migration "succeeds" on it.
 // Both stop here. Off the host (no ~/nodevenv) the check only reports the database. With --require-backup (used by
-// `npm run db:migrate`) it also stops on the host when no database backup was made in the last two hours.
+// `npm run db:migrate`) it also stops on the host when the site's newest copy set (scripts/db-ops.mjs) is older than
+// two hours, belongs to another site or was altered, and when the last snapshot installation did not finish.
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { BACKUP_MAX_AGE_MINUTES, backupProblem, readLastBackup } from "./deploy-status.mjs";
+import { installStateProblem, roleOfAppRoot } from "./db-ops.mjs";
+import { BACKUP_MAX_AGE_MINUTES, backupCommand, backupProblem, readLastBackup } from "./deploy-status.mjs";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 /** A database on the host must be an absolute file or a remote libSQL URL, never the relative development default. */
@@ -64,9 +66,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const { onHost, database } = checkHostingEnv();
     // `npm run db:migrate` passes --require-backup: a migration changes the live database, so it needs a fresh copy.
-    const missingBackup = onHost && process.argv.includes("--require-backup") ? backupProblem(readLastBackup(projectRoot)) : null;
-    if (missingBackup) {
-      throw new Error(`${missingBackup} Run bash scripts/backup-db.sh first (it must be less than ${BACKUP_MAX_AGE_MINUTES} minutes old).`);
+    if (onHost && process.argv.includes("--require-backup")) {
+      const missingBackup = backupProblem(readLastBackup(projectRoot));
+      if (missingBackup) {
+        throw new Error(`${missingBackup} Run ${backupCommand(projectRoot)} first (it must be less than ${BACKUP_MAX_AGE_MINUTES} minutes old).`);
+      }
+      const unfinished = installStateProblem({ role: roleOfAppRoot(projectRoot), cwd: projectRoot });
+      if (unfinished) throw new Error(unfinished);
     }
     console.log(`Hosting check passed. Database: ${database}`);
   } catch (error) {

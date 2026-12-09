@@ -1,4 +1,5 @@
-// Production build for the cPanel host, shared with FK Olaine (same file in both repositories).
+// Production build for the cPanel host. FK Olaine has its own version; from database 1.0.0 on this one reads AFA
+// copies through scripts/db-ops.mjs.
 //
 // The site keeps running from `.next` while a new version is built in a separate copy of the project under
 // `.build-work`. Only a build that finished, has a BUILD_ID and whose log shows no errors replaces `.next`; the
@@ -13,8 +14,8 @@
 // site's environment (or none) is active, and it prints the database it will read.
 //
 // Before building it also stops when the installed packages do not match package-lock.json (run `npm install` first)
-// and, on the host, when no database backup was made in the last two hours (`bash scripts/backup-db.sh`;
-// BUILD_WITHOUT_BACKUP=1 builds anyway). After a build, and after a rollback, it prints how to undo the deploy: the
+// and, on the host, when the site's newest copy set is older than two hours, belongs to another site or was altered
+// (`node scripts/db-ops.mjs backup --role prod|test`; BUILD_WITHOUT_BACKUP=1 builds anyway). After a build, and after a rollback, it prints how to undo the deploy: the
 // build, the database and the packages (scripts/deploy-status.mjs).
 //
 // Both sites share one hosting account and its memory, and two builds at once do not fit: on the host it also stops
@@ -27,7 +28,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { checkHostingEnv } from "./check-hosting-env.mjs";
-import { BACKUP_MAX_AGE_MINUTES, backupProblem, currentCommit, packageMismatches, readLastBackup, recoveryLines } from "./deploy-status.mjs";
+import { BACKUP_MAX_AGE_MINUTES, backupCommand, backupProblem, currentCommit, packageMismatches, readLastBackup, recoveryLines } from "./deploy-status.mjs";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const excluded = new Set([".git", ".codex", ".agents", ".aws", ".impeccable", ".build-work", "uploads", "coverage"]);
@@ -150,10 +151,10 @@ export async function buildForHosting({
   const backup = readBackup(root);
   const missingBackup = onHost ? backupProblem(backup) : null;
   if (missingBackup && !allowNoBackup) {
-    throw new Error(`${missingBackup} Nothing has been built or changed. Run bash scripts/backup-db.sh first `
+    throw new Error(`${missingBackup} Nothing has been built or changed. Run ${backupCommand(root)} first `
       + `(it must be less than ${BACKUP_MAX_AGE_MINUTES} minutes old), or BUILD_WITHOUT_BACKUP=1 npm run build:hosting to build anyway.`);
   }
-  if (backup) console.log(`Last backup: ${backup.ts} (${backup.ageMinutes} min ago).`);
+  if (backup && !backup.problem) console.log(`Last backup: ${backup.ts} (${backup.ageMinutes} min ago).`);
   const running = onHost ? findBuilds() : [];
   if (running.length > 0) {
     throw new Error("Another build is running on this hosting account; both sites share its memory, so nothing has been "

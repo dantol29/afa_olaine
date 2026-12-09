@@ -678,6 +678,66 @@ export function compareWithT0(t0Folder, laterFolder) {
   return { t0: t0Folder, later: laterFolder, verdict: differences.some((item) => item.verdict === "stop") ? "stop" : "allowed", differences };
 }
 
+/** The role of an application folder on this account: prod or test by its place, anything else local. */
+export function roleOfAppRoot(appRoot, home = os.homedir()) {
+  const realApp = existsSync(appRoot) ? realpathSync(appRoot) : path.resolve(appRoot);
+  const realHome = realpathSync(home);
+  for (const [role, folders] of Object.entries(HOSTED_ROLES)) {
+    if (realApp === path.join(realHome, folders.appRoot)) return role;
+  }
+  return "local";
+}
+
+function setStamp(name) {
+  return name.slice(name.indexOf("-") + 1);
+}
+
+/**
+ * The newest set in the role's copies folder, for the deploy checks: null when there is none, { problem } when the
+ * paths, the set or its record do not belong to this site, else its age (from the record, not the file time) and the
+ * command that restores it.
+ */
+export function readLatestSet({ role, env = process.env, home = os.homedir(), cwd = process.cwd(), now = Date.now() }) {
+  let paths;
+  try {
+    const resolved = resolveRole(role, home, cwd);
+    paths = resolved.paths;
+    const problems = findTargetProblems(paths, { env, home: resolved.realHome, operation: "backup" });
+    if (problems.length > 0) return { problem: `The site's paths do not check out: ${problems.join(" ")}` };
+  } catch (error) {
+    if (error instanceof Refused) return { problem: error.problems.join(" ") };
+    throw error;
+  }
+  if (!existsSync(paths.copies)) return null;
+  const newest = readdirSync(paths.copies)
+    .filter((name) => SET_NAME.test(name) && lstatSync(path.join(paths.copies, name)).isDirectory())
+    .sort((a, b) => setStamp(a).localeCompare(setStamp(b)))
+    .at(-1);
+  if (!newest) return null;
+  const folder = path.join(paths.copies, newest);
+  const damaged = verifySet(folder);
+  if (damaged.length > 0) return { problem: `The newest copy ${newest} does not match its manifest: ${damaged.join(" ")}` };
+  const manifest = JSON.parse(readFileSync(path.join(folder, "manifest.json"), "utf8"));
+  if (manifest.role !== paths.role || manifest.source.database.path !== paths.database) {
+    return { problem: `The newest copy ${newest} was made for ${manifest.role} from ${manifest.source.database.path}, not from this site's ${paths.database}.` };
+  }
+  return {
+    ts: newest,
+    ageMinutes: Math.floor((now - Date.parse(manifest.createdAt)) / 60_000),
+    restoreDatabase: `node scripts/db-ops.mjs install ${folder} --role ${paths.role} --expect ${manifest.copy.database.sha256} --app-stopped`,
+    restorePhotos: null,
+  };
+}
+
+/** Why the standard migration must wait for the last snapshot installation, or null. */
+export function installStateProblem({ role, home = os.homedir(), cwd = process.cwd() }) {
+  const { paths } = resolveRole(role, home, cwd);
+  const stateFile = path.join(paths.copies, INSTALL_STATE_FILE);
+  if (!existsSync(stateFile)) return null;
+  const state = JSON.parse(readFileSync(stateFile, "utf8"));
+  return state.status === "complete" ? null : `The installation of ${state.set} did not finish (status ${state.status}); run node scripts/db-ops.mjs check-install --role ${role}.`;
+}
+
 function optionValue(args, name) {
   const index = args.indexOf(name);
   return index === -1 ? undefined : args[index + 1];

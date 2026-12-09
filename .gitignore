@@ -57,5 +57,5 @@ local.db-*
 # private local data: full demo seed and database/photo snapshots
 /.local/
 
-# the last backup made by scripts/backup-db.sh and its restore commands (on the host)
+# the last backup record of the old scripts/backup-db.sh (still on the host until database 1.0.0)
 /.last-backup
