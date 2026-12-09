@@ -14,6 +14,7 @@ import { buildTranslate } from "./translate/build.mjs";
 import { runTranslate } from "./translate/cli.mjs";
 import { recogniseSchema } from "./translate/old-schema.mjs";
 import { answersTemplate, buildQuestions, findAnswerProblems, TEAM_GENDERS } from "./translate/questions.mjs";
+import { buildReference, isoBirthdate } from "./translate/reference.mjs";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const OLD_SCHEMA_SQL = readFileSync(path.join(projectRoot, "test", "fixtures", "schema-0.1.5.sql"), "utf8");
@@ -205,7 +206,11 @@ test("translate checks everything, needs answers that apply, and still changes n
     site.backup();
     const base = { role: "test", database: site.database, env: site.env, home: site.home, cwd: site.home };
     const questionsFile = path.join(site.home, "answers.json");
-    runTranslate({ command: "check", questionsOut: questionsFile, ...base });
+    const checked = runTranslate({ command: "check", questionsOut: questionsFile, referenceOut: path.join(site.home, "reference.json"), ...base });
+    assert.equal(checked.reference.players, 2);
+    assert.equal(JSON.parse(readFileSync(checked.referenceFile, "utf8")).players.length, 2);
+    assert.throws(() => runTranslate({ command: "check", referenceOut: checked.referenceFile, ...base }), /already exists; it is never replaced/);
+    assert.throws(() => runTranslate({ command: "check", referenceOut: path.join(site.appRoot, "public", "uploads", "r.json"), ...base }), /which the site serves/);
     assert.throws(() => runTranslate({ command: "check", questionsOut: questionsFile, ...base }), /already exists; it is never replaced/);
     assert.throws(() => runTranslate({ command: "translate", ...base }), /needs the owner's answers/);
     assert.throws(() => runTranslate({ command: "translate", answers: questionsFile, ...base }), /do not apply[\s\S]*has no answer/);
@@ -271,4 +276,96 @@ test("the bundle runs on bare Node from an empty folder, with schema 1.0.0 built
     site.cleanup();
     rmSync(bundleDir, { recursive: true, force: true });
   }
+});
+
+test("the reference describes the old database by what survives the translation, read with its own queries", () => {
+  const dir = scratch("translate-reference-");
+  try {
+    const file = path.join(dir, "old.db");
+    createOldDatabase(file);
+    const database = new DatabaseSync(file);
+    const longCaption = "x".repeat(300);
+    const page = JSON.stringify({
+      version: 1, layout: "sidebar",
+      photos: [{ src: "/uploads/pages/a.jpg", alt: "A", caption: longCaption }, { src: "//evil.example/b.jpg" }, ...Array.from({ length: 6 }, (_, index) => ({ src: `/uploads/pages/${index}.jpg` }))],
+      actions: [{ label: "Tabula", href: "https://example.lv/", style: "outline", newTab: true }, { label: "", href: "/klubs/x" }, { label: "Script", href: "javascript:alert(1)" }],
+    });
+    database.exec(`
+      UPDATE players SET birthdate = '01.05.2011.', photo_url = '/uploads/players/shared.png' WHERE id = 2;
+      UPDATE players SET birthdate = '2000-01-01', photo_url = '/uploads/players/shared.png' WHERE id = 1;
+      UPDATE teams SET group_photo_url = '/uploads/teams/first.jpg' WHERE id = 1;
+      UPDATE league_sources SET logo_url = '/uploads/leagues/emblem.png' WHERE id = 1;
+      INSERT INTO player_teams (player_id, team_id, goals) VALUES (2, 3, 0);
+      INSERT INTO articles (id, slug, title, excerpt, date, category, team_id, image, author_coach_id, body, highlights, created_at)
+        VALUES (7, 'first-win', 'First win', 'Short', '2026-12-06', 'Spēles', 3, '/uploads/articles/cover.jpg', 1, '<p>Text</p>',
+        '/uploads/articles/g1.jpg' || char(10) || '/uploads/articles/cover.jpg', 1767225600000);
+      INSERT INTO events (id, title, date, start_time, end_time, location, gallery, created_at)
+        VALUES (4, 'Camp', '2026-07-01', '10:00', '12:00', 'Sports hall', '/uploads/events/e1.jpg', 1767225600000);
+      INSERT INTO event_teams (event_id, team_id) VALUES (4, 2), (4, 1);
+      INSERT INTO events (id, title, date, start_time, end_time, location, created_at) VALUES (9, 'Removed', '2026-01-01', '10:00', '11:00', 'x', 1);
+      DELETE FROM events WHERE id = 9;
+      INSERT INTO training_locations (name, created_at) VALUES ('Sports hall', 1), ('Stadium', 1);
+      DROP INDEX teams_name_unique; -- old databases have it; the reference must not rely on it
+      INSERT INTO teams (id, name, is_main, is_futsal, sort, created_at) VALUES (4, 'Example U15', 0, 1, 3, 1767225600000);
+      INSERT INTO club_pages (id, title, slug, description, body, images, display_order, is_published, created_at, updated_at)
+        VALUES (2, 'Futsal', 'futsal', 'About', '<p>Page</p>', '${page}', 0, 1, 1, 1),
+               (3, 'Old', 'old', 'Old', '', '/uploads/pages/l1.jpg' || char(10) || 'not-a-photo', 1, 0, 1, 1),
+               (4, 'Broken', 'broken', 'Broken', '', '{not json', 2, 0, 1, 1);
+    `);
+    const reference = buildReference(database);
+
+    assert.equal(isoBirthdate("20.06.2009."), "2009-06-20");
+    assert.equal(isoBirthdate("31.02.2009."), null);
+    const [forward, keeper] = reference.players;
+    assert.equal(keeper.birthdate, "2011-05-01");
+    assert.deepEqual(keeper.teams, ["Example Futsal", "Example U15"]);
+    assert.equal(forward.birthdate, null);
+
+    assert.deepEqual(reference.articles.find((article) => article.id === 7), {
+      id: 7, slug: "first-win", title: "First win", date: "2026-12-06", category: "Spēles", excerpt: "Short", team: "Example Futsal",
+      author: "Example Head Coach", cover: "/uploads/articles/cover.jpg", gallery: ["/uploads/articles/g1.jpg", "/uploads/articles/cover.jpg"],
+      body: reference.articles.find((article) => article.id === 7).body,
+    });
+    assert.deepEqual(reference.events.map((event) => [event.id, event.venue, event.teams]), [[4, "Sports hall", ["Example First Team", "Example U15"]]]);
+    assert.deepEqual(reference.venues, ["Sports hall", "Stadium"]);
+    assert.deepEqual(reference.emblems, [{ league: "Example League", photo: "/uploads/leagues/emblem.png" }]);
+
+    // Counters: events lost their last record but keep 9; polls never had one and stay 0.
+    assert.equal(reference.counters.events, 9);
+    assert.equal(reference.counters.polls, 0);
+    assert.equal(reference.counters.articles, 7);
+
+    // One address used twice is one photo with two uses; every owner is named.
+    assert.ok(reference.photos.owners.some((use) => use.owner === "player 1 Example Forward" && use.src === "/uploads/players/shared.png"));
+    assert.equal(reference.photos.owners.filter((use) => use.src === "/uploads/players/shared.png").length, 2);
+    assert.equal(reference.photos.owners.filter((use) => use.src === "/uploads/articles/cover.jpg").length, 2);
+    assert.equal(reference.photos.addresses.length, new Set(reference.photos.owners.map((use) => use.src)).size);
+    assert.equal(reference.photos.uses, reference.photos.owners.length);
+
+    const media = reference.clubPages.find((item) => item.id === 2).media;
+    assert.equal(media.photos[0].caption.length, 240);
+    // As on the old site: the unreadable second photo is dropped first, so the 7th by position is still shown; the 8th is not.
+    assert.deepEqual(media.photos.map((photo) => photo.kept), [true, false, true, true, true, true, true, false]);
+    assert.deepEqual(media.actions.map((action) => action.kept), [true, false, false]);
+    assert.equal(reference.clubPages.find((item) => item.id === 3).media.format, "lines");
+    assert.equal(reference.clubPages.find((item) => item.id === 4).media.format, "unreadable");
+    assert.deepEqual(reference.unrecognised.map((item) => `${item.where}: ${item.reason}`), [
+      "team Example U15: two or more teams have this name",
+      'player 1 Example Forward: date of birth "2000-01-01" is not DD.MM.YYYY.',
+      "club page 2 photo 2: not a valid photo",
+      "club page 2 photo 8: more than six photos",
+      "club page 2 photo 1: alt or caption longer than allowed, shortened",
+      "club page 2 button 2: not a valid button",
+      "club page 2 button 3: not a valid button",
+      "club page 3 photo 2: not a valid photo",
+      "club page 4 media: unreadable JSON",
+    ]);
+    // Manual games are not carried over; the owner gets them as a list (the fixture has one).
+    assert.deepEqual(reference.notCarried.manualGames.map((game) => [game.id, game.home, game.away]), [[2, "Example U15", "Example Friends"]]);
+    database.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+
+  // Independent of the translation: the reference imports nothing but Node itself.
+  const source = readFileSync(path.join(projectRoot, "scripts", "translate", "reference.mjs"), "utf8");
+  assert.deepEqual([...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]), ["node:crypto"]);
 });
