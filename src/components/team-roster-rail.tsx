@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperType } from "swiper";
+import { playerProfilePath } from "@/lib/club-paths";
 import { FullWidthGallery } from "./full-width-gallery";
 
 type TeamShowcasePlayer = {
@@ -16,7 +17,7 @@ type TeamShowcasePlayer = {
   imageUrl: string | null;
 };
 
-export function TeamRosterRail({ players, title = "Komanda", sectionId = "komanda", showViewAll = true, profileHrefBase = "/komanda/speletaji" }: { players: TeamShowcasePlayer[]; title?: string; sectionId?: string; showViewAll?: boolean; profileHrefBase?: string | null }) {
+export function TeamRosterRail({ players, title = "Komanda", sectionId = "komanda", showViewAll = true, profilePath = playerProfilePath }: { players: TeamShowcasePlayer[]; title?: string; sectionId?: string; showViewAll?: boolean; profilePath?: ((id: number) => string) | null }) {
   const [swiper, setSwiper] = useState<SwiperType | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const selectedPlayer = players[selectedIndex];
@@ -82,8 +83,8 @@ export function TeamRosterRail({ players, title = "Komanda", sectionId = "komand
                   <div className={`${player.number !== null ? "ml-8 sm:ml-10" : "ml-0"} pt-1 sm:pt-2`}>
                     <h3 className="font-heading text-[22px] font-semibold uppercase leading-[0.88] sm:text-[30px]">{player.name}</h3>
                     <p className="mt-2 text-sm text-white/90 sm:text-base">{player.position}</p>
-                    {profileHrefBase ? (
-                      <Link href={`${profileHrefBase}/${player.id}`} tabIndex={selectedIndex === index ? 0 : -1} aria-hidden={selectedIndex !== index} className={`${selectedIndex === index ? "pointer-events-auto" : "pointer-events-none"} swiper-no-swiping mt-3 inline-flex bg-white px-3 py-2 font-heading text-[11px] font-semibold uppercase tracking-wide text-[#050505] hover:bg-[#fbb040] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:px-4 sm:text-xs`}>Profils</Link>
+                    {profilePath ? (
+                      <Link href={profilePath(player.id)} tabIndex={selectedIndex === index ? 0 : -1} aria-hidden={selectedIndex !== index} className={`${selectedIndex === index ? "pointer-events-auto" : "pointer-events-none"} swiper-no-swiping mt-3 inline-flex bg-white px-3 py-2 font-heading text-[11px] font-semibold uppercase tracking-wide text-[#050505] hover:bg-[#fbb040] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:px-4 sm:text-xs`}>Profils</Link>
                     ) : (
                       <span className="mt-3 inline-flex bg-white px-3 py-2 font-heading text-[11px] font-semibold uppercase tracking-wide text-[#050505] sm:px-4 sm:text-xs">Profils</span>
                     )}
@@ -105,8 +106,8 @@ export function TeamRosterRail({ players, title = "Komanda", sectionId = "komand
               <p className="mt-1 text-[18px] text-white/85">{selectedPlayer.position}</p>
             </div>
           </div>
-          {profileHrefBase ? (
-            <Link href={`${profileHrefBase}/${selectedPlayer.id}`} className="mt-5 grid h-12 w-full place-items-center border border-white font-heading text-sm font-semibold uppercase hover:bg-white hover:text-[#050505] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Profils</Link>
+          {profilePath ? (
+            <Link href={profilePath(selectedPlayer.id)} className="mt-5 grid h-12 w-full place-items-center border border-white font-heading text-sm font-semibold uppercase hover:bg-white hover:text-[#050505] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Profils</Link>
           ) : (
             <span className="mt-5 grid h-12 w-full place-items-center border border-white font-heading text-sm font-semibold uppercase">Profils</span>
           )}

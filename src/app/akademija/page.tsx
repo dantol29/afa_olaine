@@ -4,7 +4,7 @@ import { AcademyContent } from "@/components/academy-content";
 import { InnerPageHero } from "@/components/inner-page-hero";
 import { SiteEnding } from "@/components/site-ending";
 import { SiteHeader } from "@/components/site-header";
-import { getPublicAcademyTeams, toPublicTeamRosters } from "@/lib/public-team-data";
+import { getAcademyTeams } from "@/lib/public-team-data";
 import { TEAM_FILTER_PARAM, firstSearchParam, type SearchParamValue } from "@/lib/url-state";
 
 export const metadata = pageMetadata({
@@ -15,7 +15,7 @@ export const metadata = pageMetadata({
 
 export default async function AcademyPage({ searchParams }: { searchParams: Promise<Record<string, SearchParamValue>> }) {
   const params = await searchParams;
-  const academyTeams = toPublicTeamRosters(await getPublicAcademyTeams());
+  const academyTeams = await getAcademyTeams();
 
   return (
     <main className="min-h-screen bg-[#050505] text-white">

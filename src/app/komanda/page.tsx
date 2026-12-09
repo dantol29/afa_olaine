@@ -4,7 +4,7 @@ import { TeamPageContent } from "@/components/team-page-content";
 import { SiteEnding } from "@/components/site-ending";
 import { SiteHeader } from "@/components/site-header";
 import { InnerPageHero } from "@/components/inner-page-hero";
-import { getPublicCoaches, getPublicPlayers } from "@/lib/public-team-data";
+import { getMainTeam } from "@/lib/public-team-data";
 import { groupTeamPagePlayers, teamTabFromSearchParam } from "@/lib/team-page";
 
 export const metadata = pageMetadata({
@@ -15,29 +15,10 @@ export const metadata = pageMetadata({
 
 export default async function TeamPage({ searchParams }: { searchParams: Promise<{ skats?: string | string[] }> }) {
   const { skats } = await searchParams;
-  const [playerRows, coachRows] = await Promise.all([
-    getPublicPlayers(),
-    getPublicCoaches(),
-  ]);
-  // TODO: move the main-team filter into getPublicPlayers/getPublicCoaches (a `where` on
-  // the team relation) so the queries stop reading academy rows that this page discards.
-  const mainTeamPlayers = playerRows.filter((player) => player.playerTeams.some(({ team }) => team?.isMain));
-  const mainTeamCoaches = coachRows.filter((coach) => coach.coachTeams.some(({ team }) => team?.isMain));
-  const playerGroups = groupTeamPagePlayers(mainTeamPlayers.map((player) => ({
-    id: player.id,
-    name: player.name,
-    number: player.number,
-    position: player.position,
-    photoUrl: player.photoUrl,
-  })));
-  const coaches = mainTeamCoaches.map((coach) => ({
-    id: coach.id,
-    name: coach.name,
-    position: coach.position,
-    license: coach.license,
-    authority: coach.authority,
-    photoUrl: coach.photoUrl,
-  }));
+  // Always the sport's current main team; while none is chosen the tabs are empty.
+  const team = await getMainTeam();
+  const playerGroups = groupTeamPagePlayers(team?.players ?? []);
+  const coaches = team?.staff ?? [];
 
   return (
     <main className="min-h-screen bg-[#050505] text-white">

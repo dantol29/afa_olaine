@@ -24,7 +24,6 @@ const KNOWN_OFFENDERS = [
   "app/admin/(protected)/site-settings/actions.ts",
   "lib/club-logos.ts",
   "lib/league-sync.ts",
-  "lib/site-settings.ts",
 ];
 
 // Receivers that hold a drizzle database or transaction in this code base.

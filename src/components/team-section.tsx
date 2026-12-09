@@ -1,22 +1,16 @@
-import { getPublicPlayers } from "@/lib/public-team-data";
+import { getMainTeam } from "@/lib/public-team-data";
 
 import { TeamRosterRail } from "./team-roster-rail";
 
-const PLAYER_CUTOUTS: Record<number, string> = {
-  67: "/player-cutouts/nikoloz-gujabidze.png",
-};
-
 export async function TeamSection() {
-  const rows = await getPublicPlayers();
-  const players = rows.filter((player) => player.playerTeams.some(({ team }) => team?.isMain));
+  const team = await getMainTeam();
+  if (!team || team.players.length === 0) return null;
 
-  if (players.length === 0) return null;
-
-  return <TeamRosterRail players={players.map((player) => ({
+  return <TeamRosterRail players={team.players.map((player) => ({
     id: player.id,
     name: player.name,
     position: player.position ?? "Spēlētājs",
     number: player.number,
-    imageUrl: PLAYER_CUTOUTS[player.id] ?? player.photoUrl,
+    imageUrl: player.photoUrl,
   }))} />;
 }

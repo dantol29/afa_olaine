@@ -1,13 +1,13 @@
 import Image from "next/image";
 
 import { getPartners } from "@/lib/partners-server";
-import { getLeagueSourceMetadata } from "@/lib/league-source-metadata";
+import { getHomeChampionship } from "@/lib/home-championship-server";
 import { loopSponsorTickerItems, splitSponsorTickerItems, sponsorTickerItems } from "@/lib/sponsor-ticker";
 
 export async function SponsorsTicker() {
-  const [partners, sources] = await Promise.all([getPartners(), getLeagueSourceMetadata()]);
-  const league = sources.find((source) => source.isMainLeague);
-  const leagueMark = league?.logoUrl ? { id: -league.id, name: league.label, logoUrl: league.logoUrl, needsWhite: true } : null;
+  // The league mark is the logo of the homepage's main championship; a negative id keeps its key apart from partners.
+  const [partners, league] = await Promise.all([getPartners(), getHomeChampionship()]);
+  const leagueMark = league?.logoUrl ? { id: -league.id, name: league.name, logoUrl: league.logoUrl, needsWhite: true } : null;
   const { staticItem, movingItems } = splitSponsorTickerItems(sponsorTickerItems(partners, leagueMark), Boolean(leagueMark));
   const loopItems = loopSponsorTickerItems(movingItems);
 

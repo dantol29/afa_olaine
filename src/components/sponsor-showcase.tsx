@@ -1,8 +1,8 @@
 import Image from "next/image";
 
-import type { Partner } from "@/lib/partners-server";
+import type { PartnerWithLogo } from "@/lib/partners-server";
 
-export type Sponsor = Pick<Partner, "id" | "name" | "logoUrl" | "logoWidth" | "logoHeight" | "size" | "needsWhite" | "websiteUrl">;
+export type Sponsor = Pick<PartnerWithLogo, "id" | "name" | "logoUrl" | "logoWidth" | "logoHeight" | "size" | "needsWhite" | "websiteUrl">;
 
 export function SponsorShowcase({ partners }: { partners: Sponsor[] }) {
   if (partners.length === 0) return null;

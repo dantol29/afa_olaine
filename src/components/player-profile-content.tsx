@@ -2,67 +2,61 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight, House, UserRound } from "lucide-react";
 
-type PlayerProfile = {
-  id: number;
-  name: string;
-  number: number | null;
-  position: string | null;
-  birthdate: string;
-  nationality: string;
-  photoUrl: string | null;
-  teams: { name: string; goals: number }[];
-};
-
-type CoachProfile = {
-  id: number;
-  name: string;
-  position: string;
-  license: string;
-  authority: string;
-  photoUrl: string | null;
-  teams: string[];
-};
+import { formatFullDate } from "@/lib/date-display";
+import type { PlayerProfile, StaffProfile } from "@/lib/public-profile-data";
+import { sanitizeRichText } from "@/lib/rich-text";
 
 type ProfileStat = { value: string | number; label: string; wide?: boolean };
-type PersonProfile = { name: string; number: number | null; subtitle: string; photoUrl: string | null; stats: ProfileStat[] };
+type PersonProfile = { name: string; number: number | null; subtitle: string | null; note?: string; photoUrl: string | null; stats: ProfileStat[]; descriptionHtml?: string | null };
+
+const FORMER_PLAYER_NOTE = "Bijušais spēlētājs";
+
+/** A stored "YYYY-MM-DD" birthdate as "DD.MM.YYYY."; anything else is shown as stored. */
+function formatBirthdate(value: string): string {
+  const shown = formatFullDate(value);
+  return shown === value ? value : `${shown}.`;
+}
+
+/** A country code as its Latvian name; free text as written. Empty stays empty: the tile shows a dash, no guess. */
+function nationalityLabel(value: string | null): string {
+  const nationality = value?.trim() ?? "";
+  if (!nationality) return "—";
+  return /^[a-z]{2}$/i.test(nationality)
+    ? new Intl.DisplayNames(["lv"], { type: "region", fallback: "code" }).of(nationality.toUpperCase()) ?? nationality
+    : nationality;
+}
 
 export function PlayerProfileContent({ player }: { player: PlayerProfile }) {
-  const goals = player.teams.reduce((total, team) => total + team.goals, 0);
-  const nationality = player.nationality.trim();
-  const nationalityLabel = /^[a-z]{2}$/i.test(nationality)
-    ? new Intl.DisplayNames(["lv"], { type: "region", fallback: "code" }).of(nationality.toUpperCase()) ?? nationality
-    : nationality || "—";
-
   return (
     <PersonProfileContent
       person={{
         name: player.name,
         number: player.number,
         subtitle: player.position ?? "Spēlētājs",
+        note: player.isFormer ? FORMER_PLAYER_NOTE : undefined,
         photoUrl: player.photoUrl,
         stats: [
-          { value: goals, label: "Gūtie vārti" },
-          { value: player.birthdate, label: "Dzimšanas datums" },
-          { value: nationalityLabel, label: "Pilsonība", wide: true },
+          { value: player.goals, label: "Gūtie vārti" },
+          { value: formatBirthdate(player.birthdate), label: "Dzimšanas datums" },
+          { value: nationalityLabel(player.nationality), label: "Pilsonība", wide: true },
         ],
       }}
     />
   );
 }
 
-export function CoachProfileContent({ coach }: { coach: CoachProfile }) {
+/** Under the name the main role (no positions: no line); then the description, where the licence is written; then
+ *  every position as "team — role". */
+export function StaffProfileContent({ person }: { person: StaffProfile }) {
   return (
     <PersonProfileContent
       person={{
-        name: coach.name,
+        name: person.name,
         number: null,
-        subtitle: coach.position,
-        photoUrl: coach.photoUrl,
-        stats: [
-          { value: coach.license, label: "Licence" },
-          { value: coach.authority, label: "Licences izdevējs" },
-          { value: coach.teams.join(", ") || "—", label: "Komanda", wide: true },
-        ],
+        subtitle: person.mainRole,
+        photoUrl: person.photoUrl,
+        descriptionHtml: person.description,
+        stats: person.positions.map((position) => ({ value: position.team, label: position.role, wide: true })),
       }}
     />
   );
@@ -98,23 +92,31 @@ function PersonProfileContent({ person }: { person: PersonProfile }) {
         <div className="absolute inset-x-0 bottom-10 z-10 mx-auto flex w-[calc(100%-3rem)] max-w-[1500px] items-end justify-start gap-5 sm:justify-between sm:gap-4 md:w-[calc(100%-10rem)] lg:bottom-14">
           <div className="order-2 min-w-0 pb-1 sm:order-1 sm:max-w-[70%] sm:pb-0 lg:max-w-[45%]">
             <h1 id="player-profile-title" className="font-heading text-[27px] font-semibold uppercase leading-[0.95] tracking-tight drop-shadow-[0_3px_12px_rgba(0,0,0,.6)] sm:text-[68px] sm:leading-[0.9] lg:text-[84px]">{person.name}</h1>
-            <p className="mt-1 text-[18px] text-white/85 sm:mt-4 sm:text-2xl">{person.subtitle}</p>
+            {person.subtitle && <p className="mt-1 text-[18px] text-white/85 sm:mt-4 sm:text-2xl">{person.subtitle}</p>}
+            {person.note && <p className="mt-2 font-heading text-sm font-semibold uppercase tracking-wide text-[#fbb040] sm:text-base">{person.note}</p>}
           </div>
           {person.number !== null && <span aria-label={`Numurs ${person.number}`} className="order-1 shrink-0 font-heading text-[78px] font-semibold leading-[0.85] tracking-[-0.06em] text-white sm:order-2 sm:text-[160px] sm:leading-[0.75] sm:tracking-normal lg:text-[210px]">{person.number}</span>}
         </div>
       </section>
 
-      <section aria-labelledby="player-stats-title" className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-20 pt-10 text-white md:w-[calc(100%-10rem)] lg:pb-28 lg:pt-20">
-        <h2 id="player-stats-title" className="font-heading text-[32px] font-semibold uppercase leading-none sm:text-[42px]">Info</h2>
-        <div className="mt-7 grid grid-cols-2 gap-3 sm:gap-4 lg:max-w-[1100px] lg:grid-cols-3">
-          {person.stats.map((stat) => (
-            <div key={stat.label} className={`flex min-w-0 flex-col bg-[#151515] px-3 py-5 sm:px-6 sm:py-7 ${stat.wide ? "col-span-2 lg:col-span-1" : ""}`}>
-              <span className={`flex flex-1 flex-col justify-center font-heading text-[21px] font-semibold leading-none min-[390px]:text-[24px] sm:text-[44px] ${stat.wide ? "break-words leading-tight" : "whitespace-nowrap"}`}>{stat.value}</span>
-              <p className="mt-2 text-xs text-white/65 sm:text-sm">{stat.label}</p>
+      {(person.stats.length > 0 || person.descriptionHtml) && (
+        <section aria-labelledby="player-stats-title" className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-20 pt-10 text-white md:w-[calc(100%-10rem)] lg:pb-28 lg:pt-20">
+          <h2 id="player-stats-title" className="font-heading text-[32px] font-semibold uppercase leading-none sm:text-[42px]">Info</h2>
+          {person.descriptionHtml && (
+            <div className="rich-page-content custom-page-body mt-7 max-w-[1100px] text-white/85" dangerouslySetInnerHTML={{ __html: sanitizeRichText(person.descriptionHtml) }} />
+          )}
+          {person.stats.length > 0 && (
+            <div className="mt-7 grid grid-cols-2 gap-3 sm:gap-4 lg:max-w-[1100px] lg:grid-cols-3">
+              {person.stats.map((stat, index) => (
+                <div key={`${stat.label}-${index}`} className={`flex min-w-0 flex-col bg-[#151515] px-3 py-5 sm:px-6 sm:py-7 ${stat.wide ? "col-span-2 lg:col-span-1" : ""}`}>
+                  <span className={`flex flex-1 flex-col justify-center font-heading text-[21px] font-semibold leading-none min-[390px]:text-[24px] sm:text-[44px] ${stat.wide ? "break-words leading-tight" : "whitespace-nowrap"}`}>{stat.value}</span>
+                  <p className="mt-2 text-xs text-white/65 sm:text-sm">{stat.label}</p>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </section>
+          )}
+        </section>
+      )}
     </>
   );
 }

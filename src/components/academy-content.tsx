@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { playerProfilePath, staffProfilePath } from "@/lib/club-paths";
 import { TEAM_FILTER_PARAM, parseIdParam, replaceSearchParam } from "@/lib/url-state";
 import { useUrlParam } from "@/lib/use-url-param";
 
@@ -10,8 +11,11 @@ type AcademyTeam = {
   name: string;
   groupPhotoUrl: string | null;
   players: { id: number; name: string; number: number | null; position: string | null }[];
-  coaches: { id: number; name: string; position: string; photoUrl: string | null }[];
+  staff: { id: number; name: string; role: string; photoUrl: string | null }[];
 };
+
+// A team is reached by `?komanda=<id>` (search links there too), not by an anchor; an unknown or inactive team's
+// number selects nothing and the page opens with all teams.
 
 export function AcademyContent({ teams, initialTeam, heading = "Akadēmijas komandas" }: { teams: AcademyTeam[]; initialTeam: string | null; heading?: string }) {
   const selectedTeamId = parseIdParam(useUrlParam(TEAM_FILTER_PARAM, initialTeam), teams);
@@ -40,7 +44,7 @@ export function AcademyContent({ teams, initialTeam, heading = "Akadēmijas koma
       )}
       <div className="space-y-16 md:space-y-24">
         {visibleTeams.map((team) => (
-          <article id={`team-${team.id}`} key={team.id} className="scroll-mt-24">
+          <article key={team.id} data-team-id={team.id}>
             <div className="mb-7 flex items-baseline justify-between gap-4">
               <div>
                 <h2 className="font-heading text-4xl font-semibold uppercase leading-none md:text-6xl">{team.name}</h2>
@@ -56,17 +60,17 @@ export function AcademyContent({ teams, initialTeam, heading = "Akadēmijas koma
                     <div className="flex h-full items-center justify-center px-5 text-center text-sm text-white/45">Komandas foto tiks pievienots</div>
                   )}
                 </div>
-                {team.coaches.length > 0 && (
-                  <section aria-labelledby={`team-${team.id}-coaches`} className="mt-8">
-                    <h3 id={`team-${team.id}-coaches`} className="mb-4 font-heading text-2xl font-semibold uppercase">Treneri</h3>
+                {team.staff.length > 0 && (
+                  <section aria-labelledby={`academy-staff-${team.id}`} className="mt-8">
+                    <h3 id={`academy-staff-${team.id}`} className="mb-4 font-heading text-2xl font-semibold uppercase">Treneri</h3>
                     <ul className="grid gap-4 sm:grid-cols-2">
-                      {team.coaches.map((coach) => (
-                        <li key={coach.id}>
-                          <Link href={`/komanda/treneri/${coach.id}`} className="group flex h-full items-center gap-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbb040]">
-                            {coach.photoUrl && <Image src={coach.photoUrl} alt={coach.name} width={72} height={88} sizes="72px" className="h-[88px] w-[72px] shrink-0 object-contain object-bottom" />}
+                      {team.staff.map((person) => (
+                        <li key={person.id}>
+                          <Link href={staffProfilePath(person.id)} className="group flex h-full items-center gap-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbb040]">
+                            {person.photoUrl && <Image src={person.photoUrl} alt={person.name} width={72} height={88} sizes="72px" className="h-[88px] w-[72px] shrink-0 object-contain object-bottom" />}
                             <div className="min-w-0">
-                              <p className="break-words font-heading text-xl font-semibold uppercase transition-colors group-hover:text-[#fbb040]">{coach.name}</p>
-                              <p className="mt-1 text-sm text-white/55">{coach.position}</p>
+                              <p className="break-words font-heading text-xl font-semibold uppercase transition-colors group-hover:text-[#fbb040]">{person.name}</p>
+                              <p className="mt-1 text-sm text-white/55">{person.role}</p>
                             </div>
                           </Link>
                         </li>
@@ -84,7 +88,7 @@ export function AcademyContent({ teams, initialTeam, heading = "Akadēmijas koma
                     {team.players.map((player) => (
                       <li key={player.id} className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
                         <span className="font-heading text-2xl text-[#fbb040]">{player.number ?? "—"}</span>
-                        <Link href={`/komanda/speletaji/${player.id}`} className="font-heading text-xl font-semibold uppercase transition-colors hover:text-[#fbb040] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbb040]">{player.name}</Link>
+                        <Link href={playerProfilePath(player.id)} className="font-heading text-xl font-semibold uppercase transition-colors hover:text-[#fbb040] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbb040]">{player.name}</Link>
                         {player.position && <span className="col-start-2 text-sm text-white/55 sm:col-start-auto">{player.position}</span>}
                       </li>
                     ))}

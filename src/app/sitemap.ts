@@ -48,7 +48,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
     ...playerRows.map((player) => ({
       url: `${siteUrl}/komanda/speletaji/${player.id}`,
-      images: imagesFor([player.id === 67 ? "/player-cutouts/nikoloz-gujabidze.png" : player.photoUrl]),
+      images: imagesFor([player.photoUrl]),
     })),
     ...coachRows.map((coach) => ({
       url: `${siteUrl}/komanda/treneri/${coach.id}`,

@@ -1,6 +1,7 @@
 "use client";
 
 import { TeamRosterRail } from "@/components/team-roster-rail";
+import { staffProfilePath } from "@/lib/club-paths";
 import { STAFF_TAB_URL_VALUE, TEAM_TAB_PARAM, type TeamTab } from "@/lib/team-page";
 import { useUrlParam } from "@/lib/use-url-param";
 import { replaceSearchParam } from "@/lib/url-state";
@@ -18,12 +19,11 @@ type TeamPagePlayerGroup = {
   players: TeamPagePlayer[];
 };
 
+/** A staff member with the role held in this team; the licence is in the profile description, not on the card. */
 type TeamPageCoach = {
   id: number;
   name: string;
-  position: string;
-  license: string;
-  authority: string;
+  role: string;
   photoUrl: string | null;
 };
 
@@ -69,12 +69,12 @@ export function TeamPageContent({ playerGroups, coaches, initialTab = "players" 
               title="Treneri"
               sectionId="coaches"
               showViewAll={false}
-              profileHrefBase="/komanda/treneri"
+              profilePath={staffProfilePath}
               players={coaches.map((coach) => ({
                 id: coach.id,
                 name: coach.name,
                 number: null,
-                position: coach.position,
+                position: coach.role,
                 imageUrl: coach.photoUrl,
               }))}
             />
