@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -15,6 +15,7 @@ import { runTranslate } from "./translate/cli.mjs";
 import { recogniseSchema } from "./translate/old-schema.mjs";
 import { answersTemplate, buildQuestions, findAnswerProblems, TEAM_GENDERS } from "./translate/questions.mjs";
 import { buildReference, isoBirthdate } from "./translate/reference.mjs";
+import { reconcile } from "./translate/reconcile.mjs";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const OLD_SCHEMA_SQL = readFileSync(path.join(projectRoot, "test", "fixtures", "schema-0.1.5.sql"), "utf8");
@@ -29,6 +30,13 @@ function createOldDatabase(file) {
     INSERT INTO coaches (id, name, position, license, authority, created_at) VALUES (1, 'Example Head Coach', 'Galvenais treneris', 'UEFA A', 'LFF', 1767225600000),
       (2, 'Example Goalkeeping Coach', 'Treneris', 'UEFA C', 'LFF', 1767225600000);
     INSERT INTO coach_teams (coach_id, team_id) VALUES (1, 1);
+    -- The old admin stores dates of birth as DD.MM.YYYY. (src/lib/birthdate.ts); the shared fixture has ISO dates.
+    UPDATE players SET birthdate = '01.01.2000.' WHERE id = 1;
+    UPDATE players SET birthdate = '01.05.2011.' WHERE id = 2;
+    INSERT INTO site_settings (id, legal_name, legal_address, reg_nr, bank_name, bank_account, bank_code, stadium_address, phone, email,
+      sakumlapas_atteli, futsal_description, updated_at)
+      VALUES (1, 'Example Club', 'Example Street 1', '40000000000', 'Example Bank', 'LV00EXMP0000000000000', 'EXMPLV2X', 'Example Stadium',
+      '+371 20000000', 'club@example.lv', NULL, '', 1767225600000);
   `);
   database.close();
 }
@@ -200,7 +208,7 @@ test("production, another site's environment, a file outside the data folder, a 
   } finally { site.cleanup(); }
 });
 
-test("translate checks everything, needs answers that apply, and still changes nothing", () => {
+test("translate needs answers that apply and a report file; on the test site it translates the copied database once", () => {
   const site = account();
   try {
     site.backup();
@@ -213,13 +221,27 @@ test("translate checks everything, needs answers that apply, and still changes n
     assert.throws(() => runTranslate({ command: "check", referenceOut: path.join(site.appRoot, "public", "uploads", "r.json"), ...base }), /which the site serves/);
     assert.throws(() => runTranslate({ command: "check", questionsOut: questionsFile, ...base }), /already exists; it is never replaced/);
     assert.throws(() => runTranslate({ command: "translate", ...base }), /needs the owner's answers/);
-    assert.throws(() => runTranslate({ command: "translate", answers: questionsFile, ...base }), /do not apply[\s\S]*has no answer/);
+    const reportFile = path.join(site.home, "report.json");
+    assert.throws(() => runTranslate({ command: "translate", answers: questionsFile, ...base }), /needs a place for its report/);
+    assert.throws(() => runTranslate({ command: "translate", answers: questionsFile, reportOut: path.join(site.appRoot, "public", "report.json"), ...base }), /which the site serves/);
+    assert.throws(() => runTranslate({ command: "translate", answers: questionsFile, reportOut: reportFile, ...base }), /do not apply[\s\S]*has no answer/);
     const template = JSON.parse(readFileSync(questionsFile, "utf8"));
     writeFileSync(questionsFile, JSON.stringify(filledAnswers(template.questions)));
     const before = site.state();
     assert.equal(runTranslate({ command: "check", answers: questionsFile, ...base }).answers.file, questionsFile);
-    assert.throws(() => runTranslate({ command: "translate", answers: questionsFile, ...base }), /All checks passed, but the translation itself is not implemented yet/);
     assert.equal(site.state(), before);
+
+    const report = runTranslate({ command: "translate", answers: questionsFile, reportOut: reportFile, ...base });
+    assert.equal(report.reportFile, reportFile);
+    assert.deepEqual(JSON.parse(readFileSync(reportFile, "utf8")).translated.pairs.teams, [[1, 1], [3, 2], [2, 3]]);
+    const translated = new DatabaseSync(site.database, { readOnly: true });
+    assert.equal(translated.prepare("PRAGMA user_version").get().user_version, SCHEMA_VERSION);
+    translated.close();
+    assert.notEqual(report.after.sha256, report.database.sha256);
+    // Only the database changed: no copy was taken or removed, and no journal stayed behind.
+    assert.deepEqual(readdirSync(site.dataDir), ["app.db"]);
+    // The copy shows the old file, not the translated one: a second run needs a new copy (and then meets schema 1.0.0).
+    assert.throws(() => runTranslate({ command: "translate", answers: questionsFile, reportOut: path.join(site.home, "again.json"), ...base }), /No copy set was made from/);
   } finally { site.cleanup(); }
 });
 
@@ -266,6 +288,18 @@ test("the bundle runs on bare Node from an empty folder, with schema 1.0.0 built
     assert.equal(report.schema.builtFrom.sha256, builtFrom.sha256);
     assert.equal(report.schema.statements, SCHEMA_STATEMENTS.length);
     assert.match(result.stderr, /Checks passed: 7 question\(s\)/);
+
+    // The translation itself, with the site's club page parser built in, under bare Node.
+    const answersFile = path.join(site.home, "answers.json");
+    writeFileSync(answersFile, JSON.stringify(filledAnswers(report.questions)));
+    const translated = spawnSync(process.execPath, [outfile, "translate", "--role", "test", "--database", site.database, "--answers", answersFile, "--report-out", path.join(site.home, "report.json")], {
+      cwd: emptyFolder, env: { HOME: site.home, PATH: process.env.PATH, ...site.env }, encoding: "utf8",
+    });
+    assert.equal(translated.status, 0, translated.stderr);
+    assert.match(translated.stderr, /Translated to schema 1\.0\.0 and reconciled/);
+    const handle = new DatabaseSync(site.database, { readOnly: true });
+    assert.equal(handle.prepare("PRAGMA user_version").get().user_version, SCHEMA_VERSION);
+    handle.close();
 
     // db-ops is built in too, but its own command line stays off: a bundled run never acts on db-ops arguments.
     const dbOps = spawnSync(process.execPath, [outfile, "backup", "--role", "test"], { cwd: emptyFolder, env: { HOME: site.home, PATH: process.env.PATH, ...site.env }, encoding: "utf8" });
@@ -368,4 +402,231 @@ test("the reference describes the old database by what survives the translation,
   // Independent of the translation: the reference imports nothing but Node itself.
   const source = readFileSync(path.join(projectRoot, "scripts", "translate", "reference.mjs"), "utf8");
   assert.deepEqual([...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]), ["node:crypto"]);
+});
+
+/** Content the plain fixture lacks: an article, events, galleries, club pages of every format, partners, polls, photos. */
+function addContent(file) {
+  const database = new DatabaseSync(file);
+  const page = JSON.stringify({
+    version: 1, layout: "sidebar",
+    photos: [{ src: "/uploads/pages/a.jpg", alt: "A", caption: "c".repeat(300) }, { src: "//evil.example/b.jpg" }, ...Array.from({ length: 6 }, (_, index) => ({ src: `/uploads/pages/${index}.jpg` }))],
+    actions: [{ label: "Rules", href: "/uploads/docs/rules.pdf", style: "outline", newTab: true }, { label: "Script", href: "javascript:alert(1)" }],
+  });
+  database.exec(`
+    UPDATE players SET photo_url = '/uploads/players/shared.png' WHERE id IN (1, 2);
+    UPDATE players SET number = 9, position = 'Uzbrucējs' WHERE id = 1;
+    UPDATE teams SET group_photo_url = '/uploads/teams/first.jpg' WHERE id = 1;
+    UPDATE coaches SET photo_url = 'https://example.lv/coach.png' WHERE id = 1;
+    UPDATE league_sources SET logo_url = '/uploads/leagues/emblem.png' WHERE id = 1;
+    UPDATE site_settings SET sakumlapas_atteli = '/uploads/home/1.jpg' || char(10) || '/uploads/players/shared.png', futsal_description = '<p>Futsal</p>';
+    INSERT INTO player_teams (player_id, team_id, goals) VALUES (2, 3, 0);
+    INSERT INTO articles (id, slug, title, excerpt, date, category, team_id, image, author_coach_id, body, highlights, created_at)
+      VALUES (7, 'first-win', 'First win', 'Short', '2026-12-06', 'Spēles', 2, '/uploads/articles/cover.jpg', 2, '<p>Text</p>',
+      '/uploads/articles/g1.jpg' || char(10) || '/uploads/articles/cover.jpg', 1767225600000),
+      (8, 'second', 'Second', 'Short', '2026-12-07', 'Klubs', NULL, '/uploads/articles/g1.jpg', 1, '<p>More</p>', NULL, 1767225600000);
+    INSERT INTO events (id, title, date, start_time, end_time, location, image, gallery, created_at)
+      VALUES (4, 'Camp', '2026-07-01', '10:00', '12:00', 'Sports hall', '/uploads/events/cover.jpg', '/uploads/events/e1.jpg', 1767225600000);
+    INSERT INTO event_teams (event_id, team_id) VALUES (4, 2), (4, 3);
+    INSERT INTO events (id, title, date, start_time, end_time, location, created_at) VALUES (9, 'Removed', '2026-01-01', '10:00', '11:00', 'x', 1);
+    DELETE FROM events WHERE id = 9;
+    INSERT INTO training_locations (name, created_at) VALUES ('Stadium', 1);
+    INSERT INTO club_pages (id, title, slug, description, body, images, display_order, is_published, created_at, updated_at)
+      VALUES (2, 'Futsal', 'futsal', 'About', '<p>Page</p>', '${page}', 0, 1, 1, 2),
+             (3, 'Old', 'old', 'Old', '', '/uploads/pages/l1.jpg' || char(10) || 'not-a-photo', 1, 0, 1, 2),
+             (4, 'Broken', 'broken', 'Broken', '', '{not json', 2, 0, 1, 2);
+    INSERT INTO partners (id, name, logo_url, logo_width, logo_height, size, needs_white, website_url, created_at)
+      VALUES (5, 'Example Partner', '/uploads/partners/p.png', 300, 200, 'sm', 1, 'https://example.lv', 1);
+    INSERT INTO polls (id, question, created_at) VALUES (3, 'Best?', 1);
+    INSERT INTO poll_options (id, poll_id, label, votes, created_at) VALUES (1, 3, 'Yes', 4, 1);
+  `);
+  database.close();
+}
+
+/** A rich old database in .local with its filled answers; role local needs no copy record. */
+function localCase(name) {
+  const dir = path.join(projectRoot, ".local", `translate-test-${name}`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const database = path.join(dir, "app.db");
+  createOldDatabase(database);
+  addContent(database);
+  const handle = new DatabaseSync(database, { readOnly: true });
+  const answers = filledAnswers(buildQuestions(handle));
+  handle.close();
+  // The futsal team is not the main one, and only the football main team is answered.
+  answers.questions.find((question) => question.id === "main-team:futsal").answer = "none";
+  answers.questions.find((question) => question.id === "team-gender:2").answer = "female";
+  const answersFile = path.join(dir, "answers.json");
+  writeFileSync(answersFile, JSON.stringify(answers));
+  const run = (options = {}) => runTranslate({
+    command: "translate", role: "local", database, answers: answersFile, reportOut: path.join(dir, `report-${Math.random()}.json`),
+    env: {}, home: dir, cwd: projectRoot, now: 1800000000000, ...options,
+  });
+  return { dir, database, run, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+const tableSql = (file) => {
+  const handle = new DatabaseSync(file, { readOnly: true });
+  const rows = handle.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY type, name").all();
+  handle.close();
+  return rows.map((row) => `${row.type} ${row.name} ${row.sql}`);
+};
+
+test("the translation carries every value over, keeps public numbers and counters, and reconciles", () => {
+  const work = localCase("full");
+  try {
+    const report = work.run();
+    assert.deepEqual(report.translated.pairs.teams, [[1, 1], [2, 2], [3, 3]]);
+    assert.deepEqual(report.translated.pairs.players, [[1, 1], [2, 2]]);
+    const database = new DatabaseSync(work.database, { readOnly: true });
+    const all = (sql) => database.prepare(sql).all().map((row) => ({ ...row }));
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 1);
+    assert.deepEqual(all("PRAGMA foreign_key_check"), []);
+
+    // The same tables, indexes and constraints as a fresh install of schema 1.0.0.
+    const fresh = path.join(work.dir, "fresh.db");
+    const install = new DatabaseSync(fresh);
+    for (const statement of SCHEMA_STATEMENTS) install.exec(statement);
+    install.close();
+    assert.deepEqual(tableSql(work.database), tableSql(fresh));
+
+    assert.deepEqual(all("SELECT id, key, name, description, main_team_id, current_season_id FROM sports ORDER BY id"), [
+      { id: 1, key: "football", name: "Futbols", description: null, main_team_id: 1, current_season_id: 1 },
+      { id: 2, key: "futsal", name: "Futzāls", description: "<p>Futsal</p>", main_team_id: null, current_season_id: 2 },
+    ]);
+    assert.deepEqual(all("SELECT id, sport_id, name, gender, sort, is_active FROM teams ORDER BY id"), [
+      { id: 1, sport_id: 1, name: "Example First Team", gender: "male", sort: 0, is_active: 1 },
+      { id: 2, sport_id: 1, name: "Example U15", gender: "female", sort: 1, is_active: 1 },
+      { id: 3, sport_id: 2, name: "Example Futsal", gender: "male", sort: 2, is_active: 1 },
+    ]);
+    assert.deepEqual(all("SELECT name, birthdate, status, is_visible, number, position FROM players ORDER BY id"), [
+      { name: "Example Forward", birthdate: "2000-01-01", status: "active", is_visible: 1, number: 9, position: "Uzbrucējs" },
+      { name: "Example Keeper", birthdate: "2011-05-01", status: "active", is_visible: 1, number: null, position: null },
+    ]);
+    // Football rosters copy the player's number and position; futsal rosters have neither.
+    assert.deepEqual(all("SELECT player_id, team_id, s.name AS season, number, position FROM team_rosters r JOIN seasons s ON s.id = r.season_id ORDER BY r.id"), [
+      { player_id: 1, team_id: 1, season: "2026", number: 9, position: "Uzbrucējs" },
+      { player_id: 2, team_id: 2, season: "2026", number: null, position: null },
+      { player_id: 2, team_id: 3, season: "2026/27", number: null, position: null },
+    ]);
+    assert.deepEqual(all("SELECT s.name, s.description, r.name AS role, p.team_id FROM staff s JOIN staff_positions p ON p.staff_id = s.id JOIN staff_roles r ON r.id = p.role_id ORDER BY s.id"), [
+      { name: "Example Head Coach", description: "<p>Licence: UEFA A (LFF)</p>", role: "Galvenais treneris", team_id: 1 },
+      { name: "Example Goalkeeping Coach", description: "<p>Licence: UEFA C (LFF)</p>", role: "Treneris", team_id: null },
+    ]);
+
+    // Public numbers stay; counters stay even after the last event was deleted and for a table that never had records.
+    assert.deepEqual(all("SELECT id, slug, author_staff_id, team_id FROM articles ORDER BY id"), [
+      { id: 7, slug: "first-win", author_staff_id: 2, team_id: 2 }, { id: 8, slug: "second", author_staff_id: 1, team_id: null },
+    ]);
+    assert.deepEqual(all("SELECT name, seq FROM sqlite_sequence WHERE name IN ('articles', 'events', 'club_pages', 'partners', 'polls') ORDER BY name"), [
+      { name: "articles", seq: 8 }, { name: "club_pages", seq: 4 }, { name: "events", seq: 9 }, { name: "partners", seq: 5 }, { name: "polls", seq: 3 },
+    ]);
+    assert.deepEqual(all("SELECT e.id, v.name AS venue FROM events e JOIN venues v ON v.id = e.venue_id"), [{ id: 4, venue: "Sports hall" }]);
+    assert.deepEqual(all("SELECT name FROM venues ORDER BY id").map((row) => row.name), ["Stadium", "Sports hall"]);
+
+    // Every photo field is a reference into photos, one row per address; a button's link is no photo.
+    const urls = all("SELECT url FROM photos").map((row) => row.url);
+    assert.equal(new Set(urls).size, urls.length);
+    assert.equal(urls.filter((url) => url === "/uploads/players/shared.png").length, 1);
+    assert.ok(urls.includes("/uploads/leagues/emblem.png"));
+    assert.ok(!urls.includes("/uploads/docs/rules.pdf"));
+    assert.deepEqual(all("SELECT url, width, height FROM photos WHERE url LIKE '%partners%'"), [{ url: "/uploads/partners/p.png", width: 300, height: 200 }]);
+    assert.deepEqual(all("SELECT href FROM club_page_actions"), [{ href: "/uploads/docs/rules.pdf" }]);
+    const textColumns = all("SELECT m.name AS tbl, p.name AS col FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND lower(p.type) = 'text' AND m.name NOT IN ('photos', 'audit_log', 'club_page_actions')");
+    assert.ok(textColumns.length > 50, `only ${textColumns.length} text columns found`);
+    for (const { tbl, col } of textColumns) {
+      const found = database.prepare(`SELECT COUNT(*) AS n FROM "${tbl}" WHERE "${col}" LIKE '/uploads/%' OR "${col}" LIKE 'http%.png'`).get().n;
+      assert.equal(found, 0, `${tbl}.${col} holds a photo address as text`);
+    }
+
+    // Club pages: the strict reading keeps what the old site showed and lists the rest.
+    assert.deepEqual(all("SELECT club_page_id, position, alt, length(caption) AS caption FROM club_page_photos WHERE club_page_id = 2 ORDER BY position").map((row) => row.position), [0, 1, 2, 3, 4, 5]);
+    assert.deepEqual(all("SELECT id, layout FROM club_pages ORDER BY id"), [{ id: 2, layout: "sidebar" }, { id: 3, layout: "sidebar" }, { id: 4, layout: "gallery" }]);
+    assert.deepEqual(report.translated.losses.map((loss) => `${loss.where}: ${loss.reason}`), [
+      "club page 2 photo 2: not a valid photo: no photo address",
+      "club page 2 photo 8: more than six photos",
+      "club page 2 photo 1: alt or caption longer than allowed, shortened",
+      "club page 2 button 2: not a valid button: Pogai norādi derīgu saiti: https://…, /klubs/…, mailto:… vai tel:…",
+      "club page 3 photo 2: not a valid photo: no photo address",
+      "club page 4 media: unreadable JSON",
+    ]);
+
+    // One journal row for the migration, carrying the losses so they survive a lost report.
+    const [journal] = all("SELECT actor, table_name, record_key, action, after_json FROM audit_log");
+    assert.equal(journal.actor, "system");
+    assert.equal(JSON.parse(journal.after_json).losses.length, 6);
+    assert.deepEqual(all("SELECT question FROM polls"), [{ question: "Best?" }]);
+    database.close();
+
+    // A second translation meets schema 1.0.0 and refuses without writing.
+    const before = sha256(work.database);
+    assert.throws(() => work.run(), /already has schema 1\.0\.0/);
+    assert.equal(sha256(work.database), before);
+  } finally { work.cleanup(); }
+});
+
+test("a failure in the middle, a broken reference at the end or a wrong pairing leaves the old database as it was", () => {
+  const work = localCase("rollback");
+  try {
+    const before = sha256(work.database);
+    const sqlBefore = tableSql(work.database);
+    const failures = [
+      [{ afterInsert: (table) => { if (table === "players") throw new Error("disk full"); } }, /disk full/],
+      [{ afterInsert: (table, handle) => { if (table === "articles") handle.exec("UPDATE articles SET team_id = 999 WHERE id = 7"); } }, /Broken references after the translation: articles/],
+      // Valid references, wrong data: the article is tied to the other coach. Only the reconciliation sees it.
+      [{ afterInsert: (table, handle) => { if (table === "articles") handle.exec("UPDATE articles SET author_staff_id = 1 WHERE id = 7"); } }, /does not match the old one[\s\S]*article 7/],
+      [{ afterInsert: (table, handle) => { if (table === "teams") handle.exec("UPDATE teams SET gender = 'mixed' WHERE id = 2"); } }, /team 2 Example U15 gender/],
+    ];
+    for (const [hooks, message] of failures) {
+      assert.throws(() => work.run({ hooks }), message);
+      assert.equal(sha256(work.database), before);
+      assert.deepEqual(tableSql(work.database), sqlBefore);
+      const handle = new DatabaseSync(work.database, { readOnly: true });
+      assert.equal(handle.prepare("PRAGMA user_version").get().user_version, 0);
+      handle.close();
+      assert.deepEqual(readdirSync(work.dir).filter((name) => name.startsWith("report-")), []);
+    }
+
+    // A value that cannot be carried over refuses before any write.
+    const handle = new DatabaseSync(work.database);
+    handle.exec("UPDATE players SET birthdate = '31.02.2011.' WHERE id = 2");
+    handle.close();
+    const changed = sha256(work.database);
+    assert.throws(() => work.run(), /cannot be carried over[\s\S]*player 2 Example Keeper: date of birth "31\.02\.2011\."/);
+    assert.equal(sha256(work.database), changed);
+  } finally { work.cleanup(); }
+});
+
+test("a table whose records were all deleted keeps its counter; the owner's list of losses must be complete", () => {
+  const work = localCase("counters");
+  try {
+    const handle = new DatabaseSync(work.database);
+    handle.exec("DELETE FROM event_teams; DELETE FROM events; DELETE FROM poll_options; DELETE FROM polls");
+    handle.close();
+    const oldCopy = path.join(work.dir, "old.db");
+    copyFileSync(work.database, oldCopy);
+    const report = work.run();
+
+    const database = new DatabaseSync(work.database, { readOnly: true });
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM events").get().n, 0);
+    assert.deepEqual(database.prepare("SELECT name, seq FROM sqlite_sequence WHERE name IN ('events', 'polls') ORDER BY name").all().map((row) => ({ ...row })),
+      [{ name: "events", seq: 9 }, { name: "polls", seq: 3 }]);
+
+    // The reconciliation run directly: it holds with the losses the translation reported, not with one missing.
+    const old = new DatabaseSync(oldCopy, { readOnly: true });
+    const reference = buildReference(old);
+    old.close();
+    const answersFile = JSON.parse(readFileSync(path.join(work.dir, "answers.json"), "utf8"));
+    const context = { reference, answersFile, pairs: report.translated.pairs };
+    assert.deepEqual(reconcile(database, { ...context, losses: report.translated.losses }), []);
+    const incomplete = reconcile(database, { ...context, losses: report.translated.losses.slice(1) });
+    assert.equal(incomplete.length, 1);
+    assert.match(incomplete[0], /^club page losses for the owner/);
+    // A page whose edit date was stamped anew does not reconcile either.
+    database.close();
+    const changed = new DatabaseSync(work.database);
+    changed.exec("UPDATE club_pages SET updated_at = 1800000000000 WHERE id = 2");
+    assert.match(reconcile(changed, { ...context, losses: report.translated.losses }).join(), /club page 2/);
+    changed.close();
+  } finally { work.cleanup(); }
 });

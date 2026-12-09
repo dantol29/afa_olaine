@@ -152,7 +152,7 @@ export function buildReference(database) {
 
   const clubPages = all("SELECT * FROM club_pages ORDER BY id").map((page) => ({
     id: page.id, slug: page.slug, title: page.title, description: page.description, published: Boolean(page.is_published),
-    order: page.display_order, body: textHash(page.body), media: readPageMedia(page.images, page, unrecognised),
+    order: page.display_order, updatedAt: page.updated_at, body: textHash(page.body), media: readPageMedia(page.images, page, unrecognised),
   }));
 
   const partners = all("SELECT * FROM partners ORDER BY id").map((partner) => ({
