@@ -23,6 +23,10 @@ const TABLE_LABELS: Record<string, string> = {
   event_teams: "notikumi",
   articles: "raksti",
   game_staff: "spēļu protokoli",
+  entry_rosters: "pieteikumu sastāvi",
+  game_lineups: "spēļu sastāvi",
+  game_events: "spēļu notikumi",
+  staff: "vadība (tas pats cilvēks)",
   opponents: "pretinieki",
 };
 

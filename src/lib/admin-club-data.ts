@@ -114,7 +114,7 @@ export async function loadStaffList() {
  * Team names as the club screens show them: football and futsal may both have a "U15", so a name used in two sports
  * gets its sport ("U15 (Futzāls)").
  */
-async function loadTeamLabels(): Promise<Map<number, string>> {
+export async function loadTeamLabels(): Promise<Map<number, string>> {
   const rows = await db.select({ id: teams.id, name: teams.name, sportName: sports.name })
     .from(teams)
     .innerJoin(sports, eq(sports.id, teams.sportId));

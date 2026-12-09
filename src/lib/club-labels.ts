@@ -18,3 +18,6 @@ export function isTeamGender(value: string): value is TeamGender {
 export function isPersonStatus(value: string): value is PersonStatus {
   return Object.hasOwn(STATUS_LABELS, value);
 }
+
+/** Shirt numbers start at 1 (player card, roster rows). */
+export const MIN_SHIRT_NUMBER = 1;

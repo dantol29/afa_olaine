@@ -4,13 +4,17 @@ import { AdminLink } from "@/components/admin/admin-link";
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { RecordHistory } from "@/components/admin/record-history";
 import { teams } from "@/db/schema";
-import { loadSportOptions, loadTeamCard, loadTeamPositions } from "@/lib/admin-club-data";
+import { loadSportOptions, loadTeamCard, loadTeamLabels, loadTeamOptions, loadTeamPositions } from "@/lib/admin-club-data";
+import { loadCopySeasonChoices, loadRosterPlayerChoices, loadTeamRoster } from "@/lib/admin-player-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { cn } from "@/lib/utils";
 
+import { RosterEditor } from "./roster-editor";
 import { TeamForm } from "./team-form";
 
 const TABS = [
   { key: "pamati", label: "Pamati" },
+  { key: "sastavs", label: "Sastāvs" },
   { key: "vadiba", label: "Vadība" },
   { key: "vesture", label: "Vēsture" },
 ] as const;
@@ -20,9 +24,9 @@ export default async function AdminTeamCardPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; sezona?: string }>;
 }) {
-  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
+  const [{ id }, { tab, sezona }] = await Promise.all([params, searchParams]);
   const sportOptions = await loadSportOptions();
 
   if (id === "new") return <TeamForm mode="create" sportOptions={sportOptions} />;
@@ -46,8 +50,63 @@ export default async function AdminTeamCardPage({
         tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/komandas/${team.id}?tab=${candidate.key}` }))}
       />
       {active === "pamati" && <TeamForm mode="edit" team={team} sportOptions={sportOptions} />}
+      {active === "sastavs" && <TeamRoster teamId={team.id} sportId={team.sportId} requestedSeasonId={Number(sezona) || null} />}
       {active === "vadiba" && <TeamStaff teamId={team.id} />}
       {active === "vesture" && <RecordHistory rows={await loadRecordHistory(teams, team.id)} />}
+    </div>
+  );
+}
+
+/** The roster of one season: season links (current marked, a draft marked), then the editor. */
+async function TeamRoster({ teamId, sportId, requestedSeasonId }: { teamId: number; sportId: number; requestedSeasonId: number | null }) {
+  const [{ choices, season, rows }, players, teamOptions, labels, seasons] = await Promise.all([
+    loadTeamRoster(teamId, sportId, requestedSeasonId),
+    loadRosterPlayerChoices(),
+    loadTeamOptions(),
+    loadTeamLabels(),
+    loadCopySeasonChoices(),
+  ]);
+  if (!season) {
+    return (
+      <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">
+        Šim sporta veidam vēl nav nevienas sezonas. Sezonu pievieno sadaļā Sezonas.
+      </p>
+    );
+  }
+  return (
+    <div>
+      <nav aria-label="Sezonas" className="mb-5 flex flex-wrap gap-2">
+        {choices.map((choice) => (
+          <AdminLink
+            key={choice.id}
+            href={`/admin/komandas/${teamId}?tab=sastavs&sezona=${choice.id}`}
+            aria-current={choice.id === season.id ? "page" : undefined}
+            className={cn(
+              "rounded-lg border px-3 py-1.5 text-sm font-semibold",
+              choice.id === season.id ? "border-club-red bg-white text-club-navy" : "border-slate-200 bg-white text-slate-500 hover:text-club-navy",
+            )}
+          >
+            {choice.name}
+            {choice.isCurrent && <span className="ml-1.5 text-xs font-normal text-club-red">pašreizējā</span>}
+            {choice.isDraft && <span className="ml-1.5 text-xs font-normal text-slate-400">melnraksts</span>}
+          </AdminLink>
+        ))}
+      </nav>
+      {season.isDraft && (
+        <p className="mb-4 rounded-lg bg-club-gray-light px-3 py-2 text-sm text-club-navy">
+          Šī sezona vēl nav pašreizējā: mājaslapa rāda pašreizējās sezonas sastāvu, līdz sezona tiek pārslēgta sadaļā Sezonas.
+        </p>
+      )}
+      <RosterEditor
+        key={season.id}
+        teamId={teamId}
+        seasonId={season.id}
+        sportId={sportId}
+        rows={rows}
+        players={players}
+        teams={teamOptions.map((team) => ({ id: team.id, label: labels.get(team.id) ?? team.name, sportId: team.sportId, isActive: team.isActive }))}
+        seasons={seasons}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { AdminTabs } from "@/components/admin/admin-tabs";
+import { AliasesEditor } from "@/components/admin/aliases-editor";
 import { RecordHistory } from "@/components/admin/record-history";
 import { staff } from "@/db/schema";
 import { loadPlayerChoices, loadRoles, loadStaffCard, loadTeamOptions } from "@/lib/admin-club-data";
@@ -8,7 +9,7 @@ import { loadRecordHistory } from "@/lib/admin-record-history";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { nameKey } from "@/lib/player-import";
 
-import { AliasesEditor } from "./aliases-editor";
+import { addAlias, deleteAlias } from "../actions";
 import { PositionsEditor } from "./positions-editor";
 import { StaffForm } from "./staff-form";
 
@@ -78,7 +79,9 @@ export default async function AdminStaffCardPage({
           teams={await loadTeamOptions()}
         />
       )}
-      {active === "varianti" && <AliasesEditor staffId={person.id} aliases={person.aliases} />}
+      {active === "varianti" && (
+        <AliasesEditor aliases={person.aliases} addAction={addAlias.bind(null, person.id)} deleteAction={deleteAlias} />
+      )}
       {active === "vesture" && <RecordHistory rows={await loadRecordHistory(staff, person.id)} />}
     </div>
   );

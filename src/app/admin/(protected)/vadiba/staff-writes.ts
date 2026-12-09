@@ -3,11 +3,12 @@ import "server-only";
 import { and, eq, isNull, ne } from "drizzle-orm";
 
 import { players, staff, staffAliases, staffPositions, staffRoles, teams } from "@/db/schema";
-import { requireUnreferenced } from "@/lib/admin-club-write";
+import { insertPersonAlias, requireUnreferenced } from "@/lib/admin-club-write";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
-import { parseAliasInput, parsePositionInput, parseRoleInput, parseStaffInput } from "@/lib/admin-input/staff";
+import { parseAliasInput } from "@/lib/admin-input/aliases";
+import { parsePositionInput, parseRoleInput, parseStaffInput } from "@/lib/admin-input/staff";
 import { compareRoles } from "@/lib/rules/staff-role";
 import type { AuditWriter } from "@/lib/write/audit-write";
 
@@ -114,18 +115,7 @@ export async function addAlias(staffId: number, formData: FormData, afterCommit:
 
   return saveAsAdmin([], afterCommit, async (writer) => {
     await requireStaff(writer, staffId);
-    const sameValue = and(
-      eq(staffAliases.kind, parsed.kind),
-      eq(staffAliases.value, parsed.value),
-      parsed.sourceType === null ? isNull(staffAliases.sourceType) : eq(staffAliases.sourceType, parsed.sourceType),
-    );
-    const [same] = await writer.tx.select({ ownerId: staffAliases.ownerId }).from(staffAliases)
-      .where(parsed.kind === "external_id" ? sameValue : and(sameValue, eq(staffAliases.ownerId, staffId)));
-    if (same) {
-      throw new AdminInputError(same.ownerId === staffId ? "Šāds variants jau ir." : "Šis avota numurs jau piesaistīts citam cilvēkam.");
-    }
-    const { id } = await writer.insert(staffAliases, { ownerId: staffId, ...parsed, createdAt: Date.now() });
-    return { id };
+    return insertPersonAlias(writer, staffAliases, staffId, parsed, "Šis avota numurs jau piesaistīts citam cilvēkam.");
   });
 }
 

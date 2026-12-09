@@ -13,3 +13,8 @@ export const PLAYER_POSITIONS: readonly string[] = POSITION_GROUPS.map((group) =
 export function positionOptions(current: string | null | undefined): string[] {
   return current && !PLAYER_POSITIONS.includes(current) ? [...PLAYER_POSITIONS, current] : [...PLAYER_POSITIONS];
 }
+
+/** A position a form may save: one of the list, empty, or the value already stored (kept as it is). */
+export function isAllowedPosition(value: string | null, stored: string | null | undefined): boolean {
+  return value === null || PLAYER_POSITIONS.includes(value) || value === stored;
+}

@@ -4,18 +4,26 @@ import { useActionState, useState } from "react";
 
 import { RefusableDeleteButton } from "@/components/admin/refusable-delete-button";
 
-import { addAlias, deleteAlias } from "../actions";
-
-// Vārda varianti: how sources write this person's name, or their number in a source (LFF, Viola). A wrong variant is
-// deleted here, so a mistaken match is not repeated.
+// Variants of a person (Vadība) or a player (Spēlētāji): how sources write the name, or the number in a source (LFF,
+// Viola). A wrong variant is deleted here, so a mistaken match is not repeated. The card passes its own actions.
 
 type Alias = { id: number; kind: "name" | "external_id"; sourceType: string | null; value: string };
+type FormState = { error?: string } | undefined;
 
 const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 const SOURCE_LABELS: Record<string, string> = { lff: "LFF", viola: "Viola" };
 
-export function AliasesEditor({ staffId, aliases }: { staffId: number; aliases: Alias[] }) {
-  const [state, formAction, pending] = useActionState(addAlias.bind(null, staffId), undefined);
+export function AliasesEditor({
+  aliases,
+  addAction,
+  deleteAction,
+}: {
+  aliases: Alias[];
+  /** Adds a variant to this card's owner (already bound to the owner). */
+  addAction: (prevState: FormState, formData: FormData) => Promise<FormState>;
+  deleteAction: (aliasId: number) => Promise<FormState>;
+}) {
+  const [state, formAction, pending] = useActionState(addAction, undefined);
   const [kind, setKind] = useState<Alias["kind"]>("name");
 
   return (
@@ -36,7 +44,7 @@ export function AliasesEditor({ staffId, aliases }: { staffId: number; aliases: 
                 {alias.kind === "name" ? "vārds" : `numurs (${SOURCE_LABELS[alias.sourceType ?? ""] ?? alias.sourceType})`}
               </td>
               <td className="p-4">
-                <RefusableDeleteButton action={deleteAlias.bind(null, alias.id)} confirmMessage={`Dzēst variantu "${alias.value}"?`} />
+                <RefusableDeleteButton action={deleteAction.bind(null, alias.id)} confirmMessage={`Dzēst variantu "${alias.value}"?`} />
               </td>
             </tr>
           ))}

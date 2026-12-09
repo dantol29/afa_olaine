@@ -1,10 +1,11 @@
 import "server-only";
 
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
-import { seasons, sports, teams } from "@/db/schema";
+import { playerAliases, players, seasons, sports, staffAliases, teams } from "@/db/schema";
 import { AdminInputError } from "@/lib/admin-content-write";
+import type { parseAliasInput } from "@/lib/admin-input/aliases";
 import { describeReferences, findBlockingReferences } from "@/lib/admin-references";
 import { type SportLinkProblem, sportLinkProblems } from "@/lib/rules/sport-links";
 import type { AuditWriter } from "@/lib/write/audit-write";
@@ -55,9 +56,42 @@ export async function requireUnreferenced(writer: AuditWriter, table: SQLiteTabl
   }
 }
 
+/** The player a form or a roster row points at; they may have been deleted in another tab meanwhile. */
+export async function requirePlayer(writer: AuditWriter, playerId: number) {
+  const [player] = await writer.tx.select().from(players).where(eq(players.id, playerId));
+  if (!player) throw new AdminInputError("Spēlētājs nav atrasts.");
+  return player;
+}
+
 /** The sport a form picked; it may have been deleted in another tab meanwhile. */
 export async function requireSport(writer: AuditWriter, sportId: number) {
   const [sport] = await writer.tx.select().from(sports).where(eq(sports.id, sportId));
   if (!sport) throw new AdminInputError("Sporta veids nav atrasts.");
   return sport;
+}
+
+type PersonAliasTable = typeof playerAliases | typeof staffAliases;
+type ParsedAlias = Exclude<ReturnType<typeof parseAliasInput>, { error: string }>;
+
+/**
+ * Adds a name variant or a source number to a player or a person. A name may repeat only on another owner; a number
+ * of one source type belongs to one owner (the database has the same unique index). `takenMessage` names the owner.
+ */
+export async function insertPersonAlias(
+  writer: AuditWriter,
+  table: PersonAliasTable,
+  ownerId: number,
+  alias: ParsedAlias,
+  takenMessage: string,
+): Promise<{ id: number }> {
+  const sameValue = and(
+    eq(table.kind, alias.kind),
+    eq(table.value, alias.value),
+    alias.sourceType === null ? isNull(table.sourceType) : eq(table.sourceType, alias.sourceType),
+  );
+  const [same] = await writer.tx.select({ ownerId: table.ownerId }).from(table)
+    .where(alias.kind === "external_id" ? sameValue : and(sameValue, eq(table.ownerId, ownerId)));
+  if (same) throw new AdminInputError(same.ownerId === ownerId ? "Šāds variants jau ir." : takenMessage);
+  const { id } = await writer.insert(table, { ownerId, ...alias, createdAt: Date.now() });
+  return { id };
 }

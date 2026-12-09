@@ -16,6 +16,7 @@ import {
   Settings,
   Shield,
   Trophy,
+  UserRound,
   UsersRound,
   X,
   type LucideIcon,
@@ -35,6 +36,7 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
     label: "Klubs",
     items: [
       { href: "/admin/komandas", label: "Komandas", icon: Shield },
+      { href: "/admin/speletaji", label: "Spēlētāji", icon: UserRound },
       { href: "/admin/vadiba", label: "Vadība", icon: UsersRound },
       { href: "/admin/sezonas", label: "Sezonas", icon: Trophy },
     ],
