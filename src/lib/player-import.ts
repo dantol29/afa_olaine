@@ -1,7 +1,9 @@
 // Reads a roster pasted from WhatsApp (or typed) into people, then matches them with the players on file. Coaches send
 // rosters in many shapes: "Name — 2015", "Name — 04.04.2015", WhatsApp exports with "VĀRTSARGI" headings and
-// "Nr 7", rows copied from a spreadsheet (tab-separated, with English positions), and follow-ups with only a surname and the missing details. The same person may appear on several lines,
-// each with part of the data; those lines are merged. Nothing here touches the database.
+// "Nr 7", and rows copied from a spreadsheet (tab-separated, with English positions). Every line with a name is one
+// row: two lines with the same name may be two namesakes, so they are never merged; who each row is, the admin decides
+// in the preview. A line with only details ("Nr 7", a date) completes the name line right above it. Nothing here
+// touches the database.
 import { foldForSearch } from "@/lib/admin-suggestions";
 import { parseBirthdate } from "@/lib/birthdate";
 
@@ -127,15 +129,42 @@ function takeDate(text: string): { rest: string; birthdate: string | null; inval
   };
 }
 
+type LineDetails = {
+  date: { birthdate: string | null; invalidDate: string | null };
+  shirtNumber: number | null;
+  year: string | null;
+  position: string | null;
+  text: string;
+};
+
+/** Fills the empty fields of a name line from the details line under it; a field it already has stays. */
+function completeLine(line: ImportLine, details: LineDetails) {
+  const hasDate = line.birthdate !== null || line.invalidDate !== null || line.birthYear !== null;
+  if (!hasDate) {
+    line.birthdate = details.date.birthdate;
+    line.invalidDate = details.date.invalidDate;
+    line.birthYear = details.year;
+  }
+  line.number ??= details.shirtNumber;
+  line.position ??= details.position;
+  line.text = `${line.text} / ${details.text}`;
+}
+
 /** Reads every line of the pasted text. Headings set the position of the lines under them. */
 export function parseRoster(text: string): ParsedRoster {
   const lines: ImportLine[] = [];
   let sectionPosition: string | null = null;
   let teamHint: string | null = null;
 
+  // Whether the last line with anything on it belonged to the last row (its name line or a details line under it):
+  // a details line completes a row only directly under it, not after a heading or a line that was not understood.
+  let previousIsRow = false;
+
   text.split(/\r?\n/).forEach((rawLine, index) => {
     let rest = rawLine.replace(WHATSAPP_PREFIX, "").replace(LIST_NUMBERING, "").replace(EMOJI, " ").trim();
     if (!rest) return;
+    const followsRow = previousIsRow;
+    previousIsRow = false;
 
     if (TEAM_HEADING.test(rest)) {
       teamHint ??= rest.toUpperCase();
@@ -167,8 +196,16 @@ export function parseRoster(text: string): ParsedRoster {
       sectionPosition = position;
       return;
     }
-    if (!name) return;
+    const previous = lines.at(-1);
+    if (!name) {
+      if (hasDetails && followsRow && previous) {
+        completeLine(previous, { date, shirtNumber, year: yearMatch?.[1] ?? null, position, text: rawLine.trim() });
+        previousIsRow = true;
+      }
+      return;
+    }
 
+    previousIsRow = true;
     lines.push({
       lineNumber: index + 1,
       text: rawLine.trim(),
@@ -182,88 +219,4 @@ export function parseRoster(text: string): ParsedRoster {
   });
 
   return { lines, teamHint };
-}
-
-/** One person gathered from all the lines about them. A field seen with different values keeps every value. */
-export type ImportPerson = {
-  key: string;
-  name: string;
-  lines: ImportLine[];
-  birthdates: string[];
-  birthYears: string[];
-  numbers: number[];
-  positions: string[];
-};
-
-function distinct<T>(values: readonly (T | null)[]): T[] {
-  return [...new Set(values.filter((value): value is T => value !== null))];
-}
-
-function personFrom(key: string, lines: ImportLine[]): ImportPerson {
-  // The fullest spelling names the person: a later "Černovs" must not replace "Kristians Sergejs Černovs".
-  const name = lines.map((line) => line.name).reduce((longest, name) => (name.length > longest.length ? name : longest));
-  return {
-    key,
-    name,
-    lines,
-    birthdates: distinct(lines.map((line) => line.birthdate)),
-    birthYears: distinct(lines.map((line) => line.birthYear)),
-    numbers: distinct(lines.map((line) => line.number)),
-    positions: distinct(lines.map((line) => line.position)),
-  };
-}
-
-/** Merges lines about the same person: the same name words in any order, or a single surname that only one full
- *  name in the text contains. A surname matching several people, or none, stays a person of its own. */
-export function groupPeople(lines: readonly ImportLine[]): ImportPerson[] {
-  const groups = new Map<string, ImportLine[]>();
-  const add = (key: string, line: ImportLine) => groups.set(key, [...(groups.get(key) ?? []), line]);
-
-  const fullNames = lines.filter((line) => nameWords(line.name).length > 1);
-  for (const line of fullNames) add(nameKey(line.name), line);
-
-  for (const line of lines.filter((line) => nameWords(line.name).length === 1)) {
-    const [word] = nameWords(line.name);
-    const owners = [...groups.keys()].filter((key) => key.split(" ").includes(word));
-    add(owners.length === 1 ? owners[0] : nameKey(line.name), line);
-  }
-
-  // Keeps the order of the text: by each person's first line.
-  return [...groups]
-    .map(([key, personLines]) => personFrom(key, [...personLines].sort((a, b) => a.lineNumber - b.lineNumber)))
-    .sort((a, b) => a.lines[0].lineNumber - b.lines[0].lineNumber);
-}
-
-export type ExistingPlayer = {
-  id: number;
-  name: string;
-  birthdate: string;
-  number: number | null;
-  position: string | null;
-  teamIds: number[];
-};
-
-/** Who on file this person may be. `match` is set when exactly one player fits; `candidates` lists everyone that
- *  could be meant, for the admin to choose when there is no single answer. */
-export type PlayerMatch = { match: number | null; candidates: number[] };
-
-export function matchPerson(person: ImportPerson, players: readonly ExistingPlayer[], teamId: number | null): PlayerMatch {
-  const words = person.key.split(" ");
-  if (words.length === 1) {
-    // A surname alone is only looked for in the chosen team, where it is likely to be unique.
-    const inTeam = players.filter((player) => teamId !== null && player.teamIds.includes(teamId) && nameWords(player.name).includes(words[0]));
-    return { match: inTeam.length === 1 ? inTeam[0].id : null, candidates: inTeam.map((player) => player.id) };
-  }
-
-  const sameName = players.filter((player) => nameKey(player.name) === person.key);
-  if (person.birthdates.length === 1) {
-    const sameDate = sameName.filter((player) => player.birthdate === person.birthdates[0]);
-    if (sameDate.length === 1) return { match: sameDate[0].id, candidates: [sameDate[0].id] };
-    // The same name with another birthdate is likely someone else: the admin decides.
-    return { match: null, candidates: sameName.map((player) => player.id) };
-  }
-  // A birth year alone still tells namesakes apart.
-  const sameYear = person.birthYears.length === 1 ? sameName.filter((player) => player.birthdate.endsWith(`.${person.birthYears[0]}.`)) : [];
-  if (sameName.length > 1 && sameYear.length === 1) return { match: sameYear[0].id, candidates: sameName.map((player) => player.id) };
-  return { match: sameName.length === 1 ? sameName[0].id : null, candidates: sameName.map((player) => player.id) };
 }

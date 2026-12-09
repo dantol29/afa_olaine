@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { groupPeople, matchPerson, nameKey, parseRoster, type ExistingPlayer } from "@/lib/player-import";
+import { nameKey, parseRoster } from "@/lib/player-import";
 
 // Made-up names in the shapes coaches send.
 const YEARS_LIST = `U12
@@ -94,63 +94,26 @@ describe("parseRoster", () => {
   });
 });
 
-describe("groupPeople", () => {
-  test("merges a follow-up surname line into the only full name holding it", () => {
-    const people = groupPeople(parseRoster(WHATSAPP_LIST).lines);
-    const ozols = people.find((person) => person.name === "Kristians Sergejs Ozols");
+describe("one line, one row", () => {
+  test("never merges two lines with a name, even the same name or a surname of another line", () => {
+    const { lines } = parseRoster(`${WHATSAPP_LIST}\nToms Egle Nr 30`);
+    assert.equal(lines.filter((line) => nameKey(line.name) === nameKey("Toms Egle")).length, 2);
+    const ozols = lines.find((line) => line.name === "Ozols");
     assert.ok(ozols);
-    assert.equal(ozols.lines.length, 2);
-    assert.deepEqual([ozols.birthdates, ozols.numbers, ozols.positions], [["27.06.2006."], [30], ["Aizsargs"]]);
-    assert.equal(people.some((person) => person.name === "Ozols"), false);
+    assert.deepEqual([ozols.birthdate, ozols.number], ["27.06.2006.", 30]);
   });
 
-  test("merges the same person from two lists, in any word order", () => {
-    const people = groupPeople(parseRoster(`${YEARS_LIST}\n${DATES_LIST}\nOzola Anna #7`).lines);
-    assert.equal(people.length, 2);
-    assert.deepEqual([people[0].name, people[0].birthYears, people[0].birthdates, people[0].numbers], ["Anna Ozola", ["2015"], ["04.04.2015."], [7]]);
+  test("a details line completes the name line right above it, without overwriting what it has", () => {
+    const { lines } = parseRoster("Anna Ozola\n04.04.2015\nNr 7\n\nLīga Kalniņa Nr 5\nNr 8");
+    assert.equal(lines.length, 2);
+    assert.deepEqual([lines[0].birthdate, lines[0].number], ["04.04.2015.", 7]);
+    assert.equal(lines[1].number, 5);
   });
 
-  test("keeps every differing value for the admin to choose", () => {
-    const [person] = groupPeople(parseRoster("Toms Egle Nr 3\nToms Egle Nr 30").lines);
-    assert.deepEqual(person.numbers, [3, 30]);
-  });
-
-  test("leaves a surname that fits two people on its own", () => {
-    const people = groupPeople(parseRoster("Anna Ozola\nMarta Ozola\nOzola #5").lines);
-    assert.equal(people.length, 3);
-  });
-});
-
-describe("matchPerson", () => {
-  const players: ExistingPlayer[] = [
-    { id: 1, name: "Toms Egle", birthdate: "13.02.2009.", number: 3, position: "Aizsargs", teamIds: [10] },
-    { id: 2, name: "Anna Ozola", birthdate: "04.04.2015.", number: null, position: null, teamIds: [20] },
-    { id: 3, name: "Anna Ozola", birthdate: "01.01.2012.", number: null, position: null, teamIds: [21] },
-    { id: 4, name: "Kristians Ozols", birthdate: "27.06.2006.", number: 30, position: null, teamIds: [10] },
-  ];
-  const personOf = (text: string) => groupPeople(parseRoster(text).lines)[0];
-
-  test("finds a player by name alone when only one has it", () => {
-    assert.deepEqual(matchPerson(personOf("Egle Toms Nr 4"), players, 10), { match: 1, candidates: [1] });
-  });
-
-  test("uses the birthdate to tell players with the same name apart", () => {
-    assert.deepEqual(matchPerson(personOf("Anna Ozola 04.04.2015"), players, 20), { match: 2, candidates: [2] });
-    assert.deepEqual(matchPerson(personOf("Anna Ozola"), players, 20), { match: null, candidates: [2, 3] });
-    assert.deepEqual(matchPerson(personOf("Anna Ozola — 2012"), players, 20), { match: 3, candidates: [2, 3] });
-  });
-
-  test("does not pick a namesake with another birthdate", () => {
-    assert.deepEqual(matchPerson(personOf("Toms Egle 01.01.2010"), players, 10), { match: null, candidates: [1] });
-  });
-
-  test("looks a surname up in the chosen team only", () => {
-    assert.deepEqual(matchPerson(personOf("Ozols Nr 30"), players, 10), { match: 4, candidates: [4] });
-    assert.deepEqual(matchPerson(personOf("Ozols Nr 30"), players, 20), { match: null, candidates: [] });
-  });
-
-  test("reports a new person", () => {
-    assert.deepEqual(matchPerson(personOf("Ieva Lapa 01.02.2015"), players, 10), { match: null, candidates: [] });
+  test("a details line after a heading or at the start belongs to nobody", () => {
+    const { lines } = parseRoster("Nr 3\nAnna Ozola\nAIZSARGI\nNr 7");
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0].number, null);
   });
 
   test("builds the same name key in any order", () => {

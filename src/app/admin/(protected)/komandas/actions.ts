@@ -12,6 +12,9 @@ import {
   moveRosterRows as moveRosterRowsTo, type Placement, removeRosterRow as removeRosterRowById, saveRosterRow as saveRosterRowFields,
   takeFromProfile,
 } from "./roster-writes";
+import {
+  previewRosterImport as buildRosterImportPlan, type RosterImportResult, saveRosterImport as saveRosterImportRows,
+} from "./roster-import-writes";
 import { deleteTeam as deleteTeamRow, saveTeam } from "./team-writes";
 
 /**
@@ -106,4 +109,16 @@ export async function copyRoster(teamId: number, seasonId: number, _prevState: F
   await requireAdminSession();
   const result = await copyRosterRows(teamId, seasonId, formData, resetRosterPages);
   return "error" in result ? result : { message: placementSummary(result.ok) };
+}
+
+/** "Importēt sarakstu" → "Pārbaudīt": the plan of the pasted text; nothing is written. */
+export async function previewRosterImport(teamId: number, seasonId: number, text: string) {
+  await requireAdminSession();
+  return buildRosterImportPlan(teamId, seasonId, text);
+}
+
+/** "Importēt sarakstu" → "Saglabāt": the pasted text with the admin's answers and the row versions shown. */
+export async function saveRosterImport(teamId: number, seasonId: number, submission: unknown): Promise<RosterImportResult> {
+  await requireAdminSession();
+  return saveRosterImportRows(teamId, seasonId, submission, resetRosterPages);
 }

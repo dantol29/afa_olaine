@@ -10,6 +10,7 @@ import {
 import { parseNewRosterPlayerInput, parseRequiredId, parseRosterRowInput, parseRowIds } from "@/lib/admin-input/players";
 import { isAllowedPosition } from "@/lib/player-positions";
 import type { AuditWriter } from "@/lib/write/audit-write";
+import type { Executor } from "@/lib/write/table-keys";
 
 // Saves of the Komandas → Sastāvs tab, kept apart from the Server Actions so tests can run them. A roster row is one
 // player in one team for one season (unique), with this team's number, position and photo, and "aizgājis". The
@@ -27,16 +28,16 @@ export type Placement = "added" | "returned" | "already";
 
 type RosterRow = typeof teamRosters.$inferSelect;
 
-async function requireTeam(writer: AuditWriter, teamId: number) {
-  const [team] = await writer.tx.select().from(teams).where(eq(teams.id, teamId));
+async function requireTeam(executor: Executor, teamId: number) {
+  const [team] = await executor.select().from(teams).where(eq(teams.id, teamId));
   if (!team) throw new AdminInputError("Komanda nav atrasta.");
   return team;
 }
 
 /** The team and a season of its sport (a roster's season is always of the team's sport). */
-async function requireTeamSeason(writer: AuditWriter, teamId: number, seasonId: number) {
-  const team = await requireTeam(writer, teamId);
-  const [season] = await writer.tx.select().from(seasons).where(eq(seasons.id, seasonId));
+export async function requireTeamSeason(executor: Executor, teamId: number, seasonId: number) {
+  const team = await requireTeam(executor, teamId);
+  const [season] = await executor.select().from(seasons).where(eq(seasons.id, seasonId));
   if (!season) throw new AdminInputError("Sezona nav atrasta.");
   if (season.sportId !== team.sportId) throw new AdminInputError("Sezonai jābūt komandas sporta veida sezonai.");
   return { team, season };
@@ -71,7 +72,7 @@ export async function addRosterPlayer(
   teamId: number, seasonId: number, playerId: number, afterCommit: AfterCommit,
 ): Promise<SaveResult<{ placement: Placement }>> {
   return saveAsAdmin([], afterCommit, async (writer) => {
-    await requireTeamSeason(writer, teamId, seasonId);
+    await requireTeamSeason(writer.tx, teamId, seasonId);
     await requirePlayer(writer, playerId);
     const placement = await placeInRoster(writer, playerId, teamId, seasonId);
     if (placement === "already") throw new AdminInputError("Šis spēlētājs jau ir šīs komandas sastāvā šajā sezonā.");
@@ -86,7 +87,7 @@ export async function addNewRosterPlayer(
   const parsed = parseNewRosterPlayerInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   return saveAsAdmin([], afterCommit, async (writer) => {
-    await requireTeamSeason(writer, teamId, seasonId);
+    await requireTeamSeason(writer.tx, teamId, seasonId);
     const player = await writer.insert(players, { ...parsed, createdAt: Date.now() });
     await writer.insert(teamRosters, { playerId: player.id, teamId, seasonId, createdAt: Date.now() });
     return { playerId: player.id };
@@ -151,8 +152,8 @@ export async function moveRosterRows(
   if (target.error !== undefined) return { error: target.error };
 
   return saveAsAdmin([], afterCommit, async (writer) => {
-    const { team } = await requireTeamSeason(writer, teamId, seasonId);
-    const targetTeam = await requireTeam(writer, target.id);
+    const { team } = await requireTeamSeason(writer.tx, teamId, seasonId);
+    const targetTeam = await requireTeam(writer.tx, target.id);
     if (targetTeam.id === team.id) throw new AdminInputError("Jāizvēlas cita komanda.");
     if (targetTeam.sportId !== team.sportId) throw new AdminInputError("Pārcelt var tikai uz tā paša sporta veida komandu šajā sezonā.");
     const moved = await writer.tx.select().from(teamRosters).where(inArray(teamRosters.id, rows.ids));
@@ -181,8 +182,8 @@ export async function copyRoster(
   if (sourceSeason.error !== undefined) return { error: sourceSeason.error };
 
   return saveAsAdmin([], afterCommit, async (writer) => {
-    await requireTeamSeason(writer, teamId, seasonId);
-    await requireTeamSeason(writer, source.id, sourceSeason.id);
+    await requireTeamSeason(writer.tx, teamId, seasonId);
+    await requireTeamSeason(writer.tx, source.id, sourceSeason.id);
     // Carrying this team's own roster into another season is the new season, where number, position and photo are
     // kept; a copy leaves them empty, so it takes only another team's roster.
     if (source.id === teamId) throw new AdminInputError("Jāizvēlas cita komanda. Savu sastāvu nākamajā sezonā pārnes jaunās sezonas vednis.");

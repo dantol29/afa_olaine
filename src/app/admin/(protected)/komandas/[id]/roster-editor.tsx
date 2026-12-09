@@ -16,8 +16,11 @@ import {
   addNewRosterPlayer, addRosterPlayer, copyRoster, moveRosterRows, removeRosterRow, saveRosterRow, takeRosterRowFromProfile,
 } from "../actions";
 
+import { RosterImport } from "./roster-import";
+
 // Komandas → Sastāvs for one season: a row per player with this team's number, position and photo and "aizgājis";
-// adding an existing or a new player; moving ticked players to another team of the season; copying another roster.
+// adding an existing or a new player; moving ticked players to another team of the season; copying another roster;
+// importing a pasted list through the preview.
 // Each row saves on its own. An empty number or position shows the profile's value faintly; "ņemt no profila" takes
 // it explicitly (in futsal the admin usually leaves them empty).
 
@@ -83,12 +86,7 @@ export function RosterEditor({
       <AddPlayer teamId={teamId} seasonId={seasonId} players={players} inRoster={inRoster} />
       <CopyForm teamId={teamId} seasonId={seasonId} teams={teams} seasons={seasons} />
 
-      <div>
-        <button type="button" disabled className={SECONDARY_BUTTON_CLASS} title="Būs pieejams nākamajā versijā">
-          Importēt sarakstu
-        </button>
-        <span className="ml-3 text-xs text-slate-400">Saraksta ielīmēšana caur pārbaudi — drīzumā.</span>
-      </div>
+      <RosterImport teamId={teamId} seasonId={seasonId} />
     </div>
   );
 }

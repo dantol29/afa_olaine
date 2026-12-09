@@ -1,0 +1,245 @@
+// The shared offline preview ("Pārbaude") for a roster typed or pasted by the admin, first used by "Importēt
+// sarakstu" on Komandas → Sastāvs. One text line with a name is one plan row. Each row is either picked on a reliable
+// sign or a "Kas tas ir?" question; the admin answers every question (an existing player, a new player, or
+// "neimportēt") before saving, and the save writes as the admin. Nothing of the preview is stored: the browser keeps
+// the text and the answers, and the save rebuilds the plan from the database and compares each row's version with
+// the one the admin saw (a difference marks the row "novecojis" and nothing is saved).
+//
+// Pure, so the server (building and saving) and the browser (statuses, the Save button) share it. The network sync
+// extends the same model later: rows from a connection carry their origin, may stay unanswered as stored questions,
+// and draw candidates from what the run read.
+import { formatIsoBirthdate, parseBirthdateIso } from "@/lib/birthdate";
+import { isPersonStatus, type PersonStatus, STATUS_LABELS } from "@/lib/club-labels";
+import { nameKey, parseRoster } from "@/lib/player-import";
+import { type MatchablePlayer, matchPerson, type PersonCandidate } from "@/lib/preview/person-match";
+import { versionOf } from "@/lib/preview/version";
+
+/** How a row was obtained: it decides the journal actor and whether a question may stay open (only from a source). */
+export type RowOrigin = { kind: "paste" } | { kind: "manual" };
+
+/** One row of input: a name and what the text gave about the person. */
+export type PreviewLine = {
+  lineNumber: number;
+  text: string;
+  name: string;
+  /** "YYYY-MM-DD", only for a full valid date. */
+  birthdate: string | null;
+  number: number | null;
+  position: string | null;
+  /** What the text said that cannot be used (a year alone, a date that does not exist). */
+  note: string | null;
+};
+
+/** A roster row on file, as far as the import may change it. */
+export type RosterRowState = { id: number; playerId: number; number: number | null; position: string | null; hasLeft: boolean };
+
+/** What the plan is built from: every player (with name variants) and the roster being filled. */
+export type RosterSnapshot = { players: MatchablePlayer[]; rosterRows: RosterRowState[] };
+
+export type RosterScope = { teamId: number; seasonId: number };
+
+export type PlanRow = {
+  /** Stable while the text and the database stay the same: `who:team:<team>:<season>|<name>|<date>|<n>`. */
+  key: string;
+  origin: RowOrigin;
+  line: PreviewLine;
+  candidates: PersonCandidate[];
+  autoPlayerId: number | null;
+  suggestedId: number | null;
+  version: string;
+};
+
+export type RosterPlan = {
+  scope: RosterScope;
+  rows: PlanRow[];
+  /** The current roster rows of the candidates, by player id: "было" of each change. */
+  rosterRows: Record<number, RosterRowState>;
+};
+
+export type NewPlayerAnswer = {
+  kind: "new";
+  name: string;
+  /** As typed, "DD.MM.GGGG.". */
+  birthdate: string;
+  status: PersonStatus;
+  approximateDate: boolean;
+};
+export type PersonAnswer = { kind: "player"; playerId: number } | NewPlayerAnswer | { kind: "skip" };
+export type Answers = Record<string, PersonAnswer>;
+
+export type RowStatus = "save" | "waiting" | "unchanged" | "skipped" | "stale";
+export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
+  save: "tiks saglabāts",
+  waiting: "gaida atbildi",
+  unchanged: "bez izmaiņām",
+  skipped: "netiks importēts",
+  stale: "novecojis",
+};
+
+/** Status of a new player when the admin has not chosen one: a typed-in name is not yet known to be the club's. */
+export const DEFAULT_NEW_STATUS: PersonStatus = "external";
+
+/** The text's rows, dates as the database stores them. */
+export function previewLines(text: string): PreviewLine[] {
+  return parseRoster(text).lines.map((line) => {
+    const iso = line.birthdate === null ? null : parseBirthdateIso(line.birthdate);
+    const note = line.invalidDate !== null
+      ? `Nederīgs datums: ${line.invalidDate}`
+      : line.birthYear !== null ? `Tikai gads (${line.birthYear}), bez datuma` : null;
+    return {
+      lineNumber: line.lineNumber,
+      text: line.text,
+      name: line.name,
+      birthdate: iso?.ok ? iso.value : null,
+      number: line.number,
+      position: line.position,
+      note,
+    };
+  });
+}
+
+export function buildRosterPlan(scope: RosterScope, lines: readonly PreviewLine[], snapshot: RosterSnapshot, origin: RowOrigin): RosterPlan {
+  const rosterRows: Record<number, RosterRowState> = {};
+  for (const row of snapshot.rosterRows) rosterRows[row.playerId] = row;
+  const inRoster = new Set(snapshot.rosterRows.filter((row) => !row.hasLeft).map((row) => row.playerId));
+  const taken = new Set<number>();
+  const occurrences = new Map<string, number>();
+  const shownRosterRows: Record<number, RosterRowState> = {};
+
+  const rows = lines.map((line): PlanRow => {
+    const identity = `${nameKey(line.name)}|${line.birthdate ?? ""}`;
+    const occurrence = occurrences.get(identity) ?? 0;
+    occurrences.set(identity, occurrence + 1);
+    const match = matchPerson(line, snapshot.players, inRoster, taken);
+    if (match.autoPlayerId !== null) taken.add(match.autoPlayerId);
+    const candidateRows = match.candidates.map((candidate) => rosterRows[candidate.id] ?? null);
+    for (const row of candidateRows) if (row) shownRosterRows[row.playerId] = row;
+    return {
+      key: `who:team:${scope.teamId}:${scope.seasonId}|${identity}|${occurrence}`,
+      origin,
+      line,
+      ...match,
+      version: versionOf({
+        line: [line.name, line.birthdate, line.number, line.position],
+        candidates: match.candidates.map((candidate) => [candidate.id, candidate.name, candidate.birthdate, candidate.adminNote, candidate.byVariant]),
+        rosterRows: candidateRows.map((row) => row && [row.id, row.number, row.position, row.hasLeft]),
+        picked: [match.autoPlayerId, match.suggestedId],
+      }),
+    };
+  });
+  return { scope, rows, rosterRows: shownRosterRows };
+}
+
+/** The answer in force: the admin's, or the reliable pick of a row the admin left alone. */
+export function effectiveAnswer(row: PlanRow, answers: Answers): PersonAnswer | null {
+  return answers[row.key] ?? (row.autoPlayerId === null ? null : { kind: "player", playerId: row.autoPlayerId });
+}
+
+/** The answer offered for a new player: the row's name and date, status "nav no kluba". */
+export function newPlayerAnswer(row: PlanRow): NewPlayerAnswer {
+  return {
+    kind: "new",
+    name: row.line.name,
+    birthdate: row.line.birthdate === null ? "" : formatIsoBirthdate(row.line.birthdate),
+    status: DEFAULT_NEW_STATUS,
+    approximateDate: false,
+  };
+}
+
+/** Answers a fresh preview starts with: rows nobody on file fits start as a new player (still editable). */
+export function initialAnswers(plan: RosterPlan): Answers {
+  const answers: Answers = {};
+  for (const row of plan.rows) if (row.candidates.length === 0) answers[row.key] = newPlayerAnswer(row);
+  return answers;
+}
+
+/** "Apstiprināt ieteiktos": the hint becomes the answer of every unanswered row that has one (a single candidate
+ *  whose date is neither approximate nor contradicted). Rows with two or more candidates are never answered here. */
+export function confirmSuggested(plan: RosterPlan, answers: Answers): Answers {
+  const next = { ...answers };
+  for (const row of plan.rows) {
+    if (next[row.key] || row.suggestedId === null) continue;
+    next[row.key] = { kind: "player", playerId: row.suggestedId };
+  }
+  return next;
+}
+
+export type RosterFields = { number: number | null; position: string | null; hasLeft: boolean };
+export type RosterChange =
+  | { kind: "add"; after: RosterFields }
+  | { kind: "update"; before: RosterFields; after: RosterFields }
+  | { kind: "none" };
+
+/** What saving the row does to the roster: the text's number and position fill in, an empty one keeps the stored
+ *  value, and a player marked "aizgājis" comes back. The player's own card never changes. */
+export function rosterChange(line: PreviewLine, existing: RosterRowState | null): RosterChange {
+  if (!existing) return { kind: "add", after: { number: line.number, position: line.position, hasLeft: false } };
+  const before = { number: existing.number, position: existing.position, hasLeft: existing.hasLeft };
+  const after = { number: line.number ?? existing.number, position: line.position ?? existing.position, hasLeft: false };
+  const same = before.number === after.number && before.position === after.position && before.hasLeft === after.hasLeft;
+  return same ? { kind: "none" } : { kind: "update", before, after };
+}
+
+export function changeFor(plan: RosterPlan, row: PlanRow, answer: PersonAnswer | null): RosterChange | null {
+  if (!answer || answer.kind === "skip") return null;
+  return rosterChange(row.line, answer.kind === "player" ? plan.rosterRows[answer.playerId] ?? null : null);
+}
+
+export function rowStatus(plan: RosterPlan, row: PlanRow, answers: Answers, staleKeys: ReadonlySet<string> = new Set()): RowStatus {
+  if (staleKeys.has(row.key)) return "stale";
+  const answer = effectiveAnswer(row, answers);
+  if (!answer) return "waiting";
+  if (answer.kind === "skip") return "skipped";
+  if (answer.kind === "new") return "save";
+  return changeFor(plan, row, answer)?.kind === "none" ? "unchanged" : "save";
+}
+
+/** A row ready to write: who it is and what changes. */
+export type ResolvedRow = {
+  row: PlanRow;
+  person: { kind: "player"; playerId: number } | { kind: "new"; name: string; birthdate: string; status: PersonStatus; approximateDate: boolean };
+  change: RosterChange;
+};
+
+function lineLabel(row: PlanRow): string {
+  return `${row.line.lineNumber}. rinda (${row.line.name})`;
+}
+
+/**
+ * Checks every answer against the plan and returns the rows to write. Refuses an unanswered row, a player who is not
+ * among the row's candidates, an incomplete new player, and one person picked for two rows.
+ */
+export function resolvePlan(plan: RosterPlan, answers: Answers): { ok: ResolvedRow[] } | { error: string } {
+  const resolved: ResolvedRow[] = [];
+  const pickedBy = new Map<number, PlanRow>();
+  for (const row of plan.rows) {
+    const answer = effectiveAnswer(row, answers);
+    if (!answer) return { error: `${lineLabel(row)}: jāatbild, kas tas ir.` };
+    if (answer.kind === "skip") continue;
+    if (answer.kind === "player") {
+      if (!row.candidates.some((candidate) => candidate.id === answer.playerId)) {
+        return { error: `${lineLabel(row)}: izvēlētais spēlētājs nav starp piedāvātajiem.` };
+      }
+      const earlier = pickedBy.get(answer.playerId);
+      if (earlier) return { error: `${lineLabel(row)} un ${lineLabel(earlier)}: viens spēlētājs izvēlēts divām rindām.` };
+      pickedBy.set(answer.playerId, row);
+      resolved.push({ row, person: answer, change: rosterChange(row.line, plan.rosterRows[answer.playerId] ?? null) });
+      continue;
+    }
+    const name = answer.name.replace(/\s+/g, " ").trim();
+    if (!name) return { error: `${lineLabel(row)}: jaunam spēlētājam vajag vārdu un uzvārdu.` };
+    if (!answer.birthdate.trim()) return { error: `${lineLabel(row)}: jaunam spēlētājam vajag dzimšanas datumu.` };
+    const birthdate = parseBirthdateIso(answer.birthdate);
+    if (!birthdate.ok) return { error: `${lineLabel(row)}: ${birthdate.error}` };
+    if (!isPersonStatus(answer.status)) return { error: `${lineLabel(row)}: jāizvēlas statuss.` };
+    resolved.push({
+      row,
+      person: { kind: "new", name, birthdate: birthdate.value, status: answer.status, approximateDate: answer.approximateDate },
+      change: rosterChange(row.line, null),
+    });
+  }
+  return { ok: resolved };
+}
+
+/** "aktīvs / bijušais / nav no kluba" for the new-player status choice, in this order. */
+export const NEW_PLAYER_STATUSES = (["active", "former", "external"] as const).map((status) => ({ status, label: STATUS_LABELS[status] }));
