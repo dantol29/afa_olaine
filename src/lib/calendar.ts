@@ -1,13 +1,12 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { events, games, teams, trainings } from "@/db/schema";
+import { events, games, teams } from "@/db/schema";
 import { resolveClubLogos } from "@/lib/club-logos";
 import { rigaWallClockToUtc } from "@/lib/riga-time";
 import { compareByStart } from "@/lib/ordering";
 import { eventPath } from "@/lib/event-path";
 import { getTeamsByEvent } from "@/lib/event-teams";
-import { getTeamsByTraining } from "@/lib/training-teams";
 
 export type CalendarEvent = {
   uid: string;
@@ -111,46 +110,6 @@ function dateKeyToParts(dateKey: string): [number, number, number] {
 }
 
 
-async function getAdminTrainingEvents(after: Date, before: Date): Promise<CalendarEvent[]> {
-  const afterKey = toDateKey(after);
-  const beforeKey = toDateKey(before);
-
-  const rows = await db
-    .select({
-      id: trainings.id,
-      date: trainings.date,
-      startTime: trainings.startTime,
-      endTime: trainings.endTime,
-      location: trainings.location,
-    })
-    .from(trainings)
-    .where(and(gte(trainings.date, afterKey), lte(trainings.date, beforeKey)));
-  const teamsByTraining = await getTeamsByTraining();
-
-  return rows.flatMap((row) => {
-    const teamNames = teamsByTraining.get(row.id)?.map((team) => team.name) ?? [];
-    if (teamNames.length === 0) return [];
-    const teamName = teamNames.join(", ");
-
-    const [year, month, day] = dateKeyToParts(row.date);
-    const start = rigaWallClockToUtc(year, month, day, ...timeToParts(row.startTime));
-    const end = rigaWallClockToUtc(year, month, day, ...timeToParts(row.endTime));
-
-    return [{
-      uid: `training-${row.id}`,
-      title: `${teamName} treniņš`,
-      location: row.location,
-      allDay: false,
-      start,
-      end,
-      eventType: "training" as const,
-      team: teamName,
-      teams: teamNames,
-      ...formatLabels(start, false),
-    }];
-  });
-}
-
 async function getAdminEvents(after: Date, before: Date): Promise<CalendarEvent[]> {
   const afterKey = toDateKey(after);
   const beforeKey = toDateKey(before);
@@ -251,7 +210,7 @@ function weekBrowsingWindow() {
   return { after, before };
 }
 
-/** Merges AFA Olaine's admin-managed trainings, events, and games for the
+/** Merges AFA Olaine's admin-managed events and games for the
  *  week-browsing calendar widget. */
 export async function getScheduleForWeekBrowsing(): Promise<CalendarEvent[]> {
   const { after, before } = weekBrowsingWindow();
@@ -259,12 +218,11 @@ export async function getScheduleForWeekBrowsing(): Promise<CalendarEvent[]> {
 }
 
 export async function getScheduleForRange(after: Date, before: Date): Promise<CalendarEvent[]> {
-  const [trainingEvents, otherEvents, gameEvents] = await Promise.all([
-    getAdminTrainingEvents(after, before),
+  const [otherEvents, gameEvents] = await Promise.all([
     getAdminEvents(after, before),
     getAdminGameEvents(after, before),
   ]);
 
-  // Stable sort: items with the same start stay in training, other, game order.
-  return [...trainingEvents, ...otherEvents, ...gameEvents].sort(compareByStart);
+  // Stable sort: items with the same start stay in event, game order.
+  return [...otherEvents, ...gameEvents].sort(compareByStart);
 }

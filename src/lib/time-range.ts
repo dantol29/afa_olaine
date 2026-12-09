@@ -20,3 +20,8 @@ export function addMinutesWithinDay(time: string, minutes: number): string {
   const total = Math.min(start + minutes, MINUTES_PER_DAY - 1);
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
+
+/** Two "HH:MM" ranges of one day overlap; touching ends do not. */
+export function timesOverlap(start: string, end: string, otherStart: string, otherEnd: string): boolean {
+  return start < otherEnd && otherStart < end;
+}

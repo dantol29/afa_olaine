@@ -1,4 +1,7 @@
-import { parseTeamIds } from "@/lib/admin-input/trainings";
+/** The ticked team ids of a form, each once, in order. */
+export function parseTeamIds(formData: FormData, name = "teamIds"): number[] {
+  return [...new Set(formData.getAll(name).map(Number))].filter((id) => Number.isInteger(id) && id > 0).sort((a, b) => a - b);
+}
 import { MAX_BODY_LENGTH, MAX_RAW_BODY_LENGTH } from "@/lib/content-limits";
 import { richTextHasContent, sanitizeRichText } from "@/lib/rich-text";
 import { eventDatesProblem, storedEndDate } from "@/lib/event-dates";

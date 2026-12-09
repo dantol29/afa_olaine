@@ -1,90 +1,61 @@
 import { sql } from "drizzle-orm";
-import { generateSQLiteDrizzleJson, generateSQLiteMigration } from "drizzle-kit/api";
 
 import { db } from "@/db/client";
 import * as schema from "@/db/schema";
+import { SCHEMA_STATEMENTS, SCHEMA_VERSION } from "@olaine/database/schema-sql";
 
 // Each test file runs in its own process with a fresh in-memory database (see test/setup.ts).
 export { db };
 
-/** Creates every table of the shared schema in the in-memory database, the way `drizzle-kit push` would. */
+/** Creates schema 1.0.0 in the in-memory database exactly as a new installation does: the package's own statements. */
 export async function applySchema(database: typeof db = db): Promise<void> {
-  const statements = await generateSQLiteMigration(
-    await generateSQLiteDrizzleJson({}),
-    await generateSQLiteDrizzleJson(schema),
-  );
-  for (const statement of statements) await database.run(sql.raw(statement));
+  for (const statement of SCHEMA_STATEMENTS) await database.run(sql.raw(statement));
+  await database.run(sql.raw(`PRAGMA user_version = ${SCHEMA_VERSION}`));
 }
 
 const CREATED_AT = Date.UTC(2026, 0, 1);
 
+/** The football sport row ('football'), created on first use. */
+export async function ensureSport(key: "football" | "futsal" = "football") {
+  const [existing] = await db.select().from(schema.sports).where(sql`${schema.sports.key} = ${key}`);
+  if (existing) return existing;
+  const [sport] = await db.insert(schema.sports)
+    .values({ key, name: key === "football" ? "Futbols" : "Futzāls", createdAt: CREATED_AT })
+    .returning();
+  return sport;
+}
+
+export async function insertVenue(values: Partial<typeof schema.venues.$inferInsert> = {}) {
+  const [venue] = await db.insert(schema.venues)
+    .values({ name: "Olaines pilsētas stadions", createdAt: CREATED_AT, ...values })
+    .returning();
+  return venue;
+}
+
 export async function insertTeam(values: Partial<typeof schema.teams.$inferInsert> = {}) {
-  const [team] = await db
-    .insert(schema.teams)
-    .values({ name: "U11", createdAt: CREATED_AT, ...values })
+  const sportId = values.sportId ?? (await ensureSport()).id;
+  const [team] = await db.insert(schema.teams)
+    .values({ name: "U11", gender: "male", createdAt: CREATED_AT, ...values, sportId })
     .returning();
   return team;
 }
 
-export async function insertGame(teamId: number, values: Partial<typeof schema.games.$inferInsert> = {}) {
-  const [game] = await db
-    .insert(schema.games)
-    .values({
-      teamId,
-      homeTeam: "AFA Olaine",
-      awayTeam: "FK Rīga",
-      date: "2026-10-10",
-      startTime: "12:00",
-      endTime: "13:30",
-      location: "Olaines pilsētas stadions",
-      createdAt: CREATED_AT,
-      ...values,
-    })
-    .returning();
-  return game;
-}
-
-export async function insertTraining(teamIds: number[], values: Partial<typeof schema.trainings.$inferInsert> = {}) {
-  const [training] = await db
-    .insert(schema.trainings)
-    .values({
-      date: "2026-10-12",
-      startTime: "17:00",
-      endTime: "18:30",
-      location: "Olaines sporta nams",
-      createdAt: CREATED_AT,
-      ...values,
-    })
-    .returning();
-  if (teamIds.length > 0) {
-    await db.insert(schema.trainingTeams).values(teamIds.map((teamId) => ({ trainingId: training.id, teamId })));
-  }
-  return training;
-}
-
-/** An event; no team ids means a club-wide event. */
+/** An event at a venue (created when not given); no team ids means a club-wide event. */
 export async function insertEvent(values: Partial<typeof schema.events.$inferInsert> = {}, teamIds: number[] = []) {
-  const [event] = await db
-    .insert(schema.events)
+  const venueId = values.venueId ?? (await insertVenue({ name: `Vieta ${Math.random()}` })).id;
+  const [event] = await db.insert(schema.events)
     .values({
       title: "Kluba sapulce",
       date: "2026-10-14",
       startTime: "18:00",
       endTime: "19:00",
-      location: "Olaines pilsētas stadions",
       createdAt: CREATED_AT,
       ...values,
+      venueId,
     })
     .returning();
   if (teamIds.length > 0) {
     await db.insert(schema.eventTeams).values(teamIds.map((teamId) => ({ eventId: event.id, teamId })));
   }
   return event;
-}
-
-/** A club logo known by one or more exact names, as the calendar resolves them for games. */
-export async function insertClubLogo(logoUrl: string, names: string[]) {
-  const [logo] = await db.insert(schema.clubLogos).values({ logoUrl, createdAt: CREATED_AT }).returning();
-  await db.insert(schema.clubLogoNames).values(names.map((name) => ({ clubLogoId: logo.id, name })));
-  return logo;
 }

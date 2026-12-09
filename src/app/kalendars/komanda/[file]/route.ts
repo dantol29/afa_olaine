@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { db } from "@/db/client";
-import { eventTeams, games, teams, trainingTeams } from "@/db/schema";
+import { eventTeams, games, teams } from "@/db/schema";
 import { getScheduleForRange } from "@/lib/calendar";
 import { buildIcal } from "@/lib/ical";
 import { getSiteUrl } from "@/lib/site-url";
@@ -19,7 +19,7 @@ const FUTURE_DAYS = 365;
 const CACHE_SECONDS = 900;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-/** `/kalendars/komanda/<team id>.ics`: the team's trainings, games and events as a calendar
+/** `/kalendars/komanda/<team id>.ics`: the team's games and events as a calendar
  *  feed. Only what the public site already shows: no notes, scores or players. */
 export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
   const match = TEAM_CALENDAR_FILE.exec((await params).file);
@@ -31,16 +31,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
     if (!team) return new NextResponse("Not found", { status: 404 });
 
     const now = new Date();
-    const [schedule, trainingRows, gameRows, eventRows] = await Promise.all([
+    const [schedule, gameRows, eventRows] = await Promise.all([
       getScheduleForRange(new Date(now.getTime() - PAST_DAYS * MS_PER_DAY), new Date(now.getTime() + FUTURE_DAYS * MS_PER_DAY)),
-      db.select({ id: trainingTeams.trainingId }).from(trainingTeams).where(eq(trainingTeams.teamId, teamId)),
       db.select({ id: games.id }).from(games).where(eq(games.teamId, teamId)),
       // Only the team's own events: an event without teams (a town event that takes a place, say) is in no team's feed.
       db.select({ id: eventTeams.eventId }).from(eventTeams).where(eq(eventTeams.teamId, teamId)),
     ]);
-    // The schedule's uids are "training-<id>", "game-<id>" and "event-<id>".
+    // The schedule's uids are "game-<id>" and "event-<id>".
     const teamUids = new Set([
-      ...trainingRows.map((row) => `training-${row.id}`),
       ...gameRows.map((row) => `game-${row.id}`),
       ...eventRows.map((row) => `event-${row.id}`),
     ]);

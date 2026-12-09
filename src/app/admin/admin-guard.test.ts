@@ -92,7 +92,8 @@ test("every admin Server Action checks the session first", () => {
 
   assert.deepEqual(problems, []);
   // Guards against the scan silently finding nothing after a move or rename.
-  assert.ok(checkedFiles >= 13 && checkedFunctions >= 36, `checked ${checkedFunctions} actions in ${checkedFiles} files`);
+  // Floor under the current count (6 files, 14 actions after the old club and game screens left for schema 1.0.0).
+  assert.ok(checkedFiles >= 6 && checkedFunctions >= 14, `checked ${checkedFunctions} actions in ${checkedFiles} files`);
 });
 
 test("intentional exceptions still exist", () => {

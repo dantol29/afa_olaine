@@ -17,5 +17,6 @@ test("admin code links through AdminLink, never next/link directly", () => {
   const offenders = files.filter((file) => file !== ALLOWED && LINK_IMPORT.test(readFileSync(file, "utf8")));
 
   assert.deepEqual(offenders.map((file) => path.relative(process.cwd(), file)), []);
-  assert.ok(files.length > 50, "the scan found the admin source files");
+  // Floor under the current count (43 after the old club and game screens left for schema 1.0.0): an empty scan fails.
+  assert.ok(files.length > 35, "the scan found the admin source files");
 });

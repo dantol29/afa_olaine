@@ -9,7 +9,7 @@
     "build:rollback": "node scripts/build-hosting.mjs --rollback",
     "start": "NODE_ENV=production node server.js",
     "lint": "eslint",
-    "test": "node --import tsx --import ./test/setup.ts --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
+    "test": "node --import tsx --import ./test/setup.ts --test \"src/**/*.test.ts\" \"test/*.test.ts\" \"scripts/*.test.mjs\"",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "build:translate": "node scripts/translate/build.mjs",

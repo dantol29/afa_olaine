@@ -19,7 +19,13 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@olaine/database/schema": ["../olaine-database/src/schema.ts"],
+      "@olaine/database/client": ["../olaine-database/src/client.ts"],
+      "@olaine/database/schema-sql": ["../olaine-database/src/schema-sql.mjs"],
+      "drizzle-orm": ["./node_modules/drizzle-orm"],
+      "drizzle-orm/*": ["./node_modules/drizzle-orm/*"],
+      "@libsql/client": ["./node_modules/@libsql/client"]
     }
   },
   "include": [
