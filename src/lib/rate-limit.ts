@@ -2,34 +2,20 @@ import "server-only";
 
 import { lte, sql } from "drizzle-orm";
 
-import { db } from "@/db/client";
 import { adminLoginLimits } from "@/db/schema";
+import { serviceWriter } from "@/lib/write/service-write";
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_IP_ATTEMPTS = 3;
 const MAX_ACCOUNT_ATTEMPTS = 12;
 
-let tableReady: Promise<unknown> | undefined;
-
-/** Existing installations do not run schema migrations during deployment. */
-function ensureTable() {
-  tableReady ??= db.run(sql`
-    CREATE TABLE IF NOT EXISTS admin_login_limits (
-      key TEXT PRIMARY KEY NOT NULL,
-      count INTEGER NOT NULL,
-      reset_at INTEGER NOT NULL
-    )
-  `).catch((error) => {
-    tableReady = undefined;
-    throw error;
-  });
-  return tableReady;
-}
+// A service table: written through the service module, without the audit log. The schema creates the table.
+const service = serviceWriter();
 
 async function recordAttempt(key: string): Promise<number> {
   const now = Date.now();
   const resetAt = now + WINDOW_MS;
-  const [row] = await db.insert(adminLoginLimits)
+  const [row] = await service.insert(adminLoginLimits)
     .values({ key, count: 1, resetAt })
     .onConflictDoUpdate({
       target: adminLoginLimits.key,
@@ -46,15 +32,14 @@ async function recordAttempt(key: string): Promise<number> {
  * cannot all pass a separate read-then-write check. The account-wide bucket
  * runs first, limiting distributed guesses and bounding IP-row growth. */
 export async function checkRateLimit(ip: string): Promise<boolean> {
-  await ensureTable();
   const accountCount = await recordAttempt("admin-account");
   if (accountCount > MAX_ACCOUNT_ATTEMPTS) return false;
 
-  await db.delete(adminLoginLimits).where(lte(adminLoginLimits.resetAt, Date.now()));
+  await service.delete(adminLoginLimits).where(lte(adminLoginLimits.resetAt, Date.now()));
   const ipCount = await recordAttempt(`ip:${ip}`);
   return ipCount <= MAX_IP_ATTEMPTS;
 }
 
 export async function resetRateLimit(ip: string): Promise<void> {
-  await db.delete(adminLoginLimits).where(sql`${adminLoginLimits.key} IN ('admin-account', ${`ip:${ip}`})`);
+  await service.delete(adminLoginLimits).where(sql`${adminLoginLimits.key} IN ('admin-account', ${`ip:${ip}`})`);
 }
