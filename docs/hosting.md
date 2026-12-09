@@ -31,13 +31,15 @@ here.
 
 ## Account limits
 
-*Checked 2026-11-24* in cPanel → **Resource Usage**. Both sites, the build and everything else on the account share:
+*Checked 2026-12-09* in cPanel → **Resource Usage** (the host raised the limits; the earlier ones are in brackets).
+Both sites, the build and everything else on the account share:
 
-- **memory: 2 GB** in total. Each site's Passenger process takes about 270–290 MB;
-- **CPU: one core** (100%). A build uses all of it, so the other site slows down meanwhile;
-- **files (inodes): 250,000**, of which about 235,000 were used. Most are in `~/nodevenv` (both sites' packages),
-  `~/public_html`, `~/repositories/fk_olaine_code` (mostly `node_modules.backup/`) and the npm cache `~/.npm`;
-- processes 750, entry processes 150, disk I/O 5 MB/s.
+- **memory: 3 GB** in total (was 2 GB). Each site's Passenger process takes about 270–290 MB;
+- **CPU: 200%**, two cores (was one). A build still slows the other site down meanwhile;
+- **files (inodes): 800,000** (was 250,000). About 235,000 were used on 2026-11-24, measured under the old limit. Most
+  are in `~/nodevenv` (both sites' packages), `~/public_html`, `~/repositories/fk_olaine_code` (mostly
+  `node_modules.backup/`) and the npm cache `~/.npm`;
+- processes 750, entry processes 150, disk I/O 10 MB/s (was 5 MB/s).
 
 "Faults" in Resource Usage mark the hours when a limit was hit. Each site runs as **one** Passenger process
 (`ps -u "$USER" -o pid,etime,rss,args`); Passenger stops it after a while without visitors and starts it again on
