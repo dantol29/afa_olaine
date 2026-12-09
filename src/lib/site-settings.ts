@@ -4,7 +4,6 @@ import { asc, eq } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { homePhotos, photos, siteSettings } from "@/db/schema";
-import { loadFutsalDescription } from "@/lib/public-team-data";
 import { normalizePublicContactEmail } from "@/lib/public-contact-email";
 
 export type SiteSettings = {
@@ -58,11 +57,6 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   } catch {
     return DEFAULT_SITE_SETTINGS;
   }
-}
-
-/** The futsal section text for the admin form: the futsal sport's description, an empty field when not written. */
-export async function getFutsalDescription(): Promise<string> {
-  return (await loadFutsalDescription()) ?? "";
 }
 
 /** The first homepage photo (gallery order, then record number), or null. */

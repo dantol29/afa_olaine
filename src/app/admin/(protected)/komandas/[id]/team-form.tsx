@@ -1,0 +1,119 @@
+"use client";
+
+import Image from "next/image";
+import { useActionState } from "react";
+
+import { useUnsavedChangesGuard } from "@/components/admin/unsaved-changes";
+import { handleImageInputChange } from "@/lib/client-image-resize";
+import { GENDER_LABELS, type TeamGender } from "@/lib/club-labels";
+
+import { createTeam, updateTeam } from "../actions";
+
+type Team = {
+  id: number;
+  name: string;
+  sportId: number;
+  gender: TeamGender;
+  sort: number;
+  isActive: boolean;
+  isMain: boolean;
+  groupPhotoUrl: string | null;
+};
+type SportOption = { id: number; name: string };
+
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+
+export function TeamForm(
+  props: { mode: "create"; sportOptions: SportOption[] } | { mode: "edit"; team: Team; sportOptions: SportOption[] },
+) {
+  const action = props.mode === "create" ? createTeam : updateTeam.bind(null, props.team.id);
+  const [state, formAction, pending] = useActionState(action, undefined);
+  const unsavedFormRef = useUnsavedChangesGuard(pending, state);
+  const team = props.mode === "edit" ? props.team : null;
+  // A mixed team keeps its value; new teams are men's or women's.
+  const genders: TeamGender[] = team?.gender === "mixed" ? ["male", "female", "mixed"] : ["male", "female"];
+
+  return (
+    <form ref={unsavedFormRef} action={formAction} className="max-w-md">
+      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauna komanda</h1>}
+
+      <label className="block text-sm font-semibold text-club-navy">
+        Nosaukums
+        <input type="text" name="name" required placeholder="U15" defaultValue={team?.name ?? ""} className={FIELD_CLASS} />
+      </label>
+
+      <label className="mt-4 block text-sm font-semibold text-club-navy">
+        Sporta veids
+        <select name="sportId" required defaultValue={team?.sportId ?? ""} className={FIELD_CLASS}>
+          <option value="" disabled>Izvēlies...</option>
+          {props.sportOptions.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
+        </select>
+      </label>
+
+      <fieldset className="mt-4">
+        <legend className="text-sm font-semibold text-club-navy">Dzimums</legend>
+        <div className="mt-1.5 flex gap-4">
+          {genders.map((gender) => (
+            <label key={gender} className="flex items-center gap-2 text-sm text-club-navy">
+              <input type="radio" name="gender" value={gender} required defaultChecked={(team?.gender ?? "male") === gender} />
+              {GENDER_LABELS[gender]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <label className="mt-4 block text-sm font-semibold text-club-navy">
+        Secība
+        <input type="number" name="sort" step={1} defaultValue={team?.sort ?? 0} className={FIELD_CLASS} />
+        <span className="mt-1 block text-xs font-normal text-slate-400">Mazāks skaitlis — augstāk sarakstos un filtros.</span>
+      </label>
+
+      <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-club-navy">
+        <input type="checkbox" name="isActive" defaultChecked={team?.isActive ?? true} />
+        Aktīva (rādīt mājaslapā)
+      </label>
+      {team?.isMain && (
+        <p className="mt-1.5 text-xs text-slate-400">
+          Šī ir sporta veida pamatkomanda; to var padarīt neaktīvu tikai pēc tam, kad sadaļā Sezonas izvēlēta cita.
+        </p>
+      )}
+
+      <div className="mt-4">
+        <span className="block text-sm font-semibold text-club-navy">Komandas foto (nav obligāts)</span>
+        {team?.groupPhotoUrl && (
+          <Image
+            src={team.groupPhotoUrl}
+            alt={team.name}
+            width={240}
+            height={135}
+            className="mt-1.5 aspect-video w-60 rounded-lg object-cover"
+          />
+        )}
+        <input
+          type="file"
+          onChange={handleImageInputChange}
+          name="photo"
+          accept="image/*"
+          className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
+        />
+        {team?.groupPhotoUrl && (
+          <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
+            <input type="checkbox" name="removePhoto" />
+            Noņemt foto
+          </label>
+        )}
+        <p className="mt-1 text-xs text-slate-400">Aizstājot vai noņemot foto, fails netiek dzēsts — to var izmantot citur.</p>
+      </div>
+
+      {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
+
+      <button
+        type="submit"
+        disabled={pending}
+        className="mt-6 rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
+      >
+        {pending ? "Saglabā..." : "Saglabāt"}
+      </button>
+    </form>
+  );
+}

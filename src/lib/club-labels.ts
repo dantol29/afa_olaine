@@ -1,0 +1,20 @@
+import type { PERSON_STATUSES, TEAM_GENDERS } from "@/db/schema";
+
+// Latvian labels of club values, shared by the admin forms (client) and the input checks (server). Only types come
+// from the schema, so client components can import this file.
+
+export type TeamGender = (typeof TEAM_GENDERS)[number];
+export type PersonStatus = (typeof PERSON_STATUSES)[number];
+
+/** The admin offers men's and women's teams; a mixed team already in the database keeps its value. */
+export const GENDER_LABELS: Record<TeamGender, string> = { male: "vīrieši", female: "sievietes", mixed: "jaukta" };
+
+export const STATUS_LABELS: Record<PersonStatus, string> = { active: "aktīvs", former: "bijušais", external: "nav no kluba" };
+
+export function isTeamGender(value: string): value is TeamGender {
+  return Object.hasOwn(GENDER_LABELS, value);
+}
+
+export function isPersonStatus(value: string): value is PersonStatus {
+  return Object.hasOwn(STATUS_LABELS, value);
+}

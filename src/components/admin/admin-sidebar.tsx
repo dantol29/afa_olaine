@@ -14,6 +14,9 @@ import {
   Menu,
   Newspaper,
   Settings,
+  Shield,
+  Trophy,
+  UsersRound,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -23,13 +26,29 @@ import { logout } from "@/app/admin/login/actions";
 
 const HOME_HREF = "/admin";
 
-const NAV_ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: HOME_HREF, label: "Sākums", icon: House },
-  { href: "/admin/events", label: "Notikumi", icon: CalendarDays },
-  { href: "/admin/club-pages", label: "Kluba lapas", icon: FileText },
-  { href: "/admin/partners", label: "Partneri", icon: Handshake },
-  { href: "/admin/jaunumi", label: "Jaunumi", icon: Newspaper },
-  { href: "/admin/site-settings", label: "Iestatījumi", icon: Settings },
+type NavItem = { href: string; label: string; icon: LucideIcon };
+
+// Grouped as in the admin map; groups whose screens are not built yet are left out until they are.
+const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
+  { label: null, items: [{ href: HOME_HREF, label: "Sākums", icon: House }] },
+  {
+    label: "Klubs",
+    items: [
+      { href: "/admin/komandas", label: "Komandas", icon: Shield },
+      { href: "/admin/vadiba", label: "Vadība", icon: UsersRound },
+      { href: "/admin/sezonas", label: "Sezonas", icon: Trophy },
+    ],
+  },
+  {
+    label: "Saturs",
+    items: [
+      { href: "/admin/events", label: "Notikumi", icon: CalendarDays },
+      { href: "/admin/club-pages", label: "Kluba lapas", icon: FileText },
+      { href: "/admin/partners", label: "Partneri", icon: Handshake },
+      { href: "/admin/jaunumi", label: "Jaunumi", icon: Newspaper },
+      { href: "/admin/site-settings", label: "Iestatījumi", icon: Settings },
+    ],
+  },
 ];
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
@@ -49,27 +68,34 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <span className="font-heading text-2xl font-semibold uppercase leading-none">AFA Olaine<span className="mt-1 block text-xs tracking-[0.18em] text-[#fbb040]">Administrācija</span></span>
         </AdminLink>
         <nav aria-label="Administrācijas navigācija" className="mt-6 flex flex-col gap-1">
-          {NAV_ITEMS.map((item) => {
-            // Every admin path starts with the home path, so home is active only on itself.
-            const isActive = item.href === HOME_HREF ? pathname === HOME_HREF : pathname.startsWith(item.href);
-            const Icon = item.icon;
-            return (
-              <AdminLink
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                className={cn(
-                  "flex min-h-11 items-center gap-3 border-l-2 px-4 py-2 font-heading text-base font-medium uppercase transition-colors",
-                  isActive
-                    ? "border-[#fbb040] bg-[#fbb040]/10 text-[#fbb040]"
-                    : "border-transparent text-white/65 hover:bg-white/5 hover:text-white",
-                )}
-              >
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                {item.label}
-              </AdminLink>
-            );
-          })}
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label ?? "home"} className="flex flex-col gap-1">
+              {group.label && (
+                <span className="mt-4 px-4 font-heading text-xs uppercase tracking-[0.18em] text-white/35">{group.label}</span>
+              )}
+              {group.items.map((item) => {
+                // Every admin path starts with the home path, so home is active only on itself.
+                const isActive = item.href === HOME_HREF ? pathname === HOME_HREF : pathname.startsWith(item.href);
+                const Icon = item.icon;
+                return (
+                  <AdminLink
+                    key={item.href}
+                    href={item.href}
+                    onClick={onNavigate}
+                    className={cn(
+                      "flex min-h-11 items-center gap-3 border-l-2 px-4 py-2 font-heading text-base font-medium uppercase transition-colors",
+                      isActive
+                        ? "border-[#fbb040] bg-[#fbb040]/10 text-[#fbb040]"
+                        : "border-transparent text-white/65 hover:bg-white/5 hover:text-white",
+                    )}
+                  >
+                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    {item.label}
+                  </AdminLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </div>
       <div className="mt-8 border-t border-white/15 pt-6">

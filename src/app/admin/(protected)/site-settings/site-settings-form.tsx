@@ -4,8 +4,6 @@ import Image from "next/image";
 import { handleImageInputChange } from "@/lib/client-image-resize";
 import { useActionState } from "react";
 
-import { RichTextEditor } from "@/components/admin/rich-text-editor";
-import { MAX_BODY_LENGTH } from "@/lib/content-limits";
 import type { SiteSettings } from "@/lib/site-settings";
 import { useUnsavedChangesGuard } from "@/components/admin/unsaved-changes";
 
@@ -39,7 +37,7 @@ function Field({
   );
 }
 
-export function SiteSettingsForm({ settings, futsalDescription, homepagePhoto }: { settings: SiteSettings; futsalDescription: string; homepagePhoto: string | null }) {
+export function SiteSettingsForm({ settings, homepagePhoto }: { settings: SiteSettings; homepagePhoto: string | null }) {
   const [state, formAction, pending] = useActionState(
     updateSiteSettings,
     undefined,
@@ -132,11 +130,6 @@ export function SiteSettingsForm({ settings, futsalDescription, homepagePhoto }:
             Atjaunot noklusējuma attēlu
           </label>
         )}
-      </section>
-
-      <section aria-labelledby="futsal-settings-title" className="mt-8 border-t border-slate-200 pt-6">
-        <h2 id="futsal-settings-title" className="mb-4 text-lg font-bold text-club-navy">Futzāla lapa</h2>
-        <RichTextEditor name="futsalDescription" label="Apraksts" defaultValue={futsalDescription} enableTables maxLength={MAX_BODY_LENGTH} />
       </section>
 
       <button

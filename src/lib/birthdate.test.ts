@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { parseBirthdate, replaceDateSeparators } from "@/lib/birthdate";
+import { formatIsoBirthdate, parseBirthdate, parseBirthdateIso, replaceDateSeparators } from "@/lib/birthdate";
 
 const NOW = new Date(Date.UTC(2026, 9, 15, 12));
 
@@ -74,5 +74,17 @@ describe("replaceDateSeparators", () => {
     const replaced = replaceDateSeparators(raw);
     assert.equal(replaced, "05.03.2015.x..y");
     assert.equal(replaced.length, raw.length);
+  });
+});
+
+describe("parseBirthdateIso and formatIsoBirthdate", () => {
+  test("a typed date is stored as YYYY-MM-DD and shown back as typed", () => {
+    assert.deepEqual(parseBirthdateIso("5.3.1980", NOW), { ok: true, value: "1980-03-05" });
+    assert.equal(formatIsoBirthdate("1980-03-05"), "05.03.1980.");
+  });
+
+  test("the same refusals as the typed form; an unknown stored text is shown unchanged", () => {
+    assert.equal(parseBirthdateIso("31.02.1980", NOW).ok, false);
+    assert.equal(formatIsoBirthdate("ap. 1980"), "ap. 1980");
   });
 });

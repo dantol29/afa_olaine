@@ -35,3 +35,19 @@ export function parseBirthdate(raw: string, now: Date = new Date()): BirthdateRe
 
   return { ok: true, value: `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}.` };
 }
+
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Validates a typed birthdate (DD.MM.GGGG.) and returns it as schema 1.0.0 stores it: "YYYY-MM-DD". */
+export function parseBirthdateIso(raw: string, now: Date = new Date()): BirthdateResult {
+  const parsed = parseBirthdate(raw, now);
+  if (!parsed.ok) return parsed;
+  const [day, month, year] = parsed.value.split(".");
+  return { ok: true, value: `${year}-${month}-${day}` };
+}
+
+/** A stored "YYYY-MM-DD" as the admin types and reads it, "DD.MM.GGGG."; any other text is shown as it is. */
+export function formatIsoBirthdate(value: string): string {
+  const match = ISO_DATE_PATTERN.exec(value);
+  return match ? `${match[3]}.${match[2]}.${match[1]}.` : value;
+}

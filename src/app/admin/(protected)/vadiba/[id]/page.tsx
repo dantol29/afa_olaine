@@ -1,0 +1,85 @@
+import { notFound } from "next/navigation";
+
+import { AdminTabs } from "@/components/admin/admin-tabs";
+import { RecordHistory } from "@/components/admin/record-history";
+import { staff } from "@/db/schema";
+import { loadPlayerChoices, loadRoles, loadStaffCard, loadTeamOptions } from "@/lib/admin-club-data";
+import { loadRecordHistory } from "@/lib/admin-record-history";
+import { formatIsoBirthdate } from "@/lib/birthdate";
+import { nameKey } from "@/lib/player-import";
+
+import { AliasesEditor } from "./aliases-editor";
+import { PositionsEditor } from "./positions-editor";
+import { StaffForm } from "./staff-form";
+
+const TABS = [
+  { key: "pamati", label: "Pamati" },
+  { key: "amati", label: "Amati" },
+  { key: "varianti", label: "Vārda varianti" },
+  { key: "vesture", label: "Vēsture" },
+] as const;
+
+/** Players for "tas pats spēlētājs": same-name players first, so the likely match is at hand. */
+async function playerChoices(staffId: number | null, staffName: string) {
+  const key = nameKey(staffName);
+  const rows = (await loadPlayerChoices()).map((player) => ({
+    id: player.id,
+    name: player.name,
+    birthdate: formatIsoBirthdate(player.birthdate),
+    sameName: staffName !== "" && nameKey(player.name) === key,
+    takenByOther: player.linkedStaffId !== null && player.linkedStaffId !== staffId,
+  }));
+  return [...rows.filter((row) => row.sameName), ...rows.filter((row) => !row.sameName)];
+}
+
+export default async function AdminStaffCardPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
+
+  if (id === "new") return <StaffForm mode="create" players={await playerChoices(null, "")} />;
+
+  const staffId = Number(id);
+  if (!Number.isSafeInteger(staffId)) notFound();
+  const person = await loadStaffCard(staffId);
+  if (!person) notFound();
+  const active = TABS.find((candidate) => candidate.key === tab)?.key ?? "pamati";
+
+  return (
+    <div>
+      <h1 className="mb-4 text-2xl font-extrabold text-club-navy">{person.name}</h1>
+      <AdminTabs
+        active={active}
+        tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/vadiba/${person.id}?tab=${candidate.key}` }))}
+      />
+      {active === "pamati" && (
+        <StaffForm
+          mode="edit"
+          person={{
+            ...person,
+            birthdate: person.birthdate ? formatIsoBirthdate(person.birthdate) : "",
+            description: person.description ?? "",
+            linkedPlayer: person.linkedPlayer && { ...person.linkedPlayer, birthdate: formatIsoBirthdate(person.linkedPlayer.birthdate) },
+          }}
+          players={await playerChoices(person.id, person.name)}
+        />
+      )}
+      {active === "amati" && (
+        <PositionsEditor
+          staffId={person.id}
+          positions={person.positions.map((position) => ({
+            id: position.id, roleName: position.role.name, teamName: position.teamLabel, teamIsActive: position.teamIsActive,
+          }))}
+          roles={(await loadRoles()).map((role) => ({ id: role.id, name: role.name }))}
+          teams={await loadTeamOptions()}
+        />
+      )}
+      {active === "varianti" && <AliasesEditor staffId={person.id} aliases={person.aliases} />}
+      {active === "vesture" && <RecordHistory rows={await loadRecordHistory(staff, person.id)} />}
+    </div>
+  );
+}

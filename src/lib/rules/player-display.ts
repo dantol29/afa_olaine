@@ -39,7 +39,7 @@ function sportRank(key: string): number {
 
 /** Freshest season first: filled sort_order descending, then seasons without it; then name descending, then the
  *  record number descending — never the date the rows were typed in, so a season entered afterwards does not win. */
-function compareSeasonsFreshestFirst(a: ProfileRoster["season"], b: ProfileRoster["season"]): number {
+export function compareSeasonsFreshestFirst(a: ProfileRoster["season"], b: ProfileRoster["season"]): number {
   if (a.sortOrder !== null && b.sortOrder !== null && a.sortOrder !== b.sortOrder) return b.sortOrder - a.sortOrder;
   if ((a.sortOrder === null) !== (b.sortOrder === null)) return a.sortOrder === null ? 1 : -1;
   return compareLatvian(b.name, a.name) || b.id - a.id;
