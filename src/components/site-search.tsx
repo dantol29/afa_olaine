@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Search, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FOOTBALL_SPORT_KEY, FUTSAL_SPORT_KEY, playerProfilePath, staffProfilePath, teamPagePath } from "@/lib/club-paths";
+import { playerProfilePath, staffProfilePath } from "@/lib/club-paths";
+import { FORMER_PLAYER_NOTE } from "@/lib/rules/player-display";
 import type { SearchResults } from "@/lib/search-server";
 
 export function SiteSearch({ className = "", onOpen }: { className?: string; onOpen?: () => void }) {
@@ -55,9 +56,9 @@ export function SiteSearch({ className = "", onOpen }: { className?: string; onO
 
   const groups = results ? [
     { title: "Jaunumi", items: results.articles.map((item) => ({ key: item.slug, title: item.title, detail: item.excerpt, href: item.path })) },
-    { title: "Spēlētāji", items: results.players.map((item) => ({ key: String(item.id), title: item.name, detail: item.teamName, href: playerProfilePath(item.id) })) },
-    { title: "Treneri", items: results.coaches.map((item) => ({ key: String(item.id), title: item.name, detail: item.position, href: staffProfilePath(item.id) })) },
-    { title: "Komandas", items: results.teams.map((item) => ({ key: String(item.id), title: item.name, detail: null, href: teamPagePath({ id: item.id, sportKey: item.isFutsal ? FUTSAL_SPORT_KEY : FOOTBALL_SPORT_KEY, isMainFootballTeam: item.isMain }) })) },
+    { title: "Spēlētāji", items: results.players.map((item) => ({ key: String(item.id), title: item.name, detail: item.isFormer ? FORMER_PLAYER_NOTE : item.teams, href: playerProfilePath(item.id) })) },
+    { title: "Treneri", items: results.staff.map((item) => ({ key: String(item.id), title: item.name, detail: item.role, href: staffProfilePath(item.id) })) },
+    { title: "Komandas", items: results.teams.map((item) => ({ key: String(item.id), title: item.name, detail: item.sport, href: item.path })) },
   ].filter((group) => group.items.length > 0) : [];
 
   return <>

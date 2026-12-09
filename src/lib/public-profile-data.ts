@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { championships, entries, gameEvents, games, players, seasons, sports, staff, staffPositions, staffRoles, teamRosters, teams } from "@/db/schema";
@@ -52,22 +52,28 @@ async function loadPlayerGoals(playerId: number): Promise<number> {
   return playerGoals(playerId, events, eventGames);
 }
 
+/** Roster rows as the profile photo rule needs them (rules/player-display). */
+function selectProfileRosters(where: SQL) {
+  return db.select({
+    playerId: teamRosters.playerId,
+    photoId: teamRosters.photoId,
+    season: { id: seasons.id, name: seasons.name, sortOrder: seasons.sortOrder },
+    sportKey: sports.key,
+    team: { id: teams.id, name: teams.name, sort: teams.sort },
+  })
+    .from(teamRosters)
+    .innerJoin(teams, eq(teams.id, teamRosters.teamId))
+    .innerJoin(seasons, eq(seasons.id, teamRosters.seasonId))
+    .innerJoin(sports, eq(sports.id, teams.sportId))
+    .where(where);
+}
+
 export async function loadPlayerProfile(id: number): Promise<PlayerProfile | null> {
   const [player] = await db.select().from(players).where(and(eq(players.id, id), eq(players.isVisible, true)));
   if (!player) return null;
 
   const [rosters, allSports, goals] = await Promise.all([
-    db.select({
-      photoId: teamRosters.photoId,
-      season: { id: seasons.id, name: seasons.name, sortOrder: seasons.sortOrder },
-      sportKey: sports.key,
-      team: { id: teams.id, name: teams.name, sort: teams.sort },
-    })
-      .from(teamRosters)
-      .innerJoin(teams, eq(teams.id, teamRosters.teamId))
-      .innerJoin(seasons, eq(seasons.id, teamRosters.seasonId))
-      .innerJoin(sports, eq(sports.id, teams.sportId))
-      .where(eq(teamRosters.playerId, id)),
+    selectProfileRosters(eq(teamRosters.playerId, id)),
     db.select({ currentSeasonId: sports.currentSeasonId }).from(sports),
     loadPlayerGoals(id),
   ]);
@@ -126,4 +132,41 @@ export async function loadStaffProfile(id: number): Promise<StaffProfile | null>
     mainRole: mainRole(positions)?.name ?? null,
     positions: sortPositions(positions).map((position) => ({ team: teamLabel(position), role: position.role.name })),
   };
+}
+
+export type ProfileListing = { id: number; photoUrl: string | null };
+
+/** Every player whose profile opens (the same rule as loadPlayerProfile), with the photo the profile shows; for the
+ *  sitemap. */
+export async function loadProfilePlayers(): Promise<ProfileListing[]> {
+  const [visible, allSports] = await Promise.all([
+    db.select({ id: players.id, number: players.number, position: players.position, photoId: players.photoId })
+      .from(players)
+      .where(eq(players.isVisible, true))
+      .orderBy(players.id),
+    db.select({ currentSeasonId: sports.currentSeasonId }).from(sports),
+  ]);
+  const withoutPhoto = visible.filter((player) => player.photoId === null).map((player) => player.id);
+  // Only players without a main photo need their rosters: the roster photo stands in for it.
+  const rosters = withoutPhoto.length === 0 ? [] : await selectProfileRosters(inArray(teamRosters.playerId, withoutPhoto));
+  const current = currentSeasonIds(allSports);
+  const photoIds = new Map(visible.map((player) => [
+    player.id,
+    profileDetails(player, rosters.filter((roster) => roster.playerId === player.id), current).photoId,
+  ]));
+  const urls = await loadPhotoUrls(photoIds.values());
+  return visible.map((player) => {
+    const photoId = photoIds.get(player.id) ?? null;
+    return { id: player.id, photoUrl: photoId === null ? null : urls.get(photoId) ?? null };
+  });
+}
+
+/** Every staff member whose profile opens (the same rule as loadStaffProfile), with their photo; for the sitemap. */
+export async function loadProfileStaff(): Promise<ProfileListing[]> {
+  const visible = await db.select({ id: staff.id, photoId: staff.photoId })
+    .from(staff)
+    .where(eq(staff.isVisible, true))
+    .orderBy(staff.id);
+  const urls = await loadPhotoUrls(visible.map((person) => person.photoId));
+  return visible.map((person) => ({ id: person.id, photoUrl: person.photoId === null ? null : urls.get(person.photoId) ?? null }));
 }

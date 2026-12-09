@@ -1,0 +1,110 @@
+// Site search on schema 1.0.0 with the invented dataset. Proves criterion 7 (plan §6, hidden and former) for search:
+// a person is found exactly when their profile opens; an inactive team is not found; a team leads to its one address
+// (?komanda=<id>, /komanda for the main team). Also visible change Г (the sport as a team's detail line) and fix 6 for
+// search (staff without a licence, positions or photo).
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+
+import * as schema from "@/db/schema";
+import { loadPlayerProfile, loadStaffProfile } from "@/lib/public-profile-data";
+import { searchSite } from "@/lib/search-server";
+import { applySchema, db, insertTeam } from "../../test/db";
+import { type Dataset, insertDataset } from "../../test/dataset";
+
+const at = { createdAt: Date.UTC(2026, 0, 1) };
+
+let data: Dataset;
+const ids = {} as Record<"hiddenPlayer" | "formerPlayer" | "externalPlayer" | "hiddenStaff" | "formerStaff" | "bareStaff" | "inactiveTeam", number>;
+
+before(async () => {
+  await applySchema();
+  data = await insertDataset(db);
+  const addPlayer = async (name: string, values: Partial<typeof schema.players.$inferInsert>) =>
+    (await db.insert(schema.players).values({ name, birthdate: "2010-01-01", status: "active", isVisible: true, ...at, ...values }).returning())[0].id;
+  const addStaff = async (name: string, values: Partial<typeof schema.staff.$inferInsert>) =>
+    (await db.insert(schema.staff).values({ name, status: "active", isVisible: true, ...at, ...values }).returning())[0].id;
+
+  ids.hiddenPlayer = await addPlayer("Meklējamais Slēptais", { isVisible: false });
+  ids.formerPlayer = await addPlayer("Meklējamais Bijušais", { status: "former" });
+  ids.externalPlayer = await addPlayer("Meklējamais Viesis", { status: "external" });
+  // A former player still on this season's roster: the search names no current team for them.
+  await db.insert(schema.teamRosters).values({ playerId: ids.formerPlayer, teamId: data.teams.footballU15, seasonId: data.seasons.football, ...at });
+
+  ids.hiddenStaff = await addStaff("Meklējamā Slēptā", { isVisible: false });
+  ids.formerStaff = await addStaff("Meklējamā Bijusī", { status: "former" });
+  // No description (licence), no photo, no positions: nothing is put in their place.
+  ids.bareStaff = await addStaff("Meklējamā Bez Amata", {});
+  await db.insert(schema.staffPositions).values({ staffId: ids.hiddenStaff, roleId: data.roles.headCoach, teamId: data.teams.footballU15, ...at });
+
+  ids.inactiveTeam = (await insertTeam({ sportId: data.sports.football, name: "U19 Meklējamā", isActive: false, sort: 5 })).id;
+  await insertTeam({ sportId: data.sports.football, name: "U10 Meklējamā", sort: 6 });
+});
+
+test("hidden players and staff are not found; visible ones are, a former player marked and without a team", async () => {
+  const results = await searchSite("Meklējam");
+  assert.deepEqual(
+    results.players.map(({ id, teams, isFormer }) => ({ id, teams, isFormer })).sort((a, b) => a.id - b.id),
+    [
+      { id: ids.formerPlayer, teams: null, isFormer: true },
+      { id: ids.externalPlayer, teams: null, isFormer: false },
+    ],
+  );
+  assert.deepEqual(
+    results.staff.map(({ id, role, photoUrl }) => ({ id, role, photoUrl })).sort((a, b) => a.id - b.id),
+    [
+      { id: ids.formerStaff, role: null, photoUrl: null },
+      { id: ids.bareStaff, role: null, photoUrl: null },
+    ],
+  );
+});
+
+test("every person found has a profile that opens, and no hidden one is found by any name", async () => {
+  for (const query of ["Meklējam", "Paraugs", "Trenerītis", "Slēpt"]) {
+    const results = await searchSite(query);
+    for (const player of results.players) assert.notEqual(await loadPlayerProfile(player.id), null, `player ${player.id}`);
+    for (const person of results.staff) assert.notEqual(await loadStaffProfile(person.id), null, `staff ${person.id}`);
+  }
+  const hidden = await searchSite("Slēpt");
+  assert.deepEqual([hidden.players, hidden.staff], [[], []]);
+});
+
+test("a player's detail is the current teams; a name shared by football and futsal gets the sport", async () => {
+  const results = await searchSite("Paraugs");
+  const byId = new Map(results.players.map((player) => [player.id, player]));
+  assert.equal(byId.get(data.players.namesakeOlder)?.teams, "U15 (Futbols), U15 (Futzāls)");
+  assert.equal(byId.get(data.players.namesakeYounger)?.teams, "U15");
+  assert.equal(byId.get(data.players.namesakeOlder)?.photoUrl, "/uploads/players/paraugs-a.png");
+});
+
+test("staff detail is the main role", async () => {
+  const [coach] = (await searchSite("Trenerītis")).staff;
+  assert.deepEqual({ id: coach.id, role: coach.role }, { id: data.staff.coach, role: "Galvenais treneris" });
+});
+
+test("teams: inactive ones are not found; each leads to its one address and names its sport", async () => {
+  assert.deepEqual((await searchSite("U19")).teams, [], "an inactive team is not found");
+  const u15 = (await searchSite("U15")).teams.map(({ id, sport, path }) => ({ id, sport, path })).sort((a, b) => a.id - b.id);
+  assert.deepEqual(u15, [
+    { id: data.teams.footballU15, sport: "Futbols", path: `/akademija?komanda=${data.teams.footballU15}` },
+    { id: data.teams.futsalU15, sport: "Futzāls", path: `/futzals?komanda=${data.teams.futsalU15}` },
+  ]);
+  assert.deepEqual((await searchSite("Pamatsastāvs")).teams.map(({ path }) => path), ["/komanda"]);
+  assert.deepEqual((await searchSite("U10 Meklējamā")).teams.map(({ name }) => name), ["U10 Meklējamā"]);
+});
+
+test("articles: found by title or excerpt, with their address and cover photo", async () => {
+  const results = await searchSite("uzvar");
+  assert.deepEqual(results.articles, [{
+    slug: "sezonas-sakums",
+    path: `/jaunumi/sezonas-sakums-${data.articles.seasonStart}`,
+    title: "Sezonas sākums",
+    excerpt: "U15 uzvar pirmajā spēlē.",
+    image: "/uploads/news/sezonas-sakums.jpg",
+  }]);
+});
+
+test("no old addresses and nothing for a query under two letters", async () => {
+  assert.deepEqual(await searchSite(" U "), { articles: [], players: [], staff: [], teams: [] });
+  const text = JSON.stringify(await searchSite("U15"));
+  assert.doesNotMatch(text, /#team-|\/komanda\/(speletaji|treneri|\d)/);
+});

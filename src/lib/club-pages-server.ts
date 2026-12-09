@@ -15,6 +15,7 @@ import { loadClubPageGallery } from "@/lib/gallery-server";
 export async function loadPublishedClubPages() {
   return db
     .select({
+      id: clubPages.id,
       title: clubPages.title,
       slug: clubPages.slug,
       description: clubPages.description,

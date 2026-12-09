@@ -5,11 +5,10 @@ import { ChevronRight, House, UserRound } from "lucide-react";
 import { formatFullDate } from "@/lib/date-display";
 import type { PlayerProfile, StaffProfile } from "@/lib/public-profile-data";
 import { sanitizeRichText } from "@/lib/rich-text";
+import { FORMER_PLAYER_NOTE } from "@/lib/rules/player-display";
 
 type ProfileStat = { value: string | number; label: string; wide?: boolean };
 type PersonProfile = { name: string; number: number | null; subtitle: string | null; note?: string; photoUrl: string | null; stats: ProfileStat[]; descriptionHtml?: string | null };
-
-const FORMER_PLAYER_NOTE = "Bijušais spēlētājs";
 
 /** A stored "YYYY-MM-DD" birthdate as "DD.MM.YYYY."; anything else is shown as stored. */
 function formatBirthdate(value: string): string {

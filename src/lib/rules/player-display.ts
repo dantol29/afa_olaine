@@ -13,6 +13,9 @@ type Sport = typeof sports.$inferSelect;
 
 export type ShownPlayerDetails = { number: number | null; position: string | null; photoId: number | null };
 
+/** The mark of a visible former player, in the profile and in the site search (plan §6, hidden and former). */
+export const FORMER_PLAYER_NOTE = "Bijušais spēlētājs";
+
 /** Sports in the order their roster photos are preferred; other sports follow, by key. */
 const SPORT_PHOTO_ORDER: readonly string[] = ["football", "futsal"];
 
