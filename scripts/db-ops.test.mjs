@@ -290,3 +290,189 @@ describe("snapshots", () => {
     assert.equal(existsSync(path.join(home, "afa_olaine_test-backups")), false);
   });
 });
+
+function readManifest(folder) {
+  return JSON.parse(readFileSync(path.join(folder, "manifest.json"), "utf8"));
+}
+
+function makeSnapshot(home, app, role, kind) {
+  const result = run(siteEnv(home, app), [kind, "--role", role]);
+  assert.equal(result.status, 0, result.stderr);
+  const copies = path.join(home, role === "prod" ? "afa_olaine-backups" : "afa_olaine_test-backups");
+  const folder = path.join(copies, readdirSync(copies).filter((name) => name.startsWith(`${kind}-`)).sort().at(-1));
+  return { folder, sha: readManifest(folder).copy.database.sha256 };
+}
+
+function playerName(file) {
+  const database = new DatabaseSync(file, { readOnly: true });
+  try {
+    return database.prepare("SELECT name FROM players ORDER BY id DESC").get().name;
+  } finally {
+    database.close();
+  }
+}
+
+describe("install", () => {
+  const testData = (home) => path.join(home, "afa_olaine_test-data");
+  const testUploads = (home) => path.join(home, TEST_APP, "public", "uploads");
+
+  test("the test site gets prod's T0: old journal removed, photos added by inventory, state complete", () => {
+    const home = makeAccount("install-t0");
+    const t0 = makeSnapshot(home, PROD_APP, "prod", "t0");
+    const prodCopies = treeHash(path.join(home, "afa_olaine-backups"));
+    writeFile(path.join(testData(home), "app.db-journal"), "rollback journal");
+    writeFile(path.join(testData(home), "app.db-wal"), "newer test journal");
+    writeFile(path.join(testData(home), "app.db-shm"), "shared memory");
+    // One of prod's photos is already on the test site with the same content: kept, not copied again.
+    writeFile(path.join(testUploads(home), "articles", "prod.jpg"), "prod photo");
+
+    const result = run(siteEnv(home, TEST_APP), ["install", t0.folder, "--role", "test", "--expect", t0.sha, "--app-stopped"]);
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.deepEqual(report.removedServiceFiles.map((file) => path.basename(file)), ["app.db-journal", "app.db-wal", "app.db-shm"]);
+    assert.deepEqual(report.photos, { path: testUploads(home), copied: 1, alreadyPresent: 1 });
+    assert.deepEqual(readdirSync(testData(home)), ["app.db"]);
+    assert.equal(sha256(path.join(testData(home), "app.db")), t0.sha);
+    assert.equal(playerName(path.join(testData(home), "app.db")), "prod");
+    assert.equal(readFileSync(path.join(testUploads(home), "partners", "prod.png"), "utf8"), "prod logo");
+    assert.ok(existsSync(path.join(testUploads(home), "articles", "test.jpg")), "the site's own photos stay");
+    assert.equal(JSON.parse(readFileSync(path.join(home, "afa_olaine_test-backups", "install-state.json"), "utf8")).status, "complete");
+    assert.equal(treeHash(path.join(home, "afa_olaine-backups")), prodCopies, "prod's snapshot is only read");
+    assert.equal(run(siteEnv(home, TEST_APP), ["check-install", "--role", "test"]).status, 0);
+  });
+
+  test("refusals change nothing on the target", async () => {
+    const home = makeAccount("install-refusals");
+    const t0 = makeSnapshot(home, PROD_APP, "prod", "t0");
+    const backup = path.join(home, "afa_olaine-backups", "backup-20260101-000000");
+    const watched = () => [testData(home), testUploads(home), path.join(home, "afa_olaine-backups"), path.join(home, "decoy")].map(treeHash).join();
+    const before = watched();
+    const env = siteEnv(home, TEST_APP);
+    const cases = [
+      ["application not stopped", ["install", t0.folder, "--role", "test", "--expect", t0.sha], /--app-stopped/],
+      ["no expected hash", ["install", t0.folder, "--role", "test", "--app-stopped"], /--expect/],
+      ["other expected hash", ["install", t0.folder, "--role", "test", "--expect", "0".repeat(64), "--app-stopped"], /is not the expected/],
+      ["prod's routine backup", ["install", backup, "--role", "test", "--expect", t0.sha, "--app-stopped"], /only t0- snapshots may be installed on test/],
+      ["decoy set", ["install", path.join(home, "decoy", "backup-20200101-000000"), "--role", "test", "--expect", t0.sha, "--app-stopped"], /is not a set this site may install/],
+      ["prod's settings for role test", ["install", t0.folder, "--role", "prod", "--expect", t0.sha, "--app-stopped"], /needs the environment/],
+    ];
+    for (const [label, args, message] of cases) {
+      const result = run(env, args);
+      assert.equal(result.status, 1, label);
+      assert.match(result.stderr, /Refused, nothing was written/, label);
+      assert.match(result.stderr, message, label);
+    }
+
+    const { installSet } = await import(bundleScript);
+    const options = { setFolder: t0.folder, role: "test", expectSha256: t0.sha, appStopped: true, env, home, cwd: root };
+    const running = () => [`Passenger NodeApp: ${path.join(home, TEST_APP)}`];
+    assert.throws(() => installSet({ ...options, processes: running }), /still running/);
+    writeFile(path.join(testUploads(home), "partners", "prod.png"), "another logo under the same name");
+    const withConflict = watched();
+    assert.throws(() => installSet({ ...options, processes: () => [] }), /exists with other content; it is never overwritten/);
+    assert.equal(watched(), withConflict);
+    rmSync(path.join(testUploads(home), "partners", "prod.png"));
+    assert.equal(watched(), before);
+    assert.equal(existsSync(path.join(home, "afa_olaine_test-backups", "install-state.json")), false);
+  });
+
+  test("a link inside the photos folder or a set that is not this site's is refused", () => {
+    const home = makeAccount("install-ownership");
+    const t0 = makeSnapshot(home, PROD_APP, "prod", "t0");
+    const watched = () => [testData(home), path.join(home, "afa_olaine-data"), path.join(home, PROD_APP, "public", "uploads"), path.join(home, "decoy")].map(treeHash).join();
+
+    rmSync(path.join(testUploads(home), "partners"), { recursive: true });
+    symlinkSync(path.join(home, PROD_APP, "public", "uploads", "partners"), path.join(testUploads(home), "partners"));
+    let before = watched();
+    let result = run(siteEnv(home, TEST_APP), ["install", t0.folder, "--role", "test", "--expect", t0.sha, "--app-stopped"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /uploads\/partners is a link/);
+    assert.equal(watched(), before);
+    assert.equal(existsSync(path.join(home, "afa_olaine_test-backups", "install-state.json")), false);
+    rmSync(path.join(testUploads(home), "partners"));
+
+    // Prod's routine backup copied under the same name into the test site's copies folder.
+    const copied = path.join(home, "afa_olaine_test-backups", "backup-20260101-000001");
+    const prodBackup = makeSnapshot(home, PROD_APP, "prod", "backup");
+    mkdirSync(copied, { recursive: true });
+    for (const name of readdirSync(prodBackup.folder)) copyFileSync(path.join(prodBackup.folder, name), path.join(copied, name));
+    before = watched();
+    result = run(siteEnv(home, TEST_APP), ["install", copied, "--role", "test", "--expect", prodBackup.sha, "--app-stopped"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /was made for prod/);
+
+    // A T0 taken on the test site does not go to prod: T0 only travels from prod to test.
+    const testT0 = makeSnapshot(home, TEST_APP, "test", "t0");
+    result = run(siteEnv(home, PROD_APP), ["install", testT0.folder, "--role", "prod", "--expect", testT0.sha, "--app-stopped"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /only release- snapshots may be installed on prod/);
+    assert.equal(watched(), before);
+  });
+
+  test("a running application is recognised by its Passenger line", async () => {
+    const { isRunningApp } = await import(bundleScript);
+    const app = path.join(root, "app");
+    assert.ok(isRunningApp(`Passenger NodeApp: ${app}`, app));
+    assert.ok(isRunningApp(`Passenger NodeApp: ${app}/`, app));
+    assert.ok(!isRunningApp(`Passenger NodeApp: ${app}_test`, app));
+    assert.ok(!isRunningApp(`node ${app}/server.js`, app));
+  });
+
+  test("a damaged set is refused", () => {
+    const home = makeAccount("install-damaged");
+    const release = makeSnapshot(home, TEST_APP, "test", "release");
+    chmodSync(release.folder, 0o755);
+    chmodSync(path.join(release.folder, "uploads.tar.gz"), 0o644);
+    writeFileSync(path.join(release.folder, "uploads.tar.gz"), "broken");
+    const result = run(siteEnv(home, PROD_APP), ["install", release.folder, "--role", "prod", "--expect", release.sha, "--app-stopped"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /The set is damaged: uploads\.tar\.gz does not match/);
+  });
+
+  test("an interrupted photo transfer stays visible: state started, missing photos by inventory", () => {
+    const home = makeAccount("install-interrupted");
+    const t0 = makeSnapshot(home, PROD_APP, "prod", "t0");
+    chmodSync(path.join(testUploads(home), "partners"), 0o555);
+    const result = run(siteEnv(home, TEST_APP), ["install", t0.folder, "--role", "test", "--expect", t0.sha, "--app-stopped"]);
+    chmodSync(path.join(testUploads(home), "partners"), 0o755);
+    assert.notEqual(result.status, 0);
+    assert.equal(JSON.parse(readFileSync(path.join(home, "afa_olaine_test-backups", "install-state.json"), "utf8")).status, "started");
+    const check = run(siteEnv(home, TEST_APP), ["check-install", "--role", "test"]);
+    assert.equal(check.status, 1);
+    assert.match(check.stderr, /did not finish \(status started\)/);
+    assert.match(check.stderr, /Missing photo partners\/prod\.png/);
+    assert.match(result.stderr, /stopped after it started writing \(state: started\)/);
+
+    const again = run(siteEnv(home, TEST_APP), ["install", t0.folder, "--role", "test", "--expect", t0.sha, "--app-stopped"]);
+    assert.equal(again.status, 0, again.stderr);
+    assert.equal(run(siteEnv(home, TEST_APP), ["check-install", "--role", "test"]).status, 0);
+  });
+
+  test("a photo address in schema 1.0.0 without its file fails the check after installation", () => {
+    const home = makeAccount("install-photo-links");
+    const database = new DatabaseSync(path.join(testData(home), "app.db"));
+    database.exec("CREATE TABLE photos (id INTEGER PRIMARY KEY, url TEXT); INSERT INTO photos (url) VALUES ('/uploads/articles/test.jpg'), ('/uploads/articles/gone.jpg'); PRAGMA user_version = 1;");
+    database.close();
+    const release = makeSnapshot(home, TEST_APP, "test", "release");
+    const result = run(siteEnv(home, PROD_APP), ["install", release.folder, "--role", "prod", "--expect", release.sha, "--app-stopped"]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Photo \/uploads\/articles\/gone\.jpg has no file/);
+    assert.doesNotMatch(result.stderr, /test\.jpg has no file/);
+    assert.equal(run(siteEnv(home, PROD_APP), ["check-install", "--role", "prod"]).status, 1);
+  });
+
+  test("rollback: the return point puts the database back", () => {
+    const home = makeAccount("rollback");
+    const point = makeSnapshot(home, TEST_APP, "test", "return");
+    const database = new DatabaseSync(path.join(testData(home), "app.db"));
+    database.exec("INSERT INTO players (name) VALUES ('after the window')");
+    database.close();
+    assert.equal(playerName(path.join(testData(home), "app.db")), "after the window");
+
+    const result = run(siteEnv(home, TEST_APP), ["install", point.folder, "--role", "test", "--expect", point.sha, "--app-stopped"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(playerName(path.join(testData(home), "app.db")), "test");
+    assert.equal(sha256(path.join(testData(home), "app.db")), point.sha);
+    assert.equal(run(siteEnv(home, TEST_APP), ["check-install", "--role", "test"]).status, 0);
+  });
+});
