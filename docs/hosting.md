@@ -62,6 +62,23 @@ Set only in **Setup Node.js App** of each site. There are no `.env` files in the
   the login page; `/api/cron/*` answers 503 for everyone, so scheduled jobs do nothing. Checked before the database is
   opened. To turn it on, add the variable and restart the application; to turn it off, delete it and restart. Any
   other value leaves the mode off. For complete silence (no admin either), stop the application instead.
+  *Checked 2026-12-09 on the test site:* with the flag a guest gets 503 "Apkope" (`no-store`, `retry-after: 600`) on
+  pages, `/api/calendar`, photos and `/sitemap.xml`; `POST /api/cron/sync-fixtures` gets 503; the login page loads with
+  its styles; a signed-in admin sees the site and saves in the admin area. Removing the variable and restarting opens
+  the site again.
+
+### A stopped application
+
+*Checked 2026-12-09 on the test site* (Setup Node.js App → Stop App):
+
+- Apache no longer passes requests to the application and serves the subdomain's document folder instead: `/` answers
+  200 with a directory listing ("Index of /", only `cgi-bin/`), every other address — pages, login, admin, API, photos,
+  `/api/cron/*` — 404. Visitors see no maintenance page; scheduled jobs reach nothing.
+- The database is not touched: its time, size, hash and the background-job status rows stayed the same.
+- The Node process is not ended at once: `Passenger NodeApp: <application folder>` stayed in `ps` for several minutes
+  (still there 3 minutes after the last start, gone after about 12) until Passenger closed it as idle. While it is
+  listed, `db-ops.mjs install` refuses; wait and check with
+  `ps -u "$USER" -o pid,etime,args | grep 'Passenger NodeApp' | grep -v grep`.
 
 ## How terminal commands see the settings
 
@@ -74,6 +91,8 @@ Set only in **Setup Node.js App** of each site. There are no `.env` files in the
 - the wrapper also sets `CL_APP_ROOT` (the activated application, relative to the home folder, e.g.
   `repositories/afa_olaine`), `CL_VIRTUAL_ENV` (e.g. `~/nodevenv/repositories/afa_olaine/24`) and `CL_NODEHOME`. Node gets
   `NODE_ENV=production` for both sites;
+- a setting given on the command line does not reach Node: `TURSO_DATABASE_URL=file:/other.db node …` still gets the
+  application's database (*checked* 2026-12-09), because the wrapper sets the application's values over it;
 - the settings come from **the activated environment, not the current folder**. After
   `source ~/nodevenv/repositories/fk_olaine_code/24/bin/activate` and `cd ~/repositories/afa_olaine`, Node gets FK's
   settings, so an AFA migration would change FK's database. The prompt shows the active environment, e.g.
