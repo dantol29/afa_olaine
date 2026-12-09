@@ -11,7 +11,7 @@ const VALID = {
   date: " 2026-10-10 ",
   category: "Spēles",
   teamId: "",
-  authorCoachId: "",
+  authorStaffId: "",
   body: "<p>Teksts</p>",
 };
 
@@ -47,7 +47,7 @@ describe("parseArticleInput", () => {
       date: "2026-10-10",
       category: "Spēles",
       teamId: null,
-      authorCoachId: null,
+      authorStaffId: null,
       body: "<p>Teksts</p>",
     });
   });
@@ -66,9 +66,9 @@ describe("parseArticleInput", () => {
   });
 
   test("turns the optional team and author ids into numbers or null", () => {
-    const parsed = parse({ teamId: "3", authorCoachId: "7" });
+    const parsed = parse({ teamId: "3", authorStaffId: "7" });
     assert.equal(parsed.teamId, 3);
-    assert.equal(parsed.authorCoachId, 7);
+    assert.equal(parsed.authorStaffId, 7);
   });
 
   test("sanitises the body and requires visible content", () => {

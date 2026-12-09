@@ -20,18 +20,20 @@ type Article = {
   date: string;
   category: (typeof CATEGORIES)[number];
   teamId: number | null;
-  authorCoachId: number | null;
+  authorStaffId: number | null;
+  /** Cover photo address. */
   image: string;
   body: string;
-  highlights: string | null;
+  /** Gallery photo addresses, in order. */
+  gallery: string[];
 };
 type TeamOption = { id: number; name: string };
-type CoachOption = { id: number; name: string };
+type AuthorOption = { id: number; name: string; isVisible: boolean };
 
 export function ArticleForm(
   props:
-    | { mode: "create"; teamOptions: TeamOption[]; coachOptions: CoachOption[] }
-    | { mode: "edit"; article: Article; teamOptions: TeamOption[]; coachOptions: CoachOption[] },
+    | { mode: "create"; teamOptions: TeamOption[]; authorOptions: AuthorOption[] }
+    | { mode: "edit"; article: Article; teamOptions: TeamOption[]; authorOptions: AuthorOption[] },
 ) {
   const action =
     props.mode === "create" ? createArticle : updateArticle.bind(null, props.article.id);
@@ -40,7 +42,7 @@ export function ArticleForm(
   const article = props.mode === "edit" ? props.article : null;
   const [date, setDate] = useState(article?.date ?? "");
 
-  const highlightUrls = article?.highlights?.split("\n").filter(Boolean) ?? [];
+  const highlightUrls = article?.gallery ?? [];
 
   return (
     <form ref={unsavedFormRef} action={formAction} className="max-w-2xl">
@@ -112,19 +114,20 @@ export function ArticleForm(
       <label className="mt-4 block text-sm font-semibold text-club-navy">
         Autors (nav obligāts)
         <select
-          name="authorCoachId"
-          defaultValue={article?.authorCoachId ?? ""}
+          name="authorStaffId"
+          defaultValue={article?.authorStaffId ?? ""}
           className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red"
         >
           <option value="">—</option>
-          {props.coachOptions.map((coach) => (
-            <option key={coach.id} value={coach.id}>
-              {coach.name}
+          {props.authorOptions.map((author) => (
+            // A hidden person can still sign an article; greyed so the admin notices the name is not on the site.
+            <option key={author.id} value={author.id} className={author.isVisible ? undefined : "text-slate-400"}>
+              {author.isVisible ? author.name : `${author.name} (slēpts)`}
             </option>
           ))}
         </select>
         <p className="mt-1.5 text-xs text-slate-400">
-          Autora vārds un foto rakstā tiek ņemti no izvēlētā trenera profila.
+          Autora vārds un foto rakstā tiek ņemti no izvēlētā cilvēka profila sadaļā Vadība.
         </p>
       </label>
 

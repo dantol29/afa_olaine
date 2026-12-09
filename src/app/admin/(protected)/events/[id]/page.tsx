@@ -2,18 +2,39 @@ import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 
 import { db } from "@/db/client";
-import { sortTeams } from "@/lib/ordering";
-import { events, teams } from "@/db/schema";
+import { events, eventTeams, photos, venues } from "@/db/schema";
 import { copySourceId } from "@/lib/admin-copy";
-import { getEventTitleHints, getLocationHints } from "@/lib/admin-form-hints";
+import { getEventTitleHints, getTeamOptions, getVenueOptions } from "@/lib/admin-form-hints";
+import { loadEventGallery } from "@/lib/gallery-server";
 import { getEventBorderStripe } from "@/lib/schedule-server";
 import type { SearchParamValue } from "@/lib/url-state";
 
-import { EventForm } from "./event-form";
+import { EventForm, type EventFormValues } from "./event-form";
 
-async function findEvent(eventId: number) {
-  const event = await db.query.events.findFirst({ where: eq(events.id, eventId), with: { eventTeams: true } });
-  return event && { ...event, teamIds: event.eventTeams.map((link) => link.teamId) };
+async function findEvent(eventId: number): Promise<EventFormValues | undefined> {
+  if (!Number.isSafeInteger(eventId)) return undefined;
+  const [event] = await db
+    .select({
+      title: events.title,
+      date: events.date,
+      endDate: events.endDate,
+      startTime: events.startTime,
+      endTime: events.endTime,
+      location: venues.name,
+      notes: events.notes,
+      description: events.description,
+      image: photos.url,
+    })
+    .from(events)
+    .innerJoin(venues, eq(venues.id, events.venueId))
+    .leftJoin(photos, eq(photos.id, events.photoId))
+    .where(eq(events.id, eventId));
+  if (!event) return undefined;
+  const [teamRows, gallery] = await Promise.all([
+    db.select({ teamId: eventTeams.teamId }).from(eventTeams).where(eq(eventTeams.eventId, eventId)),
+    loadEventGallery(eventId),
+  ]);
+  return { ...event, teamIds: teamRows.map((row) => row.teamId), gallery: gallery.map((photo) => photo.src) };
 }
 
 export default async function AdminEventFormPage({
@@ -24,14 +45,13 @@ export default async function AdminEventFormPage({
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const [teamRows, titles, locations, borderStripe] = await Promise.all([
-    db.select().from(teams),
+  const [teamOptions, titles, venueOptions, borderStripe] = await Promise.all([
+    getTeamOptions(),
     getEventTitleHints(),
-    getLocationHints(),
+    getVenueOptions(),
     getEventBorderStripe(),
   ]);
-  const teamOptions = sortTeams(teamRows);
-  const hints = { titles, locations, borderStripe };
+  const hints = { titles, venues: venueOptions, borderStripe };
 
   if (id === "new") {
     // `?kopija=<id>` opens the new-event form filled from that event; an unknown id opens an empty form.
@@ -40,8 +60,9 @@ export default async function AdminEventFormPage({
     return <EventForm mode="create" teamOptions={teamOptions} copyOf={source} hints={hints} />;
   }
 
-  const event = await findEvent(Number(id));
+  const eventId = Number(id);
+  const event = await findEvent(eventId);
   if (!event) notFound();
 
-  return <EventForm mode="edit" eventId={event.id} event={event} teamOptions={teamOptions} hints={hints} />;
+  return <EventForm mode="edit" eventId={eventId} event={event} teamOptions={teamOptions} hints={hints} />;
 }

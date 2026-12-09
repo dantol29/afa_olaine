@@ -1,10 +1,33 @@
+import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 
 import { db } from "@/db/client";
-import { sortByName, sortTeams } from "@/lib/ordering";
-import { coaches, teams } from "@/db/schema";
+import { articles, photos } from "@/db/schema";
+import { getAuthorOptions, getTeamOptions } from "@/lib/admin-form-hints";
+import { loadArticleGallery } from "@/lib/gallery-server";
 
 import { ArticleForm } from "./article-form";
+
+async function findArticle(articleId: number) {
+  const [article] = await db
+    .select({
+      id: articles.id,
+      title: articles.title,
+      excerpt: articles.excerpt,
+      date: articles.date,
+      category: articles.category,
+      teamId: articles.teamId,
+      authorStaffId: articles.authorStaffId,
+      body: articles.body,
+      image: photos.url,
+    })
+    .from(articles)
+    .innerJoin(photos, eq(photos.id, articles.photoId))
+    .where(eq(articles.id, articleId));
+  if (!article) return null;
+  const gallery = await loadArticleGallery(article.id);
+  return { ...article, gallery: gallery.map((photo) => photo.src) };
+}
 
 export default async function AdminArticleFormPage({
   params,
@@ -12,21 +35,15 @@ export default async function AdminArticleFormPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [teamRows, coachRows] = await Promise.all([
-    db.select().from(teams),
-    db.select({ id: coaches.id, name: coaches.name }).from(coaches),
-  ]);
-  const teamOptions = sortTeams(teamRows);
-  const coachOptions = sortByName(coachRows, (coach) => coach.name);
+  const [teamOptions, authorOptions] = await Promise.all([getTeamOptions(), getAuthorOptions()]);
 
   if (id === "new") {
-    return <ArticleForm mode="create" teamOptions={teamOptions} coachOptions={coachOptions} />;
+    return <ArticleForm mode="create" teamOptions={teamOptions} authorOptions={authorOptions} />;
   }
 
   const articleId = Number(id);
-  const article = await db.query.articles.findFirst({
-    where: (articles, { eq }) => eq(articles.id, articleId),
-  });
+  if (!Number.isSafeInteger(articleId)) notFound();
+  const article = await findArticle(articleId);
   if (!article) notFound();
 
   return (
@@ -34,7 +51,7 @@ export default async function AdminArticleFormPage({
       mode="edit"
       article={article}
       teamOptions={teamOptions}
-      coachOptions={coachOptions}
+      authorOptions={authorOptions}
     />
   );
 }

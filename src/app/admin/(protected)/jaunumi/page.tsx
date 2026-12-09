@@ -1,3 +1,4 @@
+import { desc, eq } from "drizzle-orm";
 import { Newspaper, Pencil } from "lucide-react";
 import Image from "next/image";
 import { AdminLink } from "@/components/admin/admin-link";
@@ -5,15 +6,18 @@ import { AdminLink } from "@/components/admin/admin-link";
 import { DeleteButton } from "@/components/admin/delete-button";
 import { AdminSearch } from "@/components/admin/admin-search";
 import { db } from "@/db/client";
+import { articles, photos, teams } from "@/db/schema";
 
 import { deleteArticle } from "./actions";
 import { formatDate, formatFullDate } from "@/lib/date-display";
 
 export default async function AdminArticlesPage() {
-  const rows = await db.query.articles.findMany({
-    with: { team: true },
-    orderBy: (articles, { desc }) => [desc(articles.date), desc(articles.createdAt)],
-  });
+  const rows = await db
+    .select({ id: articles.id, title: articles.title, date: articles.date, category: articles.category, image: photos.url, teamName: teams.name })
+    .from(articles)
+    .innerJoin(photos, eq(photos.id, articles.photoId))
+    .leftJoin(teams, eq(teams.id, articles.teamId))
+    .orderBy(desc(articles.date), desc(articles.createdAt));
 
   return (
     <div>
@@ -37,7 +41,7 @@ export default async function AdminArticlesPage() {
           {rows.map((article) => (
             <div
               key={article.id}
-              data-admin-search-item={`${article.title} ${article.date} ${formatFullDate(article.date)} ${article.category} ${article.team?.name ?? ""}`}
+              data-admin-search-item={`${article.title} ${article.date} ${formatFullDate(article.date)} ${article.category} ${article.teamName ?? ""}`}
               className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
             >
               <div className="relative aspect-video bg-club-gray-light">
@@ -60,7 +64,7 @@ export default async function AdminArticlesPage() {
                 <p className="text-xs text-slate-400">{formatDate(article.date)}</p>
                 <p className="mt-1 truncate text-xs font-semibold text-club-red">
                   {article.category}
-                  {article.team ? ` · ${article.team.name}` : ""}
+                  {article.teamName ? ` · ${article.teamName}` : ""}
                 </p>
                 <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-2">
                   <AdminLink

@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { MAX_BODY_LENGTH } from "@/lib/content-limits";
 import { createClubPage, updateClubPage } from "../actions";
-import { parseClubPageMedia } from "@/lib/club-page-media";
+import type { ClubPageMedia } from "@/lib/club-page-media";
 import { PageActionsEditor } from "@/components/admin/page-actions-editor";
 import { PagePhotosEditor } from "@/components/admin/page-photos-editor";
 import { useUnsavedChangesGuard } from "@/components/admin/unsaved-changes";
@@ -16,7 +16,8 @@ type ClubPage = {
   slug: string;
   description: string;
   body: string;
-  images: string | null;
+  /** Layout, photos and buttons, edited together below the text. */
+  media: ClubPageMedia;
   displayOrder: number;
   isPublished: boolean;
 };
@@ -35,7 +36,7 @@ export function ClubPageForm(props: { mode: "create" } | { mode: "edit"; page: C
   const unsavedFormRef = useUnsavedChangesGuard(pending, state);
   const [slug, setSlug] = useState(page?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(props.mode === "edit");
-  const media = parseClubPageMedia(page?.images);
+  const media: ClubPageMedia = page?.media ?? { layout: "gallery", photos: [], actions: [] };
 
   return (
     <form ref={unsavedFormRef} action={formAction} className="max-w-2xl">

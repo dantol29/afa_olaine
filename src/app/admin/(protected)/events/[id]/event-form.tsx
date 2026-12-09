@@ -11,6 +11,7 @@ import { TimeSelect } from "@/components/admin/time-select";
 import { VenueLoad } from "@/components/admin/venue-load";
 import { EventCard } from "@/components/event-card";
 import { buildEventPreview } from "@/lib/admin-preview";
+import { pickVenue, type VenueChoice } from "@/lib/admin-venue-choice";
 import { DEFAULT_DURATION_MINUTES, defaultEndTime } from "@/lib/admin-time";
 import { handleImageInputChange } from "@/lib/client-image-resize";
 import { MAX_BODY_LENGTH } from "@/lib/content-limits";
@@ -32,15 +33,16 @@ export type EventFormValues = {
   teamIds: number[];
   /** Rich text shown on the event's page. */
   description: string | null;
+  /** Main photo address. */
   image: string | null;
-  /** Gallery photo URLs, one per line. */
-  gallery: string | null;
+  /** Gallery photo addresses, in order. */
+  gallery: string[];
 };
 type TeamOption = { id: number; name: string };
 /** Values used before, offered while typing, and the stripe the card preview draws. */
 const FILE_INPUT_CLASS = "mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200";
 
-export type EventFormHints = { titles: string[]; locations: string[]; borderStripe: string };
+export type EventFormHints = { titles: string[]; venues: (VenueChoice & { id: number })[]; borderStripe: string };
 
 export function EventForm(
   props: { teamOptions: TeamOption[]; hints: EventFormHints } & (
@@ -64,7 +66,7 @@ export function EventForm(
   // Photos belong to the saved event only; a copy (new event) starts without them.
   const savedPhotos = props.mode === "edit" && !copy.isCopy ? props.event : null;
   const savedImage = savedPhotos?.image ?? null;
-  const savedGallery = savedPhotos?.gallery?.split("\n").filter(Boolean) ?? [];
+  const savedGallery = savedPhotos?.gallery ?? [];
   const [title, setTitle] = useState(event?.title ?? "");
   const [date, setDate] = useState(event?.date ?? "");
   const [isMultiDay, setIsMultiDay] = useState(Boolean(event?.endDate));
@@ -73,6 +75,9 @@ export function EventForm(
   const [endTime, setEndTime] = useState(event?.endTime ?? "");
   const [location, setLocation] = useState(event?.location ?? "");
   const [teamIds, setTeamIds] = useState<number[]>(event?.teamIds ?? []);
+  // The venue the typed place is in the directory; none means saving creates a new venue.
+  const venue = pickVenue(props.hints.venues, location);
+  const venueNames = props.hints.venues.map((option) => option.name);
   const preview = buildEventPreview(
     { title, date, endDate: isMultiDay ? endDate : "", startTime, endTime, location, teamIds },
     props.teamOptions,
@@ -121,9 +126,13 @@ export function EventForm(
         <TimeSelect name="endTime" label="Beigu laiks" value={endTime} onChange={setEndTime} />
       </div>
 
-      <SuggestInput name="location" label="Vieta" required value={location} onChange={edit(setLocation)} options={props.hints.locations} className="mt-4" />
+      <SuggestInput name="location" label="Vieta" required value={location} onChange={edit(setLocation)} options={venueNames} className="mt-4" />
+      {location.trim() && !venue && (
+        <p className="mt-1 text-xs text-slate-500">Jauna vieta: saglabājot tā tiks pievienota vietu sarakstam.</p>
+      )}
       <VenueLoad
-        planned={{ kind: "event", location, date, startTime, endTime, endDate: isMultiDay && endDate && endDate !== date ? endDate : undefined }}
+        // Clashes are decided by the venue record; a new venue has no bookings yet.
+        planned={{ kind: "event", location: venue?.name ?? location, venueId: venue?.id ?? null, date, startTime, endTime, endDate: isMultiDay && endDate && endDate !== date ? endDate : undefined }}
         excludeKey={props.mode === "edit" && !copy.isCopy ? `event-${props.eventId}` : undefined}
       />
 

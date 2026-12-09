@@ -28,7 +28,7 @@ export function parseArticleInput(formData: FormData) {
   const date = String(formData.get("date") ?? "").trim();
   const category = String(formData.get("category") ?? "");
   const teamIdRaw = String(formData.get("teamId") ?? "");
-  const authorCoachIdRaw = String(formData.get("authorCoachId") ?? "");
+  const authorStaffIdRaw = String(formData.get("authorStaffId") ?? "");
   const rawBody = String(formData.get("body") ?? "");
   const baseSlug = slugify(title);
 
@@ -51,7 +51,7 @@ export function parseArticleInput(formData: FormData) {
     date,
     category: category as (typeof CATEGORIES)[number],
     teamId: teamIdRaw ? Number(teamIdRaw) : null,
-    authorCoachId: authorCoachIdRaw ? Number(authorCoachIdRaw) : null,
+    authorStaffId: authorStaffIdRaw ? Number(authorStaffIdRaw) : null,
     body,
   } as const;
 }

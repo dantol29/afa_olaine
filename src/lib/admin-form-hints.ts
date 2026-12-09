@@ -1,56 +1,49 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { clubLogoNames, clubLogos, events, games, leagueSources, trainings } from "@/db/schema";
-import type { ClubHint, LeagueLogoHint } from "@/lib/admin-preview";
-import { pinFirst, rankByFrequency, rankByRecency } from "@/lib/admin-suggestions";
-import { isOlaine } from "@/lib/games";
-import { getLogoBorderStripe } from "@/lib/logo-color";
+import { events, games, sports, staff, teams, venueAliases, venues } from "@/db/schema";
+import { rankByFrequency, rankByRecency } from "@/lib/admin-suggestions";
+import { sortByName, sortTeams } from "@/lib/ordering";
 
-// What the admin forms suggest and preview with. The lists are small (tens of values), so each form gets them whole.
+// What the admin forms offer and suggest. The lists are small (tens of values), so each form gets them whole.
 
-/** Every club name seen in games or on a club logo, the club's own names first, then the most played. */
-export async function getClubHints(): Promise<ClubHint[]> {
-  const [gameRows, logoRows] = await Promise.all([
-    db.select({ homeTeam: games.homeTeam, awayTeam: games.awayTeam }).from(games),
-    db.select({ name: clubLogoNames.name, logoUrl: clubLogos.logoUrl }).from(clubLogoNames).innerJoin(clubLogos, eq(clubLogoNames.clubLogoId, clubLogos.id)),
-  ]);
-  const logoByName = new Map(logoRows.map((row) => [row.name, row.logoUrl]));
-  const names = pinFirst(
-    rankByFrequency(gameRows.flatMap((row) => [row.homeTeam, row.awayTeam]), logoRows.map((row) => row.name)),
-    isOlaine,
-  );
-  return Promise.all(
-    names.map(async (name) => {
-      const logo = logoByName.get(name) ?? null;
-      return { name, logo, stripe: await getLogoBorderStripe(logo ?? undefined) };
-    }),
-  );
+export type TeamOption = { id: number; name: string };
+export type AuthorOption = { id: number; name: string; isVisible: boolean };
+/** A venue and the other spellings it is known by, so the form can tell which venue a typed name is. */
+export type VenueOption = { id: number; name: string; aliases: string[] };
+
+/** Teams in the club's order. Football and futsal may both have a "U15", so a name used twice gets its sport. */
+export async function getTeamOptions(): Promise<TeamOption[]> {
+  const rows = await db.select({ id: teams.id, name: teams.name, sort: teams.sort, sportName: sports.name })
+    .from(teams)
+    .innerJoin(sports, eq(sports.id, teams.sportId));
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(row.name, (counts.get(row.name) ?? 0) + 1);
+  return sortTeams(rows).map((row) => ({ id: row.id, name: (counts.get(row.name) ?? 0) > 1 ? `${row.name} (${row.sportName})` : row.name }));
 }
 
-/** Places of earlier games, trainings and events, the most used first. */
-export async function getLocationHints(): Promise<string[]> {
-  const rows = await Promise.all([
-    db.select({ location: games.location }).from(games),
-    db.select({ location: trainings.location }).from(trainings),
-    db.select({ location: events.location }).from(events),
-  ]);
-  return rankByFrequency(rows.flat().map((row) => row.location));
+/** Article authors: everyone in Vadība, hidden people too (the form shows them greyed). */
+export async function getAuthorOptions(): Promise<AuthorOption[]> {
+  const rows = await db.select({ id: staff.id, name: staff.name, isVisible: staff.isVisible }).from(staff);
+  return sortByName(rows, (row) => row.name);
 }
 
-/** League names of earlier games and of the league sources, the most used first. */
-export async function getLeagueHints(): Promise<string[]> {
-  const [gameRows, sourceRows] = await Promise.all([
-    db.select({ league: games.league }).from(games),
-    db.select({ label: leagueSources.label }).from(leagueSources),
+/** Venues of the directory, the most used by games and events first, with their other names. */
+export async function getVenueOptions(): Promise<VenueOption[]> {
+  const [venueRows, aliasRows, gameRows, eventRows] = await Promise.all([
+    db.select({ id: venues.id, name: venues.name }).from(venues).orderBy(asc(venues.name)),
+    db.select({ venueId: venueAliases.ownerId, value: venueAliases.value }).from(venueAliases).where(eq(venueAliases.kind, "name")),
+    db.select({ venueId: games.venueId }).from(games),
+    db.select({ venueId: events.venueId }).from(events),
   ]);
-  return rankByFrequency(gameRows.map((row) => row.league), sourceRows.map((row) => row.label));
-}
-
-/** League logos by team, for the game card preview. */
-export async function getLeagueLogoHints(): Promise<LeagueLogoHint[]> {
-  return db.select({ teamId: leagueSources.teamId, label: leagueSources.label, logoUrl: leagueSources.logoUrl }).from(leagueSources);
+  const nameById = new Map(venueRows.map((venue) => [venue.id, venue.name]));
+  const used = [...gameRows, ...eventRows].map((row) => nameById.get(row.venueId));
+  const ranked = rankByFrequency(used, venueRows.map((venue) => venue.name));
+  return ranked.map((name) => {
+    const venue = venueRows.find((row) => row.name === name)!;
+    return { id: venue.id, name, aliases: aliasRows.filter((alias) => alias.venueId === venue.id).map((alias) => alias.value) };
+  });
 }
 
 /** Earlier event titles, the latest event first: a series usually changes only its stage number. */
