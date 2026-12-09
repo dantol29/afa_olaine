@@ -34,7 +34,7 @@ import { buildReference, summariseReference } from "./reference.mjs";
 import { answersTemplate, buildQuestions, findAnswerProblems } from "./questions.mjs";
 import { findCopyOfTarget, outputProblem, resolveTarget } from "./safety.mjs";
 import { describeSchema } from "./schema-source.mjs";
-import { decisionsTemplate, DEFAULT_TEST_HOST, findDecisionProblems, findOldLinks, findTestAddress } from "./lists.mjs";
+import { decisionsTemplate, DEFAULT_TEST_HOST, findDecisionProblems, findOldLinks, findOwnerItems, findTestAddress } from "./lists.mjs";
 import { MIGRATION_AUDIT } from "./plan.mjs";
 import { abandonTranslation, applyTranslation, beginTranslation, commitTranslation } from "./write.mjs";
 
@@ -65,6 +65,8 @@ function checkDatabase(handle, { paths, target, answers, cwd, command }) {
   const reference = buildReference(handle);
   report.questions = questions;
   report.reference = summariseReference(reference);
+  // Known before the translation; links to old addresses need the new numbers, so they come with the translation.
+  report.lists = findOwnerItems(handle);
   let answersFile = null;
   if (answers) {
     const file = path.resolve(cwd, answers);

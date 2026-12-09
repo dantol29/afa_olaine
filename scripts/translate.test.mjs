@@ -176,6 +176,8 @@ test("on the test site the database must be the site's own, unchanged since a co
     assert.equal(report.database.path, site.database);
     assert.equal(report.schema.version, 1);
     assert.equal(report.questions.length, 7);
+    assert.deepEqual(report.lists.manualGames.map((game) => game.key), ["manual-game:2"]);
+    assert.deepEqual(report.lists.emblems, []);
 
     // A write after the copy: the copy no longer shows this file, however fresh it is.
     const database = new DatabaseSync(site.database);
