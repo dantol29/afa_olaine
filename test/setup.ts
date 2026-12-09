@@ -1,9 +1,13 @@
 // Loaded with `node --import` before any test file, so the environment below is in place before app modules read it.
-// Only node: built-ins are imported here; they do not read the app's environment variables.
+// Only node: built-ins and scripts/translate/package-path.mjs (itself only node: built-ins) are imported here; none of them
+// reads the app's environment variables.
 import { mkdtempSync, rmSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { findSchemaPackage, PACKAGE_SPECIFIER } from "../scripts/translate/package-path.mjs";
 
 type ResolveContext = { conditions: string[] };
 type ResolveHook = (
@@ -19,6 +23,10 @@ const { registerHooks } = nodeModule as unknown as { registerHooks: (hooks: { re
 // (imported by src/lib/auth.ts) then loads the server React build and fails. So only this one package gets it.
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    // Schema 1.0.0 for the translation comes from the olaine-database checkout, as in its bundle (scripts/translate).
+    if (specifier.startsWith(PACKAGE_SPECIFIER)) {
+      return nextResolve(pathToFileURL(findSchemaPackage().resolve(specifier.slice(PACKAGE_SPECIFIER.length))).href, context);
+    }
     if (specifier !== "server-only") return nextResolve(specifier, context);
     return nextResolve(specifier, { ...context, conditions: [...context.conditions, "react-server"] });
   },

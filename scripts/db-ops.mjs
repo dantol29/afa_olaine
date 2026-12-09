@@ -46,16 +46,17 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** Version of manifest.json; later steps (installing a snapshot, freshness checks) refuse other versions. */
 export const FORMAT_VERSION = 1;
 export const KEEP_BACKUPS = 10;
 export const SNAPSHOT_KINDS = ["t0", "release", "return"];
 export const OPERATIONS = ["backup", ...SNAPSHOT_KINDS];
+export const SET_FOLDER_NAME = /^(backup|t0|release|return)-\d{8}-\d{6}$/;
 /** The live site may be writing while T0 is taken; wait for its lock instead of failing at once. */
 const BUSY_TIMEOUT_MS = 10_000;
-const SET_NAME = /^(backup|t0|release|return)-\d{8}-\d{6}$/;
+const SET_NAME = SET_FOLDER_NAME;
 const BACKUP_SET_NAME = /^backup-\d{8}-\d{6}$/;
 const LOCAL_PACKAGE_NAME = "afaolaine_website";
 
@@ -110,13 +111,13 @@ function describeOwner(target, home) {
   return "no known site";
 }
 
-function isInside(target, folder) {
+export function isInside(target, folder) {
   const relative = path.relative(folder, target);
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
 /** The first symbolic link on the way from `root` down to `target`, or null. Stops at the first missing part. */
-function findLink(target, root) {
+export function findLink(target, root) {
   if (!isInside(target, root)) return `${target} is outside ${root}`;
   let current = root;
   for (const part of path.relative(root, target).split(path.sep).filter(Boolean)) {
@@ -189,7 +190,7 @@ export function findTargetProblems(paths, { env, home, operation }) {
   return problems;
 }
 
-function sha256(file) {
+export function sha256(file) {
   return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
 
@@ -277,7 +278,7 @@ function makeReadOnly(folder) {
 }
 
 /** The role's canonical paths, refusing an unknown role and a local run outside the project folder. */
-function resolveRole(role, home, cwd) {
+export function resolveRole(role, home, cwd) {
   if (role !== "local" && !HOSTED_ROLES[role]) throw new Refused([`Unknown role "${role}". Use: prod, test, local.`]);
   const realHome = realpathSync(home);
   const realCwd = realpathSync(cwd);
@@ -801,6 +802,9 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+// The file name check keeps the command line off when another command bundles this file (scripts/translate): in a
+// bundle import.meta.url is the bundle's own address, so the first check alone would run db-ops on its arguments.
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+  && path.basename(fileURLToPath(import.meta.url)) === "db-ops.mjs") {
   process.exitCode = main(process.argv.slice(2));
 }

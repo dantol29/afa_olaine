@@ -12,6 +12,7 @@
     "test": "node --import tsx --import ./test/setup.ts --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
+    "build:translate": "node scripts/translate/build.mjs",
     "db:migrate": "node scripts/check-hosting-env.mjs --require-backup && node node_modules/@olaine/database/migrate.mjs && node scripts/migrate-futsal.mjs",
     "local:setup": "node scripts/local/run.mjs drizzle-kit push && node scripts/local/run.mjs node node_modules/@olaine/database/migrate.mjs && node scripts/local/run.mjs node scripts/migrate-futsal.mjs && node scripts/local/run.mjs tsx scripts/local/seed.mjs",
     "local:dev": "node scripts/local/run.mjs --with-mail-sink next dev",
@@ -53,6 +54,7 @@
   },
   "devDependencies": {
     "@types/nodemailer": "^8.0.1",
+    "esbuild": "0.25.12",
     "eslint": "^9",
     "eslint-config-next": "16.3.4",
     "tsx": "^4.23.13"
