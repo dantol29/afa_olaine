@@ -17,7 +17,8 @@
     "local:setup": "node scripts/local/run.mjs drizzle-kit push && node scripts/local/run.mjs node node_modules/@olaine/database/migrate.mjs && node scripts/local/run.mjs node scripts/migrate-futsal.mjs && node scripts/local/run.mjs tsx scripts/local/seed.mjs",
     "local:dev": "node scripts/local/run.mjs --with-mail-sink next dev",
     "local:sync": "node scripts/local/run.mjs node scripts/local/sync.mjs",
-    "local:snapshot": "node scripts/local/run.mjs node scripts/local/snapshot.mjs"
+    "local:snapshot": "node scripts/local/run.mjs node scripts/local/snapshot.mjs",
+    "parse:samples": "tsx scripts/local/parse-samples.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

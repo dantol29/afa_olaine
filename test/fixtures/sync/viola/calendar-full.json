@@ -1,0 +1,6 @@
+{"total":"4","shown":4,"fields":["idGame","Date","Time","Ended","idTeam1","Team1","idTeam2","Team2","Result1","Result2","Place","League_idLeague","League","idSeasonTeam1","TeamLogo1","idSeasonTeam2","TeamLogo2"],"items":[
+["901","22.11.2026","10:00","1","7","FK Paraugs","8","SK Izdomājums","3","1","Parauga halle","0","","61","logo_a.jpg","62","logo_b.jpg"],
+["902","22.11.2026","11:00","1","9","Mākslas FK","7","FK Paraugs","0","0","Parauga halle","0","","63","","61","logo_a.jpg"],
+["903","13.12.2026","10:00","0","7","FK Paraugs","9","Mākslas FK","","","Parauga halle","0","","61","logo_a.jpg","63",""],
+["904","13.12.2026","11:00","0","8","SK Izdomājums","7","FK Paraugs","","","Parauga halle","0","","62","logo_b.jpg","61","logo_a.jpg"]
+]}
