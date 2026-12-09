@@ -1,0 +1,90 @@
+import "server-only";
+
+import { after } from "next/server";
+
+import type { RunDeps } from "@/lib/sync/run/deps";
+import { readRunMailFacts } from "@/lib/sync/run/history";
+import { buildRunMail, deliverRunMail, type MailOutcome } from "@/lib/sync/run/mail";
+import { finishRun, type RunHandle, RunExpiredError, type RunSummary, startRun } from "@/lib/sync/run/runs";
+
+// Starting a run: take the lock, answer at once, and carry on in `after()` of Next, which keeps the process working
+// after the response and runs the cache reset ordered inside the callback when the callback ends. The work itself
+// (the pipeline) is passed in.
+
+export type RunScope = { kind: "all" } | { kind: "source"; sourceId: number };
+
+/** What the work reports: whether public data changed, so the caches are reset once at the end. */
+export type RunWorkOutcome = { changedData: boolean };
+
+/**
+ * The work of a run. It owns the run from the lock to the end: it writes with `assertRunAlive` in every
+ * transaction and finishes with `completeRun`. It must not reset the cache itself: the starter does that once.
+ */
+export type RunWork = (run: RunHandle, scope: RunScope, deps: RunDeps) => Promise<RunWorkOutcome>;
+
+export type StartSyncRunResult = { runId: number } | { refused: "running"; since: number } | { refused: "busy" };
+
+/** Runs a callback after the response; replaced in tests, which have no request. */
+export type Schedule = (callback: () => Promise<void>) => void;
+
+const MAX_ERROR_TEXT = 200;
+
+/** The tail of every run: the letter (if there is a reason), then the summary rows. Throws RunExpiredError when the right to write is gone. */
+export async function completeRun(
+  deps: RunDeps,
+  run: RunHandle,
+  labels?: ReadonlyMap<number, string>,
+): Promise<{ summary: RunSummary; mail: MailOutcome }> {
+  const facts = await readRunMailFacts(deps.db, run.runId);
+  const mail = await deliverRunMail(deps, run, buildRunMail({ startedAt: run.startedAt, facts, labels }));
+  await deps.checkpoint("beforeFinish");
+  return { summary: await finishRun(deps, run), mail };
+}
+
+function failureText(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return `kļūda: ${message}`.slice(0, MAX_ERROR_TEXT);
+}
+
+/**
+ * The part that runs after the response. Never throws: a failed run is logged and closed as an error when it still
+ * may write, and the caches are reset once whenever the work may have changed data.
+ */
+export async function continueRun(run: RunHandle, scope: RunScope, deps: RunDeps, work: RunWork): Promise<void> {
+  let mayHaveChanged = true;
+  try {
+    await deps.checkpoint("locked");
+    ({ changedData: mayHaveChanged } = await work(run, scope, deps));
+  } catch (error) {
+    console.error("Sync run failed", { runId: run.runId, error });
+    if (!(error instanceof RunExpiredError)) {
+      try {
+        await finishRun(deps, run, { errorText: failureText(error) });
+      } catch (closeError) {
+        console.error("Sync run could not be closed", { runId: run.runId, error: closeError });
+      }
+    }
+  }
+  if (!mayHaveChanged) return;
+  try {
+    deps.resetCache();
+  } catch (error) {
+    console.error("Cache reset after a sync run failed", error);
+  }
+}
+
+/**
+ * Takes the lock and hands the work to `schedule` (Next's `after`), so the caller answers at once with the run
+ * number. A refusal says why: another run is going (since when) or the database is busy with another process.
+ */
+export async function startSyncRun(
+  scope: RunScope,
+  deps: RunDeps,
+  work: RunWork,
+  schedule: Schedule = (callback) => after(callback),
+): Promise<StartSyncRunResult> {
+  const run = await startRun(deps);
+  if ("refused" in run) return run;
+  schedule(() => continueRun(run, scope, deps, work));
+  return { runId: run.runId };
+}

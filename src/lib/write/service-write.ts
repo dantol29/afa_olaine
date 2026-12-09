@@ -1,10 +1,11 @@
 import "server-only";
 
-import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+import { type SQLiteTable, SQLiteTransaction } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
 import { adminLoginLimits, syncProposals, syncRuns } from "@/db/schema";
 import { type Executor, tableName } from "@/lib/write/table-keys";
+import { enqueueWrite } from "@/lib/write/write-queue";
 
 // Service tables: the sync's runs and proposals and the login limits. They describe how the site works, not club
 // data, so they are written without the audit log. This module and audit-write.ts are the only places that write to
@@ -24,21 +25,32 @@ function requireServiceTable<T extends ServiceTable>(table: T): T {
 }
 
 /**
- * Writes service tables through drizzle's own builders (upserts and conditional updates stay available). Pass an
- * open transaction to share it with the audit writer: an action that changes club data and closes a proposal
- * commits or rolls back both together.
+ * Writes service tables through drizzle's own builders (upserts and conditional updates stay available). It takes an
+ * open transaction, never the bare database: every write goes through the write queue (write-queue.ts) inside a
+ * transaction, and a bare write that meets SQLITE_BUSY can ruin the commit of the writer that holds the lock. The
+ * transaction may be shared with the audit writer: an action that changes club data and closes a proposal commits
+ * or rolls back both together.
  */
-export function serviceWriter(executor: Executor = db) {
+export function serviceWriter(transaction: Executor) {
+  if (!(transaction instanceof SQLiteTransaction)) {
+    throw new Error("Service tables are written inside a transaction: use withServiceWrite.");
+  }
   return {
-    insert: <T extends ServiceTable>(table: T) => executor.insert(requireServiceTable(table)),
-    update: <T extends ServiceTable>(table: T) => executor.update(requireServiceTable(table)),
-    delete: <T extends ServiceTable>(table: T) => executor.delete(requireServiceTable(table)),
+    insert: <T extends ServiceTable>(table: T) => transaction.insert(requireServiceTable(table)),
+    update: <T extends ServiceTable>(table: T) => transaction.update(requireServiceTable(table)),
+    delete: <T extends ServiceTable>(table: T) => transaction.delete(requireServiceTable(table)),
   };
 }
 
 export type ServiceWriter = ReturnType<typeof serviceWriter>;
 
-/** Several service writes in one transaction of their own. */
-export function withServiceWrite<Result>(work: (service: ServiceWriter, tx: Executor) => Promise<Result>): Promise<Result> {
-  return db.transaction((tx) => work(serviceWriter(tx), tx));
+/**
+ * Several service writes in one transaction of their own, after the earlier writes of the same database (the queue).
+ * Not inside another `withWrite` / `withServiceWrite` of the same database (NestedWriteError): use the outer writer.
+ */
+export function withServiceWrite<Result>(
+  work: (service: ServiceWriter, transaction: Executor) => Promise<Result>,
+  database: Executor = db,
+): Promise<Result> {
+  return enqueueWrite(database, () => database.transaction((transaction) => work(serviceWriter(transaction), transaction)));
 }

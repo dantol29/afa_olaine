@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import { readSyncFixture, TEAM, TEAM_PAGE_URL } from "../../../../test/sync-fixtures";
+import { parseLffFixtures, type LffFixturesPage } from "../parsers/lff/fixtures";
+import { parseLffProtocol } from "../parsers/lff/protocol";
+import { parseLffRoster } from "../parsers/lff/roster";
+import type { ListParseResult } from "../parsers/result";
+import { lffProtocolRead, lffRosterRead, normalizeLffFixture, readLffList, statusFromMarks } from "./lff";
+
+const read = (name: string) => parseLffFixtures(readSyncFixture(`lff/${name}`), TEAM, TEAM_PAGE_URL);
+
+/** Another page of a paged list: the same rows under other game numbers. */
+function otherPage(page: ListParseResult<LffFixturesPage>, prefix: string): ListParseResult<LffFixturesPage> {
+  assert.ok(page.kind === "partial");
+  return { ...page, data: { ...page.data, fixtures: page.data.fixtures.map((fixture) => ({ ...fixture, externalId: `${prefix}${fixture.externalId}` })) } };
+}
+
+describe("known result marks", () => {
+  test("«Pārcelts» is postponed, «tehn.» technical, anything else unknown", () => {
+    assert.equal(statusFromMarks([]), "normal");
+    assert.equal(statusFromMarks(["Pārcelts", "Pārcelts"]), "postponed");
+    assert.equal(statusFromMarks(["TEHN."]), "technical");
+    assert.equal(statusFromMarks(["Atcelts"]), null);
+    assert.equal(statusFromMarks(["Pārcelts", "tehn."]), null);
+  });
+
+  test("their «unknown mark» entries are dropped; other losses of the page still make the list partial", () => {
+    const page = read("team-result-marks.html");
+    const reading = readLffList(page, []);
+    assert.ok(reading.kind === "read");
+    assert.equal(reading.list, "partial");
+    assert.ok(reading.problems.every((problem) => !problem.includes("lapošana")));
+    const games = reading.fixtures.map((fixture) => normalizeLffFixture(fixture, 101, { kind: "skipped" }));
+    assert.deepEqual(games.map((game) => [game.externalId, game.status]), [["7601", "technical"], ["7602", "postponed"], ["7603", "normal"]]);
+  });
+
+  test("a page whose only unread entries are known marks is a full list", () => {
+    const page = read("team-result-marks.html");
+    assert.ok(page.kind === "partial");
+    const marksOnly = { ...page, unread: page.unread.filter((entry) => entry.code === "unknownResultMark") };
+    assert.equal((readLffList(marksOnly, []) as { list: string }).list, "full");
+  });
+});
+
+describe("the games list of a connection", () => {
+  test("an empty list is a read error, never «no games» (nothing may disappear from it)", () => {
+    assert.deepEqual(readLffList(read("team-empty.html"), []), { kind: "error", error: "lapa 1: emptyListUnconfirmed" });
+    // A parser answer of "no games", on the first or a later page, is an error too.
+    assert.deepEqual(readLffList({ kind: "noGames", notes: [] }, []), { kind: "error", error: "lapa 1: saraksts tukšs" });
+    assert.deepEqual(readLffList(read("team-paged.html"), [{ kind: "noGames", notes: [] }]), { kind: "error", error: "lapa 2: saraksts tukšs" });
+  });
+
+  test("another stage's page is an error", () => {
+    const reading = readLffList(read("team-other-stage.html"), []);
+    assert.equal(reading.kind, "error");
+  });
+
+  test("a paged list is full only when every page was read", () => {
+    const first = read("team-paged.html");
+    const all = readLffList(first, [otherPage(first, "2"), otherPage(first, "3")]);
+    assert.ok(all.kind === "read");
+    assert.equal(all.list, "full");
+    assert.equal(all.fixtures.length, 3 * (first.kind === "partial" ? first.data.fixtures.length : 0));
+
+    const missingPage = readLffList(first, [otherPage(first, "2")]);
+    assert.equal(missingPage.kind === "read" && missingPage.list, "partial");
+    assert.equal(readLffList(first, []).kind === "read" && (readLffList(first, []) as { list: string }).list, "partial");
+
+    const failedPage = readLffList(first, [otherPage(first, "2"), { kind: "failed", reason: "layoutUnknown", detail: "x" }]);
+    assert.deepEqual(failedPage, { kind: "error", error: "lapa 3: layoutUnknown" });
+  });
+
+  test("a game number repeated on another page keeps its first row", () => {
+    const first = read("team-paged.html");
+    const reading = readLffList(first, [otherPage(first, ""), otherPage(first, "3")]);
+    assert.ok(reading.kind === "read");
+    assert.equal(reading.fixtures.length, 2 * (first.kind === "partial" ? first.data.fixtures.length : 0));
+    assert.ok(reading.problems.some((problem) => problem.startsWith("atkārtots numurs")));
+  });
+});
+
+describe("the protocol page", () => {
+  const EXPECT = { cid: "5001", homeClubId: "1001", awayClubId: "2001", date: "2026-04-11" };
+
+  test("event kinds become the kinds of game_events; an own goal stays on the side it counts for", () => {
+    const protocol = lffProtocolRead(parseLffProtocol(readSyncFixture("lff/protocol-full.html"), EXPECT));
+    assert.ok(protocol.kind === "read");
+    const kinds = new Set(protocol.protocol.events!.map((event) => event.kind));
+    for (const kind of kinds) assert.ok(["goal", "penalty_goal", "penalty_goal_10m", "own_goal", "missed_penalty", "yellow", "second_yellow", "red", "substitution"].includes(kind));
+    assert.ok(kinds.has("own_goal") && kinds.has("substitution"));
+    assert.ok(protocol.protocol.lineups!.some((row) => row.side === "home") && protocol.protocol.lineups!.some((row) => row.side === "away"));
+  });
+
+  test("a partial or foreign protocol page is «unread», not a protocol", () => {
+    const foreign = lffProtocolRead(parseLffProtocol(readSyncFixture("lff/protocol-other-cid.html"), EXPECT));
+    assert.equal(foreign.kind, "unread");
+    const lossy = lffProtocolRead(parseLffProtocol(readSyncFixture("lff/protocol-unknown-event.html"), EXPECT));
+    assert.equal(lossy.kind, "unread");
+  });
+});
+
+describe("the roster tab", () => {
+  test("group headings become the club's positions (an unknown heading — none); a lost birthdate makes it incomplete", () => {
+    const roster = lffRosterRead(parseLffRoster(readSyncFixture("lff/team-roster.html"), TEAM));
+    assert.ok(roster);
+    assert.equal(roster.complete, false);
+    assert.deepEqual(roster.rows.map((row) => row.position), ["Vārtsargs", "Aizsargs", null, null]);
+  });
+});

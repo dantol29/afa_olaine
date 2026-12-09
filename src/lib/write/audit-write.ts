@@ -11,6 +11,7 @@ import {
   tableName, toSnapshot, whereKey,
 } from "@/lib/write/table-keys";
 import { checkBasis, type WriteBasis } from "@/lib/write/write-basis";
+import { enqueueWrite } from "@/lib/write/write-queue";
 
 // The only road for changes of club and site data: every row written here gets its audit_log row in the same
 // transaction, so data and log commit or roll back together. Service tables go through service-write.ts; the two
@@ -175,8 +176,9 @@ function createWriter(tx: Executor, actor: WriteActor) {
 export type AuditWriter = ReturnType<typeof createWriter>;
 
 /**
- * Runs `work` in one transaction with the writer of `context`'s actor. Any error rolls back data and log together;
- * `afterCommit` runs only after a successful commit.
+ * Runs `work` in one transaction with the writer of `context`'s actor, after the earlier writes of the same database
+ * (write-queue.ts). Any error rolls back data and log together; `afterCommit` runs only after a successful commit.
+ * Never call `withWrite` or `withServiceWrite` inside `work`: it throws NestedWriteError; use the writer.
  */
 export async function withWrite<Result>(
   context: WriteContext,
@@ -184,7 +186,8 @@ export async function withWrite<Result>(
   database: Executor = db,
 ): Promise<Result> {
   const { afterCommit, ...actor } = context;
-  const result = await database.transaction((tx) => work(createWriter(tx, actor)));
+  // The queue is released at the commit, before the cache reset, which needs no turn.
+  const result = await enqueueWrite(database, () => database.transaction((tx) => work(createWriter(tx, actor))));
   try {
     await afterCommit();
   } catch (error) {
