@@ -21,3 +21,6 @@ export function isPersonStatus(value: string): value is PersonStatus {
 
 /** Shirt numbers start at 1 (player card, roster rows). */
 export const MIN_SHIRT_NUMBER = 1;
+
+/** Players on one side in a championship: the formats the admin picks from with buttons. */
+export const PLAYERS_PER_SIDE = [5, 7, 9, 11] as const;

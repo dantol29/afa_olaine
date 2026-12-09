@@ -4,8 +4,8 @@ import { useActionState, useState } from "react";
 
 import { RefusableDeleteButton } from "@/components/admin/refusable-delete-button";
 
-// Variants of a person (Vadība) or a player (Spēlētāji): how sources write the name, or the number in a source (LFF,
-// Viola). A wrong variant is deleted here, so a mistaken match is not repeated. The card passes its own actions.
+// Variants of a record (a person, a player, an entry, an opponent, a venue): how sources write the name, or the number
+// in a source (LFF, Viola). A wrong variant is deleted here, so a mistaken match is not repeated. The card passes its own actions.
 
 type Alias = { id: number; kind: "name" | "external_id"; sourceType: string | null; value: string };
 type FormState = { error?: string } | undefined;

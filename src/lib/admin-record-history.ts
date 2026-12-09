@@ -46,3 +46,20 @@ export async function loadRecordHistory(table: SQLiteTable, id: number): Promise
     after: row.afterJson ? JSON.parse(row.afterJson) as Record<string, unknown> : null,
   }));
 }
+
+/**
+ * Who last set a field of a record: the newest journal row of the record whose new values contain the column (its
+ * creation or an update of that field). "fons" means the sync may still change the field; "admins" means a value the
+ * admin chose (an opponent's logo). Null when the journal has no such row (data from before the journal).
+ */
+export async function lastSetterOf(table: SQLiteTable, id: number, column: string): Promise<HistoryRow["actor"] | null> {
+  const [row] = await db.select({ actor: auditLog.actor }).from(auditLog)
+    .where(and(
+      eq(auditLog.tableName, tableName(table)),
+      eq(auditLog.recordKey, String(id)),
+      sql`json_type(${auditLog.afterJson}, ${`$.${column}`}) IS NOT NULL`,
+    ))
+    .orderBy(desc(auditLog.id))
+    .limit(1);
+  return (row?.actor as HistoryRow["actor"] | undefined) ?? null;
+}

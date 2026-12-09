@@ -11,10 +11,13 @@ import {
   Handshake,
   House,
   LogOut,
+  MapPin,
+  Medal,
   Menu,
   Newspaper,
   Settings,
   Shield,
+  Swords,
   Trophy,
   UserRound,
   UsersRound,
@@ -32,6 +35,14 @@ type NavItem = { href: string; label: string; icon: LucideIcon };
 // Grouped as in the admin map; groups whose screens are not built yet are left out until they are.
 const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
   { label: null, items: [{ href: HOME_HREF, label: "Sākums", icon: House }] },
+  {
+    label: "Sports",
+    items: [
+      { href: "/admin/cempionati", label: "Čempionāti", icon: Medal },
+      { href: "/admin/pretinieki", label: "Pretinieki", icon: Swords },
+      { href: "/admin/vietas", label: "Vietas", icon: MapPin },
+    ],
+  },
   {
     label: "Klubs",
     items: [

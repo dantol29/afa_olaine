@@ -48,6 +48,21 @@ const ENGLISH_POSITION_WORDS = new Set([
 // A spreadsheet cell holding only the shirt number.
 const NUMBER_CELL = /^\d{1,3}$/;
 
+// One capital letter standing alone is a position in entry documents ("V", "A", "P", "U"). Only with
+// `positionLetters`: an initial such as "A. Ozols" loses its dot in cleanName and would otherwise read as a defender,
+// so a letter followed by a dot never counts.
+const POSITION_LETTERS: Record<string, string> = { V: "Vārtsargs", A: "Aizsargs", P: "Pussargs", U: "Uzbrucējs" };
+const POSITION_LETTER = /(?<=^|\s)([VAPU])(?=$|[\s,;])/;
+// The row number some entry documents start every line with ("7", "7.", "7)"), cell or plain text.
+const ROW_NUMBER = /^\s*\d{1,3}[.)]?(?:\t|\s+)/;
+
+export type ParseOptions = {
+  /** Read a single capital V, A, P or U as the position (entry documents). */
+  positionLetters?: boolean;
+  /** The first number of a line is the row's number in the document, not a shirt number (the Jelgava format). */
+  firstNumberIsRow?: boolean;
+};
+
 export type ImportLine = {
   lineNumber: number;
   text: string;
@@ -150,8 +165,9 @@ function completeLine(line: ImportLine, details: LineDetails) {
   line.text = `${line.text} / ${details.text}`;
 }
 
-/** Reads every line of the pasted text. Headings set the position of the lines under them. */
-export function parseRoster(text: string): ParsedRoster {
+/** Reads every line of the pasted text. Headings set the position of the lines under them. Both options are off
+ *  unless the caller knows the text is an entry document. */
+export function parseRoster(text: string, options: ParseOptions = {}): ParsedRoster {
   const lines: ImportLine[] = [];
   let sectionPosition: string | null = null;
   let teamHint: string | null = null;
@@ -161,7 +177,10 @@ export function parseRoster(text: string): ParsedRoster {
   let previousIsRow = false;
 
   text.split(/\r?\n/).forEach((rawLine, index) => {
-    let rest = rawLine.replace(WHATSAPP_PREFIX, "").replace(LIST_NUMBERING, "").replace(EMOJI, " ").trim();
+    let rest = rawLine.replace(WHATSAPP_PREFIX, "");
+    // The row number is dropped before the spreadsheet cells are read, so it never becomes the shirt number.
+    if (options.firstNumberIsRow) rest = rest.replace(ROW_NUMBER, "");
+    rest = rest.replace(LIST_NUMBERING, "").replace(EMOJI, " ").trim();
     if (!rest) return;
     const followsRow = previousIsRow;
     previousIsRow = false;
@@ -181,6 +200,13 @@ export function parseRoster(text: string): ParsedRoster {
     if (yearMatch) rest = rest.replace(yearMatch[0], " ");
 
     let position: string | null = table.position;
+    if (options.positionLetters) {
+      const letter = POSITION_LETTER.exec(rest);
+      if (letter) {
+        position = POSITION_LETTERS[letter[1]];
+        rest = `${rest.slice(0, letter.index)} ${rest.slice(letter.index + letter[0].length)}`;
+      }
+    }
     const words = cleanName(rest).split(" ").filter(Boolean);
     const nameParts = words.filter((word) => {
       const found = positionOf(word);

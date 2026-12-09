@@ -120,3 +120,27 @@ describe("one line, one row", () => {
     assert.equal(nameKey("Černovs Kristians"), nameKey("kristians cernovs"));
   });
 });
+
+describe("entry documents", () => {
+  const JELGAVA = "7\tAnna Ozola\t01.02.2012\tV\n8\tLīga Kalniņa\t03.04.2012\tP\n9. Marta Liepa 05.06.2012 U Nr 11";
+
+  test("with the Jelgava flag the first number is the row, so the shirt number stays empty unless given apart", () => {
+    const { lines } = parseRoster(JELGAVA, { positionLetters: true, firstNumberIsRow: true });
+    assert.deepEqual(lines.map((line) => [line.name, line.birthdate, line.number, line.position]), [
+      ["Anna Ozola", "01.02.2012.", null, "Vārtsargs"],
+      ["Līga Kalniņa", "03.04.2012.", null, "Pussargs"],
+      ["Marta Liepa", "05.06.2012.", 11, "Uzbrucējs"],
+    ]);
+  });
+
+  test("without the flag a number cell is the shirt number and a lone letter is part of the name", () => {
+    const [first] = parseRoster("7\tAnna Ozola\t01.02.2012").lines;
+    assert.equal(first.number, 7);
+    assert.equal(parseRoster("Anna Ozola V").lines[0].position, null);
+  });
+
+  test("a position letter never takes an initial with a dot", () => {
+    const [line] = parseRoster("A. Ozols 01.02.2012 A", { positionLetters: true }).lines;
+    assert.deepEqual([line.name, line.position], ["A Ozols", "Aizsargs"]);
+  });
+});

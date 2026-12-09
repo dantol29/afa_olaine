@@ -121,6 +121,16 @@ describe("saveTeam", () => {
     assert.equal((await team(data.teams.futsalU15)).name, u15.name);
   });
 
+  test("a team linked to an entry keeps its sport even without rosters", async () => {
+    const created = await saveTeam(null, formData({ name: "U10 saistītā", sportId: String(data.sports.football), gender: "male", sort: "5", isActive: "on" }), afterCommit);
+    assert.ok("ok" in created, JSON.stringify(created));
+    await db.insert(schema.entryTeams).values({ entryId: data.entries.second, teamId: created.ok.id });
+    const moved = await team(created.ok.id);
+    assert.deepEqual(await saveTeam(moved.id, card(moved, { sportId: String(data.sports.futsal) }), afterCommit), {
+      error: "Komanda ir saistīta ar čempionātu pieteikumiem, tāpēc sporta veidu mainīt nevar.",
+    });
+  });
+
   test("a broken link of another sport does not block this sport's team saves", async () => {
     // As if an old database pointed futsal at a football season: only the sports a save touches are checked.
     await db.update(schema.sports).set({ currentSeasonId: data.seasons.football }).where(eq(schema.sports.id, data.sports.futsal));

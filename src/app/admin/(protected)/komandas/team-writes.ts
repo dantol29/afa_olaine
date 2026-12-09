@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, eq, ne } from "drizzle-orm";
 
-import { sports, teamRosters, teams } from "@/db/schema";
+import { entryTeams, sports, teamRosters, teams } from "@/db/schema";
 import { requireSport, requireSportLinks, requireUnreferenced } from "@/lib/admin-club-write";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
@@ -12,7 +12,8 @@ import { parseTeamInput } from "@/lib/admin-input/teams";
 // Saves of a team's card (Komandas → Pamati), kept apart from the Server Actions so tests can run them. The group
 // photo is a shared `photos` row: a new upload or "Noņemt foto" only changes the team's link, so a player or person
 // using the same photo keeps it and the file stays. A sport's main team stays active and in its sport; a team with
-// rosters keeps its sport, because a roster's season must be of the team's sport.
+// rosters or entry links keeps its sport, because a roster's season must be of the team's sport and an entry's
+// games show in the team's calendar.
 
 type AfterCommit = () => void | Promise<void>;
 
@@ -52,6 +53,8 @@ export async function saveTeam(teamId: number | null, formData: FormData, afterC
       if (existing.sportId !== fields.sportId) {
         const [roster] = await writer.tx.select({ id: teamRosters.id }).from(teamRosters).where(eq(teamRosters.teamId, teamId)).limit(1);
         if (roster) throw new AdminInputError("Komandai ir sastāvi, tāpēc sporta veidu mainīt nevar.");
+        const [link] = await writer.tx.select({ entryId: entryTeams.entryId }).from(entryTeams).where(eq(entryTeams.teamId, teamId)).limit(1);
+        if (link) throw new AdminInputError("Komanda ir saistīta ar čempionātu pieteikumiem, tāpēc sporta veidu mainīt nevar.");
       }
     }
     return { id };

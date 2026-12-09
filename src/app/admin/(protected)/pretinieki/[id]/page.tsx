@@ -1,0 +1,64 @@
+import { notFound } from "next/navigation";
+
+import { AdminTabs } from "@/components/admin/admin-tabs";
+import { AliasesEditor } from "@/components/admin/aliases-editor";
+import { GameLinesTable } from "@/components/admin/game-lines-table";
+import { MergeForm } from "@/components/admin/merge-form";
+import { RecordHistory } from "@/components/admin/record-history";
+import { opponents } from "@/db/schema";
+import { loadRecordHistory } from "@/lib/admin-record-history";
+import { loadOpponentCard, loadSportTabs } from "@/lib/admin-sports-data";
+
+import { addOpponentAlias, deleteOpponentAlias, mergeOpponent, planOpponentMerge } from "../actions";
+import { OpponentForm } from "./opponent-form";
+
+const TABS = [
+  { key: "pamati", label: "Pamati" },
+  { key: "varianti", label: "Varianti" },
+  { key: "speles", label: "Spēles" },
+  { key: "vesture", label: "Vēsture" },
+] as const;
+
+export default async function AdminOpponentCardPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string; veids?: string }>;
+}) {
+  const [{ id }, { tab, veids }] = await Promise.all([params, searchParams]);
+  if (id === "new") return <OpponentForm mode="create" sports={await loadSportTabs()} sportId={Number(veids) || null} />;
+
+  const opponentId = Number(id);
+  if (!Number.isSafeInteger(opponentId)) notFound();
+  const opponent = await loadOpponentCard(opponentId);
+  if (!opponent) notFound();
+  const active = TABS.find((candidate) => candidate.key === tab)?.key ?? "pamati";
+
+  return (
+    <div>
+      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{opponent.name}</h1>
+      <p className="mb-4 text-sm text-slate-500">{opponent.sportName} · Spēles: {opponent.games.length}</p>
+      <AdminTabs active={active} tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/pretinieki/${opponent.id}?tab=${candidate.key}` }))} />
+      {active === "pamati" && (
+        <>
+          <OpponentForm mode="edit" opponent={opponent} />
+          <MergeForm
+            recordName={opponent.name}
+            targets={opponent.mergeTargets}
+            plan={planOpponentMerge.bind(null, opponent.id)}
+            merge={mergeOpponent.bind(null, opponent.id)}
+          />
+          <p className="mt-6 max-w-md text-xs text-slate-400">
+            „Tā ir mūsu komanda” (pretinieks, kas patiesībā ir mūsu pieteikums) būs pieejams kopā ar ielādes pārbaudi.
+          </p>
+        </>
+      )}
+      {active === "varianti" && (
+        <AliasesEditor aliases={opponent.aliases} addAction={addOpponentAlias.bind(null, opponent.id)} deleteAction={deleteOpponentAlias} />
+      )}
+      {active === "speles" && <GameLinesTable games={opponent.games} />}
+      {active === "vesture" && <RecordHistory rows={await loadRecordHistory(opponents, opponent.id)} />}
+    </div>
+  );
+}

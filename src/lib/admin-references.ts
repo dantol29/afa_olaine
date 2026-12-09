@@ -28,6 +28,13 @@ const TABLE_LABELS: Record<string, string> = {
   game_events: "spēļu notikumi",
   staff: "vadība (tas pats cilvēks)",
   opponents: "pretinieki",
+  entries: "pieteikumi",
+  games: "spēles",
+  events: "notikumi",
+  game_sources: "spēļu avoti",
+  sync_runs: "ielādes vēsture",
+  sync_proposals: "ieteikumi",
+  audit_log: "žurnāla ieraksti",
 };
 
 export type BlockingReference = { table: string; label: string; count: number };

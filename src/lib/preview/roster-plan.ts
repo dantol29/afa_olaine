@@ -1,5 +1,5 @@
-// The shared offline preview ("Pārbaude") for a roster typed or pasted by the admin, first used by "Importēt
-// sarakstu" on Komandas → Sastāvs. One text line with a name is one plan row. Each row is either picked on a reliable
+// The shared offline preview ("Pārbaude") for a roster typed or pasted by the admin: "Importēt sarakstu" on Komandas →
+// Sastāvs and "Ielīmēt tekstu" / "Pievienot manuāli" on an entry's Pieteikums. One text line with a name is one plan row. Each row is either picked on a reliable
 // sign or a "Kas tas ir?" question; the admin answers every question (an existing player, a new player, or
 // "neimportēt") before saving, and the save writes as the admin. Nothing of the preview is stored: the browser keeps
 // the text and the answers, and the save rebuilds the plan from the database and compares each row's version with
@@ -10,7 +10,7 @@
 // and draw candidates from what the run read.
 import { formatIsoBirthdate, parseBirthdateIso } from "@/lib/birthdate";
 import { isPersonStatus, type PersonStatus, STATUS_LABELS } from "@/lib/club-labels";
-import { nameKey, parseRoster } from "@/lib/player-import";
+import { nameKey, type ParseOptions, parseRoster } from "@/lib/player-import";
 import { type MatchablePlayer, matchPerson, type PersonCandidate } from "@/lib/preview/person-match";
 import { versionOf } from "@/lib/preview/version";
 
@@ -30,16 +30,22 @@ export type PreviewLine = {
   note: string | null;
 };
 
-/** A roster row on file, as far as the import may change it. */
+/** A roster row on file, as far as the import may change it. Entry rosters have no "aizgājis": always false there. */
 export type RosterRowState = { id: number; playerId: number; number: number | null; position: string | null; hasLeft: boolean };
 
 /** What the plan is built from: every player (with name variants) and the roster being filled. */
 export type RosterSnapshot = { players: MatchablePlayer[]; rosterRows: RosterRowState[] };
 
-export type RosterScope = { teamId: number; seasonId: number };
+/** The roster being filled: a club team's roster of one season, or an entry's roster. */
+export type RosterScope = { kind: "team"; teamId: number; seasonId: number } | { kind: "entry"; entryId: number };
+
+/** The start of every row key of one roster: `who:team:<team>:<season>` or `who:entry:<entry>`. */
+export function rowKeyPrefix(scope: RosterScope): string {
+  return scope.kind === "team" ? `who:team:${scope.teamId}:${scope.seasonId}` : `who:entry:${scope.entryId}`;
+}
 
 export type PlanRow = {
-  /** Stable while the text and the database stay the same: `who:team:<team>:<season>|<name>|<date>|<n>`. */
+  /** Stable while the input and the database stay the same: `<rowKeyPrefix>|<name>|<date>|<n>`. */
   key: string;
   origin: RowOrigin;
   line: PreviewLine;
@@ -67,6 +73,11 @@ export type NewPlayerAnswer = {
 export type PersonAnswer = { kind: "player"; playerId: number } | NewPlayerAnswer | { kind: "skip" };
 export type Answers = Record<string, PersonAnswer>;
 
+/** What a preview save did. */
+export type PreviewSaveCounts = { createdPlayers: number; added: number; changed: number; unchanged: number };
+/** A save's answer: done, refused with a message, or nothing saved because rows went out of date ("novecojis"). */
+export type PreviewSaveResult = { ok: PreviewSaveCounts } | { error: string } | { stale: { plan: RosterPlan; staleKeys: string[] } };
+
 export type RowStatus = "save" | "waiting" | "unchanged" | "skipped" | "stale";
 export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
   save: "tiks saglabāts",
@@ -80,8 +91,8 @@ export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
 export const DEFAULT_NEW_STATUS: PersonStatus = "external";
 
 /** The text's rows, dates as the database stores them. */
-export function previewLines(text: string): PreviewLine[] {
-  return parseRoster(text).lines.map((line) => {
+export function previewLines(text: string, options: ParseOptions = {}): PreviewLine[] {
+  return parseRoster(text, options).lines.map((line) => {
     const iso = line.birthdate === null ? null : parseBirthdateIso(line.birthdate);
     const note = line.invalidDate !== null
       ? `Nederīgs datums: ${line.invalidDate}`
@@ -95,6 +106,34 @@ export function previewLines(text: string): PreviewLine[] {
       position: line.position,
       note,
     };
+  });
+}
+
+/** One row of "Pievienot manuāli": the admin's own fields instead of a text line. */
+export type ManualRow = {
+  name: string;
+  /** As typed, "DD.MM.GGGG."; empty when unknown. */
+  birthdate: string;
+  number: number | null;
+  position: string | null;
+};
+
+/** The manual rows as preview lines; rows without a name are left out (an empty row of the form). */
+export function manualLines(rows: readonly ManualRow[]): PreviewLine[] {
+  return rows.flatMap((row, index): PreviewLine[] => {
+    const name = row.name.replace(/\s+/g, " ").trim();
+    if (!name) return [];
+    const typedDate = row.birthdate.trim();
+    const iso = typedDate ? parseBirthdateIso(typedDate) : null;
+    return [{
+      lineNumber: index + 1,
+      text: [name, typedDate, row.number === null ? null : `Nr ${row.number}`, row.position].filter(Boolean).join(" · "),
+      name,
+      birthdate: iso?.ok ? iso.value : null,
+      number: row.number,
+      position: row.position,
+      note: iso && !iso.ok ? `Nederīgs datums: ${typedDate}` : null,
+    }];
   });
 }
 
@@ -115,7 +154,7 @@ export function buildRosterPlan(scope: RosterScope, lines: readonly PreviewLine[
     const candidateRows = match.candidates.map((candidate) => rosterRows[candidate.id] ?? null);
     for (const row of candidateRows) if (row) shownRosterRows[row.playerId] = row;
     return {
-      key: `who:team:${scope.teamId}:${scope.seasonId}|${identity}|${occurrence}`,
+      key: `${rowKeyPrefix(scope)}|${identity}|${occurrence}`,
       origin,
       line,
       ...match,

@@ -7,7 +7,7 @@ import type { Answers, PersonAnswer } from "@/lib/preview/roster-plan";
 /** A roster of a few dozen lines fits many times over; a longer text is a wrong paste. */
 export const MAX_IMPORT_TEXT_LENGTH = 20_000;
 
-const BROKEN_INPUT = "Neizdevās nolasīt importa datus. Atjaunojiet lapu un pārbaudiet vēlreiz.";
+export const BROKEN_INPUT = "Neizdevās nolasīt importa datus. Atjaunojiet lapu un pārbaudiet vēlreiz.";
 
 export type RosterImportSubmission = { text: string; answers: Answers; versions: Record<string, string> };
 
@@ -18,7 +18,7 @@ export function parseImportText(raw: unknown): { text: string } | { error: strin
   return { text: raw };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -37,10 +37,9 @@ function parseAnswer(raw: unknown): PersonAnswer | null {
   return null;
 }
 
-export function parseRosterImportSubmission(raw: unknown): { submission: RosterImportSubmission } | { error: string } {
+/** The admin's answers and the row versions the admin saw, as a preview save sends them; shared by every preview. */
+export function parsePreviewAnswers(raw: unknown): { answers: Answers; versions: Record<string, string> } | { error: string } {
   if (!isRecord(raw) || !isRecord(raw.answers) || !isRecord(raw.versions)) return { error: BROKEN_INPUT };
-  const text = parseImportText(raw.text);
-  if ("error" in text) return text;
   const answers: Answers = {};
   for (const [key, value] of Object.entries(raw.answers)) {
     const answer = parseAnswer(value);
@@ -52,5 +51,13 @@ export function parseRosterImportSubmission(raw: unknown): { submission: RosterI
     if (typeof value !== "string") return { error: BROKEN_INPUT };
     versions[key] = value;
   }
-  return { submission: { text: text.text, answers, versions } };
+  return { answers, versions };
+}
+
+export function parseRosterImportSubmission(raw: unknown): { submission: RosterImportSubmission } | { error: string } {
+  const parsed = parsePreviewAnswers(raw);
+  if ("error" in parsed) return parsed;
+  const text = parseImportText((raw as Record<string, unknown>).text);
+  if ("error" in text) return text;
+  return { submission: { text: text.text, ...parsed } };
 }

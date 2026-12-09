@@ -9,7 +9,7 @@ import {
 // The preview of a pasted roster without the database: who each row may be, when the preview picks by itself (only
 // name + exact date, one player, date not approximate), and what the admin must answer. Made-up people.
 
-const SCOPE = { teamId: 7, seasonId: 3 };
+const SCOPE = { kind: "team", teamId: 7, seasonId: 3 } as const;
 const ORIGIN = { kind: "paste" } as const;
 
 function player(id: number, name: string, birthdate: string, values: Partial<MatchablePlayer> = {}): MatchablePlayer {
