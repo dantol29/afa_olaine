@@ -51,6 +51,11 @@ Set only in **Setup Node.js App** of each site. There are no `.env` files in the
   `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_USER`, `TURSO_DATABASE_URL`, `UPLOADS_DIR`. FK also sets `NODE_ENV=production`.
 - `SHARED_CALENDAR_SECRET` (both) and `AFA_CALENDAR_URL` (FK) are left over from the calendar exchange between the
   sites, which was removed in November 2026. No code reads them; they can be deleted from the settings.
+- `SITE_ADMIN_ONLY=1` (AFA, from the new database version on): "admin only" maintenance mode. Only a signed-in admin
+  sees the site (public pages, photos, calendar, admin area). A guest gets a plain 503 "Apkope" page everywhere except
+  the login page; `/api/cron/*` answers 503 for everyone, so scheduled jobs do nothing. Checked before the database is
+  opened. To turn it on, add the variable and restart the application; to turn it off, delete it and restart. Any
+  other value leaves the mode off. For complete silence (no admin either), stop the application instead.
 
 ## How terminal commands see the settings
 
