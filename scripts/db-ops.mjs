@@ -11,6 +11,7 @@
 //   node db-ops.mjs verify <set folder>
 //   node db-ops.mjs install <set folder> --role prod|test|local --expect <database SHA-256> --app-stopped
 //   node db-ops.mjs check-install --role prod|test|local
+//   node db-ops.mjs compare <t0 set> <later set of the same site>
 //
 // - backup: a routine copy set backup-<UTC time>; the newest KEEP_BACKUPS sets are kept.
 // - t0, release, return: immutable snapshots (read-only files, never rotated or replaced). release and return need
@@ -19,6 +20,9 @@
 //   application must be stopped. Photos already present with the same content are kept; one with other content stops
 //   the installation before anything is written. install-state.json in the copies folder says started/complete;
 //   check-install reports an interrupted installation by the inventory.
+// - compare: in the window, the return point against T0, row by row and photo by photo. Only what the old site's
+//   background jobs write is allowed (LFF games and scores, goals of an existing player and team, new LFF logos, job
+//   statuses, login limits); anything else is a manual change the prepared database lacks: stop. Reads only.
 // Each set holds app.db (a consistent copy made with VACUUM INTO, the source opened read-only), uploads.tar.gz (the
 // photos, one file, because the account is short of inodes) and manifest.json (role, real paths, sizes and SHA-256
 // of the source and the copy, the photo inventory and every path written).
@@ -557,6 +561,123 @@ export function checkInstall({ role, home = os.homedir(), cwd = process.cwd() })
   return [...problems, ...findInstallProblems(paths, JSON.parse(readFileSync(manifestFile, "utf8")))];
 }
 
+/** What the old site's background jobs may change after T0 (league-sync, club-logos, top-scorers-sync, the cron
+ *  routes): everything else that differs is a manual edit that the prepared database would lose. */
+const FREE_TABLES = new Set(["cron_job_statuses", "admin_login_limits"]);
+const SEQUENCE_TABLES_ALLOWED = new Set(["games", "club_logos", "club_logo_names"]);
+const LFF_ADDRESS = /^https?:\/\/(www\.)?lff\.lv\//;
+const LFF_SCORE_COLUMNS = new Set(["home_score", "away_score"]);
+
+function readValue(value) {
+  return value instanceof Uint8Array ? `blob:${Buffer.from(value).toString("hex")}` : value;
+}
+
+/** Rows of every table by key (the primary key, or rowid without one), and each table's columns. */
+function readDatabase(file) {
+  const database = new DatabaseSync(file, { readOnly: true });
+  try {
+    const tables = new Map();
+    const names = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map((row) => row.name);
+    for (const name of names) {
+      const info = database.prepare("SELECT name, pk FROM pragma_table_info(?) ORDER BY cid").all(name);
+      const columns = info.map((column) => column.name);
+      const keyColumns = name === "sqlite_sequence" ? ["name"] : info.filter((column) => column.pk > 0).sort((a, b) => a.pk - b.pk).map((column) => column.name);
+      const quoted = `"${name.replaceAll('"', '""')}"`;
+      const rows = new Map();
+      for (const row of database.prepare(`SELECT rowid AS "__rowid", * FROM ${quoted}`).all()) {
+        const values = Object.fromEntries(columns.map((column) => [column, readValue(row[column])]));
+        const key = keyColumns.length > 0 ? keyColumns.map((column) => values[column]) : [row.__rowid];
+        rows.set(JSON.stringify(key), values);
+      }
+      tables.set(name, { columns, rows });
+    }
+    return tables;
+  } finally {
+    database.close();
+  }
+}
+
+function changedColumns(before, after) {
+  return Object.keys(after).filter((column) => JSON.stringify(before[column]) !== JSON.stringify(after[column]));
+}
+
+/** "allowed" with the reason, or "stop" with the reason, for one differing row. */
+function judgeRow(table, change, before, after, columns, allowedLogoIds) {
+  if (FREE_TABLES.has(table)) return ["allowed", "written by the background jobs"];
+  if (table === "sqlite_sequence") {
+    const owner = (after ?? before).name;
+    return SEQUENCE_TABLES_ALLOWED.has(owner) ? ["allowed", `row counter of ${owner}`] : ["stop", `row counter of ${owner} changed`];
+  }
+  if (table === "games") {
+    if (change === "added" && after.source === "lff") return ["allowed", "new LFF game"];
+    if (change === "changed" && before.source === "lff" && after.source === "lff" && columns.every((column) => LFF_SCORE_COLUMNS.has(column))) {
+      return ["allowed", "LFF score"];
+    }
+    return ["stop", change === "removed" ? "game deleted" : `game ${change} by hand (source ${(after ?? before).source})`];
+  }
+  if (table === "player_teams") {
+    if (change === "changed" && columns.length === 1 && columns[0] === "goals") return ["allowed", "goals of the same player and team"];
+    return ["stop", change === "removed" ? "player removed from the team" : `player and team ${change}`];
+  }
+  if (table === "club_logos" && change === "added" && LFF_ADDRESS.test(after.logo_url)) return ["allowed", "opponent logo from LFF"];
+  if (table === "club_logo_names" && change === "added" && allowedLogoIds.has(after.club_logo_id)) return ["allowed", "name of a new LFF logo"];
+  return ["stop", `${change} by hand`];
+}
+
+/**
+ * Compares a later set of a site (the return point taken in the window) with its T0 snapshot, row by row and photo by
+ * photo. Returns every difference with its verdict; any "stop" means a manual change the prepared database lacks.
+ */
+export function compareWithT0(t0Folder, laterFolder) {
+  for (const [label, folder] of [["T0", t0Folder], ["later", laterFolder]]) {
+    const problems = verifySet(folder);
+    if (problems.length > 0) throw new Refused(problems.map((problem) => `The ${label} set is damaged: ${problem}`));
+  }
+  if (!path.basename(t0Folder).startsWith("t0-")) throw new Refused([`${t0Folder} is not a t0- snapshot.`]);
+  const t0Manifest = JSON.parse(readFileSync(path.join(t0Folder, "manifest.json"), "utf8"));
+  const laterManifest = JSON.parse(readFileSync(path.join(laterFolder, "manifest.json"), "utf8"));
+  if (t0Manifest.role !== laterManifest.role || t0Manifest.source.database.path !== laterManifest.source.database.path) {
+    throw new Refused([`The sets come from different sites: ${t0Manifest.source.database.path} and ${laterManifest.source.database.path}.`]);
+  }
+
+  const differences = [];
+  const before = readDatabase(path.join(t0Folder, "app.db"));
+  const after = readDatabase(path.join(laterFolder, "app.db"));
+  for (const name of new Set([...before.keys(), ...after.keys()])) {
+    const a = before.get(name);
+    const b = after.get(name);
+    if (!a || !b || JSON.stringify(a.columns) !== JSON.stringify(b.columns)) {
+      differences.push({ table: name, change: "structure", verdict: "stop", reason: "the table's structure differs" });
+    }
+  }
+  const allowedLogoIds = new Set();
+  const logosBefore = before.get("club_logos")?.rows ?? new Map();
+  for (const [key, row] of after.get("club_logos")?.rows ?? []) {
+    if (!logosBefore.has(key) && LFF_ADDRESS.test(row.logo_url)) allowedLogoIds.add(row.id);
+  }
+  for (const [name, b] of after) {
+    const a = before.get(name);
+    if (!a || JSON.stringify(a.columns) !== JSON.stringify(b.columns)) continue;
+    for (const key of new Set([...a.rows.keys(), ...b.rows.keys()])) {
+      const rowBefore = a.rows.get(key);
+      const rowAfter = b.rows.get(key);
+      const change = !rowBefore ? "added" : !rowAfter ? "removed" : "changed";
+      const columns = change === "changed" ? changedColumns(rowBefore, rowAfter) : [];
+      if (change === "changed" && columns.length === 0) continue;
+      const [verdict, reason] = judgeRow(name, change, rowBefore, rowAfter, columns, allowedLogoIds);
+      differences.push({ table: name, key: JSON.parse(key), change, ...(columns.length ? { columns } : {}), verdict, reason });
+    }
+  }
+
+  const photosBefore = new Map(t0Manifest.source.uploads.files.map((file) => [file.path, file.sha256]));
+  const photosAfter = new Map(laterManifest.source.uploads.files.map((file) => [file.path, file.sha256]));
+  for (const photo of new Set([...photosBefore.keys(), ...photosAfter.keys()])) {
+    const change = !photosBefore.has(photo) ? "added" : !photosAfter.has(photo) ? "removed" : photosBefore.get(photo) !== photosAfter.get(photo) ? "changed" : null;
+    if (change) differences.push({ table: "uploads", key: [photo], change, verdict: "stop", reason: `photo ${change}` });
+  }
+  return { t0: t0Folder, later: laterFolder, verdict: differences.some((item) => item.verdict === "stop") ? "stop" : "allowed", differences };
+}
+
 function optionValue(args, name) {
   const index = args.indexOf(name);
   return index === -1 ? undefined : args[index + 1];
@@ -575,6 +696,18 @@ function main(argv) {
   }
   const role = optionValue(rest, "--role");
   try {
+    if (command === "compare") {
+      const report = compareWithT0(path.resolve(rest[0] ?? ""), path.resolve(rest[1] ?? ""));
+      const stops = report.differences.filter((item) => item.verdict === "stop");
+      console.log(JSON.stringify(report, null, 2));
+      if (stops.length > 0) {
+        console.error(`STOP: ${stops.length} change(s) after T0 that the prepared database does not have:`);
+        for (const item of stops) console.error(`  - ${item.table} ${JSON.stringify(item.key ?? "")}: ${item.reason}`);
+        return 1;
+      }
+      console.error(`Allowed: ${report.differences.length} change(s) after T0, all written by the background jobs.`);
+      return 0;
+    }
     if (command === "check-install") {
       const problems = checkInstall({ role });
       if (problems.length > 0) {

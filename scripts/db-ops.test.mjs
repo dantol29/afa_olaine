@@ -476,3 +476,100 @@ describe("install", () => {
     assert.equal(run(siteEnv(home, TEST_APP), ["check-install", "--role", "test"]).status, 0);
   });
 });
+
+describe("compare with T0", () => {
+  const OLD_SCHEMA = readFileSync(path.join(import.meta.dirname, "..", "test", "fixtures", "schema-0.1.5.sql"), "utf8");
+  const prodDatabase = (home) => path.join(home, "afa_olaine-data", "app.db");
+  const prodUploads = (home) => path.join(home, PROD_APP, "public", "uploads");
+
+  /** Prod on the old schema 0.1.5 with made-up rows, its T0, then `change` to the live site, then the return point. */
+  function compareAfter(name, change) {
+    const home = makeAccount(name);
+    rmSync(prodDatabase(home));
+    const database = new DatabaseSync(prodDatabase(home));
+    database.exec(OLD_SCHEMA);
+    database.close();
+    const t0 = makeSnapshot(home, PROD_APP, "prod", "t0");
+    const live = new DatabaseSync(prodDatabase(home));
+    change(live, home);
+    live.close();
+    const point = makeSnapshot(home, PROD_APP, "prod", "return");
+    return run({ PATH: process.env.PATH }, ["compare", t0.folder, point.folder]);
+  }
+
+  function stops(result) {
+    return JSON.parse(result.stdout).differences.filter((item) => item.verdict === "stop").map((item) => `${item.table}: ${item.reason}`);
+  }
+
+  test("no change at all is allowed", () => {
+    const result = compareAfter("compare-same", () => {});
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout).differences, []);
+  });
+
+  test("allowed: goals only; a new LFF game with its counter, job status, login limit and LFF logo; an LFF score", () => {
+    const result = compareAfter("compare-allowed", (live) => {
+      live.exec(`
+        UPDATE player_teams SET goals = 5 WHERE player_id = 1 AND team_id = 1;
+        INSERT INTO games (league_source_id, team_id, home_team, away_team, date, start_time, end_time, location, source, league, created_at)
+          VALUES (1, 1, 'Example Visitors', 'Example First Team', '2026-12-13', '14:00', '15:45', 'Away Ground', 'lff', 'Example League', 1767312000000);
+        UPDATE games SET home_score = 3, away_score = 1 WHERE id = 1;
+        UPDATE cron_job_statuses SET finished_at = 1767312060000, imported_count = 2 WHERE job = 'sync-fixtures';
+        INSERT INTO cron_job_statuses (job, status, started_at) VALUES ('sync-top-scorers', 'ok', 1767312000000);
+        UPDATE admin_login_limits SET count = 2 WHERE key = 'ip:example';
+        INSERT INTO club_logos (logo_url, created_at) VALUES ('https://lff.lv/files/images_comet/new.png', 1767312000000);
+        INSERT INTO club_logo_names (club_logo_id, name) VALUES (3, 'New Opponent');`);
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const tables = JSON.parse(result.stdout).differences.map((item) => `${item.table} ${item.change}`).sort();
+    assert.deepEqual(tables, [
+      "admin_login_limits changed",
+      "club_logo_names added",
+      "club_logos added",
+      "cron_job_statuses added",
+      "cron_job_statuses changed",
+      "games added",
+      "games changed",
+      "player_teams changed",
+      "sqlite_sequence changed",
+      "sqlite_sequence changed",
+      "sqlite_sequence changed",
+    ]);
+    assert.match(result.stderr, /Allowed: 11 change\(s\) after T0/);
+  });
+
+  const stopCases = [
+    ["a player removed from a team, with another player's goals changed", (live) => live.exec("UPDATE player_teams SET goals = 4 WHERE player_id = 1; DELETE FROM player_teams WHERE player_id = 2 AND team_id = 2;"), ["player_teams: player removed from the team"]],
+    ["a new manual game", (live) => live.exec("INSERT INTO games (team_id, home_team, away_team, date, start_time, end_time, location, source, created_at) VALUES (2, 'Example U15', 'Guests', '2026-12-20', '10:00', '11:00', 'Hall', 'manual', 1767312000000);"), ["games: game added by hand (source manual)"]],
+    ["an uploaded logo", (live) => live.exec("INSERT INTO club_logos (logo_url, created_at) VALUES ('/uploads/logos/new.png', 1767312000000);"), ["club_logos: added by hand"]],
+    ["a team edit", (live) => live.exec("UPDATE teams SET name = 'Renamed Team' WHERE id = 2;"), ["teams: changed by hand"]],
+    ["an LFF game edited beyond its score", (live) => live.exec("UPDATE games SET location = 'Other Stadium' WHERE id = 1;"), ["games: game changed by hand (source lff)"]],
+    ["an LFF game deleted", (live) => live.exec("DELETE FROM games WHERE id = 1;"), ["games: game deleted"]],
+    ["a changed, a new and a removed photo", (_live, home) => {
+      writeFileSync(path.join(prodUploads(home), "articles", "prod.jpg"), "edited photo");
+      writeFile(path.join(prodUploads(home), "articles", "new.jpg"), "new photo");
+      rmSync(path.join(prodUploads(home), "partners", "prod.png"));
+    }, ["uploads: photo changed", "uploads: photo added", "uploads: photo removed"]],
+    ["a new table", (live) => live.exec("CREATE TABLE scratch (id INTEGER PRIMARY KEY);"), ["scratch: the table's structure differs"]],
+  ];
+  for (const [label, change, expected] of stopCases) {
+    test(`stop: ${label}`, () => {
+      const result = compareAfter(`compare-${label.replace(/\W+/g, "-")}`, change);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /^STOP: /);
+      for (const reason of expected) assert.ok(stops(result).some((stop) => stop.startsWith(reason)), `${reason} in ${stops(result).join(" | ")}`);
+    });
+  }
+
+  test("sets of different sites or a set that is not T0 are refused", () => {
+    const home = makeAccount("compare-refused");
+    const prodT0 = makeSnapshot(home, PROD_APP, "prod", "t0");
+    const testRelease = makeSnapshot(home, TEST_APP, "test", "release");
+    let result = run({ PATH: process.env.PATH }, ["compare", prodT0.folder, testRelease.folder]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /come from different sites/);
+    result = run({ PATH: process.env.PATH }, ["compare", testRelease.folder, testRelease.folder]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /is not a t0- snapshot/);
+  });
+});
