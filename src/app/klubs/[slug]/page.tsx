@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/page-metadata";
 import { notFound } from "next/navigation";
-import { getPublishedClubPages } from "@/lib/club-pages-server";
+import { getPublishedClubPage } from "@/lib/club-pages-server";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { SiteHeader } from "@/components/site-header";
 import { InnerPageHero } from "@/components/inner-page-hero";
 import { SiteEnding } from "@/components/site-ending";
 import { StructuredData } from "@/components/structured-data";
 import { webPageData } from "@/lib/web-page-data";
-import { parseClubPageMedia } from "@/lib/club-page-media";
 import { ClubPageGallery } from "@/components/club-page-gallery";
 import { ArrowUpRight } from "lucide-react";
 
@@ -16,7 +15,7 @@ type PageProps = { params: Promise<{ slug: string }> };
 
 async function getPage(params: PageProps["params"]) {
   const { slug } = await params;
-  const page = (await getPublishedClubPages()).find((item) => item.slug === slug);
+  const page = await getPublishedClubPage(slug);
   if (!page) notFound();
   return page;
 }
@@ -27,13 +26,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title: `${page.title} | AFA Olaine`,
     description: page.description,
     path: `/klubs/${encodeURIComponent(page.slug)}`,
-    image: parseClubPageMedia(page.images).photos[0]?.src,
+    image: page.media.photos[0]?.src,
   });
 }
 
 export default async function CustomClubPage({ params }: PageProps) {
   const page = await getPage(params);
-  const media = parseClubPageMedia(page.images);
+  const { media } = page;
   const sidebar = media.layout === "sidebar" && media.photos.length > 0;
   return <main className="min-h-screen bg-[#050505] text-white">
     <StructuredData data={webPageData({ name: page.title, description: page.description, path: `/klubs/${encodeURIComponent(page.slug)}`, dateModified: new Date(page.updatedAt).toISOString() })} />

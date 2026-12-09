@@ -1,18 +1,35 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { categoryCode, filterArticles, newsCategoryOptions, newsTeamOptions, parseCategoryParam } from "@/lib/news-filters";
+import { categoryCode, filterArticles, groupTeamOptionsBySport, newsCategoryOptions, newsTeamOptions, parseCategoryParam } from "@/lib/news-filters";
 
 const articles = [
   { category: "Klubs" as const },
-  { category: "Spēles" as const, teamId: 3, team: "WU12", teamSort: 0 },
-  { category: "Treniņi" as const, teamId: 1, team: "2. liga", teamSort: 1 },
-  { category: "Spēles" as const, teamId: 1, team: "2. liga", teamSort: 1 },
+  { category: "Spēles" as const, teamId: 3, team: "WU12", teamSort: 0, teamSport: "Futbols" },
+  { category: "Treniņi" as const, teamId: 1, team: "2. liga", teamSort: 1, teamSport: "Futbols" },
+  { category: "Spēles" as const, teamId: 1, team: "2. liga", teamSort: 1, teamSport: "Futbols" },
 ];
 
 describe("newsTeamOptions", () => {
   test("lists each team once in the admin team order and skips club-wide articles", () => {
-    assert.deepEqual(newsTeamOptions(articles), [{ id: 3, name: "WU12" }, { id: 1, name: "2. liga" }]);
+    assert.deepEqual(newsTeamOptions(articles), [{ id: 3, name: "WU12", sport: "Futbols" }, { id: 1, name: "2. liga", sport: "Futbols" }]);
+  });
+
+  test("teams of the same name in two sports stay apart, grouped by sport", () => {
+    const options = newsTeamOptions([
+      { category: "Spēles", teamId: 7, team: "U15", teamSort: 0, teamSport: "Futzāls" },
+      { category: "Spēles", teamId: 2, team: "U15", teamSort: 1, teamSport: "Futbols" },
+      { category: "Spēles", teamId: 1, team: "Pamatsastāvs", teamSort: 0, teamSport: "Futbols" },
+    ]);
+    assert.deepEqual(options.map((option) => option.id), [1, 2, 7]);
+    assert.deepEqual(groupTeamOptionsBySport(options).map((group) => [group.sport, group.options.map((option) => option.id)]), [
+      ["Futbols", [1, 2]],
+      ["Futzāls", [7]],
+    ]);
+  });
+
+  test("teams of one sport make one group", () => {
+    assert.equal(groupTeamOptionsBySport(newsTeamOptions(articles)).length, 1);
   });
 });
 

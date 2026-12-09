@@ -1,3 +1,4 @@
+import type { PagePhoto } from "@/lib/club-page-media";
 import { yearUnlessCurrent } from "@/lib/date-display";
 
 export type ArticleCategory =
@@ -21,14 +22,21 @@ export type Article = {
   teamId?: number;
   /** The team's admin display order, for ordering team filter options. */
   teamSort?: number;
+  /** The team's sport: team filters are grouped by it, as two sports may have teams of the same name. */
+  teamSport?: string;
+  /** The cover photo's address. */
   image: string;
   authorName?: string;
+  /** The author's main role; none when the author has no positions. */
   authorPosition?: string;
-  authorAvatar?: string;
+  /** The author's public profile; none for a hidden person, whose name is shown without a link. */
+  authorPath?: string;
   /** Rich text HTML; sanitised again when rendered. */
   body: string;
-  highlights?: string[];
 };
+
+/** An article with its gallery, for its own page. */
+export type ArticlePage = Article & { gallery: PagePhoto[] };
 
 /** Formats a "YYYY-MM-DD" date into the Latvian display style used
  *  throughout the jaunumi pages, e.g. "5. sept. 2026". */

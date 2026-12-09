@@ -7,20 +7,16 @@ import { SiteEnding } from "@/components/site-ending";
 import { SiteHeader } from "@/components/site-header";
 import { formatDate } from "@/lib/date-display";
 import { formatEventDates } from "@/lib/event-dates";
-import { eventIdFromSlug, eventPath, eventSlug } from "@/lib/event-path";
-import { getEventPage } from "@/lib/event-page-server";
+import { eventPath } from "@/lib/event-path";
+import { getEventByAddress } from "@/lib/event-page-server";
 import { pageMetadata } from "@/lib/page-metadata";
 
 type EventPageProps = { params: Promise<{ slug: string }> };
 
-async function findEvent(slug: string) {
-  const id = eventIdFromSlug(slug);
-  return id === null ? null : getEventPage(id);
-}
-
 export async function generateMetadata({ params }: EventPageProps): Promise<Metadata> {
-  const event = await findEvent((await params).slug);
-  if (!event) return { title: "Notikums nav atrasts | AFA Olaine" };
+  const found = await getEventByAddress((await params).slug);
+  if (!found) return { title: "Notikums nav atrasts | AFA Olaine" };
+  const { event } = found;
   const dates = event.endDate ? formatEventDates(event.date, event.endDate) : formatDate(event.date);
   return pageMetadata({
     title: `${event.title} | AFA Olaine`,
@@ -35,11 +31,11 @@ export async function generateMetadata({ params }: EventPageProps): Promise<Meta
 export const revalidate = 3600;
 
 export default async function EventPage({ params }: EventPageProps) {
-  const { slug } = await params;
-  const event = await findEvent(slug);
-  if (!event) notFound();
+  const found = await getEventByAddress((await params).slug);
+  if (!found) notFound();
+  const { event } = found;
   // An address with an old title, or only the id, moves to the current one.
-  if (slug !== eventSlug(event.id, event.title)) permanentRedirect(eventPath(event.id, event.title));
+  if (!found.isCurrentAddress) permanentRedirect(eventPath(event.id, event.title));
 
   return (
     <main className="min-h-screen bg-[#050505] text-white">

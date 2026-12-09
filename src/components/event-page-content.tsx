@@ -70,7 +70,7 @@ export function EventPageContent({ event }: { event: EventPage }) {
       )}
       {event.gallery.length > 0 && (
         <div className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-20 md:w-[calc(100%-10rem)] sm:pb-28">
-          <ClubPageGallery title={event.title} layout="gallery" photos={event.gallery.map((src) => ({ src, alt: "", caption: "" }))} />
+          <ClubPageGallery title={event.title} layout="gallery" photos={event.gallery} />
         </div>
       )}
     </article>
