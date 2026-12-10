@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, gte, inArray, isNull, lte, max, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, max, ne } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import {
@@ -12,6 +12,8 @@ import { STATUS_LABELS } from "@/lib/club-labels";
 import {
   buildCards, type CardLookups, type Option, type PersonOption, type ProposalCard, QUESTION_KINDS, SUGGESTION_KINDS,
 } from "@/lib/admin-sync/cards";
+import { failedInARow, STREAK_LIMIT, statsSince, summarizeWeek, type WeekTotals } from "@/lib/admin-sync/stats";
+import { sourceTypeLabel } from "@/lib/source-types";
 import { type GoalsRow, compareGoals, type OurPlayerGoals, type SourcePlayerGoals } from "@/lib/admin-sync/goals-compare";
 import { findCandidates } from "@/lib/preview/person-match";
 import { readMatchablePlayers } from "@/lib/preview/player-snapshot";
@@ -297,4 +299,52 @@ async function ownGoalsOf(entryId: number, sourceId: number): Promise<OurPlayerG
     playerId: person.id, name: person.name, goals: goals.get(person.id) ?? 0,
     sourceIds: numbers.filter((row) => row.ownerId === person.id).map((row) => row.value),
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Statistics of the loads (Sākums, Pārbaude)
+// ---------------------------------------------------------------------------
+
+export type ConnectionStat = {
+  id: number; label: string; lastSuccessAt: number | null; failedInARow: number; openQuestions: number;
+};
+
+export type SyncStats = {
+  connections: ConnectionStat[];
+  week: WeekTotals & { questionsCreated: number; questionsClosed: number };
+  /** The numbers of requests to LFF and Viola are not stored by the database, so they are not shown. */
+};
+
+/**
+ * State of each enabled connection and the totals of the last 7 days. Read only and cheap: the latest rows of a
+ * connection (newest first, capped), whole-run rows and proposals of the period only.
+ */
+export async function loadSyncStats(now: number = Date.now()): Promise<SyncStats> {
+  const since = statsSince(now);
+  const [rows, open] = await Promise.all([
+    db.select({ id: sources.id, type: sources.type, entryName: entries.name }).from(sources).innerJoin(entries, eq(entries.id, sources.entryId))
+      .where(eq(sources.isEnabled, true)).orderBy(asc(sources.id)),
+    readOpenProposals(db),
+  ]);
+  const connections = await Promise.all(rows.map(async (row): Promise<ConnectionStat> => {
+    const recent = await db.select({ status: syncRuns.status, startedAt: syncRuns.startedAt }).from(syncRuns)
+      .where(eq(syncRuns.sourceId, row.id)).orderBy(desc(syncRuns.id)).limit(STREAK_LIMIT);
+    // A success older than the cap is found by a second look that stops at the first hit.
+    const success = recent.find((run) => run.status === "success") ?? (recent.length < STREAK_LIMIT ? undefined
+      : (await db.select({ startedAt: syncRuns.startedAt }).from(syncRuns)
+        .where(and(eq(syncRuns.sourceId, row.id), eq(syncRuns.status, "success"))).orderBy(desc(syncRuns.id)).limit(1))[0]);
+    return {
+      id: row.id, label: `${sourceTypeLabel(row.type)} · ${row.entryName}`, lastSuccessAt: success?.startedAt ?? null,
+      failedInARow: failedInARow(recent),
+      openQuestions: open.filter((view) => view.sourceId === row.id && QUESTION_KINDS.includes(view.kind)).length,
+    };
+  }));
+  const [wholeRuns, [created], [closed]] = await Promise.all([
+    db.select({
+      status: syncRuns.status, startedAt: syncRuns.startedAt, finishedAt: syncRuns.finishedAt, addedCount: syncRuns.addedCount, autoChangedCount: syncRuns.autoChangedCount,
+    }).from(syncRuns).where(and(isNull(syncRuns.sourceId), gte(syncRuns.startedAt, since))),
+    db.select({ count: count() }).from(syncProposals).where(gte(syncProposals.createdAt, since)),
+    db.select({ count: count() }).from(syncProposals).where(and(isNotNull(syncProposals.resolvedAt), gte(syncProposals.resolvedAt, since))),
+  ]);
+  return { connections, week: { ...summarizeWeek(wholeRuns), questionsCreated: created.count, questionsClosed: closed.count } };
 }

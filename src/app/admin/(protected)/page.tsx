@@ -1,8 +1,9 @@
 import { AdminLink } from "@/components/admin/admin-link";
 import { QuickScoreForm } from "@/components/admin/quick-score-form";
 import { RunButton } from "@/components/admin/sync/run-button";
+import { SyncStatsPanel } from "@/components/admin/sync/stats-panel";
 import { type AttentionGroup, loadAttention } from "@/lib/admin-attention";
-import { countOpenProposals, loadConnectionRows } from "@/lib/admin-sync-data";
+import { countOpenProposals, loadConnectionRows, loadSyncStats } from "@/lib/admin-sync-data";
 import { countsText, formatRunTime, statusLabel } from "@/lib/admin-sync/run-format";
 import { sourceTypeLabel } from "@/lib/source-types";
 
@@ -43,8 +44,8 @@ function Groups({ heading, groups }: { heading: string; groups: AttentionGroup[]
 }
 
 export default async function AdminHomePage() {
-  const [{ warnings, hints, gamesWithoutScore, hiddenScorelessCount }, connections, open] = await Promise.all([
-    loadAttention(), loadConnectionRows(), countOpenProposals(),
+  const [{ warnings, hints, gamesWithoutScore, hiddenScorelessCount }, connections, open, stats] = await Promise.all([
+    loadAttention(), loadConnectionRows(), countOpenProposals(), loadSyncStats(),
   ]);
   const enabled = connections.filter((connection) => connection.isEnabled);
   const isEmpty = warnings.length === 0 && hints.length === 0 && gamesWithoutScore.length === 0 && open.questions === 0 && open.suggestions === 0;
@@ -77,6 +78,7 @@ export default async function AdminHomePage() {
               {enabled.length === 0 && <li className="py-2 text-slate-400">Nav neviena ieslēgta pieslēguma.</li>}
             </ul>
           </div>
+          <div className="mt-3"><SyncStatsPanel stats={stats} /></div>
         </section>
       )}
 

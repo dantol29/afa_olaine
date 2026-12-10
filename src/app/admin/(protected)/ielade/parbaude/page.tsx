@@ -3,9 +3,10 @@ import { Suspense } from "react";
 import { AdminLink } from "@/components/admin/admin-link";
 import { ProposalsBoard } from "@/components/admin/sync/proposals-board";
 import { RunButton } from "@/components/admin/sync/run-button";
+import { SyncStatsPanel } from "@/components/admin/sync/stats-panel";
 import { ACTION_LABELS, ACTOR_LABELS, changeLines, formatJournalTime, tableLabel } from "@/lib/admin-journal-format";
 import {
-  CHANGES_LIMIT, countOpenProposals, loadConnectionRows, loadGoalsComparison, loadQuestionBoard, loadRunDetail,
+  CHANGES_LIMIT, countOpenProposals, loadConnectionRows, loadGoalsComparison, loadQuestionBoard, loadRunDetail, loadSyncStats,
 } from "@/lib/admin-sync-data";
 import { countsText, formatDuration, formatRunTime, mailLabel, rigaIsoDate, statusLabel } from "@/lib/admin-sync/run-format";
 import { sourceTypeLabel } from "@/lib/source-types";
@@ -54,7 +55,7 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   const runId = asId(first(params.run));
   const compareId = asId(first(params.salidzinat));
-  const [detail, connections, counts] = await Promise.all([loadRunDetail(runId), loadConnectionRows(), countOpenProposals()]);
+  const [detail, connections, counts, stats] = await Promise.all([loadRunDetail(runId), loadConnectionRows(), countOpenProposals(), loadSyncStats()]);
   if (runId !== null && !detail) {
     return (
       <div className="max-w-5xl">
@@ -98,6 +99,11 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
           ))}
           {connections.length === 0 && <li className="py-6 text-center text-slate-400">Pieslēgumu nav. Tos pievieno pieteikuma cilnē «Avoti».</li>}
         </ul>
+      </section>
+
+      <section aria-label="Statistika" className="mb-8">
+        <h2 className="mb-3 text-lg font-extrabold text-club-navy">Statistika</h2>
+        <SyncStatsPanel stats={stats} />
       </section>
 
       {compareId !== null && (
