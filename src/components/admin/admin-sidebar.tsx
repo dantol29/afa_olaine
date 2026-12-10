@@ -27,6 +27,7 @@ import {
   UsersRound,
   X,
   type LucideIcon,
+  DatabaseBackup,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -75,7 +76,13 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
       { href: "/admin/site-settings", label: "Iestatījumi", icon: Settings },
     ],
   },
-  { label: "Serviss", items: [{ href: "/admin/zurnals", label: "Žurnāls", icon: History }] },
+  {
+    label: "Serviss",
+    items: [
+      { href: "/admin/zurnals", label: "Žurnāls", icon: History },
+      { href: "/admin/diagnostika", label: "Diagnostika", icon: DatabaseBackup },
+    ],
+  },
 ];
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {

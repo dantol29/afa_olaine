@@ -7,7 +7,7 @@ import {
 } from "@/db/schema";
 import { forgetLinkedNumbers, rememberedNumbersOf } from "@/lib/sync/ignored-games";
 import { bindNewGame } from "@/lib/sync/keys";
-import { closeOutdated, markSeen, sweepConnection, upsertProposal, type UpsertOutcome } from "@/lib/sync/proposals/store";
+import { closeApplied, closeExpired, closeOutdated, markSeen, sweepConnection, upsertProposal, type UpsertOutcome } from "@/lib/sync/proposals/store";
 import { isAllowedLogoUrl } from "@/lib/sync/registry";
 import type { RunDeps } from "@/lib/sync/run/deps";
 import { readConnections } from "@/lib/sync/snapshot";
@@ -312,6 +312,8 @@ export async function applyGameDecision(decision: GameDecision, ctx: ApplyContex
     const proposals = await storeDrafts(writer, drafts, now, ctx.run.startedAt);
     await markSeen(writer.service, decision.seen, now);
     await closeOutdated(writer.service, decision.close, now);
+    await closeApplied(writer.service, decision.applied ?? [], now);
+    await closeExpired(writer.service, decision.expired ?? [], now);
     return {
       gameId, added, changed: changedFrom !== null && decision.gameId !== null, wroteData: (await lastAuditId(tx)) !== auditBefore, proposals,
     };

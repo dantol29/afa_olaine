@@ -1,15 +1,15 @@
 import "server-only";
 
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 import { championships, entries, entryAliases, entryTeams, sources, teams } from "@/db/schema";
 import { requireUnreferenced } from "@/lib/admin-club-write";
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
-import { deleteOwnerAlias, insertOwnerAlias, type ParsedAlias, sameAlias } from "@/lib/admin-directory-write";
+import { deleteOwnerAlias, insertOwnerAlias } from "@/lib/admin-directory-write";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { parseEntryInput, parseEntryMoveInput } from "@/lib/admin-input/championships";
 import { entryHasGames } from "@/lib/admin-sports-data";
-import { foldForSearch } from "@/lib/admin-suggestions";
+import { entryUsingAlias, sameEntryName } from "@/lib/entry-alias-owners";
 import type { AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
@@ -21,31 +21,10 @@ import type { Executor } from "@/lib/write/table-keys";
 
 type AfterCommit = () => void | Promise<void>;
 
-function sameEntryName(a: string, b: string): boolean {
-  return foldForSearch(a) === foldForSearch(b);
-}
-
 async function requireEntry(executor: Executor, entryId: number) {
   const [entry] = await executor.select().from(entries).where(eq(entries.id, entryId));
   if (!entry) throw new AdminInputError("Pieteikums nav atrasts.");
   return entry;
-}
-
-/** What in `championshipId` already uses a name or a number: the other entries' names and variants. */
-async function readChampionshipNames(executor: Executor, championshipId: number, exceptEntryId: number | null) {
-  const others = await executor.select({ id: entries.id, name: entries.name }).from(entries)
-    .where(and(eq(entries.championshipId, championshipId), exceptEntryId === null ? undefined : ne(entries.id, exceptEntryId)));
-  const aliases = others.length === 0 ? [] : await executor.select().from(entryAliases).where(inArray(entryAliases.ownerId, others.map((entry) => entry.id)));
-  return { others, aliases };
-}
-
-/** The other entry of the championship that already has this name (as name or variant) or number; null — free. */
-async function entryUsing(executor: Executor, championshipId: number, alias: Pick<ParsedAlias, "kind" | "sourceType" | "value">, exceptEntryId: number | null) {
-  const { others, aliases } = await readChampionshipNames(executor, championshipId, exceptEntryId);
-  const owner = alias.kind === "name" ? others.find((entry) => sameEntryName(entry.name, alias.value)) : undefined;
-  if (owner) return owner.name;
-  const variant = aliases.find((row) => sameAlias(row, alias, sameEntryName));
-  return variant ? others.find((entry) => entry.id === variant.ownerId)?.name ?? null : null;
 }
 
 function nameTakenMessage(otherName: string): string {
@@ -69,7 +48,7 @@ export async function createEntry(
       .where(eq(championships.id, championshipId));
     if (!championship) throw new AdminInputError("Čempionāts nav atrasts.");
     if (friendlyOnly && !championship.isFriendly) throw new AdminInputError("Pieteikumu no spēles formas var izveidot tikai draudzības spēļu čempionātā.");
-    const taken = await entryUsing(writer.tx, championshipId, { kind: "name", sourceType: null, value: parsed.name }, null);
+    const taken = await entryUsingAlias(writer.tx, championshipId, { kind: "name", sourceType: null, value: parsed.name }, null);
     if (taken) throw new AdminInputError(nameTakenMessage(taken));
     const { id } = await writer.insert(entries, { championshipId, name: parsed.name, createdAt: Date.now() });
     await writeTeamLinks(writer, id, parsed.teamIds);
@@ -98,7 +77,7 @@ export async function saveEntry(entryId: number, formData: FormData, afterCommit
   if (parsed.error !== undefined) return { error: parsed.error };
   return saveAsAdmin([], afterCommit, async (writer) => {
     const entry = await requireEntry(writer.tx, entryId);
-    const taken = await entryUsing(writer.tx, entry.championshipId, { kind: "name", sourceType: null, value: parsed.name }, entryId);
+    const taken = await entryUsingAlias(writer.tx, entry.championshipId, { kind: "name", sourceType: null, value: parsed.name }, entryId);
     if (taken) throw new AdminInputError(nameTakenMessage(taken));
     await writer.update(entries, { id: entryId }, { name: parsed.name });
     await writeTeamLinks(writer, entryId, parsed.teamIds);
@@ -123,7 +102,7 @@ export async function moveEntry(entryId: number, formData: FormData, afterCommit
     if (!target) throw new AdminInputError("Čempionāts nav atrasts.");
     const ownAliases = await writer.tx.select().from(entryAliases).where(eq(entryAliases.ownerId, entryId));
     for (const alias of [{ kind: "name" as const, sourceType: null, value: entry.name }, ...ownAliases]) {
-      const taken = await entryUsing(writer.tx, target.id, alias, null);
+      const taken = await entryUsingAlias(writer.tx, target.id, alias, null);
       if (taken) throw new AdminInputError(`Mērķa čempionātā pieteikumam „${taken}” jau ir „${alias.value}”.`);
     }
     await writer.update(entries, { id: entryId }, { championshipId: target.id });
@@ -155,7 +134,7 @@ export async function addEntryAlias(entryId: number, formData: FormData, afterCo
   if (parsed.error !== undefined) return { error: parsed.error };
   return saveAsAdmin([], afterCommit, async (writer) => {
     const entry = await requireEntry(writer.tx, entryId);
-    const taken = await entryUsing(writer.tx, entry.championshipId, parsed, entryId);
+    const taken = await entryUsingAlias(writer.tx, entry.championshipId, parsed, entryId);
     if (taken) throw new AdminInputError(`Šajā čempionātā pieteikumam „${taken}” jau ir šāds variants.`);
     return insertOwnerAlias(writer, entryAliases, entryId, parsed, sameEntryName);
   });

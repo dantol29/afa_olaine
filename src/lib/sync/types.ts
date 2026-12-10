@@ -290,6 +290,10 @@ export type GameDecision = {
   seen: ProposalRef[];
   /** Open proposals made pointless by this decision (the source now agrees, the protocol was replaced). */
   close: ProposalRef[];
+  /** Open proposals this decision carried out ("read again": the protocol was read and decided on): closed as applied. */
+  applied?: ProposalRef[];
+  /** Open "read again" proposals past their time (solve/protocol.ts REREAD_EXPIRY_DAYS): closed as outdated with a note. */
+  expired?: ProposalRef[];
 };
 
 export type RosterWrite =

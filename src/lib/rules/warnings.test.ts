@@ -107,9 +107,38 @@ describe("venue clashes", () => {
 });
 
 describe("hints", () => {
-  test("players never put in a team roster", () => {
-    const players = [{ id: 1 }, { id: 2 }];
-    assert.deepEqual(playersWithoutTeam(players, [{ playerId: 1 }]), [{ id: 2 }]);
+  describe("players without a team", () => {
+    const CURRENT = 10;
+    const OLD = 9;
+    const players = [
+      { id: 1, status: "active" as const }, // in a team of the current season
+      { id: 2, status: "active" as const }, // no roster row at all
+      { id: 3, status: "active" as const }, // only in an old season
+      { id: 4, status: "active" as const }, // row marked aizgājis
+      { id: 5, status: "former" as const }, // a former player has no team on purpose
+      { id: 6, status: "external" as const },
+      { id: 7, status: "active" as const }, // in a team of another sport's current season
+    ];
+    const OTHER_SPORT_CURRENT = 20;
+    const rosters = [
+      { playerId: 1, seasonId: CURRENT, hasLeft: false },
+      { playerId: 3, seasonId: OLD, hasLeft: false },
+      { playerId: 4, seasonId: CURRENT, hasLeft: true },
+      { playerId: 7, seasonId: OTHER_SPORT_CURRENT, hasLeft: false },
+    ];
+    const ids = (current: number[]) => playersWithoutTeam(players, rosters, new Set(current)).map((player) => player.id);
+
+    test("an active player in no team of a current season, whatever the sport; aizgājis is not a team", () => {
+      assert.deepEqual(ids([CURRENT, OTHER_SPORT_CURRENT]), [2, 3, 4]);
+    });
+
+    test("former and external players are never listed", () => {
+      assert.ok(!ids([CURRENT]).includes(5) && !ids([CURRENT]).includes(6));
+    });
+
+    test("without any current season every season counts", () => {
+      assert.deepEqual(ids([]), [2, 4]);
+    });
   });
 
   test("namesakes regardless of word order, case, Latvian letters and birthdate", () => {

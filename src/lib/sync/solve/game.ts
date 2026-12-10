@@ -13,13 +13,18 @@
 //   before the start               → date, time, venue, status, round, attendance written; score and protocol not;
 //   within FRESH_WINDOW_MS         → written (the protocol only when complete);
 //   after the window               → "late_change" ("protocol_changed" for the protocol).
-// A value the source does not give (null) never clears a stored one. Pure.
+// A value the source does not give (null) never clears a stored one.
+// An open "read again" (`reread`, written by "Tā ir mūsu komanda" after a side moved from an opponent to our entry)
+// lifts the window for the protocol: what changed is the side, not the source, so a complete protocol replaces the
+// stored one whatever the game's age; an incomplete or a manual one is proposed. Once the protocol was read and decided
+// on, the "read again" is closed as applied; not read, it stays open until REREAD_EXPIRY_DAYS, then it is closed as
+// outdated with a note. Pure.
 import { canonicalJson, gameFieldKey, gameMissingKey, newGameKey, sameCanonical, sameGameKey, sidesKeyPart } from "@/lib/sync/keys";
 import { matchVenue } from "@/lib/sync/match/venues";
 import { hasGameStarted, rigaInstant } from "@/lib/rules/time";
 import {
-  answersOf, buildProtocol, type BuiltProtocol, canonicalProtocol, isEmptyProtocol, isProtocolComplete, type ProtocolQuestion,
-  questionKey, storedDeferred,
+  answersOf, buildProtocol, type BuiltProtocol, canonicalProtocol, isEmptyProtocol, isProtocolComplete, isRereadExpired,
+  type ProtocolQuestion, questionKey, storedDeferred,
 } from "@/lib/sync/solve/protocol";
 import type {
   GameBasis, GameDecision, GameField, GameGroup, GameRow, GameValues, GameWrite, KnownGame, Observation, ObservedGame,
@@ -252,11 +257,17 @@ const knownGameOf = (snapshot: SyncSnapshot, id: number) => snapshot.games.find(
 export function planGroup(group: GameGroup, snapshot: SyncSnapshot, now: number): GameDecision {
   const decision = decideGroup(group, snapshot, now);
   // A proposal re-drafted or closed is not also merely "seen".
-  const drafted = new Set(decision.proposals.map((proposal) => `${proposal.sourceId}|${proposal.kind}|${proposal.subjectKey}`));
+  const refKey = (ref: ProposalRef) => `${ref.sourceId}|${ref.kind}|${ref.subjectKey}`;
+  const drafted = new Set(decision.proposals.map(refKey));
   const closed = uniqueRefs(decision.close);
-  const closedKeys = new Set(closed.map((ref) => `${ref.sourceId}|${ref.kind}|${ref.subjectKey}`));
-  const seen = uniqueRefs(decision.seen).filter((ref) => !drafted.has(`${ref.sourceId}|${ref.kind}|${ref.subjectKey}`) && !closedKeys.has(`${ref.sourceId}|${ref.kind}|${ref.subjectKey}`));
-  return { ...decision, proposals: uniqueDrafts(decision.proposals), close: closed.filter((ref) => !drafted.has(`${ref.sourceId}|${ref.kind}|${ref.subjectKey}`)), seen };
+  const applied = uniqueRefs(decision.applied ?? []);
+  const expired = uniqueRefs(decision.expired ?? []);
+  const closedKeys = new Set([...closed, ...applied, ...expired].map(refKey));
+  const seen = uniqueRefs(decision.seen).filter((ref) => !drafted.has(refKey(ref)) && !closedKeys.has(refKey(ref)));
+  return {
+    ...decision, proposals: uniqueDrafts(decision.proposals), close: closed.filter((ref) => !drafted.has(refKey(ref))), seen,
+    ...(applied.length > 0 ? { applied } : {}), ...(expired.length > 0 ? { expired } : {}),
+  };
 }
 
 function decideGroup(group: GameGroup, snapshot: SyncSnapshot, now: number): GameDecision {
@@ -472,20 +483,27 @@ function planKnownGame(group: GameGroup, known: KnownGame, snapshot: SyncSnapsho
   }
   if (Object.keys(update).length > 0) writes.push({ kind: "update", fields: update });
 
-  const protocolDecision = everyoneSees ? planKnownProtocol(group, known, snapshot, phase, [...observed.values()], update) : null;
+  const protocolDecision = everyoneSees ? planKnownProtocol(group, known, snapshot, phase, [...observed.values()], update, now) : null;
+  const expired = openRefs(snapshot, (proposal) => proposal.gameId === known.id && isRereadExpired(proposal, now));
+  const applied: ProposalRef[] = [];
   if (protocolDecision) {
     writes.push(...protocolDecision.writes);
     proposals.push(...protocolDecision.proposals);
     close.push(...protocolDecision.close);
     seen.push(...protocolDecision.seen);
+    applied.push(...protocolDecision.applied);
   } else {
-    // The protocol was not compared: its questions and proposals stay as they are, even where one connection read it.
+    // The protocol was not compared: its questions and proposals stay as they are, even where one connection read it
+    // (an open "read again" too: it waits for a run that reads the protocol).
     seen.push(...protocolQuestionRefs(snapshot, known.id), ...protocolFieldRefs(snapshot, known.id));
   }
-  return { groupKey: group.key, gameId: known.id, actorSourceId: actor, basis, writes, proposals, seen, close };
+  return {
+    groupKey: group.key, gameId: known.id, actorSourceId: actor, basis, writes, proposals, seen, close, ...(applied.length > 0 ? { applied } : {}),
+    ...(expired.length > 0 ? { expired } : {}),
+  };
 }
 
-type ProtocolDecision = { writes: GameWrite[]; proposals: ProposalDraft[]; close: ProposalRef[]; seen: ProposalRef[] };
+type ProtocolDecision = { writes: GameWrite[]; proposals: ProposalDraft[]; close: ProposalRef[]; seen: ProposalRef[]; applied: ProposalRef[] };
 
 /** Open proposals about the protocol as a whole ("protocol changed", "sources disagree"). */
 function protocolFieldRefs(snapshot: SyncSnapshot, gameId: number, kinds?: readonly ProposalKind[]): ProposalRef[] {
@@ -499,12 +517,16 @@ function protocolQuestionRefs(snapshot: SyncSnapshot, gameId: number): ProposalR
 
 function planKnownProtocol(
   group: GameGroup, known: KnownGame, snapshot: SyncSnapshot, phase: Phase, observations: Observation[], update: Partial<GameValues>,
+  now: number,
 ): ProtocolDecision | null {
   const actor = minimum(observations.map((observation) => observation.game.sourceId));
   const sides = group.sides;
   const planned = planProtocols(group, observations, snapshot, sides, sourceTypeOf(group, snapshot, actor));
   const whoRefs = () => protocolQuestionRefs(snapshot, known.id);
   if (!planned) return null;
+  // Read and decided on below in every branch: an open "read again" of the game is done.
+  const applied = openRefs(snapshot, (proposal) => proposal.gameId === known.id && proposal.kind === "reread" && !isRereadExpired(proposal, now));
+  const rereading = applied.length > 0;
   if (planned.some((plan) => plan.canonical !== planned[0].canonical)) {
     // The connection whose protocol is the stored one (taken by the admin) still asks about its own rows.
     const stored = planned.findIndex((plan) => canonicalProtocol(plan.built.rows) === canonicalProtocol(known.protocol));
@@ -512,7 +534,7 @@ function planKnownProtocol(
     const asked = new Set(questions.map((question) => question.subjectKey));
     return {
       writes: [], proposals: [...protocolDisagreement(observations, planned, known.id, known), ...questions], close: [],
-      seen: [...whoRefs().filter((ref) => !asked.has(ref.subjectKey)), ...protocolFieldRefs(snapshot, known.id, ["protocol_changed"])],
+      seen: [...whoRefs().filter((ref) => !asked.has(ref.subjectKey)), ...protocolFieldRefs(snapshot, known.id, ["protocol_changed"])], applied,
     };
   }
   const { built, feedMissing } = planned[0];
@@ -520,16 +542,16 @@ function planKnownProtocol(
   const closeProtocolChanged = () => protocolFieldRefs(snapshot, known.id);
   if (canonicalProtocol(built.rows) === canonicalProtocol(known.protocol)) {
     // Same protocol: its questions are confirmed with the current version.
-    return { writes: [], proposals: questionDrafts(built.questions, actor, known.id, known.protocolVersion, false), close: closeProtocolChanged(), seen: [] };
+    return { writes: [], proposals: questionDrafts(built.questions, actor, known.id, known.protocolVersion, false), close: closeProtocolChanged(), seen: [], applied };
   }
   const replace = (): ProtocolDecision => {
     const proposals = questionDrafts(built.questions, actor, known.id, null, true);
     const keep = new Set(proposals.map((proposal) => proposal.subjectKey));
     const stale = whoRefs().filter((ref) => !keep.has(ref.subjectKey));
-    return { writes: [{ kind: "replaceProtocol", protocol: built.rows }], proposals, close: [...closeProtocolChanged(), ...stale], seen: [] };
+    return { writes: [{ kind: "replaceProtocol", protocol: built.rows }], proposals, close: [...closeProtocolChanged(), ...stale], seen: [], applied };
   };
   const propose = (): ProtocolDecision => ({
-    writes: [], close: protocolFieldRefs(snapshot, known.id, ["sources_disagree"]), seen: whoRefs(),
+    writes: [], close: protocolFieldRefs(snapshot, known.id, ["sources_disagree"]), seen: whoRefs(), applied,
     proposals: [draft("protocol_changed", {
       sourceId: actor, gameId: known.id, subjectKey: protocolKey,
       before: { version: known.protocolVersion, rows: known.protocol }, after: { rows: built.rows, deferred: built.deferred },
@@ -537,8 +559,9 @@ function planKnownProtocol(
   });
   if (known.protocolManual) return propose();
   if (isEmptyProtocol(known.protocol) && !(storedDeferred(known.id, snapshot.proposals).length > 0)) return replace();
-  if (phase === "before") return { writes: [], proposals: [], close: [], seen: [...whoRefs(), ...protocolFieldRefs(snapshot, known.id)] };
-  if (phase === "after") return propose();
+  // The window does not apply to a "read again": the source did not change, our side did.
+  if (!rereading && phase === "before") return { writes: [], proposals: [], close: [], seen: [...whoRefs(), ...protocolFieldRefs(snapshot, known.id)], applied: [] };
+  if (!rereading && phase === "after") return propose();
   const score = update.homeScore !== undefined ? { home: update.homeScore as number, away: update.awayScore as number } : currentValue(known.row, "score") as Score | null;
   const complete = isProtocolComplete({
     rows: built.rows, deferred: built.deferred, feedMissing, stored: known.protocol,

@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { entries, games, gameSources, opponents, sources, syncIgnoredGames, syncProposals } from "@/db/schema";
+import { formatFullDate } from "@/lib/date-display";
 import { ignoredNumberKey } from "@/lib/sync/keys";
 import type { AuditWriter } from "@/lib/write/audit-write";
 import { type ServiceWriter, withServiceWrite } from "@/lib/write/service-write";
@@ -66,7 +67,7 @@ async function gameLabel(executor: Executor, game: typeof games.$inferSelect): P
   const opponentRows = opponentIds.length === 0 ? [] : await executor.select({ id: opponents.id, name: opponents.name }).from(opponents).where(inArray(opponents.id, opponentIds));
   const nameOf = (entryId: number | null, opponentId: number | null) =>
     (entryId !== null ? entryRows.find((row) => row.id === entryId)?.name : opponentRows.find((row) => row.id === opponentId)?.name) ?? "?";
-  return `${game.date} ${game.startTime} ${nameOf(game.homeEntryId, game.homeOpponentId)} — ${nameOf(game.awayEntryId, game.awayOpponentId)}`;
+  return `${formatFullDate(game.date)} ${game.startTime} ${nameOf(game.homeEntryId, game.homeOpponentId)} — ${nameOf(game.awayEntryId, game.awayOpponentId)}`;
 }
 
 /**

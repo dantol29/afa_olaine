@@ -181,13 +181,23 @@ export function gamesWithoutScore<G extends Pick<Game, "date" | "startTime" | "s
 // Hints
 // ---------------------------------------------------------------------------
 
-/** Players never put in any team roster: the public site shows them in no team. */
-export function playersWithoutTeam<P extends Pick<Player, "id">>(
+/**
+ * The one meaning of "player without a team" (the Sākums hint and the Spēlētāji filter "Bez komandas"): an active
+ * player with no roster row, not marked "aizgājis", in the current season of any sport. A former or external player
+ * has no team on purpose, so is never listed. While no sport has a current season (a club being set up) every season
+ * counts, as the hint always did.
+ */
+export function playersWithoutTeam<P extends Pick<Player, "id" | "status">>(
   allPlayers: readonly P[],
-  rosters: readonly Pick<TeamRoster, "playerId">[],
+  rosters: readonly Pick<TeamRoster, "playerId" | "seasonId" | "hasLeft">[],
+  currentSeasonIds: ReadonlySet<number>,
 ): P[] {
-  const inTeam = new Set(rosters.map((roster) => roster.playerId));
-  return allPlayers.filter((player) => !inTeam.has(player.id));
+  const inTeam = new Set(
+    rosters
+      .filter((roster) => !roster.hasLeft && (currentSeasonIds.size === 0 || currentSeasonIds.has(roster.seasonId)))
+      .map((roster) => roster.playerId),
+  );
+  return allPlayers.filter((player) => player.status === "active" && !inTeam.has(player.id));
 }
 
 /** Players sharing a name (whatever the word order, case or Latvian letters), in groups of two or more. Birthdates

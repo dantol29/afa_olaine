@@ -4,6 +4,7 @@ import { beforeEach, describe, test } from "node:test";
 import { asc, eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
+import { formatFullDate } from "@/lib/date-display";
 import { handleRestoreIgnored, type HandlerEnv } from "@/lib/admin-sync/handlers";
 import { OUTCOME_TEXTS } from "@/lib/admin-sync/outcome";
 import { readIgnoredGames } from "@/lib/sync/ignored-games";
@@ -60,7 +61,7 @@ describe("deleting a game the sync created", () => {
     const before = (await auditRows(world.main)).length;
     await deleteAsAdmin(derby.id);
     assert.deepEqual((await memory()).map((row) => [row.sourceType, row.externalId, row.label]), [
-      ["lff", "9002", `2026-06-06 11:00 ${CLUBS.black.name} — ${CLUBS.orange.name}`],
+      ["lff", "9002", `06.06.2026 11:00 ${CLUBS.black.name} — ${CLUBS.orange.name}`],
     ]);
     const journal = (await auditRows(world.main)).slice(before);
     assert.ok(journal.some((row) => row.tableName === "games" && row.action === "delete" && row.actor === "admin"));
@@ -103,7 +104,7 @@ describe("deleting a game the sync created", () => {
   test("deleted again: the row gets the new label and date, not the stale one", async () => {
     const [derby] = await gameOn(shared.date);
     await deleteAsAdmin(derby.id);
-    assert.equal((await memory())[0].label.startsWith(shared.date), true);
+    assert.equal((await memory())[0].label.startsWith(formatFullDate(shared.date)), true);
     later();
     // The admin linked the number to another game by hand, then deleted that one too.
     const other = await withWrite({ actor: "admin", afterCommit: noReset }, async (writer) => {
@@ -116,7 +117,7 @@ describe("deleting a game the sync created", () => {
     await withWrite({ actor: "admin", afterCommit: noReset }, (writer) => removeGame(writer, other.id), world.main);
     const rows = await memory();
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].label, `2026-06-08 12:00 ${CLUBS.black.name} — ${CLUBS.orange.name}`);
+    assert.equal(rows[0].label, `08.06.2026 12:00 ${CLUBS.black.name} — ${CLUBS.orange.name}`);
   });
 
   test("a run that writes the number to a game again (re-linked by hand) forgets the row", async () => {

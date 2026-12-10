@@ -4,6 +4,7 @@ import { and, eq, gte, inArray, lt, ne } from "drizzle-orm";
 
 import { entryRosters, syncProposals } from "@/db/schema";
 import { canonicalJson, sweepScopeOf } from "@/lib/sync/keys";
+import { REREAD_EXPIRED_MESSAGE } from "@/lib/sync/solve/protocol";
 import type { ProposalDraft, ProposalKind, ProposalRef, ProposalStatus, Side, StoredProposal, SweepScope } from "@/lib/sync/types";
 import type { ServiceWriter } from "@/lib/write/service-write";
 import type { Executor } from "@/lib/write/table-keys";
@@ -96,15 +97,29 @@ export async function markSeen(service: ServiceWriter, refs: readonly ProposalRe
   }
 }
 
-/** Open proposals made pointless by a decision: closed as outdated. */
-export async function closeOutdated(service: ServiceWriter, refs: readonly ProposalRef[], now: number): Promise<number> {
+async function closeOpen(service: ServiceWriter, refs: readonly ProposalRef[], status: "outdated" | "applied", now: number, message?: string): Promise<number> {
   let closed = 0;
   for (const ref of refs) {
-    const rows = await service.update(syncProposals).set({ status: "outdated", resolvedAt: now })
+    const rows = await service.update(syncProposals).set({ status, resolvedAt: now, ...(message === undefined ? {} : { message }) })
       .where(and(sameSubject(ref), eq(syncProposals.status, "open"))).returning({ id: syncProposals.id });
     closed += rows.length;
   }
   return closed;
+}
+
+/** Open proposals made pointless by a decision: closed as outdated. */
+export function closeOutdated(service: ServiceWriter, refs: readonly ProposalRef[], now: number): Promise<number> {
+  return closeOpen(service, refs, "outdated", now);
+}
+
+/** Open "read again" proposals past their time: closed as outdated, the message saying why (seen on the card). */
+export function closeExpired(service: ServiceWriter, refs: readonly ProposalRef[], now: number): Promise<number> {
+  return closeOpen(service, refs, "outdated", now, REREAD_EXPIRED_MESSAGE);
+}
+
+/** Open proposals a decision carried out by itself (a "read again" whose protocol was read): closed as applied. */
+export function closeApplied(service: ServiceWriter, refs: readonly ProposalRef[], now: number): Promise<number> {
+  return closeOpen(service, refs, "applied", now);
 }
 
 const ENTRY_ROSTER_KEY = /^entryroster:(\d+)\|/;

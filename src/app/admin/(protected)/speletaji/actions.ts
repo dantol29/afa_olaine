@@ -3,10 +3,13 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { db } from "@/db/client";
+import type { PlayerMergePlan } from "@/lib/admin-merge/player-merge-plan";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
+import { mergedProfilePaths, mergePlayers as mergePlayerRows, planPlayerMerge as planPlayerMergeRows } from "./player-merge-writes";
 import { addPlayerAlias, deletePlayer as deletePlayerRow, deletePlayerAlias, savePlayer } from "./player-writes";
 
 /**
@@ -54,4 +57,34 @@ export async function deleteAlias(aliasId: number): Promise<FormState> {
   await requireAdminSession();
   const result = await deletePlayerAlias(aliasId, resetPlayerPages);
   return "error" in result ? result : {};
+}
+
+/**
+ * After a player merge: everything resetPlayerPages resets, both profiles (the merged one now answers "not found"),
+ * and the admin screens whose rosters and protocols the merge moved.
+ */
+function resetMergedPlayerPages(keptId: number, mergedId: number) {
+  resetPlayerPages();
+  for (const path of mergedProfilePaths(keptId, mergedId)) revalidatePath(path);
+  revalidatePath("/admin/cempionati", "layout");
+  revalidatePath("/admin/speles", "layout");
+}
+
+/** A refused merge; a stale plan comes back refreshed. */
+type MergeFormState = { error?: string; plan?: PlayerMergePlan } | undefined;
+
+/** "Apvienot spēlētājus" → "Pārbaudīt": what merging `mergedId` into `keptId` does; nothing is written. */
+export async function planPlayerMerge(keptId: number, mergedId: number): Promise<{ ok: PlayerMergePlan } | { error: string }> {
+  await requireAdminSession();
+  return planPlayerMergeRows(keptId, mergedId, db);
+}
+
+export async function mergePlayers(
+  keptId: number, _prevState: MergeFormState, formData: FormData,
+): Promise<MergeFormState> {
+  await requireAdminSession();
+  const mergedId = Number(formData.get("mergedId"));
+  const result = await mergePlayerRows(keptId, formData, () => resetMergedPlayerPages(keptId, mergedId));
+  if ("error" in result) return result;
+  redirect(`/admin/speletaji/${keptId}`);
 }

@@ -8,7 +8,7 @@ import { AdminInputError } from "@/lib/admin-content-write";
 import type { parseAliasInput } from "@/lib/admin-input/aliases";
 import { describeReferences, findBlockingReferences } from "@/lib/admin-references";
 import { type SportLinkProblem, sportLinkProblems } from "@/lib/rules/sport-links";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AuditWriter, WriteOptions } from "@/lib/write/audit-write";
 
 // Checks shared by the club screens (sports and seasons, teams, staff) inside their writes. A refusal is an
 // AdminInputError: the write rolls back and the form shows the message.
@@ -76,6 +76,7 @@ type ParsedAlias = Exclude<ReturnType<typeof parseAliasInput>, { error: string }
 /**
  * Adds a name variant or a source number to a player or a person. A name may repeat only on another owner; a number
  * of one source type belongs to one owner (the database has the same unique index). `takenMessage` names the owner.
+ * `options`: a merge passes its mark (write/merge-mark.ts).
  */
 export async function insertPersonAlias(
   writer: AuditWriter,
@@ -83,6 +84,7 @@ export async function insertPersonAlias(
   ownerId: number,
   alias: ParsedAlias,
   takenMessage: string,
+  options?: WriteOptions,
 ): Promise<{ id: number }> {
   const sameValue = and(
     eq(table.kind, alias.kind),
@@ -92,6 +94,6 @@ export async function insertPersonAlias(
   const [same] = await writer.tx.select({ ownerId: table.ownerId }).from(table)
     .where(alias.kind === "external_id" ? sameValue : and(sameValue, eq(table.ownerId, ownerId)));
   if (same) throw new AdminInputError(same.ownerId === ownerId ? "Šāds variants jau ir." : takenMessage);
-  const { id } = await writer.insert(table, { ownerId, ...alias, createdAt: Date.now() });
+  const { id } = await writer.insert(table, { ownerId, ...alias, createdAt: Date.now() }, options);
   return { id };
 }

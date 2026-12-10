@@ -45,13 +45,27 @@ function byNumber(side: ObservedSide, ctx: SideContext): SideRef | null {
   return found.length === 1 ? { kind: "entry", entryId: found[0] } : null;
 }
 
+/** The entry's numbers in this source type: its own variants and the club numbers of its connections' team links. */
+function entryNumbers(entry: SideContext["championshipEntries"][number], ctx: SideContext): string[] {
+  const own = entry.aliases.filter((alias) => alias.kind === "external_id" && alias.sourceType === ctx.conn.type).map((alias) => alias.value);
+  const linked = ctx.connectionsOfChampionship.filter((conn) => conn.entryId === entry.id && conn.type === ctx.conn.type)
+    .flatMap((conn) => connectionClubId(conn) ?? []);
+  return [...own, ...linked];
+}
+
+/**
+ * The championship's entries first, then the sport's opponents. One entry wins over opponents of the same name: an
+ * opponent kept after "Tā ir mūsu komanda" (it still plays in other championships) keeps its name, which in this
+ * championship is now our entry's variant.
+ */
 function byName(side: ObservedSide, ctx: SideContext): SideRef | "many" | null {
   const key = nameKey(side.name);
   if (key === "") return null;
   const entries = ctx.championshipEntries.filter((entry) => nameMatches(key, entry.name, entry.aliases));
-  const opponents = ctx.opponentsOfSport.filter((opponent) => nameMatches(key, opponent.name, opponent.aliases));
-  if (entries.length + opponents.length > 1) return "many";
+  if (entries.length > 1) return "many";
   if (entries.length === 1) return { kind: "entry", entryId: entries[0].id };
+  const opponents = ctx.opponentsOfSport.filter((opponent) => nameMatches(key, opponent.name, opponent.aliases));
+  if (opponents.length > 1) return "many";
   if (opponents.length === 1) return { kind: "opponent", opponentId: opponents[0].id };
   return null;
 }
@@ -65,12 +79,23 @@ function looksLikeUs(side: ObservedSide, ctx: SideContext): boolean {
   return key !== "" && ctx.allEntries.some((entry) => entry.championshipId !== ctx.conn.championshipId && nameKey(entry.name) === key);
 }
 
+/**
+ * The side's number is not one of the entry's (the side has a number, the entry has numbers of this source type and
+ * none is it): then the entry's name alone does not make the side ours — another club may carry the same name.
+ */
+function numberContradicts(side: ObservedSide, ref: SideRef, ctx: SideContext): boolean {
+  if (ref.kind !== "entry" || side.externalId === null) return false;
+  const entry = ctx.championshipEntries.find((candidate) => candidate.id === ref.entryId);
+  const numbers = entry ? entryNumbers(entry, ctx) : [];
+  return numbers.length > 0 && !numbers.includes(side.externalId);
+}
+
 export function matchSide(side: ObservedSide, ctx: SideContext): SideMatch {
   const number = byNumber(side, ctx);
   const name = byName(side, ctx);
   if (number && name && name !== "many" && !sameRef(number, name)) return { kind: "conflict", byName: name, byNumber: number };
   if (number) return number;
-  if (name && name !== "many") return name;
+  if (name && name !== "many" && !numberContradicts(side, name, ctx)) return name;
   if (looksLikeUs(side, ctx)) return { kind: "looksLikeUs" };
   return { kind: "unknown" };
 }

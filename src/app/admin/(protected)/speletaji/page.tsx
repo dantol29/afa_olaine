@@ -15,7 +15,7 @@ import { deletePlayer } from "./actions";
 const STATUSES: PersonStatus[] = ["active", "former", "external"];
 const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 
-type SearchParams = { statuss?: string; redzams?: string; bez?: string; sports?: string; komanda?: string };
+type SearchParams = { statuss?: string; redzams?: string; bez?: string; sports?: string; komanda?: string; visi?: string };
 
 export default async function AdminPlayersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
@@ -27,6 +27,9 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
     loadTeamLabels(),
   ]);
   const filtered = Object.values(params).some((value) => value);
+  // As everywhere: inactive teams (history) are offered only with "Rādīt visus"; the chosen team always stays in the list.
+  const showAllTeams = params.visi === "1";
+  const shownTeams = teamOptions.filter((team) => showAllTeams || team.isActive || team.id === filters.teamId);
 
   return (
     <div>
@@ -68,10 +71,14 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
           Komanda
           <select name="komanda" defaultValue={filters.teamId ?? ""} className={FIELD_CLASS}>
             <option value="">visas</option>
-            {teamOptions.map((team) => (
+            {shownTeams.map((team) => (
               <option key={team.id} value={team.id}>{teamLabels.get(team.id) ?? team.name}{team.isActive ? "" : " (neaktīva)"}</option>
             ))}
           </select>
+        </label>
+        <label className="flex items-center gap-2 pb-2 text-sm font-semibold text-club-navy">
+          <input type="checkbox" name="visi" value="1" defaultChecked={showAllTeams} />
+          Rādīt visus (arī neaktīvās komandas)
         </label>
         <label className="flex items-center gap-2 pb-2 text-sm font-semibold text-club-navy">
           <input type="checkbox" name="bez" value="1" defaultChecked={filters.withoutTeam} />
@@ -86,7 +93,7 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
           </AdminLink>
         )}
       </form>
-      <p className="-mt-3 mb-5 text-xs text-slate-400">Komanda un sporta veids — jebkurā sezonā. „Bez komandas” — nav nevienā komandas sastāvā.</p>
+      <p className="-mt-3 mb-5 text-xs text-slate-400">Komanda un sporta veids — jebkurā sezonā. „Bez komandas” — nav aktīvas komandas pašreizējā sezonā (statuss „aktīvs”, bez atzīmes „aizgājis”).</p>
 
       <AdminSearch placeholder="Meklēt spēlētājus…" />
 

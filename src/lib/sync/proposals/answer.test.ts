@@ -934,7 +934,7 @@ describe("guards of the answers", () => {
   describe("records the answer would point at the wrong owner", () => {
     const stranger: PageGame = { id: "9030", date: "2026-06-21", time: "10:00", home: CLUBS.black, away: { name: "Svešie", clubId: "2999" }, protocol: null };
 
-    test("the source's number of another entry of the sport is refused; an entry of another championship is refused", async () => {
+    test("an entry of another championship is refused; the source's number is unique within the championship only", async () => {
       blackPage([played, shared, stranger]);
       await runOnce(world);
       const question = await onlyOpen("unknown_opponent");
@@ -942,9 +942,15 @@ describe("guards of the answers", () => {
       const [other] = await world.main.insert(schema.entries).values({ championshipId: elsewhere.id, name: "Cits pieteikums", createdAt: START }).returning();
       const mark = await journalMark();
       assert.ok("error" in await apply(question, { kind: "entry", entryId: other.id }));
-      await world.main.insert(schema.entryAliases).values({ ownerId: other.id, kind: "external_id", sourceType: "lff", value: "2999", createdAt: START });
-      assert.ok("error" in await apply(question, { kind: "entry", entryId: world.sync.entries.orange }));
+      const [blackNumber] = await world.main.insert(schema.entryAliases).values({ ownerId: world.sync.entries.black, kind: "external_id", sourceType: "lff", value: "2999", createdAt: START }).returning();
+      assert.ok("error" in await apply(question, { kind: "entry", entryId: world.sync.entries.orange }), "another entry of this championship has the number");
       assert.deepEqual(await journalSince(mark), []);
+      // The same club number on an entry of another championship (last season's, say) does not stop it.
+      await world.main.delete(schema.entryAliases).where(eq(schema.entryAliases.id, blackNumber.id));
+      await world.main.insert(schema.entryAliases).values({ ownerId: other.id, kind: "external_id", sourceType: "lff", value: "2999", createdAt: START });
+      assert.deepEqual(await apply(question, { kind: "entry", entryId: world.sync.entries.orange }), { ok: true });
+      const numbers = await world.main.select().from(schema.entryAliases).where(and(eq(schema.entryAliases.kind, "external_id"), eq(schema.entryAliases.value, "2999")));
+      assert.deepEqual(numbers.map((row) => row.ownerId).sort(), [world.sync.entries.orange, other.id].sort());
     });
 
     test("«no, a new game» when a game of that date and sides appeared meanwhile: outdated, nothing created", async () => {

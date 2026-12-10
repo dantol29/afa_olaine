@@ -208,6 +208,10 @@ export async function buildForHosting({
       }
       console.warn(`Installing despite ${logErrors.length} error line(s) in the log (BUILD_ALLOW_LOG_ERRORS=1):\n${shown}`);
     }
+    // The commit exists only here (the build copy has no .git); the diagnostics bundle reads it back at run time.
+    let dirty = null; // unknown outside a git checkout
+    try { dirty = execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() !== ""; } catch { /* not a checkout */ }
+    writeFileSync(path.join(candidate, "build-info.json"), `${JSON.stringify({ commit: currentCommit(root), dirty, builtAt: new Date().toISOString() })}\n`);
     promote(root, candidate, work);
     restart(root);
     console.log("Build installed; previous complete build retained in .next.previous; Passenger restart requested.");

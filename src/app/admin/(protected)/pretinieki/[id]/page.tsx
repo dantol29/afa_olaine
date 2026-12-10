@@ -6,16 +6,19 @@ import { GameLinesTable } from "@/components/admin/game-lines-table";
 import { MergeForm } from "@/components/admin/merge-form";
 import { RecordHistory } from "@/components/admin/record-history";
 import { opponents } from "@/db/schema";
+import { loadOurEntryChoices } from "@/lib/admin-our-entry-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { loadOpponentCard, loadSportTabs } from "@/lib/admin-sports-data";
 
-import { addOpponentAlias, deleteOpponentAlias, mergeOpponent, planOpponentMerge } from "../actions";
+import { addOpponentAlias, deleteOpponentAlias, mergeOpponent, planOpponentMerge, planOurEntry, saveOurEntry } from "../actions";
 import { OpponentForm } from "./opponent-form";
+import { OurEntryForm } from "./our-entry-form";
 
 const TABS = [
   { key: "pamati", label: "Pamati" },
   { key: "varianti", label: "Varianti" },
   { key: "speles", label: "Spēles" },
+  { key: "musu", label: "Tā ir mūsu komanda" },
   { key: "vesture", label: "Vēsture" },
 ] as const;
 
@@ -24,9 +27,9 @@ export default async function AdminOpponentCardPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string; veids?: string }>;
+  searchParams: Promise<{ tab?: string; veids?: string; cempionats?: string; pieteikums?: string }>;
 }) {
-  const [{ id }, { tab, veids }] = await Promise.all([params, searchParams]);
+  const [{ id }, { tab, veids, cempionats, pieteikums }] = await Promise.all([params, searchParams]);
   if (id === "new") return <OpponentForm mode="create" sports={await loadSportTabs()} sportId={Number(veids) || null} />;
 
   const opponentId = Number(id);
@@ -49,15 +52,22 @@ export default async function AdminOpponentCardPage({
             plan={planOpponentMerge.bind(null, opponent.id)}
             merge={mergeOpponent.bind(null, opponent.id)}
           />
-          <p className="mt-6 max-w-md text-xs text-slate-400">
-            „Tā ir mūsu komanda” (pretinieks, kas patiesībā ir mūsu pieteikums) būs pieejams kopā ar ielādes pārbaudi.
-          </p>
         </>
       )}
       {active === "varianti" && (
         <AliasesEditor aliases={opponent.aliases} addAction={addOpponentAlias.bind(null, opponent.id)} deleteAction={deleteOpponentAlias} />
       )}
       {active === "speles" && <GameLinesTable games={opponent.games} />}
+      {active === "musu" && (
+        <OurEntryForm
+          opponentName={opponent.name}
+          championships={await loadOurEntryChoices(opponent.id, opponent.sportId)}
+          initialChampionshipId={Number(cempionats) || null}
+          initialEntryId={Number(pieteikums) || null}
+          plan={planOurEntry.bind(null, opponent.id)}
+          save={saveOurEntry.bind(null, opponent.id)}
+        />
+      )}
       {active === "vesture" && <RecordHistory rows={await loadRecordHistory(opponents, opponent.id)} />}
     </div>
   );

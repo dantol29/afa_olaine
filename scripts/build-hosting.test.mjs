@@ -50,6 +50,9 @@ test("successful builds retain a rollback and restart only after promotion", asy
     assert.equal(readFileSync(path.join(root, ".next/BUILD_ID"), "utf8"), "new-build");
     assert.equal(readFileSync(path.join(root, ".next.previous/BUILD_ID"), "utf8"), "working-build");
     assert.equal(existsSync(path.join(root, "tmp/restart.txt")), true);
+    // The diagnostics bundle reads the commit and time of the build from here.
+    const info = JSON.parse(readFileSync(path.join(root, ".next/build-info.json"), "utf8"));
+    assert.deepEqual(Object.keys(info).sort(), ["builtAt", "commit", "dirty"]);
     rollbackBuild(root);
     assert.equal(readFileSync(path.join(root, ".next/BUILD_ID"), "utf8"), "working-build");
     assert.equal(readFileSync(path.join(root, ".next.previous/BUILD_ID"), "utf8"), "new-build");

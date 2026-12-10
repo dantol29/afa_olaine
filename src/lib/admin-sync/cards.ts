@@ -62,8 +62,11 @@ export type CardInput =
   | { type: "side"; home: Option[] | null; away: Option[] | null }
   /** `opponent` / `newOpponent` / `entry` (one of the championship's entries: "it is ours"). */
   | { type: "opponent"; sportId: number; championshipId: number }
-  /** `entry` only: the entry the number names. */
-  | { type: "entryByNumber"; entryId: number | null }
+  /**
+   * `entry` only: the entry the number names. `opponentId`: the opponent the name names, when it is one; its games
+   * already played as that opponent move to the entry with "Tā ir mūsu komanda" on its card (the link of the card).
+   */
+  | { type: "entryByNumber"; entryId: number | null; opponentId: number | null; championshipId: number }
   /** `venue` / `newVenue`. */
   | { type: "venue" }
   /** `team`. */
@@ -112,6 +115,11 @@ export type CardLookups = {
   personCandidates: Readonly<Record<number, PersonOption[]>>;
   /** Our players of a game's sides, by game id (only the sides that are ours). */
   sidePlayers: Readonly<Record<number, { home: Option[] | null; away: Option[] | null }>>;
+  /**
+   * Which of the people the questions were asked with still exist (a player merged away or deleted does not). A
+   * candidate missing here is not offered: the answer would be refused. Left out: every candidate is offered.
+   */
+  existingPeople?: { players: readonly number[]; staff: readonly number[] };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -176,10 +184,12 @@ function personInput(view: ProposalView, lookups: CardLookups): CardInput {
     const id = asNumber(candidate.id);
     return id === null ? [] : [{ id, name: asText(candidate.name), birthdate: typeof candidate.birthdate === "string" ? candidate.birthdate : null, marks: [] }];
   });
-  // What the database says now comes first; what the question was asked with only adds the ones no longer found.
+  // What the database says now comes first; what the question was asked with only adds the ones no longer found by
+  // name, as long as they still exist.
   const current = staff ? [] : lookups.personCandidates[view.id] ?? [];
   const known = new Set(current.map((candidate) => candidate.id));
-  const candidates = [...current, ...own.filter((candidate) => !known.has(candidate.id))];
+  const existing = lookups.existingPeople && new Set(staff ? lookups.existingPeople.staff : lookups.existingPeople.players);
+  const candidates = [...current, ...own.filter((candidate) => !known.has(candidate.id) && (existing === undefined || existing.has(candidate.id)))];
   const rowName = asText(content.name) || asText(asRecord(deferred.row).name);
   // The question carries the date for roster rows (`birthDate`); protocol rows have none.
   const birthdate = typeof content.birthDate === "string" ? content.birthDate : null;
@@ -189,6 +199,11 @@ function personInput(view: ProposalView, lookups: CardLookups): CardInput {
 function sideRefEntryId(value: unknown): number | null {
   const ref = asRecord(value);
   return ref.kind === "entry" ? asNumber(ref.entryId) : null;
+}
+
+function sideRefOpponentId(value: unknown): number | null {
+  const ref = asRecord(value);
+  return ref.kind === "opponent" ? asNumber(ref.opponentId) : null;
 }
 
 /** The inputs and the texts of one proposal (its group's representative). */
@@ -209,7 +224,10 @@ function inputOf(view: ProposalView, lookups: CardLookups, members: ProposalView
       };
     case "game_missing": return { type: "missing" };
     case "unknown_opponent": case "looks_like_us": return { type: "opponent", ...info };
-    case "id_conflict": return { type: "entryByNumber", entryId: sideRefEntryId(asRecord(view.before).byNumber) };
+    case "id_conflict": {
+      const { byNumber, byName } = asRecord(view.before);
+      return { type: "entryByNumber", entryId: sideRefEntryId(byNumber), opponentId: sideRefOpponentId(byName), championshipId };
+    }
     case "unknown_venue": return { type: "venue" };
     case "our_team_unknown": {
       const teams = asList(asRecord(view.after).teams).filter(isRecord).flatMap((team) => (typeof team.externalId === "string" ? [{ externalId: team.externalId, name: asText(team.name) }] : []));

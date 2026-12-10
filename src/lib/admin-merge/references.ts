@@ -47,13 +47,17 @@ export const MERGE_REFERENCES: Readonly<Record<MergedTable, readonly MergeRefere
 };
 
 /**
- * Columns a merge may change on a row it writes with the merge mark: the references above, and an opponent's logo
- * the target takes over from the merged one. Anything else a merge changes (a value the admin picks in a conflict) is
- * the admin's own choice and is written without the mark, so the sync treats it as manual.
+ * Columns a merge may change on a row it writes with the merge mark: the references above, an opponent's logo the
+ * target takes over from the merged one, and the entry side of a game that "Tā ir mūsu komanda" moves from an
+ * opponent to our entry (the opponent column is cleared, the entry column set). Anything else a merge changes (a value
+ * the admin picks in a conflict) is the admin's own choice and is written without the mark, so the sync treats it as
+ * manual.
  */
 const MERGE_MOVABLE_COLUMNS: ReadonlySet<SQLiteColumn> = new Set([
   ...Object.values(MERGE_REFERENCES).flatMap((references) => references.map((reference) => reference.column)),
   schema.opponents.logoPhotoId,
+  schema.games.homeEntryId,
+  schema.games.awayEntryId,
 ]);
 
 /** The property names of `values` a marked write may not change (empty: allowed). */

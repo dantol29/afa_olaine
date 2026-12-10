@@ -4,6 +4,7 @@ import { before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
+import { formatFullDate } from "@/lib/date-display";
 import { loadGameCard } from "@/lib/admin-games-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { toDateKey } from "@/lib/calendar";
@@ -107,7 +108,7 @@ describe("manual game: create, edit, delete and the journal", () => {
     assert.equal(await db.$count(schema.gameSources, eq(schema.gameSources.gameId, id)), 0);
     // Its number is remembered, so the sync does not create it again; a service row, not in the journal.
     const remembered = await db.select().from(schema.syncIgnoredGames).where(eq(schema.syncIgnoredGames.externalId, "9001"));
-    assert.deepEqual(remembered.map((row) => [row.sourceType, row.label.startsWith(`${days[2]} `)]), [["lff", true]]);
+    assert.deepEqual(remembered.map((row) => [row.sourceType, row.label.startsWith(`${formatFullDate(days[2])} `)]), [["lff", true]]);
     assert.ok(!journalSummary(await journalSince(mark)).some((line) => line.startsWith("sync_ignored_games")));
   });
 });

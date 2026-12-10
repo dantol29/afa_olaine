@@ -13,7 +13,7 @@ import {
 } from "@/lib/sync/run/runs";
 import { completeRun, type RunScope, type RunWork } from "@/lib/sync/run/start";
 import { readConnections, readSyncSnapshot } from "@/lib/sync/snapshot";
-import { needsProtocolRead } from "@/lib/sync/solve/protocol";
+import { hasOpenReread, needsProtocolRead } from "@/lib/sync/solve/protocol";
 import { planRoster } from "@/lib/sync/solve/roster";
 import type {
   Connection, ConnectionRead, GameDecision, GameGroup, ObservedGame, RosterDecision, SweepScope, SyncSnapshot,
@@ -24,7 +24,7 @@ import { BUSY_RETRY_MS, isBusyError, withBusyRetry } from "@/lib/write/write-que
 // The sync run: read everything, then decide, then write.
 //   1. Every enabled connection of the run, in source id order, gets its row and is read (all pages of its list).
 //   2. The database snapshot of what was read; then the protocol pages the run needs (new games, games without a
-//      protocol, recent ones, ones whose score changed), decided against that snapshot.
+//      protocol, recent ones, ones whose score changed, ones with an open "read again"), decided against that snapshot.
 //   3. The plan (pure). Nothing is written before every connection was read, so their order cannot matter.
 //   4. The writes, each in its own short transaction: games, entry rosters, questions not tied to a game, logos. A
 //      basis that changed since the snapshot (a manual edit in between, a row it points at merged away) makes the
@@ -104,7 +104,8 @@ function wantedProtocols(reads: readonly ConnectionRead[], snapshot: SyncSnapsho
     if (group.question) continue;
     const known = group.gameId === null ? null : snapshot.games.find((game) => game.id === group.gameId) ?? null;
     for (const { game } of group.observations) {
-      if (game.protocolUrl === null || !needsProtocolRead(game, known, now)) continue;
+      const wantedAgain = known !== null && hasOpenReread(known.id, snapshot.proposals, now);
+      if (game.protocolUrl === null || !(needsProtocolRead(game, known, now) || wantedAgain)) continue;
       wanted.set(game.sourceId, (wanted.get(game.sourceId) ?? new Set()).add(game.protocolUrl));
     }
   }
@@ -171,7 +172,7 @@ async function attemptWrite(state: RunState, sourceIds: Iterable<number>, work: 
 }
 
 const decisionIsEmpty = (decision: GameDecision) =>
-  decision.writes.length + decision.proposals.length + decision.seen.length + decision.close.length === 0;
+  decision.writes.length + decision.proposals.length + decision.seen.length + decision.close.length + (decision.applied?.length ?? 0) + (decision.expired?.length ?? 0) === 0;
 
 async function writeGame(state: RunState, decision: GameDecision, group: GameGroup, snapshot: SyncSnapshot): Promise<void> {
   const ctx = { deps: state.deps, run: state.run, createdGameIds: state.createdGameIds };

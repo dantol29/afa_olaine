@@ -100,7 +100,21 @@ export default async function AdminPlayerCardPage({
         tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/speletaji/${player.id}?tab=${candidate.key}` }))}
       />
       {active === "pamati" && (
-        <PlayerForm mode="edit" player={{ ...player, birthdate: formatIsoBirthdate(player.birthdate) }} />
+        <>
+          <PlayerForm mode="edit" player={{ ...player, birthdate: formatIsoBirthdate(player.birthdate) }} />
+          <section aria-labelledby="merge-title" className="mt-10 max-w-md rounded-xl bg-white p-4 shadow-sm">
+            <h2 id="merge-title" className="text-sm font-bold text-club-navy">Apvienot spēlētājus</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              Ja šim cilvēkam ir otrs ieraksts (dublikāts): viss pāriet uz šo spēlētāju, otrs ieraksts tiek dzēsts. Vispirms parāda, kas mainīsies.
+            </p>
+            <AdminLink
+              href={`/admin/speletaji/${player.id}/apvienot`}
+              className="mt-3 inline-block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50"
+            >
+              Apvienot spēlētājus…
+            </AdminLink>
+          </section>
+        </>
       )}
       {active === "komandas" && <PlayerRosters playerId={player.id} />}
       {active === "speles" && <PlayerEntriesAndGames playerId={player.id} />}

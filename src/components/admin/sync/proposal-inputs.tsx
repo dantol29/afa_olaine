@@ -210,9 +210,22 @@ export function ProposalInput(props: InputProps) {
     case "venue": return <VenueInput {...props} />;
     case "entryByNumber":
       return input.entryId === null ? <p className="text-xs text-slate-500">Numurs norāda uz mūsu pieteikumu, bet to neizdevās atrast: noraidiet jautājumu.</p> : (
-        <Radio name={group} checked={draft?.kind === "entry"} onSelect={() => onChange({ kind: "entry", entryId: input.entryId as number })}>
-          tas ir mūsu pieteikums «{entryName(options, input.entryId)}»
-        </Radio>
+        <div className="flex flex-col gap-1.5">
+          <Radio name={group} checked={draft?.kind === "entry"} onSelect={() => onChange({ kind: "entry", entryId: input.entryId as number })}>
+            tas ir mūsu pieteikums «{entryName(options, input.entryId)}»
+          </Radio>
+          {input.opponentId !== null && (
+            <p className="text-xs text-slate-500">
+              Ja pretiniekam ar šo nosaukumu jau ir spēles, tās pārceliet uz pieteikumu ar{" "}
+              <a
+                href={`/admin/pretinieki/${input.opponentId}?tab=musu&cempionats=${input.championshipId}&pieteikums=${input.entryId}`}
+                className="font-semibold text-club-red hover:underline"
+              >
+                „Tā ir mūsu komanda”
+              </a>.
+            </p>
+          )}
+        </div>
       );
     case "team":
       return (

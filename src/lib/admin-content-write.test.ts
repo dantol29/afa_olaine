@@ -21,8 +21,9 @@ import { formData } from "../../test/form";
 
 const SOURCE_ROOT = path.join(process.cwd(), "src");
 const FILE_DELETION = /\b(?:deleteUploadedPhoto|unlink|unlinkSync|rm|rmSync)\s*\(/;
-/** uploads.ts defines the deletion; admin-content-write.ts calls it only from discardUploads. */
-const ALLOWED = ["lib/admin-content-write.ts", "lib/uploads.ts"];
+/** uploads.ts defines the deletion; admin-content-write.ts calls it only from discardUploads; the diagnostics export
+ *  removes only its own temporary folders in the system's temporary directory (diagnostics/export.test.ts). */
+const ALLOWED = ["lib/admin-content-write.ts", "lib/diagnostics/export.ts", "lib/uploads.ts"];
 
 test("photo files are deleted only by the clean-up of a failed upload", () => {
   const files = readdirSync(SOURCE_ROOT, { withFileTypes: true, recursive: true })

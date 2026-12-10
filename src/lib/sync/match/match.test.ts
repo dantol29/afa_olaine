@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  BLACK, blackConnection, connection, nameAlias, numberAlias, OPPONENT, ORANGE, OTHER_CHAMPIONSHIP, OTHER_OPPONENT,
+  BLACK, blackConnection, connection, nameAlias, orangeConnection, numberAlias, OPPONENT, ORANGE, OTHER_CHAMPIONSHIP, OTHER_OPPONENT,
   OTHER_VENUE, player, side, snapshot, VENUE,
 } from "../../../../test/sync-builders";
 import { matchSourcePlayer, matchSourceStaff, type CandidateRosterRow, type PlayerMatchContext } from "./people";
@@ -36,6 +36,30 @@ describe("matchSide", () => {
     assert.deepEqual(matchSide(side("Piemērs SK"), black), { kind: "opponent", opponentId: OTHER_OPPONENT.id });
     const numbered = snapshot({ opponents: [{ id: OPPONENT.id, sportId: 1, name: OPPONENT.name, aliases: [numberAlias("lff", OPPONENT.clubId)], logoPhotoId: null, logoUrl: null, logoManual: false }] });
     assert.deepEqual(matchSide(side("FK Izdomājums - 2", OPPONENT.clubId), sideContext(blackConnection(), numbered)), { kind: "unknown" });
+  });
+
+  test("one entry of the championship wins over an opponent of the sport with the same name (an opponent kept after «Tā ir mūsu komanda»)", () => {
+    const kept = snapshot({ entries: [
+      ...snapshot().entries.filter((entry) => entry.id !== ORANGE.entryId),
+      { id: ORANGE.entryId, championshipId: 10, name: "AFA Parauga Orange", aliases: [nameAlias(OPPONENT.name)] },
+    ] });
+    assert.deepEqual(matchSide(side(OPPONENT.name), sideContext(blackConnection(), kept)), { kind: "entry", entryId: ORANGE.entryId });
+    // The entry's own number agrees, or the side has none: still the entry.
+    assert.deepEqual(matchSide(side(OPPONENT.name, ORANGE.clubId), sideContext(blackConnection(), kept)), { kind: "entry", entryId: ORANGE.entryId });
+    // The side's number is not the entry's (Orange's connection gives it another club number): the name cannot decide
+    // between the entry and the opponent, so the opponent's own club is not taken for ours.
+    const withOrangeConnection = { ...kept, connections: [blackConnection(), orangeConnection()] };
+    assert.deepEqual(matchSide(side(OPPONENT.name, OPPONENT.clubId), sideContext(blackConnection(), withOrangeConnection)), { kind: "unknown" });
+    // The same without any opponent of the name: a number no one has, the name of an entry with another number — not ours.
+    assert.deepEqual(matchSide(side(OPPONENT.name, "77777"), sideContext(blackConnection(), { ...withOrangeConnection, opponents: [] })), { kind: "unknown" });
+    // Number → one entry, name → another (no opponent of that name): still the conflict question.
+    const entriesOnly = { ...withOrangeConnection, opponents: [] };
+    assert.deepEqual(matchSide(side(OPPONENT.name, BLACK.clubId), sideContext(blackConnection(), entriesOnly)), {
+      kind: "conflict", byName: { kind: "entry", entryId: ORANGE.entryId }, byNumber: { kind: "entry", entryId: BLACK.entryId },
+    });
+    // Two opponents of one name are still a question.
+    const twice = snapshot({ opponents: [...snapshot().opponents, { id: 99, sportId: 1, name: OPPONENT.name, aliases: [], logoPhotoId: null, logoUrl: null, logoManual: false }] });
+    assert.deepEqual(matchSide(side(OPPONENT.name), sideContext(blackConnection(), twice)), { kind: "unknown" });
   });
 
   test("a name pointing at one record and a number at another is a conflict", () => {

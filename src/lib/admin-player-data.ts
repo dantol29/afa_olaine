@@ -39,7 +39,7 @@ export async function loadPlayerList(filters: PlayerListFilters) {
     loadTeamLabels(),
   ]);
   const current = currentSeasonIds(allSports);
-  return filterPlayerList(sortByName(rows, (row) => row.name), rosterRows, filters).map((player) => ({
+  return filterPlayerList(sortByName(rows, (row) => row.name), rosterRows, filters, current).map((player) => ({
     ...player,
     currentTeams: rosterRows
       .filter((roster) => roster.playerId === player.id && current.has(roster.seasonId) && !roster.hasLeft)

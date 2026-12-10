@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { addRosterPlayer } from "@/app/admin/(protected)/komandas/roster-writes";
 import { savePlayer } from "@/app/admin/(protected)/speletaji/player-writes";
 import * as schema from "@/db/schema";
+import { loadAttention } from "@/lib/admin-attention";
 import {
   loadPlayerCard, loadPlayerEntriesAndGames, loadPlayerList, loadPlayerRosters, loadTeamRoster,
 } from "@/lib/admin-player-data";
@@ -74,4 +75,21 @@ test("the Sastāvs tab opens on the sport's current season; players who left com
   assert.ok(roster.rows.length >= 3);
   const futsalAsked = await loadTeamRoster(data.teams.footballU15, data.sports.football, data.seasons.futsal);
   assert.equal(futsalAsked.season?.id, data.seasons.football, "a season of another sport is not shown for this team");
+});
+
+test("the Sākums hint and the list filter 'bez komandas' give the same players: active, in no team of a current season", async () => {
+  const at = Date.UTC(2026, 0, 1);
+  const [lonely, former, left] = await db.insert(schema.players).values([
+    { name: "Vientuļais Paraugs", birthdate: "2013-01-01", status: "active", isVisible: true, createdAt: at },
+    { name: "Bijušais Paraugs", birthdate: "2000-01-01", status: "former", isVisible: true, createdAt: at },
+    { name: "Aizgājušais Paraugs", birthdate: "2012-01-01", status: "active", isVisible: true, createdAt: at },
+  ]).returning();
+  await db.insert(schema.teamRosters).values({ playerId: left.id, teamId: data.teams.footballU15, seasonId: data.seasons.football, hasLeft: true, createdAt: at });
+
+  const fromFilter = (await loadPlayerList(parsePlayerListFilters({ bez: "1" }))).map((player) => player.id).sort();
+  const hint = (await loadAttention(Date.UTC(2026, 5, 1, 12))).hints.find((group) => group.key === "withoutTeam");
+  const fromHint = (hint?.items ?? []).map((item) => Number(item.key)).sort();
+  assert.deepEqual(fromFilter, fromHint);
+  assert.ok(fromFilter.includes(lonely.id) && fromFilter.includes(left.id), "a player in no team and one marked aizgājis are listed");
+  assert.ok(!fromFilter.includes(former.id), "a former player is not");
 });

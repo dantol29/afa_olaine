@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, gte, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { eq, gte, inArray, isNotNull, or, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import {
@@ -14,6 +14,7 @@ import {
   eventBooking, finishedCurrentChampionships, gameBooking, gamesWithoutScore, namesakes, playersWithoutTeam, staffPlayerMismatches,
   teamSportMismatches, venueClashes,
 } from "@/lib/rules/warnings";
+import { currentSeasonIds } from "@/lib/rules/season";
 import { hasEventEnded, hasGameStarted } from "@/lib/rules/time";
 
 // What the admin home (Sākums) shows: warnings and hints about the club's data. Nothing is stored; every check is a
@@ -168,18 +169,14 @@ async function draftSeasonItems(): Promise<AttentionItem[]> {
     })));
 }
 
-/** Our players put in no team's roster of a current season (all rosters when no sport has a current season). Only
- *  active players: a former player has no team on purpose. */
+/** The Sākums hint: the same rule as the Spēlētāji filter "Bez komandas" (playersWithoutTeam). */
 async function withoutTeamItems(): Promise<AttentionItem[]> {
-  const [activePlayers, currentSeasons] = await Promise.all([
-    db.select({ id: players.id, name: players.name, birthdate: players.birthdate }).from(players).where(eq(players.status, "active")),
-    db.select({ id: sports.currentSeasonId }).from(sports).where(isNotNull(sports.currentSeasonId)),
+  const [everyone, rosters, allSports] = await Promise.all([
+    db.select({ id: players.id, name: players.name, birthdate: players.birthdate, status: players.status }).from(players),
+    db.select({ playerId: teamRosters.playerId, seasonId: teamRosters.seasonId, hasLeft: teamRosters.hasLeft }).from(teamRosters),
+    db.select({ currentSeasonId: sports.currentSeasonId }).from(sports),
   ]);
-  const seasonIds = currentSeasons.map((season) => season.id).filter((id): id is number => id !== null);
-  // A row marked "aizgājis" is not a team now.
-  const rosters = await db.select({ playerId: teamRosters.playerId }).from(teamRosters)
-    .where(and(eq(teamRosters.hasLeft, false), seasonIds.length === 0 ? undefined : inArray(teamRosters.seasonId, seasonIds)));
-  return playersWithoutTeam(activePlayers, rosters).map((player) => ({
+  return playersWithoutTeam(everyone, rosters, currentSeasonIds(allSports)).map((player) => ({
     key: String(player.id),
     text: `${player.name} (${formatFullDate(player.birthdate)})`,
     links: [{ label: "Atvērt spēlētāju", href: `/admin/speletaji/${player.id}` }],

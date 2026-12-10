@@ -3,8 +3,9 @@ import { isPersonStatus } from "@/lib/club-labels";
 import { namesakes, playersWithoutTeam } from "@/lib/rules/warnings";
 
 // Filters of the Spēlētāji list (status, shown / hidden, "bez komandas", sport, team) and the namesake mark. Pure, so
-// the page and the tests share it. "Bez komandas" is the hint rule: never put in any team roster. Sport and team look
-// at every season, so a past player of a team is found by it as well.
+// the page and the tests share it. "Bez komandas" is the Sākums hint's rule (playersWithoutTeam): an active player in
+// no team of a current season; the status filter narrows it further. Sport and team look at every season, so a past
+// player of a team is found by it as well.
 
 export type PlayerListFilters = {
   status: PersonStatus | null;
@@ -15,7 +16,7 @@ export type PlayerListFilters = {
 };
 
 type ListPlayer = { id: number; name: string; status: PersonStatus; isVisible: boolean };
-type ListRoster = { playerId: number; teamId: number; sportId: number };
+type ListRoster = { playerId: number; teamId: number; sportId: number; seasonId: number; hasLeft: boolean };
 
 function positiveId(raw: string | undefined): number | null {
   const value = Number(raw);
@@ -39,9 +40,10 @@ export function filterPlayerList<P extends ListPlayer>(
   allPlayers: readonly P[],
   rosters: readonly ListRoster[],
   filters: PlayerListFilters,
+  currentSeasonIds: ReadonlySet<number>,
 ): (P & { hasNamesake: boolean })[] {
   const withNamesake = new Set(namesakes(allPlayers).flat().map((player) => player.id));
-  const withoutTeam = new Set(playersWithoutTeam(allPlayers, rosters).map((player) => player.id));
+  const withoutTeam = new Set(playersWithoutTeam(allPlayers, rosters, currentSeasonIds).map((player) => player.id));
   const inSport = (playerId: number) => rosters.some((roster) => roster.playerId === playerId && roster.sportId === filters.sportId);
   const inTeam = (playerId: number) => rosters.some((roster) => roster.playerId === playerId && roster.teamId === filters.teamId);
 

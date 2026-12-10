@@ -121,6 +121,20 @@ describe("what the inputs hold", () => {
     assert.deepEqual([staff.input.staff, staff.input.candidates.map((candidate) => candidate.id)], [true, [3]]);
   });
 
+  test("people: a candidate the question had who no longer exists (merged away, deleted) is not offered", () => {
+    const withExisting: CardLookups = { ...lookups, existingPeople: { players: [9], staff: [] } };
+    const person = view("unknown_person", {
+      id: 40, after: { content: { rowKind: "event", name: "Pēteris Kalniņš" }, deferred: null, candidates: [{ id: 9, name: "Pēteris Kalniņš" }, { id: 11, name: "Cits" }] },
+    });
+    const [card] = buildCards([person], PROPOSAL_KINDS, withExisting);
+    assert.ok(card.input.type === "person");
+    assert.deepEqual(card.input.candidates.map((candidate) => candidate.id), [9]);
+    const staff = view("unknown_person", { after: { content: { rowKind: "staff", name: "Anna Ozola" }, deferred: { rowKind: "staff", row: { name: "Anna Ozola" } }, candidates: [{ id: 3, name: "Anna O." }] } });
+    const [staffCard] = buildCards([staff], PROPOSAL_KINDS, withExisting);
+    assert.ok(staffCard.input.type === "person");
+    assert.deepEqual(staffCard.input.candidates, [], "staff ids are checked against staff");
+  });
+
   test("a side question offers our players only on a side that is ours", () => {
     const card = only(view("side_unknown", { gameId: 5, after: { content: { rowKind: "event" } } }));
     assert.deepEqual(card.input, { type: "side", home: [{ id: 1, name: "Ēriks Liepa" }], away: null });
@@ -128,8 +142,10 @@ describe("what the inputs hold", () => {
   });
 
   test("an id conflict offers only the entry the number names", () => {
-    assert.deepEqual(only(view("id_conflict", { before: { byNumber: { kind: "entry", entryId: 8 } } })).input, { type: "entryByNumber", entryId: 8 });
-    assert.deepEqual(only(view("id_conflict", { before: { byNumber: { kind: "opponent", opponentId: 2 } } })).input, { type: "entryByNumber", entryId: null });
+    assert.deepEqual(only(view("id_conflict", { before: { byNumber: { kind: "entry", entryId: 8 }, byName: { kind: "opponent", opponentId: 4 } } })).input,
+      { type: "entryByNumber", entryId: 8, opponentId: 4, championshipId: 20 }, "the opponent the name names: its card's «Tā ir mūsu komanda»");
+    assert.deepEqual(only(view("id_conflict", { before: { byNumber: { kind: "opponent", opponentId: 2 } } })).input,
+      { type: "entryByNumber", entryId: null, opponentId: null, championshipId: 20 });
   });
 
   test("an opponent question knows the connection's sport and championship", () => {

@@ -1,12 +1,13 @@
 import "server-only";
 
-import { and, asc, desc, eq, inArray, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, ne, or } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import {
-  auditLog, championships, entries, entryAliases, entryRosters, gameEvents, gameLineups, games, gameSources, gameStaff, opponentAliases, opponents, photos,
-  PERSON_STATUSES, playerAliases, players, seasons, staff, staffAliases, syncProposals, venueAliases, venues,
+  auditLog, entries, entryAliases, entryRosters, gameEvents, gameLineups, games, gameSources, gameStaff, opponentAliases, opponents, photos,
+  PERSON_STATUSES, playerAliases, players, staff, staffAliases, syncProposals, venueAliases, venues,
 } from "@/db/schema";
+import { entryUsingAlias } from "@/lib/entry-alias-owners";
 import { nameKey } from "@/lib/player-import";
 import { createPreviewPlayer } from "@/lib/preview/roster-save";
 import { isForeignKeyError, missingReferences, noReferences, protocolValues, type References } from "@/lib/sync/apply";
@@ -344,7 +345,8 @@ const NUMBER_TAKEN = "Šis avota numurs jau pieder citam ierakstam: izvēlieties
 
 /**
  * The owner's number in the source. A number another owner has is refused: people and venues have unique numbers in
- * the database; an entry's number must be unique among the entries of the same sport (the matcher reads it there).
+ * the database; an entry's number must be unique among the entries of its own championship (the matcher reads it
+ * there), while last season's entry may keep the same club number (entry-alias-owners.ts).
  */
 async function addNumberAlias(ctx: ApplyContext, table: AliasTable, ownerId: number, value: string): Promise<void> {
   const aliases = table as typeof playerAliases;
@@ -352,11 +354,10 @@ async function addNumberAlias(ctx: ApplyContext, table: AliasTable, ownerId: num
     .where(and(eq(aliases.kind, "external_id"), eq(aliases.sourceType, ctx.conn.type), eq(aliases.value, value)));
   if (owners.some((owner) => owner.ownerId === ownerId)) return;
   if (owners.length > 0 && (table === playerAliases || table === staffAliases || table === venueAliases)) invalid(NUMBER_TAKEN);
-  if (owners.length > 0 && table === entryAliases) {
-    const sameSport = await ctx.tx.select({ id: entries.id }).from(entries)
-      .innerJoin(championships, eq(championships.id, entries.championshipId)).innerJoin(seasons, eq(seasons.id, championships.seasonId))
-      .where(and(inArray(entries.id, owners.map((owner) => owner.ownerId)), eq(seasons.sportId, ctx.conn.sportId))).limit(1);
-    if (sameSport.length > 0) invalid(NUMBER_TAKEN);
+  if (table === entryAliases) {
+    const [entry] = await ctx.tx.select({ championshipId: entries.championshipId }).from(entries).where(eq(entries.id, ownerId)).limit(1);
+    if (!entry) refuse("missing");
+    if (await entryUsingAlias(ctx.tx, entry.championshipId, { kind: "external_id", sourceType: ctx.conn.type, value }, ownerId)) invalid(NUMBER_TAKEN);
   }
   await ctx.sync.insert(aliases, { ownerId, kind: "external_id", sourceType: ctx.conn.type, value, createdAt: ctx.now });
 }

@@ -8,6 +8,7 @@ import {
 import { planRun } from "../plan";
 import type { ConnectionRead, GameDecision, ObservedGame, SyncSnapshot } from "../types";
 import { decideField, FRESH_WINDOW_MS, gamePhase } from "./game";
+import { REREAD_EXPIRED_MESSAGE, REREAD_EXPIRY_DAYS } from "./protocol";
 
 const START = { date: "2026-05-02", startTime: "10:00" };
 const BEFORE = riga("2026-05-01", "12:00");
@@ -224,6 +225,72 @@ describe("planGroup on a known game: the protocol", () => {
     const open = proposal({ id: 6, gameId: 42, kind: "unknown_person", subjectKey: "who:game:42|event|main|home|x|0" });
     const decision = decisionOf([readOk(BLACK.sourceId, [observed({ score: { home: 1, away: 0 }, protocol: { kind: "unread", reason: "partial: 1" } })])], snapshot({ games: game().games, proposals: [open] }), IN_WINDOW, 42);
     assert.deepEqual(decision.seen, [{ sourceId: BLACK.sourceId, subjectKey: open.subjectKey, kind: "unknown_person" }]);
+  });
+});
+
+describe("planGroup on a known game: «read again» after «Tā ir mūsu komanda»", () => {
+  const DAY = 24 * 3600 * 1000;
+  const LONG_AFTER = AFTER_WINDOW + 20 * DAY;
+  const goal = (sequence: number, name: string) => ({
+    kind: "goal" as const, side: "home" as const, minute: 10 + sequence, addedMinutes: null, second: null, sequence, player: { name, personId: null }, secondPlayer: null,
+  });
+  const readProtocol = (sourceId: number, names: string[], score = names.length) => observed({
+    sourceId, score: { home: score, away: 0 }, protocol: { kind: "read", protocol: protocol({ events: names.map((name, index) => goal(index, name)) }) },
+  });
+  const stored = { ...emptyRows(), events: [{ kind: "goal" as const, side: "home" as const, playerId: null, playerName: "Ivars Nezināms", secondPlayerId: null, secondPlayerName: null, minute: 10, addedMinutes: null, second: null, sequence: 0 }] };
+  const reread = (gameId: number, requestedAt: number, sourceId: number = BLACK.sourceId) => proposal({
+    id: 77, sourceId, gameId, kind: "reread", subjectKey: `game:${gameId}|reread`, after: { opponentId: 5, entryId: BLACK.entryId, requestedAt },
+  });
+  const data = (requestedAt: number) => snapshot({
+    games: [knownGame({ id: 42, row: { homeScore: 1, awayScore: 0 }, protocol: stored, protocolVersion: 900 })], proposals: [reread(42, requestedAt)],
+  });
+  const replaced = (decision: GameDecision) => decision.writes.some((write) => write.kind === "replaceProtocol");
+  const rereadRef = { sourceId: BLACK.sourceId, subjectKey: "game:42|reread", kind: "reread" };
+
+  test("a complete protocol long after the game is written by itself and the «read again» closed as applied", () => {
+    const decision = decisionOf([readOk(BLACK.sourceId, [readProtocol(BLACK.sourceId, ["Kārlis Cits"])])], data(LONG_AFTER - DAY), LONG_AFTER, 42);
+    assert.equal(replaced(decision), true);
+    assert.deepEqual(decision.applied, [rereadRef]);
+    assert.equal(decision.expired, undefined);
+  });
+
+  test("an incomplete protocol (goals not matching the score) is only proposed; the «read again» is still done", () => {
+    const scoredTwo = snapshot({
+      games: [knownGame({ id: 42, row: { homeScore: 2, awayScore: 0 }, protocol: stored, protocolVersion: 900 })], proposals: [reread(42, LONG_AFTER - DAY)],
+    });
+    const decision = decisionOf([readOk(BLACK.sourceId, [readProtocol(BLACK.sourceId, ["Kārlis Cits"], 2)])], scoredTwo, LONG_AFTER, 42);
+    assert.equal(replaced(decision), false);
+    assert.deepEqual(kinds(decision), ["101:protocol_changed:game:42|protocol"]);
+    assert.deepEqual(decision.applied, [rereadRef]);
+  });
+
+  test("two connections give different protocols: a «sources disagree» per connection, nothing written, the «read again» done", () => {
+    const shared = snapshot({ games: [sharedGame({ protocol: stored, protocolVersion: 900, row: { homeEntryId: BLACK.entryId, awayEntryId: ORANGE.entryId, awayOpponentId: null, homeScore: 1, awayScore: 0 } })], proposals: [reread(40, LONG_AFTER - DAY)] });
+    const reads = [
+      readOk(BLACK.sourceId, [sharedObservation(BLACK.sourceId, { score: { home: 1, away: 0 }, protocol: { kind: "read", protocol: protocol({ events: [goal(0, "Kārlis Cits")] }) } })]),
+      readOk(ORANGE.sourceId, [sharedObservation(ORANGE.sourceId, { score: { home: 1, away: 0 }, protocol: { kind: "read", protocol: protocol({ events: [goal(0, "Jānis Trešais")] }) } })]),
+    ];
+    const decision = decisionOf(reads, shared, LONG_AFTER, 40);
+    assert.equal(replaced(decision), false);
+    assert.deepEqual(decision.proposals.map((draft) => draft.kind), ["sources_disagree", "sources_disagree"]);
+    assert.deepEqual(decision.applied, [{ sourceId: BLACK.sourceId, subjectKey: "game:40|reread", kind: "reread" }]);
+  });
+
+  test("the protocol not read in this run: the «read again» stays open", () => {
+    const unread = observed({ score: { home: 1, away: 0 }, protocol: { kind: "unread", reason: "partial: 1" } });
+    const decision = decisionOf([readOk(BLACK.sourceId, [unread])], data(LONG_AFTER - DAY), LONG_AFTER, 42);
+    assert.equal(decision.applied, undefined);
+    assert.equal(decision.expired, undefined);
+  });
+
+  test(`after ${REREAD_EXPIRY_DAYS} days it is closed as outdated (with a note) instead, and the stored protocol stays`, () => {
+    const requestedAt = LONG_AFTER - (REREAD_EXPIRY_DAYS + 1) * DAY;
+    const decision = decisionOf([readOk(BLACK.sourceId, [readProtocol(BLACK.sourceId, ["Kārlis Cits"])])], data(requestedAt), LONG_AFTER, 42);
+    assert.equal(replaced(decision), false);
+    assert.deepEqual(kinds(decision), ["101:protocol_changed:game:42|protocol"]);
+    assert.equal(decision.applied, undefined);
+    assert.deepEqual(decision.expired, [rereadRef]);
+    assert.match(REREAD_EXPIRED_MESSAGE, new RegExp(`${REREAD_EXPIRY_DAYS} dienās`));
   });
 });
 

@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, max, n
 
 import { db } from "@/db/client";
 import {
-  auditLog, championships, entries, entryRosters, gameEvents, games, gameSources, opponents, playerAliases, players, sources, syncProposals, syncRuns, venues,
+  auditLog, championships, entries, entryRosters, gameEvents, games, gameSources, opponents, playerAliases, players, sources, staff, syncProposals, syncRuns, venues,
 } from "@/db/schema";
 import { loadGameLines } from "@/lib/admin-sports-data";
 import { loadConnectionNames, type JournalRow } from "@/lib/admin-journal";
@@ -118,20 +118,32 @@ function gameIdsOf(views: readonly ProposalView[]): number[] {
   return [...ids];
 }
 
+/** Of the people the questions were asked with, those still in the database (merged-away or deleted ones are not). */
+async function existingPeopleOf(views: readonly ProposalView[]): Promise<NonNullable<CardLookups["existingPeople"]>> {
+  const ids = [...new Set(views.flatMap((view) => (Array.isArray(asRecord(view.after).candidates) ? asRecord(view.after).candidates as unknown[] : [])
+    .map((candidate) => asRecord(candidate).id).filter((id): id is number => typeof id === "number")))];
+  if (ids.length === 0) return { players: [], staff: [] };
+  const [playerRows, staffRows] = await Promise.all([
+    db.select({ id: players.id }).from(players).where(inArray(players.id, ids)),
+    db.select({ id: staff.id }).from(staff).where(inArray(staff.id, ids)),
+  ]);
+  return { players: playerRows.map((row) => row.id), staff: staffRows.map((row) => row.id) };
+}
+
 async function loadLookups(views: readonly ProposalView[]): Promise<CardLookups> {
   const gameIds = gameIdsOf(views);
-  const [names, connections, lines, venueRows, personCandidates, sidePlayers] = await Promise.all([
+  const [names, connections, lines, venueRows, personCandidates, sidePlayers, existingPeople] = await Promise.all([
     loadConnectionNames(), readConnections(db),
     gameIds.length === 0 ? [] : loadGameLines(inArray(games.id, gameIds)),
     db.select({ id: venues.id, name: venues.name }).from(venues),
-    currentCandidates(views), currentSidePlayers(views),
+    currentCandidates(views), currentSidePlayers(views), existingPeopleOf(views),
   ]);
   return {
     connectionNames: Object.fromEntries(names),
     connectionInfo: Object.fromEntries(connections.map((conn) => [conn.sourceId, { sportId: conn.sportId, championshipId: conn.championshipId, enabled: conn.enabled }])),
     gameLabels: Object.fromEntries(lines.map((line) => [line.id, `${line.date} ${line.startTime}, ${line.home} – ${line.away}`])),
     venueNames: Object.fromEntries(venueRows.map((row) => [row.id, row.name])),
-    personCandidates, sidePlayers,
+    personCandidates, sidePlayers, existingPeople,
   };
 }
 

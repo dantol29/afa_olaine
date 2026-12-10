@@ -13,6 +13,9 @@ const STRICT_SCAN = true;
 
 const SOURCE_ROOT = path.join(process.cwd(), "src");
 const ALLOWED_WRITERS = ["lib/write/audit-write.ts", "lib/write/service-write.ts"];
+// Not writers of the site's database: they write only to the temporary COPY made for the diagnostics bundle (own
+// client, private temporary folder): the masking of the copy, and the VACUUM INTO that makes it.
+const COPY_ONLY_WRITERS = ["lib/diagnostics/mask.ts", "lib/diagnostics/snapshot.ts"];
 
 const KNOWN_OFFENDERS: string[] = [];
 
@@ -43,7 +46,7 @@ type Finding = { file: string; line: number; kind: string };
 
 /** Writes found in one file; `file` is relative to src/ with '/' separators. */
 function scanSource(file: string, source: string): Finding[] {
-  if (ALLOWED_WRITERS.includes(file)) return [];
+  if (ALLOWED_WRITERS.includes(file) || COPY_ONLY_WRITERS.includes(file)) return [];
   const code = stripComments(source);
   const findings: Finding[] = [];
   const patterns = ACTOR_SWITCHERS.includes(file) ? WRITE_PATTERNS : [...WRITE_PATTERNS, { name: "actor switch", pattern: ACTOR_PATTERN }];

@@ -35,6 +35,36 @@ export function needsProtocolRead(
   return canonicalJson(observed.score) !== canonicalJson(stored);
 }
 
+/**
+ * A "read again" the runs could not carry out in this many days (the source lists the game but keeps failing on its
+ * protocol page) is closed as outdated with a note, so a run does not fetch the page for good. It is closed when a run
+ * sees the game; a game the source no longer lists is not fetched at all, and its card waits for the admin.
+ */
+export const REREAD_EXPIRY_DAYS = 14;
+export const REREAD_EXPIRED_MESSAGE = `Spēli neizdevās nolasīt vēlreiz ${REREAD_EXPIRY_DAYS} dienās: protokols paliek, kā ir`;
+
+type RereadProposal = Pick<StoredProposal, "gameId" | "kind" | "status" | "after">;
+
+/** When the "read again" was asked for (`after.requestedAt`, written by "Tā ir mūsu komanda"); null — not known. */
+function rereadRequestedAt(proposal: RereadProposal): number | null {
+  const at = (proposal.after as { requestedAt?: unknown } | null)?.requestedAt;
+  return typeof at === "number" ? at : null;
+}
+
+/** An open "read again" older than REREAD_EXPIRY_DAYS. */
+export function isRereadExpired(proposal: RereadProposal, now: number): boolean {
+  const at = rereadRequestedAt(proposal);
+  return proposal.kind === "reread" && proposal.status === "open" && at !== null && now - at > REREAD_EXPIRY_DAYS * MS_PER_DAY;
+}
+
+/**
+ * An open, not expired "read again" of the game: "Tā ir mūsu komanda" moved one of its sides from an opponent to our
+ * entry, so its protocol is read in the next run whatever its age (the rule above would skip a game older than 14 days).
+ */
+export function hasOpenReread(gameId: number, proposals: readonly RereadProposal[], now: number): boolean {
+  return proposals.some((proposal) => proposal.gameId === gameId && proposal.kind === "reread" && proposal.status === "open" && !isRereadExpired(proposal, now));
+}
+
 /** Source content of a row whose person (or side) the admin has to name; written into the question. */
 export type RowContent = {
   rowKind: "event" | "lineup" | "staff"; role: "main" | "second"; side: Side | null; name: string | null;

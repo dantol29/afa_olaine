@@ -14,20 +14,25 @@ const players = [
 ];
 const FOOTBALL = 10;
 const FUTSAL = 20;
+const CURRENT_SEASON = 1;
+const OLD_SEASON = 0;
 const rosters = [
-  { playerId: 1, teamId: 100, sportId: FOOTBALL },
-  { playerId: 2, teamId: 100, sportId: FOOTBALL },
-  { playerId: 4, teamId: 200, sportId: FUTSAL },
+  { playerId: 1, teamId: 100, sportId: FOOTBALL, seasonId: CURRENT_SEASON, hasLeft: false },
+  { playerId: 2, teamId: 100, sportId: FOOTBALL, seasonId: OLD_SEASON, hasLeft: false },
+  { playerId: 4, teamId: 200, sportId: FUTSAL, seasonId: OLD_SEASON, hasLeft: false },
 ];
+const CURRENT = new Set([CURRENT_SEASON]);
 
-const ids = (filters: Record<string, string>) => filterPlayerList(players, rosters, parsePlayerListFilters(filters)).map((player) => player.id);
+const ids = (filters: Record<string, string>) => filterPlayerList(players, rosters, parsePlayerListFilters(filters), CURRENT).map((player) => player.id);
 
 test("no filters: everyone, namesakes marked whatever the word order and case", () => {
-  assert.deepEqual(filterPlayerList(players, rosters, ALL).map((player) => [player.id, player.hasNamesake]), [[1, true], [2, true], [3, false], [4, false]]);
+  assert.deepEqual(filterPlayerList(players, rosters, ALL, CURRENT).map((player) => [player.id, player.hasNamesake]), [[1, true], [2, true], [3, false], [4, false]]);
 });
 
-test("'bez komandas' finds the player never put in any roster", () => {
-  assert.deepEqual(ids({ bez: "1" }), [3]);
+test("'bez komandas' finds the active player in no team of a current season; the status filter narrows it", () => {
+  // 3 is external (no team on purpose); 2 is former; 4 played only in an old season but is active.
+  assert.deepEqual(ids({ bez: "1" }), [4]);
+  assert.deepEqual(ids({ bez: "1", statuss: "former" }), []);
 });
 
 test("status, shown / hidden, sport and team narrow the list; unknown values mean all", () => {
