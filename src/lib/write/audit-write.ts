@@ -39,6 +39,9 @@ export type WriteContext = WriteActor & {
 /** Pages built ahead of time from club data, reset after every write besides the public data tag. */
 export const PAGES_AFTER_WRITE = ["/", "/feed.xml", "/sitemap.xml"] as const;
 
+/** Layouts reset after a sync run or an answer of the Ielāde screens (the public layout and the admin lists the sync fills). */
+export const RUN_RESET_LAYOUTS = ["/", "/admin/ielade", "/admin/cempionati", "/admin/speles", "/admin/speletaji"] as const;
+
 /** Service marks that change without being news: their updates are not logged (creation and deletion are). */
 const UNLOGGED_COLUMNS = new Map<SQLiteTable, readonly string[]>([[gameSources, ["last_seen_at"]]]);
 

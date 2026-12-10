@@ -187,7 +187,9 @@ links to other folders, and otherwise refuses. It needs only Node, so it can als
 
 *Checked* (`crontab -l`): every 6 hours at :15 the LFF fixture sync (`POST /api/cron/sync-fixtures` with
 `CRON_SECRET`) runs for each site, logging to `~/cron-sync.log` (FK) and `~/cron-sync_afa_olaine.log` (AFA). The
-top-scorer sync is not scheduled.
+top-scorer sync is not scheduled. The address takes `POST` only, with `Authorization: Bearer $CRON_SECRET`, and answers at
+once: 202 (run started), 409 (a run is going), 503 (database busy). The old `?secret=` form still works but is deprecated;
+remove it from the code once the cron line uses the Authorization header.
 
 ## Database changes
 

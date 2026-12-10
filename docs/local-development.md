@@ -65,16 +65,28 @@ npm run local:snapshot -- restore full-demo
   node scripts/local/run.mjs node node_modules/@olaine/database/migrate.mjs
   ```
 
-## LFF sync
+## Sync
 
-- From the admin: **Līgu avoti** → "Ielādēt spēles" / "Sinhronizēt vārtu guvējus".
-- As the production cron does, while `local:dev` is running:
+- From the admin: **Ielāde** → "Palaist ielādi tagad" (the whole run); "Pārbaudīt tagad" checks one connection, on **Ielāde → Pārbaude** and in the connection's card of its entry under **Čempionāti**.
+- As the production cron does (`POST /api/cron/sync-fixtures`, answers 202 with the run number; 409 while a run is going, 503 when the database is busy), while `local:dev` is running:
 
   ```bash
   npm run local:sync
   ```
 
-The sync only reads `https://lff.lv` pages.
+- Over saved pages instead of the network, on a copy of a database, printing counts only (the run is made twice; the
+  second must change nothing). The folder with the saved pages is private and not in this repository:
+
+  ```bash
+  AFA_SAMPLES_DIR=<samples folder> npm run sync:samples -- --scratch <empty folder> [--from <database file>]
+  ```
+
+  The script writes only to `sync-samples.db` in the scratch folder; `--from` is copied there and never changed (a
+  scratch folder that is, or holds, the `--from` file is refused, also through symlinks). Without `AFA_SAMPLES_DIR` it
+  skips. It prints counts only and shortens the pipeline's own error logs to a first line and a code; still, keep its
+  output private, as other tools' stderr may contain source data.
+
+The sync only reads pages of `lff.lv` and of the hosts of the Viola links.
 
 ## Email
 

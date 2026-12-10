@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 
-import { createHttpFetcher, createMapFetcher, POLITE_DELAY_MS, REDIRECT_TEXT, TOO_LARGE_TEXT } from "@/lib/sync/fetch";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { createHttpFetcher, createMapFetcher, createSamplesFetcher, POLITE_DELAY_MS, REDIRECT_TEXT, TOO_LARGE_TEXT } from "@/lib/sync/fetch";
 
 // The network fetcher without the network: a stand-in `fetch` records what is asked, and a stand-in sleep records the
 // pauses, so the rules (no Next cache, one retry, a pause between requests) are checked without waiting.
@@ -77,5 +81,41 @@ describe("createMapFetcher", () => {
     assert.deepEqual(await fetcher({ url: "c", expect: "html" }), { ok: false, error: "HTTP 503" });
     assert.deepEqual(await fetcher({ url: "d", expect: "html" }), { ok: false, error: "HTTP 404" });
     assert.deepEqual(fetcher.requests, ["a", "b", "c", "d"]);
+  });
+});
+
+describe("createSamplesFetcher", () => {
+  // The folder is built from the invented test pages under the names the real saved pages have.
+  const pages = path.resolve(import.meta.dirname, "../../../test/fixtures/sync");
+  const dir = mkdtempSync(path.join(tmpdir(), "samples-"));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["lff", "lff-games", "viola", "viola-all/games"]) mkdirSync(path.join(dir, folder), { recursive: true });
+  copyFileSync(path.join(pages, "lff/team-roster.html"), path.join(dir, "lff/some_team.html"));
+  copyFileSync(path.join(pages, "lff/protocol-full.html"), path.join(dir, "lff-games/slug-23536946.html"));
+  copyFileSync(path.join(pages, "viola/calendar-full.json"), path.join(dir, "viola-all/calendar_season7.json"));
+  writeFileSync(path.join(dir, "viola-all/games/130.html"), "<html>game</html>");
+  const fetcher = createSamplesFetcher(dir);
+  const calendar = (season: number) => `https://viola.example/rmodel.php?action=mytable&name=calendar&state=${encodeURIComponent(JSON.stringify({ filter: { Season: season } }))}`;
+
+  test("a team page is found by its team number and club number, whatever its file name and the host", async () => {
+    assert.deepEqual(fetcher.catalog, { teams: [{ cid: "5001", clubId: "1001" }], violaSeasons: ["7"] });
+    const found = await fetcher({ url: "https://lff.lv/klubi/anything-1001/?cid=5001", expect: "html" });
+    assert.equal(found.ok && found.body.includes("stats_playerslist_5001__1001_"), true);
+    assert.deepEqual(await fetcher({ url: "https://lff.lv/klubi/anything-1002/?cid=5001", expect: "html" }), { ok: false, error: "HTTP 404" });
+    assert.deepEqual(await fetcher({ url: "https://lff.lv/klubi/anything-1001/?cid=5001&pg=2", expect: "html" }), { ok: false, error: "HTTP 404" });
+  });
+
+  test("a protocol is found by the number at the end of the game's address", async () => {
+    const found = await fetcher({ url: "https://lff.lv/speles/home-away-23536946/", expect: "html" });
+    assert.equal(found.ok, true);
+    assert.deepEqual(await fetcher({ url: "https://lff.lv/speles/home-away-1/", expect: "html" }), { ok: false, error: "HTTP 404" });
+  });
+
+  test("Viola: the calendar by the season in the request, a game page by its number", async () => {
+    assert.equal((await fetcher({ url: calendar(7), expect: "json" })).ok, true);
+    assert.deepEqual(await fetcher({ url: calendar(8), expect: "json" }), { ok: false, error: "HTTP 404" });
+    assert.deepEqual(await fetcher({ url: "https://viola.example/kalendars/130/", expect: "html" }), { ok: true, body: "<html>game</html>" });
+    assert.deepEqual(await fetcher({ url: "https://viola.example/kalendars/131/", expect: "html" }), { ok: false, error: "HTTP 404" });
+    assert.equal(fetcher.requests.length, 9);
   });
 });

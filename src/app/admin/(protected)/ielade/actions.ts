@@ -7,7 +7,7 @@ import type { ActionOutcome } from "@/lib/admin-sync/outcome";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { createRunDeps } from "@/lib/sync/run/server-deps";
-import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
+import { PAGES_AFTER_WRITE, RUN_RESET_LAYOUTS } from "@/lib/write/audit-write";
 
 // The Ielāde screens' actions: start a whole run or the check of one connection, answer or reject a proposal, save a
 // batch of answers. Thin: parse the input, call the sync's functions, turn the result into a message. The public
@@ -15,11 +15,7 @@ import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
 function resetPaths() {
   for (const path of PAGES_AFTER_WRITE) revalidatePath(path);
-  revalidatePath("/", "layout");
-  revalidatePath("/admin/ielade", "layout");
-  revalidatePath("/admin/cempionati", "layout");
-  revalidatePath("/admin/speles", "layout");
-  revalidatePath("/admin/speletaji", "layout");
+  for (const layout of RUN_RESET_LAYOUTS) revalidatePath(layout, "layout");
 }
 
 /** After a committed answer, inside the request of the action: the tag expires at once (`updateTag`: Server Actions only). */
