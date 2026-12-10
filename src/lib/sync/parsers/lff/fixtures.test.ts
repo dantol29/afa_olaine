@@ -204,7 +204,7 @@ describe("parseLffFixtures on a paged games tab", () => {
 
   test("a paging block makes the result partial, so a missing game on page 1 is never taken as vanished", () => {
     assert.equal(result.kind, "partial");
-    assert.deepEqual((result as { unread: unknown }).unread, [{ code: "unknownRow", at: { part: "fixtures", index: 2 }, detail: "more pages: 2" }]);
+    assert.deepEqual((result as { unread: unknown }).unread, [{ code: "morePages", at: { part: "fixtures", index: 2 }, detail: "more pages: 2" }]);
     assert.equal(dataOf(result).fixtures.length, 2);
   });
 
@@ -248,7 +248,7 @@ describe("parseLffFixtures on paging blocks that are hard to read", () => {
     const result = parseLffFixtures(pagingOf('<div class="paging"><div class="links"><span class="selectedPage">1</span> <a href="#">2</a></div></div>'), TEAM, TEAM_PAGE_URL);
     assert.equal(result.kind, "partial");
     assert.deepEqual(dataOf(result).otherPages, []);
-    assert.deepEqual((result as { unread: unknown }).unread, [{ code: "unknownRow", at: { part: "fixtures", index: 2 }, detail: "more pages: 1" }]);
+    assert.deepEqual((result as { unread: unknown }).unread, [{ code: "morePages", at: { part: "fixtures", index: 2 }, detail: "more pages: 1" }]);
   });
 
   test("the current page is not listed among the other pages", () => {

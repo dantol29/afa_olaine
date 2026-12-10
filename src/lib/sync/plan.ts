@@ -156,7 +156,10 @@ export function planRun(reads: readonly ConnectionRead[], snapshot: SyncSnapshot
   }
 
   for (const roster of rosters) roster.proposals = uniqueDrafts(roster.proposals);
-  return { games, rosters: rosters.sort((a, b) => a.entryId - b.entryId || a.sourceId - b.sourceId), identity: uniqueDrafts(identity), sweep, logos: logoWrites };
+  return {
+    games, rosters: rosters.sort((a, b) => a.entryId - b.entryId || a.sourceId - b.sourceId), identity: uniqueDrafts(identity), sweep, logos: logoWrites,
+    groups, states: context.states,
+  };
 }
 
 export { planGroup };

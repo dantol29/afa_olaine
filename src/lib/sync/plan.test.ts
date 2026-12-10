@@ -103,7 +103,9 @@ describe("planRun: reads that failed or were partial", () => {
 
   test("an empty list is a read error: no change, no «missing», nothing swept", () => {
     const plan = planRun([{ sourceId: BLACK.sourceId, state: "error", error: "lapa 1: emptyListUnconfirmed" }], known, IN_WINDOW);
-    assert.deepEqual(plan, { games: [], rosters: [], identity: [], sweep: [], logos: [] });
+    const { states, ...decisions } = plan;
+    assert.deepEqual(decisions, { games: [], rosters: [], identity: [], sweep: [], logos: [], groups: [] });
+    assert.deepEqual(states.get(BLACK.sourceId), { state: "error" });
   });
 
   test("a game disappears only from a list read whole; a partial (paged) list confirms nothing and removes nothing", () => {

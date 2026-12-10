@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import { createHttpFetcher, createMapFetcher, POLITE_DELAY_MS, REDIRECT_TEXT, TOO_LARGE_TEXT } from "@/lib/sync/fetch";
+
+// The network fetcher without the network: a stand-in `fetch` records what is asked, and a stand-in sleep records the
+// pauses, so the rules (no Next cache, one retry, a pause between requests) are checked without waiting.
+
+type Call = { url: string; init: RequestInit };
+
+function fakeNetwork(answers: (Response | Error)[], maxBytes?: number) {
+  const calls: Call[] = [];
+  const sleeps: number[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    const answer = answers.shift() ?? new Response("ok");
+    if (answer instanceof Error) throw answer;
+    return answer;
+  }) as unknown as typeof fetch;
+  const fetcher = createHttpFetcher({ fetchImpl, maxBytes, sleep: async (ms) => { sleeps.push(ms); } });
+  return { fetcher, calls, sleeps };
+}
+
+describe("createHttpFetcher", () => {
+  test("asks without Next's data cache and returns the body", async () => {
+    const { fetcher, calls } = fakeNetwork([new Response("<html></html>")]);
+    assert.deepEqual(await fetcher({ url: "https://lff.lv/a", expect: "html" }), { ok: true, body: "<html></html>" });
+    assert.equal(calls[0].init.cache, "no-store");
+    assert.ok(calls[0].init.signal instanceof AbortSignal, "a timeout");
+  });
+
+  test("one retry after a server error or a network error, none after a client error", async () => {
+    const server = fakeNetwork([new Response("", { status: 503 }), new Response("second")]);
+    assert.deepEqual(await server.fetcher({ url: "https://lff.lv/a", expect: "html" }), { ok: true, body: "second" });
+    assert.equal(server.calls.length, 2);
+    const network = fakeNetwork([new TypeError("reset"), new TypeError("reset")]);
+    assert.deepEqual(await network.fetcher({ url: "https://lff.lv/a", expect: "html" }), { ok: false, error: "tīkla kļūda: TypeError" });
+    assert.equal(network.calls.length, 2);
+    const missing = fakeNetwork([new Response("", { status: 404 })]);
+    assert.deepEqual(await missing.fetcher({ url: "https://lff.lv/a", expect: "html" }), { ok: false, error: "HTTP 404" });
+    assert.equal(missing.calls.length, 1);
+  });
+
+  test("a redirect is not followed: the reader checked only the address it asked for", async () => {
+    const { fetcher, calls } = fakeNetwork([new Response(null, { status: 302, headers: { Location: "https://example.com/" } })]);
+    assert.deepEqual(await fetcher({ url: "https://lff.lv/a", expect: "html" }), { ok: false, error: `${REDIRECT_TEXT}: HTTP 302` });
+    assert.equal(calls[0].init.redirect, "manual");
+    assert.equal(calls.length, 1, "not retried");
+  });
+
+  test("a page over the size limit is refused, by its declared length or while it streams", async () => {
+    const declared = fakeNetwork([new Response("x".repeat(10), { headers: { "Content-Length": "1000" } })], 100);
+    assert.deepEqual(await declared.fetcher({ url: "https://lff.lv/a", expect: "html" }), { ok: false, error: TOO_LARGE_TEXT });
+    const chunk = new TextEncoder().encode("y".repeat(60));
+    const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(chunk); controller.enqueue(chunk); controller.close(); } });
+    const streamed = fakeNetwork([new Response(stream)], 100);
+    assert.deepEqual(await streamed.fetcher({ url: "https://lff.lv/a", expect: "html" }), { ok: false, error: TOO_LARGE_TEXT });
+    assert.equal(streamed.calls.length, 1, "not retried");
+    const fits = fakeNetwork([new Response("ā".repeat(40))], 100);
+    assert.deepEqual(await fits.fetcher({ url: "https://lff.lv/a", expect: "html" }), { ok: true, body: "ā".repeat(40) });
+  });
+
+  test("requests go one at a time with a pause between them", async () => {
+    const { fetcher, calls, sleeps } = fakeNetwork([]);
+    await Promise.all([fetcher({ url: "https://lff.lv/1", expect: "html" }), fetcher({ url: "https://lff.lv/2", expect: "html" })]);
+    assert.deepEqual(calls.map((call) => call.url), ["https://lff.lv/1", "https://lff.lv/2"]);
+    assert.equal(sleeps.length, 1);
+    assert.ok(sleeps[0] > 0 && sleeps[0] <= POLITE_DELAY_MS);
+  });
+});
+
+describe("createMapFetcher", () => {
+  test("serves pages, errors and statuses, and records every request", async () => {
+    const fetcher = createMapFetcher({ a: "body", b: new Error("cut"), c: { status: 503 } });
+    assert.deepEqual(await fetcher({ url: "a", expect: "html" }), { ok: true, body: "body" });
+    assert.deepEqual(await fetcher({ url: "b", expect: "html" }), { ok: false, error: "tīkla kļūda: cut" });
+    assert.deepEqual(await fetcher({ url: "c", expect: "html" }), { ok: false, error: "HTTP 503" });
+    assert.deepEqual(await fetcher({ url: "d", expect: "html" }), { ok: false, error: "HTTP 404" });
+    assert.deepEqual(fetcher.requests, ["a", "b", "c", "d"]);
+  });
+});

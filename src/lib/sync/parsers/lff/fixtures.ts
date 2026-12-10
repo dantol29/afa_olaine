@@ -211,7 +211,7 @@ export function parseLffFixtures(
     }
     const { otherPages, pageCount } = readPaging($, tab as Cheerio<AnyNode>, pageUrl, page.cid);
     const morePages = Math.max(otherPages.length, pageCount - 1);
-    if (morePages > 0) unread.push({ code: "unknownRow", at: { part: "fixtures", index: rows.length }, detail: `more pages: ${morePages}` });
+    if (morePages > 0) unread.push({ code: "morePages", at: { part: "fixtures", index: rows.length }, detail: `more pages: ${morePages}` });
     const data: LffFixturesPage = {
       cid: page.cid,
       clubId: expect.clubId,

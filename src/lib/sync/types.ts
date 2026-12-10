@@ -312,6 +312,9 @@ export type RunPlan = {
   identity: ProposalDraft[];
   sweep: { sourceId: number; scopes: SweepScope[] }[];
   logos: LogoWrite[];
+  /** The groups the game decisions were made from (by `groupKey`), and how the plan took each connection's read. */
+  groups: GameGroup[];
+  states: ReadonlyMap<number, ReadState>;
 };
 
 export type { PersonCandidate };

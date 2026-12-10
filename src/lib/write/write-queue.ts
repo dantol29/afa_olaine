@@ -66,3 +66,19 @@ export function isBusyError(error: unknown): boolean {
   }
   return false;
 }
+
+/** The wait before the one retry of a write refused with SQLITE_BUSY by another process. */
+export const BUSY_RETRY_MS = 200;
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** One retry after BUSY_RETRY_MS when another process holds the database; anything else is thrown as it is. */
+export async function withBusyRetry<Result>(work: () => Promise<Result>): Promise<Result> {
+  try {
+    return await work();
+  } catch (error) {
+    if (!isBusyError(error)) throw error;
+    await pause(BUSY_RETRY_MS);
+    return work();
+  }
+}

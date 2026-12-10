@@ -26,3 +26,11 @@ that answer, not a page.
   `calendar-empty-unconfirmed.json` (empty but no total), `calendar-odd-rows.json` (repeated, short, undated and
   clubless rows, a wrong total), `calendar-other-season.json` (a row that names season 8; the real answer has no such
   field, so the check only fires if the site adds one), `calendar-unknown-shape.json` (other field names).
+
+## Pipeline pages (`test/sync-pages.ts`)
+
+The pipeline tests (`src/lib/sync/pipeline*.test.ts`) build their LFF pages with `test/sync-pages.ts` instead of
+keeping a file per case: a team page (roster tab, games tab, paging block) and a protocol page (header, referees,
+game feed) with the same markup as the files here. Each scenario changes one value (a time, a score, an author of a
+goal, a missing game) of the same invented pages of two of our entries, Black and Orange (stage 5003, clubs 1003 and
+1004, as in `test/sync-builders.ts`), whose shared game has one `data-id` in both lists.

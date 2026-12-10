@@ -19,7 +19,9 @@ export type RowRef = { part: ParsePart; index: number };
 export type UnreadCode =
   | "rowWithoutDate" | "rowWithoutClubs" | "unknownEventClass" | "unreadableMinute"
   | "unreadableScore" | "unknownResultMark" | "unreadableBirthDate" | "unknownRow"
-  | "unknownLineupMark" | "unknownSeparator";
+  | "unknownLineupMark" | "unknownSeparator"
+  /** A paged games list: this page holds only part of the list (detail "more pages: N"). */
+  | "morePages";
 /** Not understood, data is lost. `detail` is technical (class, selector, count) and never holds a person's name. */
 export type Unread = { code: UnreadCode; at: RowRef; detail: string };
 

@@ -28,7 +28,7 @@ export function statusFromMarks(marks: readonly string[]): ObservedGame["status"
   return [...statuses][0]!;
 }
 
-// The parser's own wording for a mark it did not understand and for a paged list; recognised here, not changed there.
+// The parser's own wording for a mark it did not understand, and the page count it writes with the `morePages` code.
 const MARK_DETAIL = /^mark of \d+ characters$/;
 const MORE_PAGES_DETAIL = /^more pages: (\d+)$/;
 
@@ -39,7 +39,7 @@ function isKnownMarkUnread(unread: Unread, fixtures: readonly LffFixture[]): boo
 }
 
 function morePagesOf(unread: Unread): number | null {
-  if (unread.code !== "unknownRow" || unread.at.part !== "fixtures") return null;
+  if (unread.code !== "morePages" || unread.at.part !== "fixtures") return null;
   const match = unread.detail.match(MORE_PAGES_DETAIL);
   return match ? Number(match[1]) : null;
 }

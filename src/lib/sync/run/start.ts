@@ -1,11 +1,15 @@
 import "server-only";
 
+import { eq } from "drizzle-orm";
 import { after } from "next/server";
+
+import { sources } from "@/db/schema";
 
 import type { RunDeps } from "@/lib/sync/run/deps";
 import { readRunMailFacts } from "@/lib/sync/run/history";
 import { buildRunMail, deliverRunMail, type MailOutcome } from "@/lib/sync/run/mail";
 import { finishRun, type RunHandle, RunExpiredError, type RunSummary, startRun } from "@/lib/sync/run/runs";
+import { withBusyRetry } from "@/lib/write/write-queue";
 
 // Starting a run: take the lock, answer at once, and carry on in `after()` of Next, which keeps the process working
 // after the response and runs the cache reset ordered inside the callback when the callback ends. The work itself
@@ -22,7 +26,10 @@ export type RunWorkOutcome = { changedData: boolean };
  */
 export type RunWork = (run: RunHandle, scope: RunScope, deps: RunDeps) => Promise<RunWorkOutcome>;
 
-export type StartSyncRunResult = { runId: number } | { refused: "running"; since: number } | { refused: "busy" };
+export type StartSyncRunResult =
+  | { runId: number } | { refused: "running"; since: number } | { refused: "busy" }
+  /** «Pārbaudīt tagad» of a connection that is turned off or gone: nothing to run. */
+  | { refused: "disabled" };
 
 /** Runs a callback after the response; replaced in tests, which have no request. */
 export type Schedule = (callback: () => Promise<void>) => void;
@@ -38,7 +45,8 @@ export async function completeRun(
   const facts = await readRunMailFacts(deps.db, run.runId);
   const mail = await deliverRunMail(deps, run, buildRunMail({ startedAt: run.startedAt, facts, labels }));
   await deps.checkpoint("beforeFinish");
-  return { summary: await finishRun(deps, run), mail };
+  // The letter is not sent twice: only the closing write is retried when another process holds the database.
+  return { summary: await withBusyRetry(() => finishRun(deps, run)), mail };
 }
 
 function failureText(error: unknown): string {
@@ -59,7 +67,7 @@ export async function continueRun(run: RunHandle, scope: RunScope, deps: RunDeps
     console.error("Sync run failed", { runId: run.runId, error });
     if (!(error instanceof RunExpiredError)) {
       try {
-        await finishRun(deps, run, { errorText: failureText(error) });
+        await withBusyRetry(() => finishRun(deps, run, { errorText: failureText(error) }));
       } catch (closeError) {
         console.error("Sync run could not be closed", { runId: run.runId, error: closeError });
       }
@@ -75,7 +83,8 @@ export async function continueRun(run: RunHandle, scope: RunScope, deps: RunDeps
 
 /**
  * Takes the lock and hands the work to `schedule` (Next's `after`), so the caller answers at once with the run
- * number. A refusal says why: another run is going (since when) or the database is busy with another process.
+ * number. A refusal says why: another run is going (since when), the database is busy with another process, or the
+ * one connection asked for is turned off.
  */
 export async function startSyncRun(
   scope: RunScope,
@@ -83,6 +92,10 @@ export async function startSyncRun(
   work: RunWork,
   schedule: Schedule = (callback) => after(callback),
 ): Promise<StartSyncRunResult> {
+  if (scope.kind === "source") {
+    const [source] = await deps.db.select({ isEnabled: sources.isEnabled }).from(sources).where(eq(sources.id, scope.sourceId)).limit(1);
+    if (!source?.isEnabled) return { refused: "disabled" };
+  }
   const run = await startRun(deps);
   if ("refused" in run) return run;
   schedule(() => continueRun(run, scope, deps, work));
