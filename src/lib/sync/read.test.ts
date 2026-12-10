@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { createMapFetcher } from "@/lib/sync/fetch";
-import { MAX_LIST_PAGES, readConnection, readConnectionList } from "@/lib/sync/read";
+import { MAX_LIST_PAGES, OUTSIDE_SOURCE_CODE, readConnection, readConnectionList } from "@/lib/sync/read";
+import type { RequestMeasure } from "@/lib/sync/run/deps";
 import { isAllowedUrl, parseViolaTournamentLink, readableLink } from "@/lib/sync/registry";
 import { connection } from "../../../test/sync-builders";
 import { BLACK_TEAM_URL, CID, CLUBS } from "../../../test/sync-database";
@@ -115,5 +116,31 @@ describe("a Viola connection", () => {
     const ok = await readConnectionList(viola, createMapFetcher({ [fetcher.requests[0]]: answer }));
     assert.equal(ok.state, "read");
     assert.ok(ok.state === "read" && ok.games.length > 0 && ok.teams.length > 0 && ok.roster === null);
+  });
+});
+
+describe("purposes of the requests", () => {
+  test("named where each page is asked for; an address outside the source is logged as refused", async () => {
+    const measures: RequestMeasure[] = [];
+    const observe = (measure: RequestMeasure) => measures.push(measure);
+    const lff = createMapFetcher({
+      [BLACK_TEAM_URL]: page([game, { ...second, protocol: "https://example.com/speles/game-9002/" }], { page: 1, pages: 2 }),
+      [lffListPageUrl(CLUBS.black, CID, 2)]: page([{ ...second, id: "9003", date: "2026-06-13", protocol: null }], { page: 2, pages: 2 }),
+    });
+    await readConnection(black, lff, { wantsProtocol: () => true }, observe);
+    assert.deepEqual(measures.map(({ purpose, outcome, errorCode }) => [purpose, outcome, errorCode]), [
+      ["list", "ok", null], ["list_page", "ok", null], ["protocol", "http_error", null], ["protocol", "refused", OUTSIDE_SOURCE_CODE],
+    ]);
+
+    measures.length = 0;
+    const viola = connection({ type: "viola", links: { tournament: "https://viola.example.lv/kalendars/?season=9" } });
+    const violaFetcher = createMapFetcher({});
+    await readConnectionList(viola, violaFetcher, observe);
+    assert.deepEqual(measures.map((measure) => measure.purpose), ["viola_list"]);
+    const answer = readSyncFixture("viola/calendar-full.json");
+    measures.length = 0;
+    await readConnection(viola, createMapFetcher({ [violaFetcher.requests[0]]: answer }), { wantsProtocol: (row) => row.protocolUrl !== null }, observe);
+    assert.equal(measures[0].purpose, "viola_list");
+    assert.ok(measures.length > 1 && measures.slice(1).every((measure) => measure.purpose === "viola_game"));
   });
 });

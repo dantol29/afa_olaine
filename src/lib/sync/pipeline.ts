@@ -7,6 +7,7 @@ import { groupObservations } from "@/lib/sync/group";
 import { buildRunContext, planGroup, planRun } from "@/lib/sync/plan";
 import { readConnectionList, readProtocols } from "@/lib/sync/read";
 import type { RunDeps } from "@/lib/sync/run/deps";
+import { createRequestLog, type RequestLog } from "@/lib/sync/run/requests";
 import {
   beginSourceRun, finishSourceRun, RunExpiredError, type RunHandle, type SourceRunHandle, type SourceRunStatus,
 } from "@/lib/sync/run/runs";
@@ -33,6 +34,9 @@ import { BUSY_RETRY_MS, isBusyError, withBusyRetry } from "@/lib/write/write-que
 //      run that lost its right to write stops at once.
 //   5. The sweep of unconfirmed open questions, only where the read was whole; then every connection row is closed
 //      and the run completed (letter, totals). The starter resets the public caches once, after the work.
+// Every request to a source is measured for the request log (run/requests.ts): kept in memory while a connection is
+// read, written after its list and after its protocol pages, and the last rows with the 90-day clean-up just before
+// the run is completed (while it may still write). The log never fails the run and never counts as changed data.
 
 export { BUSY_RETRY_MS };
 export const BUSY_TEXT = "datubāze aizņemta";
@@ -51,7 +55,7 @@ type Tally = {
 };
 
 type RunState = {
-  run: RunHandle; deps: RunDeps;
+  run: RunHandle; deps: RunDeps; requests: RequestLog;
   tallies: Map<number, Tally>;
   reads: ConnectionRead[];
   createdGameIds: Set<number>;
@@ -260,7 +264,7 @@ export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: Ru
   const all = await readConnections(deps.db, scope.kind === "source" ? [scope.sourceId] : undefined);
   const inRun = all.filter((conn) => conn.enabled).sort((a, b) => a.sourceId - b.sourceId);
   const state: RunState = {
-    run, deps, tallies: new Map(), reads: [], createdGameIds: new Set(),
+    run, deps, requests: createRequestLog(deps, run), tallies: new Map(), reads: [], createdGameIds: new Set(),
     skippedLists: new Set(), skippedRosters: new Set(), noSweep: new Set(), changedData: false,
   };
 
@@ -279,7 +283,8 @@ export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: Ru
     const tally: Tally = { conn, row, status: "success", errorText: null, notes: new Set(), added: 0, changed: 0, proposals: 0 };
     state.tallies.set(conn.sourceId, tally);
     await deps.checkpoint(`read:${conn.sourceId}`);
-    const read = await readConnectionList(conn, deps.fetcher);
+    const read = await readConnectionList(conn, deps.fetcher, state.requests.observerFor(conn.sourceId));
+    await state.requests.flush();
     state.reads.push(read);
     if (read.state === "error") {
       tally.status = "error";
@@ -300,7 +305,10 @@ export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: Ru
       const urls = wanted.get(read.sourceId);
       if (read.state !== "read" || !urls) continue;
       const conn = state.tallies.get(read.sourceId)!.conn;
-      state.reads[index] = await readProtocols(conn, read, deps.fetcher, (game) => game.protocolUrl !== null && urls.has(game.protocolUrl));
+      state.reads[index] = await readProtocols(
+        conn, read, deps.fetcher, (game) => game.protocolUrl !== null && urls.has(game.protocolUrl), state.requests.observerFor(conn.sourceId),
+      );
+      await state.requests.flush();
     }
 
     // 3. The plan.
@@ -376,6 +384,8 @@ export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: Ru
     }
   }
   for (const { sourceId, error } of unstarted) await recordUnstarted(state, sourceId, error);
+  await state.requests.flush();
+  await state.requests.prune();
   await completeRun(deps, run, labelsOf(snapshot, state.tallies));
   return { changedData: state.changedData };
 };

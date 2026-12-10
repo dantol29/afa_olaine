@@ -122,7 +122,7 @@ describe("first run on new games", () => {
     for (const row of rows.filter((candidate) => ["game_sources", "game_events", "game_referees"].includes(candidate.tableName))) {
       assert.ok(JSON.parse(row.afterJson ?? row.beforeJson!).game_id > 0, `${row.tableName} carries game_id`);
     }
-    assert.ok(!rows.some((row) => ["sync_runs", "sync_proposals"].includes(row.tableName)), "service tables are not logged");
+    assert.ok(!rows.some((row) => ["sync_runs", "sync_proposals", "sync_requests"].includes(row.tableName)), "service tables are not logged");
   });
 });
 

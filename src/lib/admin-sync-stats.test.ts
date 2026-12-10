@@ -31,7 +31,7 @@ describe("sync statistics", () => {
     for (const connection of stats.connections) {
       assert.deepEqual([connection.lastSuccessAt, connection.failedInARow, connection.openQuestions], [null, 0, 0]);
     }
-    assert.deepEqual(stats.week, { runs: 0, added: 0, changed: 0, errorRuns: 0, partialRuns: 0, longestMs: null, questionsCreated: 0, questionsClosed: 0 });
+    assert.deepEqual(stats.week, { runs: 0, added: 0, changed: 0, errorRuns: 0, partialRuns: 0, longestMs: null, questionsCreated: 0, questionsClosed: 0, requests: 0 });
   });
 
   test("after a real run: counts of the run, its questions and the connections", async () => {
@@ -64,6 +64,9 @@ describe("sync statistics", () => {
     assert.ok(opened > 0);
     assert.equal(stats.week.questionsCreated, opened);
     assert.equal(stats.week.questionsClosed, 0);
+    // The map fetcher reports every page it serves: two team pages and the protocol.
+    assert.equal(stats.week.requests, (await db.select().from(schema.syncRequests)).length);
+    assert.equal(stats.week.requests, 3);
     const black = stats.connections.find((connection) => connection.id === sync.sources.black)!;
     assert.ok(black.lastSuccessAt !== null && black.failedInARow === 0);
     assert.ok(black.openQuestions > 0);
@@ -75,6 +78,10 @@ describe("sync statistics", () => {
     await db.insert(schema.syncRuns).values({ ...base, status: "error", startedAt: now - 8 * DAY_MS, errorText: "old" });
     const before = (await loadSyncStats(now)).week;
     assert.equal(before.runs, 1, "the old row is not in the week");
+    const [run] = await db.select().from(schema.syncRuns);
+    const request = { runId: run.id, purpose: "list" as const, host: "lff.lv", path: "/x/", outcome: "ok" as const, durationMs: 1, createdAt: now };
+    await db.insert(schema.syncRequests).values([{ ...request, startedAt: now - 8 * DAY_MS }, { ...request, startedAt: now - 1000 }]);
+    assert.equal((await loadSyncStats(now)).week.requests, before.requests + 1, "a request older than the week is not counted");
     const successAt = now - 2000;
     await db.insert(schema.syncRuns).values({ sourceId: sync.sources.orange, status: "success", startedAt: successAt, finishedAt: successAt + 1, createdAt: now });
     await db.insert(schema.syncRuns).values([

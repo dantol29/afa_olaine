@@ -24,7 +24,7 @@ export function SyncStatsPanel({ stats }: { stats: SyncStats }) {
       <h3 className="mb-2 mt-4 text-sm font-semibold text-club-navy">Pēdējās {STATS_DAYS} dienas</h3>
       {week.runs === 0 ? <p className="text-slate-400">Ielāžu vēl nav bijis.</p> : (
         <p className="text-slate-600">
-          Ielādes: {week.runs} · pievienotas spēles: {week.added} · mainītas spēles: {week.changed}
+          Ielādes: {week.runs} · pieprasījumi avotiem: {week.requests} · pievienotas spēles: {week.added} · mainītas spēles: {week.changed}
           {" "}· jautājumi izveidoti: {week.questionsCreated}, aizvērti: {week.questionsClosed}
           {" "}· ilgākā ielāde: {longestText(week.longestMs)}
           {" "}· ar kļūdu: <span className={week.errorRuns > 0 ? "font-semibold text-club-red" : undefined}>{week.errorRuns}</span>, daļēji: {week.partialRuns}

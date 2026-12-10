@@ -3,15 +3,15 @@ import "server-only";
 import { type SQLiteTable, SQLiteTransaction } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
-import { adminLoginLimits, syncProposals, syncRuns } from "@/db/schema";
+import { adminLoginLimits, syncProposals, syncRequests, syncRuns } from "@/db/schema";
 import { type Executor, tableName } from "@/lib/write/table-keys";
 import { enqueueWrite } from "@/lib/write/write-queue";
 
-// Service tables: the sync's runs and proposals and the login limits. They describe how the site works, not club
-// data, so they are written without the audit log. This module and audit-write.ts are the only places that write to
+// Service tables: the sync's runs, proposals and request log, and the login limits. They describe how the site works,
+// not club data, so they are written without the audit log. This module and audit-write.ts are the only places that write to
 // the database (write-scanner.test.ts). audit_log itself is written only by audit-write.ts.
 
-export const SERVICE_TABLES = [syncRuns, syncProposals, adminLoginLimits] as const;
+export const SERVICE_TABLES = [syncRuns, syncProposals, syncRequests, adminLoginLimits] as const;
 export type ServiceTable = (typeof SERVICE_TABLES)[number];
 
 export function isServiceTable(table: SQLiteTable): table is ServiceTable {

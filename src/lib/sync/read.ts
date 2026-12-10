@@ -1,7 +1,8 @@
 // Reading one connection from its source: the games list (every page of a paged list), the roster (LFF), and the
 // protocol pages of the games the run needs. Network only, no database: which protocols are needed is decided by the
 // caller from the snapshot (`wantsProtocol`). A list page that fails makes the whole connection unread; a protocol page
-// that fails only leaves that game's protocol unread.
+// that fails only leaves that game's protocol unread. Every request is named by its purpose here and, when the caller
+// passes an observer, measured for the request log (an address refused before any request is logged as refused).
 import { isAllowedUrl, parseViolaTournamentLink, readableLink } from "@/lib/sync/registry";
 import { lffProtocolRead, lffRosterRead, normalizeLffFixture, readLffList } from "@/lib/sync/normalize/lff";
 import { normalizeViolaRow, readViolaList, violaProtocolRead, violaTeams } from "@/lib/sync/normalize/viola";
@@ -12,7 +13,7 @@ import { parseLffRoster } from "@/lib/sync/parsers/lff/roster";
 import type { ListParseResult } from "@/lib/sync/parsers/result";
 import { parseViolaCalendar, violaCalendarPath } from "@/lib/sync/parsers/viola/calendar";
 import { parseViolaGame } from "@/lib/sync/parsers/viola/game";
-import type { Fetcher } from "@/lib/sync/run/deps";
+import type { Fetcher, RequestErrorCode, RequestObserver, RequestPurpose } from "@/lib/sync/run/deps";
 import type { Connection, ConnectionRead, ObservedGame, ProtocolRead } from "@/lib/sync/types";
 
 /** More list pages than this is not a team's season: the connection is not read rather than walked page by page. */
@@ -21,23 +22,33 @@ export const MAX_LIST_PAGES = 20;
 type ReadOk = Extract<ConnectionRead, { state: "read" }>;
 type ReadError = Extract<ConnectionRead, { state: "error" }>;
 
+export const OUTSIDE_SOURCE_CODE: RequestErrorCode = "outside_source";
+
 const errorRead = (conn: Connection, error: string): ReadError => ({ sourceId: conn.sourceId, state: "error", error });
 
+/** How pages are asked for: the fetcher and, for the request log, an observer of every request. */
+type Reader = { fetcher: Fetcher; observe?: RequestObserver };
+
 /** The list of one connection with every protocol still "skipped". */
-export async function readConnectionList(conn: Connection, fetcher: Fetcher): Promise<ReadOk | ReadError> {
+export async function readConnectionList(conn: Connection, fetcher: Fetcher, observe?: RequestObserver): Promise<ReadOk | ReadError> {
   const link = readableLink(conn);
   if (link === null) return errorRead(conn, "nav derīgas saites");
-  return conn.type === "lff" ? readLffConnection(conn, link, fetcher) : readViolaConnection(conn, link, fetcher);
+  const reader = { fetcher, observe };
+  return conn.type === "lff" ? readLffConnection(conn, link, reader) : readViolaConnection(conn, link, reader);
 }
 
-async function fetchPage(conn: Connection, fetcher: Fetcher, url: string, expect: "html" | "json") {
-  if (!isAllowedUrl(conn, url)) return { ok: false as const, error: "adrese ārpus avota" };
-  return fetcher({ url, expect });
+async function fetchPage(conn: Connection, reader: Reader, url: string, expect: "html" | "json", purpose: RequestPurpose) {
+  if (!isAllowedUrl(conn, url)) {
+    reader.observe?.({ url, purpose, outcome: "refused", httpStatus: null, durationMs: 0, responseBytes: null, errorCode: OUTSIDE_SOURCE_CODE });
+    return { ok: false as const, error: "adrese ārpus avota" };
+  }
+  return reader.fetcher({ url, expect, purpose, ...(reader.observe ? { observe: reader.observe } : {}) });
 }
 
-async function readLffConnection(conn: Connection, link: string, fetcher: Fetcher): Promise<ReadOk | ReadError> {
+async function readLffConnection(conn: Connection, link: string, reader: Reader): Promise<ReadOk | ReadError> {
   const expect = parseLffTeamLink(link)!;
-  const first = await fetchPage(conn, fetcher, link, "html");
+  // The roster is read from this same page: there is no request of its own for it.
+  const first = await fetchPage(conn, reader, link, "html", "list");
   if (!first.ok) return errorRead(conn, `lapa 1 nav nolasīta: ${first.error}`);
   const firstPage = parseLffFixtures(first.body, expect, link);
   // Every other page of a paged list, in order; any one not read makes the whole list unread.
@@ -45,7 +56,7 @@ async function readLffConnection(conn: Connection, link: string, fetcher: Fetche
   const otherPages = firstPage.kind === "ok" || firstPage.kind === "partial" ? firstPage.data.otherPages : [];
   if (otherPages.length + 1 > MAX_LIST_PAGES) return errorRead(conn, `par daudz lapu: ${otherPages.length + 1}`);
   for (const [index, url] of otherPages.entries()) {
-    const page = await fetchPage(conn, fetcher, url, "html");
+    const page = await fetchPage(conn, reader, url, "html", "list_page");
     if (!page.ok) return errorRead(conn, `lapa ${index + 2} nav nolasīta: ${page.error}`);
     others.push(parseLffFixtures(page.body, expect, url));
   }
@@ -61,9 +72,9 @@ async function readLffConnection(conn: Connection, link: string, fetcher: Fetche
   };
 }
 
-async function readViolaConnection(conn: Connection, link: string, fetcher: Fetcher): Promise<ReadOk | ReadError> {
+async function readViolaConnection(conn: Connection, link: string, reader: Reader): Promise<ReadOk | ReadError> {
   const { origin, seasonId } = parseViolaTournamentLink(link)!;
-  const answer = await fetchPage(conn, fetcher, `${origin}${violaCalendarPath(seasonId)}`, "json");
+  const answer = await fetchPage(conn, reader, `${origin}${violaCalendarPath(seasonId)}`, "json", "viola_list");
   if (!answer.ok) return errorRead(conn, `saraksts nav nolasīts: ${answer.error}`);
   const list = readViolaList(parseViolaCalendar(answer.body, { seasonId }));
   if (list.kind === "error") return errorRead(conn, list.error);
@@ -73,9 +84,9 @@ async function readViolaConnection(conn: Connection, link: string, fetcher: Fetc
   };
 }
 
-async function readProtocol(conn: Connection, game: ObservedGame, fetcher: Fetcher): Promise<ProtocolRead> {
+async function readProtocol(conn: Connection, game: ObservedGame, reader: Reader): Promise<ProtocolRead> {
   if (game.protocolUrl === null) return { kind: "skipped" };
-  const page = await fetchPage(conn, fetcher, game.protocolUrl, "html");
+  const page = await fetchPage(conn, reader, game.protocolUrl, "html", conn.type === "lff" ? "protocol" : "viola_game");
   if (!page.ok) return { kind: "unread", reason: page.error };
   if (conn.type === "lff") {
     const { cid } = parseLffTeamLink(readableLink(conn)!)!;
@@ -91,16 +102,21 @@ async function readProtocol(conn: Connection, game: ObservedGame, fetcher: Fetch
  * Reads the protocol pages of the games `wantsProtocol` picks, one after another. A game whose page fails gets an
  * unread protocol; the list itself stays read.
  */
-export async function readProtocols(conn: Connection, read: ReadOk, fetcher: Fetcher, wantsProtocol: (game: ObservedGame) => boolean): Promise<ReadOk> {
+export async function readProtocols(
+  conn: Connection, read: ReadOk, fetcher: Fetcher, wantsProtocol: (game: ObservedGame) => boolean, observe?: RequestObserver,
+): Promise<ReadOk> {
   const games: ObservedGame[] = [];
+  const reader = { fetcher, observe };
   for (const game of read.games) {
-    games.push(wantsProtocol(game) ? { ...game, protocol: await readProtocol(conn, game, fetcher) } : game);
+    games.push(wantsProtocol(game) ? { ...game, protocol: await readProtocol(conn, game, reader) } : game);
   }
   return { ...read, games };
 }
 
 /** The whole read of one connection: the list, then the protocols the caller wants. */
-export async function readConnection(conn: Connection, fetcher: Fetcher, scope: { wantsProtocol: (game: ObservedGame) => boolean }): Promise<ConnectionRead> {
-  const read = await readConnectionList(conn, fetcher);
-  return read.state === "read" ? readProtocols(conn, read, fetcher, scope.wantsProtocol) : read;
+export async function readConnection(
+  conn: Connection, fetcher: Fetcher, scope: { wantsProtocol: (game: ObservedGame) => boolean }, observe?: RequestObserver,
+): Promise<ConnectionRead> {
+  const read = await readConnectionList(conn, fetcher, observe);
+  return read.state === "read" ? readProtocols(conn, read, fetcher, scope.wantsProtocol, observe) : read;
 }

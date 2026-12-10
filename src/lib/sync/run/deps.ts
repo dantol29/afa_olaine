@@ -1,10 +1,27 @@
+import type { SYNC_REQUEST_ERROR_CODES, SYNC_REQUEST_OUTCOMES, SYNC_REQUEST_PURPOSES } from "@/db/schema";
 import type { Executor } from "@/lib/write/table-keys";
 
 // What a run needs from the outside, passed in so tests (a map of invented pages, a fake clock, a pause at a
 // checkpoint, a recording mailer) and the real server use the same code. Nothing here reads the global database,
 // the real clock or the network by itself.
 
-export type FetchRequest = { url: string; expect: "html" | "json" };
+/** Why a page is read; chosen by the code that asks for it, never guessed from the address. */
+export type RequestPurpose = (typeof SYNC_REQUEST_PURPOSES)[number];
+export type RequestOutcome = (typeof SYNC_REQUEST_OUTCOMES)[number];
+export type RequestErrorCode = (typeof SYNC_REQUEST_ERROR_CODES)[number];
+
+/**
+ * How one HTTP request went (a retry is a request of its own). Only the address, status, timing and size: never the
+ * body, which may name players.
+ */
+export type RequestMeasure = {
+  url: string; purpose: RequestPurpose; outcome: RequestOutcome; httpStatus: number | null; durationMs: number;
+  responseBytes: number | null; errorCode: RequestErrorCode | null;
+};
+export type RequestObserver = (measure: RequestMeasure) => void;
+
+/** `observe`, when given, hears about every HTTP request made for this page. */
+export type FetchRequest = { url: string; expect: "html" | "json"; purpose: RequestPurpose; observe?: RequestObserver };
 export type FetchResult = { ok: true; body: string } | { ok: false; error: string };
 export type Fetcher = (request: FetchRequest) => Promise<FetchResult>;
 

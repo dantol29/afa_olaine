@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { loadHtml, trailingIdFromPath } from "@/lib/sync/parsers/html";
 import { readLffPageCid } from "@/lib/sync/parsers/lff/team-page";
-import type { Fetcher, FetchRequest, FetchResult } from "@/lib/sync/run/deps";
+import type { Fetcher, FetchRequest, FetchResult, RequestErrorCode, RequestMeasure } from "@/lib/sync/run/deps";
 
 export type { Fetcher, FetchRequest, FetchResult };
 
@@ -23,14 +23,27 @@ const RETRIES = 1;
 const MIN_SERVER_ERROR = 500;
 const MIN_REDIRECT = 300;
 const MAX_REDIRECT = 399;
+const OK_STATUS = 200;
+const NOT_FOUND_STATUS = 404;
+/** Error codes of the request log: a fixed short list, never the text of an exception. */
+export const TIMEOUT_CODE: RequestErrorCode = "timeout";
+export const NETWORK_CODE: RequestErrorCode = "network";
 
-class PageTooLargeError extends Error {}
+class PageTooLargeError extends Error {
+  /** `bytes`: what was actually received before refusing; null when refused by the declared length, unread. */
+  constructor(readonly bytes: number | null) {
+    super("page too large");
+  }
+}
 
-/** The body as text, refused once it passes `limit` bytes (the declared length is checked first, then the stream). */
-async function readLimited(response: Response, limit: number): Promise<string> {
+/**
+ * The body as text and its size in bytes, refused once it passes `limit` bytes: by the declared length before anything
+ * is read, else while it streams (then the bytes received so far are what the log records).
+ */
+async function readLimited(response: Response, limit: number): Promise<{ text: string; bytes: number }> {
   const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > limit) throw new PageTooLargeError();
-  if (!response.body) return "";
+  if (Number.isFinite(declared) && declared > limit) throw new PageTooLargeError(null);
+  if (!response.body) return { text: "", bytes: 0 };
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -40,11 +53,21 @@ async function readLimited(response: Response, limit: number): Promise<string> {
     size += value.byteLength;
     if (size > limit) {
       await reader.cancel();
-      throw new PageTooLargeError();
+      throw new PageTooLargeError(size);
     }
     chunks.push(value);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return { text: new TextDecoder().decode(Buffer.concat(chunks)), bytes: size };
+}
+
+type MeasureParts = Pick<RequestMeasure, "outcome"> & Partial<Pick<RequestMeasure, "httpStatus" | "responseBytes" | "errorCode" | "durationMs">>;
+
+/** Tells the request's observer how it went (nothing when it has none). */
+function report(request: FetchRequest, parts: MeasureParts) {
+  request.observe?.({
+    url: request.url, purpose: request.purpose, outcome: parts.outcome, httpStatus: parts.httpStatus ?? null,
+    durationMs: parts.durationMs ?? 0, responseBytes: parts.responseBytes ?? null, errorCode: parts.errorCode ?? null,
+  });
 }
 
 type HttpFetcherOptions = {
@@ -70,6 +93,10 @@ export function createHttpFetcher(options: HttpFetcherOptions = {}): Fetcher {
       if (wait > 0) await sleep(wait);
     }
     lastStart = Date.now();
+    // Timed from here, after the polite pause: the time the source took, on a clock that does not jump.
+    const started = performance.now();
+    const elapsed = () => Math.round(performance.now() - started);
+    let httpStatus: number | null = null;
     try {
       const response = await fetchImpl(request.url, {
         cache: "no-store",
@@ -77,15 +104,28 @@ export function createHttpFetcher(options: HttpFetcherOptions = {}): Fetcher {
         signal: AbortSignal.timeout(timeoutMs),
         headers: { Accept: request.expect === "json" ? "application/json" : "text/html" },
       });
+      // An opaque redirect has status 0: no status to record.
+      httpStatus = response.status > 0 ? response.status : null;
       if (response.type === "opaqueredirect" || (response.status >= MIN_REDIRECT && response.status <= MAX_REDIRECT)) {
+        report(request, { outcome: "redirect", httpStatus, durationMs: elapsed() });
         return { ok: false, error: `${REDIRECT_TEXT}: HTTP ${response.status}` };
       }
-      if (!response.ok) return { ok: false, error: `HTTP ${response.status}`, retry: response.status >= MIN_SERVER_ERROR };
-      return { ok: true, body: await readLimited(response, maxBytes) };
+      if (!response.ok) {
+        report(request, { outcome: "http_error", httpStatus, durationMs: elapsed() });
+        return { ok: false, error: `HTTP ${response.status}`, retry: response.status >= MIN_SERVER_ERROR };
+      }
+      const { text, bytes } = await readLimited(response, maxBytes);
+      report(request, { outcome: "ok", httpStatus, durationMs: elapsed(), responseBytes: bytes });
+      return { ok: true, body: text };
     } catch (error) {
-      if (error instanceof PageTooLargeError) return { ok: false, error: TOO_LARGE_TEXT };
+      if (error instanceof PageTooLargeError) {
+        report(request, { outcome: "too_large", httpStatus, durationMs: elapsed(), responseBytes: error.bytes });
+        return { ok: false, error: TOO_LARGE_TEXT };
+      }
       const name = error instanceof Error ? error.name : "Error";
-      return { ok: false, error: name === "TimeoutError" ? "taimauts" : `tīkla kļūda: ${name}`, retry: true };
+      const timeout = name === "TimeoutError";
+      report(request, { outcome: "network_error", httpStatus, durationMs: elapsed(), errorCode: timeout ? TIMEOUT_CODE : NETWORK_CODE });
+      return { ok: false, error: timeout ? "taimauts" : `tīkla kļūda: ${name}`, retry: true };
     }
   }
 
@@ -103,15 +143,33 @@ export function createHttpFetcher(options: HttpFetcherOptions = {}): Fetcher {
 /** A page of the map fetcher: its text, an error (a failed request), or an HTTP status. */
 export type MapPage = string | Error | { status: number };
 
-/** Serves pages from a map by address (tests); an address not in the map is "HTTP 404". Records every request. */
+/** A served page as the request log sees it: no time spent, the body's size in bytes. */
+const servedPage = (request: FetchRequest, body: string) =>
+  report(request, { outcome: "ok", httpStatus: OK_STATUS, responseBytes: Buffer.byteLength(body) });
+const missingPage = (request: FetchRequest) => report(request, { outcome: "http_error", httpStatus: NOT_FOUND_STATUS });
+
+/**
+ * Serves pages from a map by address (tests); an address not in the map is "HTTP 404". Records every request, and tells
+ * the request's observer about it as one request that took no time.
+ */
 export function createMapFetcher(pages: Record<string, MapPage>): Fetcher & { requests: string[] } {
   const requests: string[] = [];
   const fetcher = async (request: FetchRequest): Promise<FetchResult> => {
     requests.push(request.url);
     const page = pages[request.url];
-    if (page === undefined) return { ok: false, error: "HTTP 404" };
-    if (page instanceof Error) return { ok: false, error: `tīkla kļūda: ${page.message}` };
-    if (typeof page === "object") return { ok: false, error: `HTTP ${page.status}` };
+    if (page === undefined) {
+      missingPage(request);
+      return { ok: false, error: "HTTP 404" };
+    }
+    if (page instanceof Error) {
+      report(request, { outcome: "network_error", errorCode: NETWORK_CODE });
+      return { ok: false, error: `tīkla kļūda: ${page.message}` };
+    }
+    if (typeof page === "object") {
+      report(request, { outcome: "http_error", httpStatus: page.status });
+      return { ok: false, error: `HTTP ${page.status}` };
+    }
+    servedPage(request, page);
     return { ok: true, body: page };
   };
   return Object.assign(fetcher, { requests });
@@ -157,7 +215,8 @@ export type SamplesCatalog = { catalog: { teams: { cid: string; clubId: string }
  * folder holds `lff/` (team pages, found by the team number and the club number inside them; protocols there too),
  * `lff-games/` (protocols), `viola/` and `viola-all/` (`calendar_season<N>.json`, `games/<id>.html`). A protocol is found
  * by the number its file name ends with, which is the number at the end of the game's address. The host of an address
- * is not looked at; a page that is not in the folder, and every further page of a paged list, is "HTTP 404".
+ * is not looked at; a page that is not in the folder, and every further page of a paged list, is "HTTP 404". Like the
+ * map fetcher, it tells the request's observer about every request (no time spent), so a local run fills the log.
  */
 export function createSamplesFetcher(dir: string): Fetcher & SamplesCatalog & { requests: string[] } {
   const teamPages = new Map<string, string>();
@@ -219,7 +278,13 @@ export function createSamplesFetcher(dir: string): Fetcher & SamplesCatalog & { 
   const fetcher = async (request: FetchRequest): Promise<FetchResult> => {
     requests.push(request.url);
     const file = find(request.url);
-    return file === undefined ? { ok: false, error: "HTTP 404" } : { ok: true, body: readFileSync(file, "utf8") };
+    if (file === undefined) {
+      missingPage(request);
+      return { ok: false, error: "HTTP 404" };
+    }
+    const body = readFileSync(file, "utf8");
+    servedPage(request, body);
+    return { ok: true, body };
   };
   const catalog = {
     teams: [...teamPages.keys()].map((key) => { const [cid, clubId] = key.split("|"); return { cid, clubId }; }),
