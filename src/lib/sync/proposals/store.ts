@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, ne } from "drizzle-orm";
 
 import { entryRosters, syncProposals } from "@/db/schema";
 import { canonicalJson, sweepScopeOf } from "@/lib/sync/keys";
@@ -19,7 +19,7 @@ import type { Executor } from "@/lib/write/table-keys";
 
 export type ProposalRow = typeof syncProposals.$inferSelect;
 export type StoredAnswer = { personId: number | null; side: Side | null };
-export type UpsertOutcome = "created" | "refreshed" | "skippedRejected";
+export type UpsertOutcome = "created" | "refreshed" | "skippedRejected" | "skippedResolved";
 
 const parseJson = (text: string | null): unknown => (text === null ? null : JSON.parse(text));
 const jsonOf = (value: unknown): string | null => (value === null || value === undefined ? null : canonicalJson(value));
@@ -46,11 +46,24 @@ const sameSubject = (ref: ProposalRef) =>
   and(eq(syncProposals.sourceId, ref.sourceId), eq(syncProposals.subjectKey, ref.subjectKey), eq(syncProposals.kind, ref.kind));
 
 /**
+ * What a rejection is about. A disagreement's "after" also lists the other connections' values (the choices); the
+ * admin rejected this connection's own value, so only that decides whether it is asked again.
+ */
+function rejectionKey(kind: ProposalKind, afterJson: string | null): string | null {
+  if (kind !== "sources_disagree" || afterJson === null) return afterJson;
+  return jsonOf((JSON.parse(afterJson) as { value?: unknown }).value);
+}
+
+/**
  * Stores one draft whose key is final (a new game's key already rendered). Open with the same connection, key and kind:
  * message, before and after are replaced (earlier values are not kept) and `last_seen_at` moves. Rejected with the same
- * canonical `after`: nothing is created. Otherwise a new open row.
+ * canonical `after`: nothing is created. `resolvedSince` (the start of the run): one answered or closed since then is
+ * not asked again either, because the draft was made before that answer and the next run decides on fresh data.
+ * Otherwise a new open row.
  */
-export async function upsertProposal(service: ServiceWriter, executor: Executor, draft: ProposalDraft, now: number): Promise<UpsertOutcome> {
+export async function upsertProposal(
+  service: ServiceWriter, executor: Executor, draft: ProposalDraft, now: number, resolvedSince?: number,
+): Promise<UpsertOutcome> {
   if (draft.subjectKey === "") throw new Error(`A ${draft.kind} proposal without a key cannot be stored.`);
   const ref: ProposalRef = { sourceId: draft.sourceId, subjectKey: draft.subjectKey, kind: draft.kind };
   const values = { message: draft.message, beforeJson: jsonOf(draft.before), afterJson: jsonOf(draft.after) };
@@ -62,7 +75,13 @@ export async function upsertProposal(service: ServiceWriter, executor: Executor,
   }
   const rejected = await executor.select({ afterJson: syncProposals.afterJson }).from(syncProposals)
     .where(and(sameSubject(ref), eq(syncProposals.status, "rejected")));
-  if (rejected.some((row) => row.afterJson === values.afterJson)) return "skippedRejected";
+  const rejectedAs = rejectionKey(draft.kind, values.afterJson);
+  if (rejected.some((row) => rejectionKey(draft.kind, row.afterJson) === rejectedAs)) return "skippedRejected";
+  if (resolvedSince !== undefined) {
+    const [resolved] = await executor.select({ id: syncProposals.id }).from(syncProposals)
+      .where(and(sameSubject(ref), ne(syncProposals.status, "open"), gte(syncProposals.resolvedAt, resolvedSince))).limit(1);
+    if (resolved) return "skippedResolved";
+  }
   await service.insert(syncProposals).values({
     sourceId: draft.sourceId, gameId: draft.gameId, kind: draft.kind, subjectKey: draft.subjectKey, ...values,
     status: "open", lastSeenAt: now, createdAt: now,

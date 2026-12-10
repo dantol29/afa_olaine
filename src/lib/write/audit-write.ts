@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq, sql } from "drizzle-orm";
+import { eq, getTableColumns, sql } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
@@ -65,7 +65,7 @@ const PROTOCOL_PARTS: { [Part in keyof ProtocolTables]: ProtocolTables[Part] } =
   events: PROTOCOL_TABLES[0], lineups: PROTOCOL_TABLES[1], staff: PROTOCOL_TABLES[2], referees: PROTOCOL_TABLES[3],
 };
 
-function createWriter(tx: Executor, actor: WriteActor) {
+function createBaseWriter(tx: Executor, actor: WriteActor) {
   const service = serviceWriter(tx);
   const actorSourceId = actor.actor === "sync" ? actor.sourceId : null;
 
@@ -159,6 +159,19 @@ function createWriter(tx: Executor, actor: WriteActor) {
     return created;
   }
 
+  /**
+   * Records that this writer's actor set these columns (property names) to the value they hold now, without changing
+   * the row: an `update` row whose "was" and "becomes" are equal. For a value the admin typed into a row the sync
+   * created, so that only that column counts as set by the admin (the sync's rules read who set a column last).
+   */
+  async function recordSet<T extends SQLiteTable>(table: T, key: RowKey<T>, columns: readonly (keyof T["$inferSelect"] & string)[]) {
+    requireLoggedTable(table);
+    const row = await read(table, key) as Record<string, unknown>;
+    const definitions = getTableColumns(table) as Record<string, { name: string }>;
+    const values = Object.fromEntries(columns.map((column) => [definitions[column].name, row[column]]));
+    await log(table, recordKey(table, key), "update", values, values);
+  }
+
   return {
     /** The open transaction, for reads that must see this write's own changes. */
     tx,
@@ -168,12 +181,25 @@ function createWriter(tx: Executor, actor: WriteActor) {
     update,
     remove,
     replaceProtocol,
+    recordSet,
     /** Re-reads the basis of the decision inside this transaction; throws BasisChangedError on a difference. */
     checkBasis: <T extends SQLiteTable>(basis: WriteBasis<T>) => checkBasis(tx, basis),
   };
 }
 
-export type AuditWriter = ReturnType<typeof createWriter>;
+type BaseWriter = ReturnType<typeof createBaseWriter>;
+
+export type AuditWriter = BaseWriter & {
+  /**
+   * The same transaction written as another actor: an answer to a sync question, given by the admin, writes the club
+   * data as the sync of its connection, and only what the admin typed in (a new player, cancelling a game) as the admin.
+   */
+  as: (other: WriteActor) => AuditWriter;
+};
+
+function createWriter(tx: Executor, actor: WriteActor): AuditWriter {
+  return { ...createBaseWriter(tx, actor), as: (other) => createWriter(tx, other) };
+}
 
 /**
  * Runs `work` in one transaction with the writer of `context`'s actor, after the earlier writes of the same database

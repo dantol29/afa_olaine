@@ -27,6 +27,13 @@ const WRITE_PATTERNS: { name: string; pattern: RegExp }[] = [
   },
 ];
 
+// Writing as another actor (`writer.as({...})`) or recording a value as set by the actor (`recordSet`) is how an
+// answered proposal writes as the admin and the connection's sync in one transaction. Anywhere else it would let code
+// sign its writes with someone else's name, so only the answers module may use them. A drizzle `.as("alias")` takes a
+// string and is not matched.
+const ACTOR_SWITCHERS = ["lib/sync/proposals/answer.ts"];
+const ACTOR_PATTERN = /\.\s*(?:as\s*\(\s*\{|recordSet\s*\()/;
+
 /** Comments are prose and may name a write; `//` right after ':' (a URL in a string) is kept. */
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
@@ -39,7 +46,8 @@ function scanSource(file: string, source: string): Finding[] {
   if (ALLOWED_WRITERS.includes(file)) return [];
   const code = stripComments(source);
   const findings: Finding[] = [];
-  for (const { name, pattern } of WRITE_PATTERNS) {
+  const patterns = ACTOR_SWITCHERS.includes(file) ? WRITE_PATTERNS : [...WRITE_PATTERNS, { name: "actor switch", pattern: ACTOR_PATTERN }];
+  for (const { name, pattern } of patterns) {
     for (const match of code.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))) {
       findings.push({ file, line: code.slice(0, match.index).split("\n").length, kind: name });
     }
@@ -91,6 +99,12 @@ describe("write scanner", () => {
     assert.deepEqual(kinds("db.run(sql`CREATE TABLE IF NOT EXISTS t (k TEXT)`)"), ["raw statement", "mutating SQL"]);
     assert.deepEqual(kinds("const q = `INSERT OR REPLACE INTO t VALUES (1)`;"), ["mutating SQL"]);
     assert.deepEqual(kinds(`const url = "https://example.com"; await db.select().from(games);`), []);
+  });
+
+  test("writing as another actor is allowed only in the answers module", () => {
+    const source = [`const admin = writer.as({ actor: "admin" });`, `await writer.recordSet(games, { id }, ["startTime"]);`, "const total = sql`count(*)`.as(\"total\");"].join("\n");
+    assert.deepEqual(scanSource("lib/sync/apply.ts", source).map((finding) => [finding.line, finding.kind]), [[1, "actor switch"], [2, "actor switch"]]);
+    assert.deepEqual(scanSource(ACTOR_SWITCHERS[0], source), []);
   });
 
   test(`no database write outside ${ALLOWED_WRITERS.join(" and ")}${STRICT_SCAN ? "" : " beyond the known baseline"}`, () => {

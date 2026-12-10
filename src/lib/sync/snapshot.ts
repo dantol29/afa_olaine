@@ -107,7 +107,8 @@ export async function readStoredProtocol(executor: Executor, gameId: number): Pr
   return { events, lineups, staff: staffRows, referees };
 }
 
-async function readKnownGame(executor: Executor, row: typeof games.$inferSelect): Promise<KnownGame> {
+/** One game as the plan sees it: row, links, protocol, what the journal says about it, the basis of a write. */
+export async function readKnownGame(executor: Executor, row: typeof games.$inferSelect): Promise<KnownGame> {
   const links = await executor.select({ sourceId: gameSources.sourceId, externalId: gameSources.externalId, url: gameSources.url })
     .from(gameSources).where(eq(gameSources.gameId, row.id)).orderBy(asc(gameSources.sourceId));
   const protocol = await readStoredProtocol(executor, row.id);

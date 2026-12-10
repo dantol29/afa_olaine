@@ -5,7 +5,9 @@ import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { auditLog, entries, entryRosters, games, gameSources, opponents, photos, playerAliases, players, sources, staff, venues } from "@/db/schema";
 import { bindNewGame } from "@/lib/sync/keys";
 import { closeOutdated, markSeen, sweepConnection, upsertProposal, type UpsertOutcome } from "@/lib/sync/proposals/store";
+import { isAllowedLogoUrl } from "@/lib/sync/registry";
 import type { RunDeps } from "@/lib/sync/run/deps";
+import { readConnections } from "@/lib/sync/snapshot";
 import { assertRunAlive, type RunHandle } from "@/lib/sync/run/runs";
 import type {
   GameBasis, GameDecision, GameWrite, LogoWrite, ProposalDraft, ProtocolRows, RosterDecision, SideRef, SweepScope, SyncSnapshot,
@@ -59,9 +61,9 @@ async function disabledSources(executor: Executor, sourceIds: readonly number[])
 const changedField = (field: string, expected: unknown, actual: unknown): BasisMismatch => ({ kind: "value", field, expected, actual });
 
 /** Ids a write points at, by table: each must still exist when it is written (an admin may merge or delete meanwhile). */
-type References = { entries: Set<number>; opponents: Set<number>; venues: Set<number>; players: Set<number>; staff: Set<number> };
+export type References = { entries: Set<number>; opponents: Set<number>; venues: Set<number>; players: Set<number>; staff: Set<number> };
 
-const noReferences = (): References => ({ entries: new Set(), opponents: new Set(), venues: new Set(), players: new Set(), staff: new Set() });
+export const noReferences = (): References => ({ entries: new Set(), opponents: new Set(), venues: new Set(), players: new Set(), staff: new Set() });
 
 function addId(set: Set<number>, id: number | null | undefined) {
   if (typeof id === "number") set.add(id);
@@ -90,7 +92,7 @@ function gameReferences(writes: readonly GameWrite[]): References {
 }
 
 /** One mismatch per referenced id that is gone. */
-async function missingReferences(executor: Executor, refs: References): Promise<BasisMismatch[]> {
+export async function missingReferences(executor: Executor, refs: References): Promise<BasisMismatch[]> {
   const tables = [
     ["entry", entries, entries.id, refs.entries], ["opponent", opponents, opponents.id, refs.opponents],
     ["venue", venues, venues.id, refs.venues], ["player", players, players.id, refs.players], ["staff", staff, staff.id, refs.staff],
@@ -170,7 +172,7 @@ async function checkGameBasis(executor: Executor, basis: GameBasis, writes: read
 }
 
 /** Protocol rows as insert values (the plan's rows carry no ids and no creation time). */
-function protocolValues(rows: ProtocolRows, now: number) {
+export function protocolValues(rows: ProtocolRows, now: number) {
   return {
     events: rows.events.map((row) => ({ ...row, createdAt: now })),
     lineups: rows.lineups.map((row) => ({ ...row, createdAt: now })),
@@ -186,9 +188,12 @@ async function protocolVersionOf(executor: Executor, gameId: number): Promise<nu
   return row.id;
 }
 
-async function storeDrafts(writer: AuditWriter, drafts: readonly ProposalDraft[], now: number): Promise<ProposalOutcome[]> {
+/** `resolvedSince`: the start of the run; a question the admin answered since then is not asked again by it. */
+async function storeDrafts(writer: AuditWriter, drafts: readonly ProposalDraft[], now: number, resolvedSince: number): Promise<ProposalOutcome[]> {
   const outcomes: ProposalOutcome[] = [];
-  for (const draft of await enabledDrafts(writer.tx, drafts)) outcomes.push({ sourceId: draft.sourceId, outcome: await upsertProposal(writer.service, writer.tx, draft, now) });
+  for (const draft of await enabledDrafts(writer.tx, drafts)) {
+    outcomes.push({ sourceId: draft.sourceId, outcome: await upsertProposal(writer.service, writer.tx, draft, now, resolvedSince) });
+  }
   return outcomes;
 }
 
@@ -289,7 +294,7 @@ export async function applyGameDecision(decision: GameDecision, ctx: ApplyContex
       }
       return [bound];
     });
-    const proposals = await storeDrafts(writer, drafts, now);
+    const proposals = await storeDrafts(writer, drafts, now, ctx.run.startedAt);
     await markSeen(writer.service, decision.seen, now);
     await closeOutdated(writer.service, decision.close, now);
     return {
@@ -342,7 +347,7 @@ export async function applyRosterDecision(decision: RosterDecision, ctx: Omit<Ap
         }
       }
     }
-    const proposals = await storeDrafts(writer, decision.proposals, now);
+    const proposals = await storeDrafts(writer, decision.proposals, now, ctx.run.startedAt);
     return { gameId: null, added, changed, wroteData: (await lastAuditId(tx)) !== auditBefore, proposals };
   }, ctx.deps.db));
 }
@@ -358,6 +363,9 @@ export async function applyLogo(write: LogoWrite, ctx: Omit<ApplyContext, "snaps
     const { tx } = writer;
     await assertRunAlive(tx, ctx.run, now);
     if ((await disabledSources(tx, [write.sourceId])).length > 0) return false;
+    // The plan takes only allowed addresses; checked again where the address is written.
+    const [conn] = await readConnections(tx, [write.sourceId]);
+    if (!conn || !isAllowedLogoUrl(conn, write.url)) return false;
     const [current] = await tx.select({ logoPhotoId: opponents.logoPhotoId, logoUrl: photos.url }).from(opponents)
       .leftJoin(photos, eq(photos.id, opponents.logoPhotoId)).where(eq(opponents.id, write.opponentId)).limit(1);
     if (!current || current.logoPhotoId !== write.before.logoPhotoId || (current.logoUrl ?? null) !== write.before.logoUrl) return false;
@@ -375,7 +383,7 @@ export async function applyIdentityDrafts(drafts: readonly ProposalDraft[], ctx:
     const now = ctx.deps.now();
     await assertRunAlive(tx, ctx.run, now);
     const outcomes: ProposalOutcome[] = [];
-    for (const draft of await enabledDrafts(tx, drafts)) outcomes.push({ sourceId: draft.sourceId, outcome: await upsertProposal(service, tx, draft, now) });
+    for (const draft of await enabledDrafts(tx, drafts)) outcomes.push({ sourceId: draft.sourceId, outcome: await upsertProposal(service, tx, draft, now, ctx.run.startedAt) });
     return outcomes;
   }, ctx.deps.db);
 }

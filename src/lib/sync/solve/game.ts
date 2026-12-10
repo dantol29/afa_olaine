@@ -65,7 +65,7 @@ export function currentValue(row: GameRow, field: GameField): FieldValue {
   }
 }
 
-function fieldColumns(field: GameField, value: FieldValue): Partial<GameValues> {
+export function fieldColumns(field: GameField, value: FieldValue): Partial<GameValues> {
   switch (field) {
     case "date": return { date: value as string };
     case "startTime": return { startTime: value as string };
@@ -119,13 +119,21 @@ function sourceValues(game: ObservedGame, venues: SyncSnapshot["venues"]): Sourc
   };
 }
 
-function summary(observation: Observation) {
+/**
+ * One observation as a question about a new game shows it. It also carries what an answer needs to create the game
+ * from it: the matched sides, the venue found by name, and the protocol address of the link.
+ */
+export function summary(observation: Observation, venues: SyncSnapshot["venues"]) {
   const { game } = observation;
+  const venue = matchVenue(game.venueText, venues);
   return {
     sourceId: game.sourceId, externalId: game.externalId, date: game.date, time: game.time, home: game.home.name,
     away: game.away.name, venueText: game.venueText, score: game.score, status: game.status,
+    sides: observation.sides, venueId: venue.kind === "venue" ? venue.venueId : null, protocolUrl: game.protocolUrl,
   };
 }
+
+export type ObservationSummary = ReturnType<typeof summary>;
 
 const MESSAGES: Readonly<Record<ProposalKind, string>> = {
   manual_differs: "Avotā cita vērtība nekā jūsu labojumā",
@@ -194,7 +202,8 @@ function planProtocols(group: GameGroup, observations: Observation[], snapshot: 
   return planned;
 }
 
-function questionDrafts(questions: readonly ProtocolQuestion[], sourceId: number, gameId: number | null, version: number | null, fromWrite: boolean): ProposalDraft[] {
+/** The questions of a built protocol as drafts (`fromWrite`: the version comes from the replacement written with them). */
+export function questionDrafts(questions: readonly ProtocolQuestion[], sourceId: number, gameId: number | null, version: number | null, fromWrite: boolean): ProposalDraft[] {
   return questions.map((question) => {
     const before = { version, occurrence: question.occurrence };
     const after = { content: question.content, deferred: question.deferred, candidates: question.candidates, pending: question.pending };
@@ -254,16 +263,17 @@ function decideGroup(group: GameGroup, snapshot: SyncSnapshot, now: number): Gam
   const first = group.observations[0];
   if (group.question === "sameTime") {
     const sides = sidesKeyPart(first.sides, [first.game.home.name, first.game.away.name]);
-    return questionOnly(group, "same_time", newGameKey({ ...first.game, externalId: null }, sides), null, { observations: group.observations.map(summary) });
+    return questionOnly(group, "same_time", newGameKey({ ...first.game, externalId: null }, sides), null, { observations: group.observations.map((observation) => summary(observation, snapshot.venues)) });
   }
   if (group.question === "sameGame") {
     const sides = sidesKeyPart(first.sides, [first.game.home.name, first.game.away.name]);
     const candidates = (group.candidateGameIds ?? []).map((id) => {
       const { row } = knownGameOf(snapshot, id);
-      // reversed: stored with home and away the other way round; a "yes" turns the observation before writing.
+      // reversed: stored with home and away the other way round. A "yes" only links the game; the next run finds it by
+      // the link and turns the observation before writing into it (group.ts).
       return { gameId: id, date: row.date, time: row.startTime, venueId: row.venueId, reversed: group.reversedCandidateIds?.includes(id) === true };
     });
-    return questionOnly(group, "same_game", sameGameKey(first.game, sides), { candidates }, { observations: group.observations.map(summary) });
+    return questionOnly(group, "same_game", sameGameKey(first.game, sides), { candidates }, { observations: group.observations.map((observation) => summary(observation, snapshot.venues)) });
   }
   return group.gameId === null ? planNewGame(group, snapshot) : planKnownGame(group, knownGameOf(snapshot, group.gameId), snapshot, now);
 }
@@ -286,7 +296,7 @@ function planNewGame(group: GameGroup, snapshot: SyncSnapshot): GameDecision {
   if (!observations.every((observation) => isRef(observation.sides[0]) && isRef(observation.sides[1]))) return decision;
   const values = observations.map((observation) => sourceValues(observation.game, snapshot.venues));
   const key = newGameKey(first.game, sidesText);
-  const ask = (kind: ProposalKind) => ({ ...decision, proposals: [draft(kind, { sourceId: actor, gameId: null, subjectKey: key, before: null, after: { observations: group.observations.map(summary) } })] });
+  const ask = (kind: ProposalKind) => ({ ...decision, proposals: [draft(kind, { sourceId: actor, gameId: null, subjectKey: key, before: null, after: { observations: group.observations.map((observation) => summary(observation, snapshot.venues)) } })] });
   const differs = (pick: (value: SourceValues) => unknown) => values.some((value) => !sameCanonical(pick(value), pick(values[0])));
   if (observations.some((observation) => !sameCanonical(observation.sides, sides)) || differs((value) => value.date) || differs((value) => value.startTime)
     || differs((value) => value.venueText === null ? null : value.venueId ?? `?${value.venueText}`)) return ask("new_game_variant");
@@ -347,13 +357,27 @@ function planNewGame(group: GameGroup, snapshot: SyncSnapshot): GameDecision {
   return decision;
 }
 
-function protocolDisagreement(observations: Observation[], planned: PlannedProtocol[], gameId: number | null): ProposalDraft[] {
-  const values = observations.map((observation, index) => ({ sourceId: observation.game.sourceId, value: { rows: planned[index].built.rows, deferred: planned[index].built.deferred } }));
-  return observations.map((observation, index) => draft("sources_disagree", {
+/**
+ * One "sources disagree" per connection about the protocol. `stored` (a known game): its protocol and version are the
+ * proposal's "was", so taking one connection's protocol is refused once the stored one changed meanwhile.
+ */
+function protocolDisagreement(
+  observations: Observation[], planned: PlannedProtocol[], gameId: number | null, stored?: Pick<KnownGame, "protocol" | "protocolVersion">,
+): ProposalDraft[] {
+  // The questions travel with each value: taking a connection's protocol asks them at once, so its deferred rows (kept
+  // only in questions) are not lost.
+  const values = observations.map((observation, index) => ({
+    sourceId: observation.game.sourceId,
+    value: { rows: planned[index].built.rows, deferred: planned[index].built.deferred, questions: planned[index].built.questions },
+  }));
+  // As for fields: the connection whose protocol is the stored one (taken by the admin) proposes nothing.
+  const isStored = (index: number) => stored !== undefined && canonicalProtocol(planned[index].built.rows) === canonicalProtocol(stored.protocol);
+  const before = stored === undefined ? null : { version: stored.protocolVersion, rows: stored.protocol };
+  return observations.flatMap((observation, index) => (isStored(index) ? [] : [draft("sources_disagree", {
     sourceId: observation.game.sourceId, gameId,
     ...(gameId === null ? { subjectKey: "", newGameKey: { kind: "field" as const, field: "protocol" } } : { subjectKey: gameFieldKey(gameId, "protocol") }),
-    before: null, after: { value: values[index].value, values },
-  }));
+    before, after: { value: values[index].value, values },
+  })]));
 }
 
 // ---------------------------------------------------------------------------
@@ -424,7 +448,9 @@ function planKnownGame(group: GameGroup, known: KnownGame, snapshot: SyncSnapsho
     if (given.some((entry) => !sameCanonical(entry.value, given[0].value))) {
       // Consent fields ask with every value; the others (round, attendance, extra time) just wait.
       if (consent) {
-        proposals.push(...given.map((entry) => draft("sources_disagree", {
+        // A connection whose value is already stored proposes nothing: after "take this one" the chosen connection's
+        // proposal would otherwise come back on the next run.
+        proposals.push(...given.filter((entry) => !sameCanonical(entry.value, current)).map((entry) => draft("sources_disagree", {
           sourceId: entry.sourceId, gameId: known.id, subjectKey: gameFieldKey(known.id, field), before: current, after: { value: entry.value, values: given },
         })));
       }
@@ -480,7 +506,14 @@ function planKnownProtocol(
   const whoRefs = () => protocolQuestionRefs(snapshot, known.id);
   if (!planned) return null;
   if (planned.some((plan) => plan.canonical !== planned[0].canonical)) {
-    return { writes: [], proposals: protocolDisagreement(observations, planned, known.id), close: [], seen: [...whoRefs(), ...protocolFieldRefs(snapshot, known.id, ["protocol_changed"])] };
+    // The connection whose protocol is the stored one (taken by the admin) still asks about its own rows.
+    const stored = planned.findIndex((plan) => canonicalProtocol(plan.built.rows) === canonicalProtocol(known.protocol));
+    const questions = stored < 0 ? [] : questionDrafts(planned[stored].built.questions, actor, known.id, known.protocolVersion, false);
+    const asked = new Set(questions.map((question) => question.subjectKey));
+    return {
+      writes: [], proposals: [...protocolDisagreement(observations, planned, known.id, known), ...questions], close: [],
+      seen: [...whoRefs().filter((ref) => !asked.has(ref.subjectKey)), ...protocolFieldRefs(snapshot, known.id, ["protocol_changed"])],
+    };
   }
   const { built, feedMissing } = planned[0];
   const protocolKey = gameFieldKey(known.id, "protocol");

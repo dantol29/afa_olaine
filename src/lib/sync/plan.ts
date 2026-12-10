@@ -8,6 +8,7 @@
 // a person claimed twice is a question for both rows, and every list in the plan is sorted by its key.
 import { opponentKey, ourTeamKey, venueKey } from "@/lib/sync/keys";
 import { matchVenue } from "@/lib/sync/match/venues";
+import { isAllowedLogoUrl } from "@/lib/sync/registry";
 import { groupObservations, observationsOf } from "@/lib/sync/group";
 import { draft, planGroup, uniqueDrafts } from "@/lib/sync/solve/game";
 import { matchRunRoster, planRoster } from "@/lib/sync/solve/roster";
@@ -107,7 +108,8 @@ export function planRun(reads: readonly ConnectionRead[], snapshot: SyncSnapshot
       if (game.sourceType !== "lff") continue;
       sides.forEach((side, index) => {
         const url = (index === 0 ? game.home : game.away).logoUrl;
-        if (side.kind !== "opponent" || url === null) return;
+        // An address the connection may not use is neither written nor proposed (registry.ts).
+        if (side.kind !== "opponent" || url === null || !isAllowedLogoUrl(connections.get(game.sourceId)!, url)) return;
         const entry = logos.get(side.opponentId) ?? { urls: new Set(), sourceIds: new Set() };
         entry.urls.add(url);
         entry.sourceIds.add(game.sourceId);

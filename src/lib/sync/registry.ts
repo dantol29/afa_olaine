@@ -43,6 +43,15 @@ export function isAllowedUrl(conn: Pick<Connection, "type" | "links">, url: stri
   return tournament !== null && parsed.origin === tournament.origin;
 }
 
+/**
+ * Whether an address from the source may become an opponent's logo (a `photos` row with the external address): only
+ * https on the source's own host, the same hosts the sync may fetch from. Anything else is never written, neither by
+ * the sync nor by an applied proposal.
+ */
+export function isAllowedLogoUrl(conn: Pick<Connection, "type" | "links">, url: string): boolean {
+  return url.startsWith("https://") && isAllowedUrl(conn, url);
+}
+
 /** The link the sync reads for a connection, checked; null when it is missing or not of the expected form. */
 export function readableLink(conn: Pick<Connection, "type" | "links">): string | null {
   const url = conn.links[SOURCE_LINK_NAMES[conn.type][0]];

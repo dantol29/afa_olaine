@@ -3,7 +3,8 @@
 // page instead of keeping a copy of the whole page per case.
 import { lffTeamUrl } from "./sync-builders";
 
-export type PageClub = { name: string; clubId: string; slug?: string };
+/** `logo`: the address of the club's logo in the games list (a sample LFF address when omitted). */
+export type PageClub = { name: string; clubId: string; slug?: string; logo?: string };
 export type PageGame = {
   id: string | null; date: string; time: string | null; home: PageClub; away: PageClub;
   venue?: string | null; score?: [number, number] | null; round?: string | null;
@@ -18,8 +19,9 @@ export type PageLineupRow = { number: number; name: string; captain?: boolean; g
 export type PageReport = {
   home: readonly PageLineupRow[]; away: readonly PageLineupRow[]; homeCoach?: string; awayCoach?: string; homeName?: string; awayName?: string;
 };
+/** A missed penalty carries no side in the feed: LFF finds it in the line-ups, so without them the side is unknown. */
 export type PageEvent = {
-  side: "home" | "away"; kind: "goal" | "yellow"; minute: number | null; player: PagePerson;
+  side: "home" | "away"; kind: "goal" | "yellow" | "missedPenalty"; minute: number | null; player: PagePerson;
 };
 
 const MONTHS = ["jan", "feb", "mar", "apr", "mai", "jūn", "jūl", "aug", "sep", "okt", "nov", "dec"];
@@ -43,7 +45,7 @@ const dottedDate = (iso: string) => {
 function fixtureRow(game: PageGame, cid: string): string {
   const { year, month, day } = dateParts(game.date);
   const score = game.score ?? null;
-  const club = (club: PageClub, result: number | undefined, at: 1 | 2) => `<div class="club"><div class="title"><span><a href="${clubHref(club, cid)}">${escape(club.name)}</a></span></div><div class="logo"><img alt="" src="${LOGO}" /></div><div class="result">${result === undefined ? "" : `<span class="res${at}">${result}</span>`}</div></div>`;
+  const club = (club: PageClub, result: number | undefined, at: 1 | 2) => `<div class="club"><div class="title"><span><a href="${clubHref(club, cid)}">${escape(club.name)}</a></span></div><div class="logo"><img alt="" src="${club.logo ?? LOGO}" /></div><div class="result">${result === undefined ? "" : `<span class="res${at}">${result}</span>`}</div></div>`;
   const round = game.round === undefined ? "1. kārta" : game.round;
   return `<div class="tr match "${game.id === null ? "" : ` data-id="${game.id}"`}><div><div class="date"><h4>sestdiena</h4><h5>${day}</h5><h6>${month}</h6><div class="h7">${game.time ?? ""}</div><div class="h8">${year}</div></div></div><div><div class="competition">Parauga līga 2026 1. posms${round === null ? "" : `, ${round}`}</div><div class="clubs">${club(game.home, score?.[0], 1)}${club(game.away, score?.[1], 2)}</div><div class="stadium">${escape(game.venue === undefined ? "Parauga stadions" : game.venue ?? "")}</div></div><div>${game.protocol ? `<a href="${game.protocol}">&nbsp;</a>` : ""}</div></div>`;
 }
@@ -122,6 +124,9 @@ export function lffProtocolPage(input: {
   const feed = input.events.map((event) => {
     const minute = event.minute === null ? "-" : `${event.minute}’`;
     const sideClass = event.side === "home" ? "club1event" : "club2event";
+    if (event.kind === "missedPenalty") {
+      return `<div class="tr event missed_penalty"><div class="minute"><h4 class="">${minute}</h4></div><div class="penalty_failed"><h3 class="big">Nerealizēts soda sitiens!</h3> <span><b>${personHtml(event.player)}</b></span></div><div class="background"></div></div>`;
+    }
     if (event.kind === "yellow") {
       return `<div class="tr event ${sideClass}"><div class="minute"><h4 class="">${minute}</h4></div><div class="yellow"><h3>Dzeltenā kartīte</h3> <div><div class="icon"></div><span><b>${personHtml(event.player)}</b></span></div></div><div class="background"></div></div>`;
     }
