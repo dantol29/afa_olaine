@@ -9,6 +9,8 @@ import {
   deleteOwnerAlias, insertOwnerAlias, MERGE_STALE_MESSAGE, mergeVersion, type MergePlan, moveAliasesOnMerge,
 } from "@/lib/admin-directory-write";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
+import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
+import { openProposalsReferring, outdateProposalsReferring } from "@/lib/admin-merge/proposals";
 import { parseMergeInput, parseVenueInput } from "@/lib/admin-input/directory";
 import { isSameVenue } from "@/lib/venue";
 import type { AuditWriter } from "@/lib/write/audit-write";
@@ -96,7 +98,10 @@ export async function deleteVenueAlias(aliasId: number, afterCommit: AfterCommit
   });
 }
 
-type VenueMergeRows = { merged: typeof venues.$inferSelect; target: typeof venues.$inferSelect; gameIds: number[]; eventIds: number[]; aliasIds: number[] };
+type VenueMergeRows = {
+  merged: typeof venues.$inferSelect; target: typeof venues.$inferSelect; gameIds: number[]; eventIds: number[]; aliasIds: number[];
+  proposalIds: number[];
+};
 
 async function readMergeRows(executor: Executor, venueId: number, targetId: number): Promise<VenueMergeRows> {
   if (venueId === targetId) throw new AdminInputError("Vietu nevar apvienot pašu ar sevi.");
@@ -105,7 +110,11 @@ async function readMergeRows(executor: Executor, venueId: number, targetId: numb
   const gameRows = await executor.select({ id: games.id }).from(games).where(eq(games.venueId, venueId));
   const eventRows = await executor.select({ id: events.id }).from(events).where(eq(events.venueId, venueId));
   const aliasRows = await executor.select({ id: venueAliases.id }).from(venueAliases).where(eq(venueAliases.ownerId, venueId));
-  return { merged, target, gameIds: gameRows.map((row) => row.id), eventIds: eventRows.map((row) => row.id), aliasIds: aliasRows.map((row) => row.id) };
+  const proposalIds = await openProposalsReferring(executor, { table: "venues", id: venueId });
+  return {
+    merged, target, gameIds: gameRows.map((row) => row.id), eventIds: eventRows.map((row) => row.id), aliasIds: aliasRows.map((row) => row.id),
+    proposalIds,
+  };
 }
 
 function planOf(rows: VenueMergeRows): MergePlan {
@@ -113,6 +122,7 @@ function planOf(rows: VenueMergeRows): MergePlan {
     games: rows.gameIds.length,
     events: rows.eventIds.length,
     aliases: rows.aliasIds.length,
+    proposals: rows.proposalIds.length,
     version: mergeVersion({ mergedId: rows.merged.id, targetId: rows.target.id, mergedName: rows.merged.name, ...rows }),
   };
 }
@@ -127,15 +137,21 @@ export async function planVenueMerge(venueId: number, targetId: number, executor
   }
 }
 
+/**
+ * Every row is written with the merge mark: a game's venue moved here stays the sync's to change (or stays the
+ * admin's, if the admin had set it), instead of turning into a manual value.
+ */
 async function moveVenueRows(writer: AuditWriter, rows: VenueMergeRows): Promise<void> {
-  for (const id of rows.gameIds) await writer.update(games, { id }, { venueId: rows.target.id });
-  for (const id of rows.eventIds) await writer.update(events, { id }, { venueId: rows.target.id });
-  await moveAliasesOnMerge(writer, venueAliases, rows.merged, rows.target, isSameVenue);
+  const mark = mergeMarkOf(rows.merged.id);
+  for (const id of rows.gameIds) await writer.update(games, { id }, { venueId: rows.target.id }, { mark });
+  for (const id of rows.eventIds) await writer.update(events, { id }, { venueId: rows.target.id }, { mark });
+  await moveAliasesOnMerge(writer, venueAliases, rows.merged, rows.target, isSameVenue, mark);
 }
 
 /**
- * "Apvienot": moves the merged venue's games, events and variants to the target, then deletes the merged venue, in
- * one write. Refused when anything to move changed since the admin's "Pārbaudīt".
+ * "Apvienot": moves the merged venue's games, events and variants to the target, closes the sync's open questions that
+ * name the merged venue, then deletes it, in one write. Refused when anything to move changed since the admin's
+ * "Pārbaudīt".
  */
 export async function mergeVenue(venueId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ targetId: number }>> {
   const parsed = parseMergeInput(formData);
@@ -144,7 +160,8 @@ export async function mergeVenue(venueId: number, formData: FormData, afterCommi
     const rows = await readMergeRows(writer.tx, venueId, parsed.targetId);
     if (planOf(rows).version !== parsed.version) throw new AdminInputError(MERGE_STALE_MESSAGE);
     await moveVenueRows(writer, rows);
-    await writer.remove(venues, { id: venueId });
+    await outdateProposalsReferring(writer, { table: "venues", id: venueId }, Date.now());
+    await removeMergedRecord(writer, "venues", venueId);
     return { targetId: parsed.targetId };
   });
 }

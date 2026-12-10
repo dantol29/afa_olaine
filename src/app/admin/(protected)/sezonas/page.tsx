@@ -41,7 +41,15 @@ export default async function AdminSeasonsPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <AdminLink
+                    href={`/admin/sezonas/veids/${sport.id}/jauna-sezona`}
+                    aria-label={`Jauna sezona: ${sport.name}`}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50"
+                  >
+                    Jauna sezona
+                  </AdminLink>
+                  <AdminLink
                     href={`/admin/sezonas/sezona/new?sport=${sport.id}`}
+                    aria-label={`Jauna sezona bez sastāviem: ${sport.name}`}
                     className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50"
                   >
                     + Sezona

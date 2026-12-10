@@ -94,6 +94,7 @@ describe("manual game: create, edit, delete and the journal", () => {
     assert.deepEqual([...new Set(history.map((row) => row.table))].sort(), ["game_events", "game_lineups", "games"]);
     assert.equal((await db.select().from(schema.games).where(eq(schema.games.id, id))).length, 0);
     assert.equal(await db.$count(schema.gameEvents, eq(schema.gameEvents.gameId, id)), 0);
+    assert.equal(await db.$count(schema.syncIgnoredGames), 0, "a game entered by hand is not remembered for the sync");
   });
 
   test("deleting a game that a source delivered works; the screen warns first (it has sources)", async () => {
@@ -101,8 +102,13 @@ describe("manual game: create, edit, delete and the journal", () => {
     const [source] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "lff", createdAt: Date.now() }).returning();
     await db.insert(schema.gameSources).values({ gameId: id, sourceId: source.id, externalId: "9001", lastSeenAt: Date.now(), createdAt: Date.now() });
     assert.equal((await loadGameCard(id))?.sources.length, 1, "the card and the list warn from this");
+    const mark = await journalMark();
     assert.ok("ok" in await deleteGame(id, afterCommit));
     assert.equal(await db.$count(schema.gameSources, eq(schema.gameSources.gameId, id)), 0);
+    // Its number is remembered, so the sync does not create it again; a service row, not in the journal.
+    const remembered = await db.select().from(schema.syncIgnoredGames).where(eq(schema.syncIgnoredGames.externalId, "9001"));
+    assert.deepEqual(remembered.map((row) => [row.sourceType, row.label.startsWith(`${days[2]} `)]), [["lff", true]]);
+    assert.ok(!journalSummary(await journalSince(mark)).some((line) => line.startsWith("sync_ignored_games")));
   });
 });
 

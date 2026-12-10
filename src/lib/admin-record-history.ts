@@ -5,6 +5,7 @@ import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
 import { auditLog, entries, players, sourceLinks, sources, teamRosters, teams } from "@/db/schema";
+import { MERGE_MARK_KEY } from "@/lib/write/merge-mark";
 import { partsOf, tableName } from "@/lib/write/table-keys";
 
 // The "Vēsture" tab of a card: the journal rows of one record and of its parts (a person's positions and name
@@ -80,6 +81,8 @@ export async function lastSetterOf(table: SQLiteTable, id: number, column: strin
       sql`json_type(${auditLog.afterJson}, ${`$.${column}`}) IS NOT NULL`,
       // An update row also carries unchanged owner columns: only a real change sets the field.
       sql`json_extract(${auditLog.afterJson}, ${`$.${column}`}) IS NOT json_extract(${auditLog.beforeJson}, ${`$.${column}`})`,
+      // A merge moved the value without choosing it (write/merge-mark.ts): the setter before it still counts.
+      sql`json_type(${auditLog.afterJson}, ${`$.${MERGE_MARK_KEY}`}) IS NULL`,
     ))
     .orderBy(desc(auditLog.id))
     .limit(1);

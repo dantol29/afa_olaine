@@ -8,6 +8,7 @@ import {
 } from "@/db/schema";
 import { gameWarnings } from "@/lib/admin-game-warnings";
 import { loadGameLines } from "@/lib/admin-sports-data";
+import { rosterSeasonChoices } from "@/lib/admin-roster-seasons";
 import { formatFullDate } from "@/lib/date-display";
 import {
   eventBooking, finishedCurrentChampionships, gameBooking, gamesWithoutScore, namesakes, playersWithoutTeam, staffPlayerMismatches,
@@ -52,6 +53,7 @@ const GROUP_TITLES = {
   namesakes: "Vārdabrāļi",
   staffPlayer: "„Arī spēlētājs”: vārds vai dzimšanas datums atšķiras",
   finished: "Aktuāls čempionāts bez nākamajām spēlēm",
+  draftSeason: "Ir melnraksta sezona ar sastāviem",
 } as const;
 
 function group(key: keyof typeof GROUP_TITLES, items: AttentionItem[]): AttentionGroup[] {
@@ -138,6 +140,7 @@ export async function loadAttention(now: number = Date.now()): Promise<Attention
     ...group("withoutTeam", await withoutTeamItems()),
     ...group("namesakes", await namesakeItems()),
     ...group("staffPlayer", await staffPlayerItems()),
+    ...group("draftSeason", await draftSeasonItems()),
     ...group("finished", finishedCurrentChampionships({ championships: current, entries: entryRows, games: gameRows, now }).map((championship) => ({
       key: String(championship.id),
       text: `„${championship.name}” ir atzīmēts kā aktuāls, spēles ir, bet nākamo vairs nav.`,
@@ -146,6 +149,23 @@ export async function loadAttention(now: number = Date.now()): Promise<Attention
   ];
 
   return { warnings, hints, gamesWithoutScore: scoreless, hiddenScorelessCount: allScoreless.length - scoreless.length };
+}
+
+/** A season fresher than its sport's current one that already has roster rows: made but not yet switched to. */
+async function draftSeasonItems(): Promise<AttentionItem[]> {
+  const [sportRows, seasonRows, filled] = await Promise.all([
+    db.select({ id: sports.id, name: sports.name, currentSeasonId: sports.currentSeasonId }).from(sports),
+    db.select({ id: seasons.id, sportId: seasons.sportId, name: seasons.name, sortOrder: seasons.sortOrder }).from(seasons),
+    db.selectDistinct({ seasonId: teamRosters.seasonId }).from(teamRosters).where(eq(teamRosters.hasLeft, false)),
+  ]);
+  const withRosters = new Set(filled.map((row) => row.seasonId));
+  return sportRows.flatMap((sport) => rosterSeasonChoices(seasonRows.filter((season) => season.sportId === sport.id), sport.currentSeasonId)
+    .filter((season) => season.isDraft && withRosters.has(season.id))
+    .map((season) => ({
+      key: String(season.id),
+      text: `${sport.name}: sezona „${season.name}” ir melnraksts ar sastāviem, tā vēl nav pašreizējā.`,
+      links: [{ label: "Atvērt jauno sezonu", href: `/admin/sezonas/veids/${sport.id}/jauna-sezona` }],
+    })));
 }
 
 /** Our players put in no team's roster of a current season (all rosters when no sport has a current season). Only

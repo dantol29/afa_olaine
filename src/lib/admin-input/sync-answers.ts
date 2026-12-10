@@ -89,6 +89,11 @@ export function parseSourceId(input: unknown): number | null {
   return isId(input) ? input : null;
 }
 
+/** «Atgriezt» of a remembered deleted game: the id of its sync_ignored_games row. */
+export function parseIgnoredGameId(input: unknown): number | null {
+  return isId(input) ? input : null;
+}
+
 /** What «Izveidot visus jaunos» needs to know of an open proposal (read from the database, never from the browser). */
 export type CreatableView = { id: number; kind: string; sourceId: number; after: unknown };
 

@@ -7,6 +7,7 @@ import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-conte
 import { describeClash, findGameClashes, type GameClash } from "@/lib/admin-game-clashes";
 import { oppositeSide, parseGameInput, parseQuickScore, type Side } from "@/lib/admin-input/games";
 import { isGamePlayed } from "@/lib/rules/time";
+import { rememberDeletedGame } from "@/lib/sync/ignored-games";
 import type { AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
@@ -149,13 +150,21 @@ export async function saveQuickScore(gameId: number, formData: FormData, afterCo
 }
 
 /**
- * Deletes the game with all its parts (protocol, sources, proposals), each logged. A game that a source delivered
- * comes back at the next check, so cancelling it is the better way; the screen says so before it asks.
+ * Deletes the game with all its parts (protocol, sources, proposals), each logged. A game a source delivered under a
+ * number is remembered in the same transaction, so the sync does not create it again (sync/ignored-games.ts); one
+ * linked without a number comes back at the next check. Cancelling is the better way for a game that was played; the
+ * screen says so before it asks.
  */
+export async function removeGame(writer: AuditWriter, gameId: number): Promise<void> {
+  const [existing] = await writer.tx.select({ id: games.id }).from(games).where(eq(games.id, gameId));
+  if (!existing) return;
+  await rememberDeletedGame(writer, gameId);
+  await writer.remove(games, { id: gameId });
+}
+
 export async function deleteGame(gameId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
   return saveAsAdmin([], afterCommit, async (writer: AuditWriter) => {
-    const [existing] = await writer.tx.select({ id: games.id }).from(games).where(eq(games.id, gameId));
-    if (existing) await writer.remove(games, { id: gameId });
+    await removeGame(writer, gameId);
     return null;
   });
 }

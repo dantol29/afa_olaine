@@ -10,6 +10,7 @@ import {
 import { nameKey } from "@/lib/player-import";
 import { createPreviewPlayer } from "@/lib/preview/roster-save";
 import { isForeignKeyError, missingReferences, noReferences, protocolValues, type References } from "@/lib/sync/apply";
+import { forgetLinkedNumbers, rememberedNumbersOf } from "@/lib/sync/ignored-games";
 import { canonicalJson, sameCanonical } from "@/lib/sync/keys";
 import { type ProposalRow, type StoredAnswer, toStoredProposal, upsertProposal } from "@/lib/sync/proposals/store";
 import { proposalVersion } from "@/lib/sync/proposals/version";
@@ -701,9 +702,11 @@ async function linkObservations(ctx: ApplyContext, gameId: number, observations:
       await writer.insert(gameSources, {
         gameId, sourceId: observation.sourceId, externalId: observation.externalId, url: observation.protocolUrl, lastSeenAt: ctx.now, createdAt: ctx.now,
       });
+      await forgetLinkedNumbers(ctx.sync.service, ctx.tx, [observation]);
       written += 1;
     } else if (observation.externalId !== null && link.externalId !== observation.externalId) {
       await writer.update(gameSources, { id: link.id }, { externalId: observation.externalId });
+      await forgetLinkedNumbers(ctx.sync.service, ctx.tx, [observation]);
       written += 1;
     }
   }
@@ -813,6 +816,8 @@ async function applyNewGame(ctx: ApplyContext): Promise<ApplyOutcome> {
   }
   if (choice?.kind !== "newGame") return invalid(WRONG_CHOICE);
   if (await numberTaken(ctx.tx, observations, null)) return "outdated";
+  // A number the admin deleted (sync_ignored_games) gets no new game; «Atgriezt» first.
+  if ((await rememberedNumbersOf(ctx.tx, observations)).length > 0) return "outdated";
   let observation = observations[0];
   let typed: { time?: string; venueId?: number } = {};
   if (proposal.kind === "new_game_variant") {

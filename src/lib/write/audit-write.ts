@@ -5,6 +5,8 @@ import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
 import { auditLog, games, gameSources } from "@/db/schema";
+import { unmovableColumns } from "@/lib/admin-merge/references";
+import { MERGE_MARK_KEY, type MergeMark } from "@/lib/write/merge-mark";
 import { isServiceTable, serviceWriter, type ServiceWriter } from "@/lib/write/service-write";
 import {
   diffSnapshots, type Executor, partsOf, PROTOCOL_TABLES, recordKey, type RowKey, rowKey, type Snapshot,
@@ -48,6 +50,14 @@ const UNLOGGED_COLUMNS = new Map<SQLiteTable, readonly string[]>([[gameSources, 
 /** Set on the game's `update` row when its whole protocol was replaced (the boundary of a "manual edit"). */
 export const PROTOCOL_REPLACED = { protocol: "replaced" } as const;
 
+/**
+ * Options of a single write. `mark`: the row is part of a merge (merge-mark.ts); only the admin merges, so another
+ * actor passing it is a code error. A deleted row's parts get the same mark. A marked update may change only the
+ * columns a merge moves (admin-merge/references.ts): the mark hides the row from the "who set it" rules, so a value
+ * the admin chose in a merge is written unmarked.
+ */
+export type WriteOptions = { mark?: MergeMark };
+
 export class RowNotFoundError extends Error {
   constructor(readonly table: string, readonly key: string) {
     super(`${table} ${key} does not exist.`);
@@ -78,7 +88,16 @@ function createBaseWriter(tx: Executor, actor: WriteActor) {
     }
   }
 
-  async function log(table: SQLiteTable, key: string, action: "create" | "update" | "delete", before: Snapshot | null, after: Snapshot | null) {
+  function requireMarkAllowed(options: WriteOptions | undefined) {
+    if (options?.mark !== undefined && actor.actor !== "admin") throw new Error("Only the admin's merges write rows with the merge mark.");
+  }
+
+  async function log(
+    table: SQLiteTable, key: string, action: "create" | "update" | "delete", before: Snapshot | null, after: Snapshot | null,
+    options?: WriteOptions,
+  ) {
+    // The mark goes into "became"; a deleted row has no "became" of its own, so there it is the only key.
+    if (options?.mark !== undefined) after = { ...(after ?? {}), [MERGE_MARK_KEY]: options.mark.merge };
     await tx.insert(auditLog).values({
       createdAt: Date.now(),
       actor: actor.actor,
@@ -97,23 +116,31 @@ function createBaseWriter(tx: Executor, actor: WriteActor) {
     return row as T["$inferSelect"];
   }
 
-  async function insert<T extends SQLiteTable>(table: T, values: T["$inferInsert"]): Promise<T["$inferSelect"]> {
+  async function insert<T extends SQLiteTable>(table: T, values: T["$inferInsert"], options?: WriteOptions): Promise<T["$inferSelect"]> {
     requireLoggedTable(table);
+    requireMarkAllowed(options);
     const [row] = await tx.insert(table).values(values as never).returning() as T["$inferSelect"][];
-    await log(table, recordKey(table, row), "create", null, toSnapshot(table, row));
+    await log(table, recordKey(table, row), "create", null, toSnapshot(table, row), options);
     return row;
   }
 
   /** Changes one row; logs only the changed columns. Nothing changed — no write, no log row. */
-  async function update<T extends SQLiteTable>(table: T, key: RowKey<T>, values: Partial<T["$inferInsert"]>): Promise<T["$inferSelect"]> {
+  async function update<T extends SQLiteTable>(
+    table: T, key: RowKey<T>, values: Partial<T["$inferInsert"]>, options?: WriteOptions,
+  ): Promise<T["$inferSelect"]> {
     requireLoggedTable(table);
+    requireMarkAllowed(options);
     const before = await read(table, key);
     const changes = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
+    if (options?.mark !== undefined) {
+      const refused = unmovableColumns(table, Object.keys(changes));
+      if (refused.length > 0) throw new Error(`A merge's marked update of ${tableName(table)} may not change ${refused.join(", ")}; write that choice unmarked.`);
+    }
     const beforeSnapshot = toSnapshot(table, before);
     if (!diffSnapshots(table, beforeSnapshot, toSnapshot(table, { ...before, ...changes }))) return before;
     const [after] = await tx.update(table).set(changes as never).where(whereKey(table, key)).returning() as T["$inferSelect"][];
     const logged = diffSnapshots(table, beforeSnapshot, toSnapshot(table, after), UNLOGGED_COLUMNS.get(table));
-    if (logged) await log(table, recordKey(table, after), "update", logged.before, logged.after);
+    if (logged) await log(table, recordKey(table, after), "update", logged.before, logged.after, options);
     return after;
   }
 
@@ -122,8 +149,9 @@ function createBaseWriter(tx: Executor, actor: WriteActor) {
    * whole row so the deleted record can be restored. Parts that are service rows (proposals of a game) are deleted
    * through the service module, unlogged. A part still referenced elsewhere ("restrict") fails the whole write.
    */
-  async function remove<T extends SQLiteTable>(table: T, key: RowKey<T>): Promise<void> {
+  async function remove<T extends SQLiteTable>(table: T, key: RowKey<T>, options?: WriteOptions): Promise<void> {
     requireLoggedTable(table);
+    requireMarkAllowed(options);
     const row = await read(table, key) as Record<string, unknown>;
     for (const part of partsOf(table)) {
       const condition = sql.join(part.links.map(({ child, owner }) => sql`${child} = ${row[owner]}`), sql` AND `);
@@ -132,10 +160,10 @@ function createBaseWriter(tx: Executor, actor: WriteActor) {
         continue;
       }
       const partRows = await tx.select().from(part.table).where(condition);
-      for (const partRow of partRows) await remove(part.table, rowKey(part.table, partRow as RowKey<SQLiteTable>));
+      for (const partRow of partRows) await remove(part.table, rowKey(part.table, partRow as RowKey<SQLiteTable>), options);
     }
     await tx.delete(table).where(whereKey(table, key as RowKey<T>));
-    await log(table, recordKey(table, key), "delete", toSnapshot(table, row), null);
+    await log(table, recordKey(table, key), "delete", toSnapshot(table, row), null, options);
   }
 
   /**

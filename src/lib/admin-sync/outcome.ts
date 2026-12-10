@@ -43,6 +43,9 @@ export const OUTCOME_TEXTS = {
   running: (since: number, now: number) => `Ielāde jau notiek kopš ${formatSince(since, now)}.`,
   invalidSource: "Pieslēgums nav norādīts.",
   withProposal: (proposalId: number, text: string) => `Jautājums ${proposalId}: ${text}`,
+  restored: "Atgriezta: nākamā ielāde spēli izveidos no jauna.",
+  alreadyRestored: "Šī spēle jau ir atgriezta.",
+  invalidIgnoredGame: "Spēle nav norādīta.",
 } as const;
 
 /** The result of one answer or rejection. */

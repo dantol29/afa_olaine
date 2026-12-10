@@ -7,6 +7,7 @@ import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
+import { makeSeasonCurrent, previewNewSeason as buildNewSeasonPlan, saveNewSeason as saveNewSeasonRows } from "./season-wizard-writes";
 import { deleteSeason as deleteSeasonRow, deleteSport as deleteSportRow, saveSeason, saveSport } from "./sport-writes";
 
 /**
@@ -18,6 +19,14 @@ function resetSportPages() {
   for (const path of PAGES_AFTER_WRITE) revalidatePath(path);
   revalidatePath("/", "layout");
   revalidatePath("/admin/sezonas");
+}
+
+/** After the wizard or "Padarīt par pašreizējo": the sport pages as for any sport change, and the admin screens that show rosters. */
+function resetSeasonWizardPages() {
+  resetSportPages();
+  revalidatePath("/admin/sezonas", "layout");
+  revalidatePath("/admin/komandas", "layout");
+  revalidatePath("/admin/speletaji", "layout");
 }
 
 type FormState = { error?: string } | undefined;
@@ -60,4 +69,23 @@ export async function deleteSeason(id: number): Promise<FormState> {
   await requireAdminSession();
   const result = await deleteSeasonRow(id, resetSportPages);
   return "error" in result ? result : {};
+}
+
+/** "Jauna sezona" → "Pārbaudīt": the plan; nothing is written. */
+export async function previewNewSeason(input: unknown) {
+  await requireAdminSession();
+  return buildNewSeasonPlan(input);
+}
+
+/** "Jauna sezona" → "Izveidot sastāvus": the input with the version of the plan the admin saw. */
+export async function saveNewSeason(submission: unknown) {
+  await requireAdminSession();
+  return saveNewSeasonRows(submission, resetSeasonWizardPages);
+}
+
+/** "Padarīt par pašreizējo": the site switches to the season's rosters. */
+export async function makeSeasonCurrentAction(sportId: number, seasonId: number): Promise<FormState & { emptyTeams?: string[] }> {
+  await requireAdminSession();
+  const result = await makeSeasonCurrent(sportId, seasonId, resetSeasonWizardPages);
+  return "error" in result ? result : { emptyTeams: result.ok.emptyTeams };
 }

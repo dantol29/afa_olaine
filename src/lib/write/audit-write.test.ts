@@ -212,6 +212,49 @@ describe("delete with parts", () => {
   });
 });
 
+describe("the merge mark", () => {
+  test("every row of a merge carries `merge` in its \"became\": create, update, and a delete with its parts", async () => {
+    const mark = { merge: 999 };
+    const { merged, kept, moved } = await withWrite(admin, async (writer) => {
+      const merged = await writer.insert(schema.venues, { name: "Apvienošanas halle", createdAt: SEEN_AT });
+      const kept = await writer.insert(schema.venues, { name: "Paliekošā halle", createdAt: SEEN_AT });
+      const moved = await writer.insert(schema.venueAliases, { ownerId: merged.id, kind: "name", sourceType: null, value: "A. halle", createdAt: SEEN_AT });
+      await writer.insert(schema.venueAliases, { ownerId: merged.id, kind: "name", sourceType: null, value: "Atkārtota", createdAt: SEEN_AT });
+      return { merged, kept, moved };
+    });
+    await db.delete(schema.auditLog);
+    await withWrite(admin, async (writer) => {
+      await writer.insert(schema.venueAliases, { ownerId: kept.id, kind: "name", sourceType: null, value: "Apvienošanas halle", createdAt: SEEN_AT }, { mark });
+      await writer.update(schema.venueAliases, { id: moved.id }, { ownerId: kept.id }, { mark });
+      await writer.remove(schema.venues, { id: merged.id }, { mark });
+    });
+    const rows = await auditRows();
+    assert.deepEqual(rows.map((row) => [row.table, row.action, row.after?.merge ?? null]), [
+      ["venue_aliases", "create", 999], ["venue_aliases", "update", 999], ["venue_aliases", "delete", 999], ["venues", "delete", 999],
+    ]);
+    assert.equal(rows[1].after.venue_id, rows[0].after.venue_id, "the changed owner and the mark");
+    assert.deepEqual(rows.at(-1)!.after, { merge: 999 }, "a deleted row: the mark is all of \"became\"");
+    assert.equal(rows.at(-1)!.before.name, "Apvienošanas halle", "the whole record stays in \"was\"");
+  });
+
+  test("a marked update may change only the columns a merge moves: another value is refused, nothing is written", async () => {
+    const venue = await withWrite(admin, (writer) => writer.insert(schema.venues, { name: "Ierobežotā halle", createdAt: SEEN_AT }));
+    await db.delete(schema.auditLog);
+    await assert.rejects(withWrite(admin, (writer) => writer.update(schema.venues, { id: venue.id }, { address: "Ielas 2" }, { mark: { merge: 1 } })), /may not change address/);
+    await assert.rejects(withWrite(admin, (writer) => writer.update(schema.games, { id: data.games.homeWin }, { venueId: venue.id, startTime: "09:00" }, { mark: { merge: 1 } })), /may not change startTime/);
+    assert.deepEqual(await auditRows(), []);
+    await withWrite(admin, (writer) => writer.update(schema.games, { id: data.games.homeWin }, { venueId: venue.id }, { mark: { merge: 1 } }));
+    assert.deepEqual((await auditRows()).map((row) => row.after), [{ venue_id: venue.id, merge: 1 }]);
+  });
+
+  test("only the admin merges: another actor with the mark is refused and nothing is written", async () => {
+    await assert.rejects(withWrite(sync(lffSource), (writer) =>
+      writer.insert(schema.venues, { name: "Fona halle", createdAt: SEEN_AT }, { mark: { merge: 1 } })), /Only the admin/);
+    assert.deepEqual(await auditRows(), []);
+    assert.equal((await db.select().from(schema.venues).where(eq(schema.venues.name, "Fona halle"))).length, 0);
+  });
+});
+
 describe("transaction", () => {
   test("an error rolls back data and log together and skips the cache reset", async () => {
     let resets = 0;

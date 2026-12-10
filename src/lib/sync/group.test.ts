@@ -50,6 +50,24 @@ describe("groupObservations", () => {
     assert.equal(viola.question, "sameGame");
   });
 
+  test("a number the admin deleted (sync_ignored_games) is dropped: no group, no question; linked again by hand, it is that game", () => {
+    const ignored = snapshot({ ignoredNumbers: new Set(["lff|9001"]), games: [knownGame({ id: 8, links: [], row: { startTime: "12:30" } })] });
+    assert.deepEqual(groups([readOk(BLACK.sourceId, [observed()])], ignored), [], "no new game and no «is it this game?» about the manual one");
+    // Another type's number, and a row without a number, are not dropped.
+    assert.equal(groups([readOk(BLACK.sourceId, [observed()])], snapshot({ ignoredNumbers: new Set(["viola|9001"]) }))[0].key, "new:lff|9001");
+    assert.equal(groups([readOk(BLACK.sourceId, [observed({ externalId: null })])], snapshot({ ignoredNumbers: new Set(["lff|9001"]) })).length, 1);
+    const relinked = snapshot({ ignoredNumbers: new Set(["lff|9001"]), games: [knownGame({ id: 7, links: [{ sourceId: ORANGE.sourceId, externalId: "9001", url: null }] })] });
+    assert.equal(groups([readOk(BLACK.sourceId, [observed()])], relinked)[0].gameId, 7);
+  });
+
+  test("known limit: a Viola number is remembered by source type only, so another Viola connection's row of that number is dropped too", () => {
+    const violaA = { ...snapshot().connections[0], sourceId: 103, type: "viola" as const, links: {} };
+    const violaB = { ...snapshot().connections[1], sourceId: 104, type: "viola" as const, links: {} };
+    const data = snapshot({ connections: [...snapshot().connections, violaA, violaB], ignoredNumbers: new Set(["viola|500"]) });
+    const row = observed({ sourceId: 104, sourceType: "viola", externalId: "500", home: blackSide(), away: orangeSide() });
+    assert.deepEqual(groups([readOk(104, [row])], data), []);
+  });
+
   test("a manual game of the same date and sides: «is it this game?», whatever its time", () => {
     const data = snapshot({ games: [knownGame({ id: 8, links: [], row: { startTime: "12:30" } })] });
     for (const externalId of ["9001", null]) {

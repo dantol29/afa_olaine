@@ -7,6 +7,7 @@ import { AdminInputError } from "@/lib/admin-content-write";
 import type { parseAliasInput } from "@/lib/admin-input/aliases";
 import { versionOf } from "@/lib/preview/version";
 import type { AuditWriter } from "@/lib/write/audit-write";
+import type { MergeMark } from "@/lib/write/merge-mark";
 
 // What the directory screens (Vietas, Pretinieki) and an entry's card share when they write variants and merge
 // records. Each owner has its own uniqueness of names and numbers (a venue's in the whole database, an opponent's
@@ -45,7 +46,8 @@ export async function deleteOwnerAlias(writer: AuditWriter, table: OwnerAliasTab
 
 /**
  * Merging: the merged record's variants move to the one that stays (a variant it already has is dropped instead),
- * and the merged record's own name becomes a name variant, so a source writing it is recognised next time.
+ * and the merged record's own name becomes a name variant, so a source writing it is recognised next time. `mark`:
+ * the journal rows carry the merge mark (write/merge-mark.ts).
  */
 export async function moveAliasesOnMerge(
   writer: AuditWriter,
@@ -53,21 +55,22 @@ export async function moveAliasesOnMerge(
   merged: { id: number; name: string },
   kept: { id: number; name: string },
   sameName: (x: string, y: string) => boolean,
+  mark: MergeMark,
 ): Promise<void> {
   const keptAliases = await writer.tx.select().from(table).where(eq(table.ownerId, kept.id));
   const mergedAliases = await writer.tx.select().from(table).where(eq(table.ownerId, merged.id));
   for (const alias of mergedAliases) {
     const repeat = keptAliases.some((row) => sameAlias(row, alias, sameName)) || (alias.kind === "name" && sameName(alias.value, kept.name));
     if (repeat) {
-      await writer.remove(table, { id: alias.id });
+      await writer.remove(table, { id: alias.id }, { mark });
     } else {
-      await writer.update(table, { id: alias.id }, { ownerId: kept.id });
+      await writer.update(table, { id: alias.id }, { ownerId: kept.id }, { mark });
       keptAliases.push({ ...alias, ownerId: kept.id });
     }
   }
   const mergedName = { kind: "name", sourceType: null, value: merged.name } as const;
   if (!sameName(merged.name, kept.name) && !keptAliases.some((row) => sameAlias(row, mergedName, sameName))) {
-    await writer.insert(table, { ownerId: kept.id, ...mergedName, createdAt: Date.now() });
+    await writer.insert(table, { ownerId: kept.id, ...mergedName, createdAt: Date.now() }, { mark });
   }
 }
 
@@ -76,6 +79,8 @@ export type MergePlan = {
   games: number;
   events: number;
   aliases: number;
+  /** Open questions of the sync that name the merged record: closed by the merge, asked again if they still stand. */
+  proposals: number;
   /** Changes when any moved row, the merged name or the target changes; the merge refuses a different one. */
   version: string;
 };

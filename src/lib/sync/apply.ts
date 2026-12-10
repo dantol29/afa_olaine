@@ -2,7 +2,10 @@ import "server-only";
 
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 
-import { auditLog, entries, entryRosters, games, gameSources, opponents, photos, playerAliases, players, sources, staff, venues } from "@/db/schema";
+import {
+  auditLog, entries, entryRosters, games, gameSources, opponents, photos, playerAliases, players, sources, staff, venues,
+} from "@/db/schema";
+import { forgetLinkedNumbers, rememberedNumbersOf } from "@/lib/sync/ignored-games";
 import { bindNewGame } from "@/lib/sync/keys";
 import { closeOutdated, markSeen, sweepConnection, upsertProposal, type UpsertOutcome } from "@/lib/sync/proposals/store";
 import { isAllowedLogoUrl } from "@/lib/sync/registry";
@@ -145,6 +148,15 @@ function sideColumns(side: SideRef, at: "home" | "away") {
   return side.kind === "entry" ? eq(entry, side.entryId) : eq(opponent, side.opponentId);
 }
 
+/**
+ * Numbers of a new game the admin deleted since the snapshot (sync_ignored_games): the game must not come back. The
+ * re-plan on a fresh snapshot then drops the row (group.ts).
+ */
+async function ignoredSince(executor: Executor, writes: readonly GameWrite[]): Promise<BasisMismatch[]> {
+  const links = writes.flatMap((write) => (write.kind === "linkAdd" ? [{ sourceId: write.sourceId, externalId: write.externalId }] : []));
+  return (await rememberedNumbersOf(executor, links)).map((number) => changedField("sync_ignored_games", null, number));
+}
+
 /** Re-reads the basis of a game decision inside the write transaction; throws BasisChangedError on any difference. */
 async function checkGameBasis(executor: Executor, basis: GameBasis, writes: readonly GameWrite[], ctx: ApplyContext): Promise<void> {
   const mismatches = await disabledSources(executor, basis.sourceIds);
@@ -167,6 +179,7 @@ async function checkGameBasis(executor: Executor, basis: GameBasis, writes: read
     ));
     const known = new Set([...ctx.snapshot.games.map((game) => game.id), ...ctx.createdGameIds]);
     for (const game of sameDay) if (!known.has(game.id)) mismatches.push(changedField("game", null, game.id));
+    mismatches.push(...await ignoredSince(executor, writes));
   }
   if (mismatches.length > 0) throw new BasisChangedError(mismatches);
 }
@@ -250,6 +263,7 @@ export async function applyGameDecision(decision: GameDecision, ctx: ApplyContex
           await writer.insert(gameSources, {
             gameId: requireGame(), sourceId: write.sourceId, externalId: write.externalId, url: write.url, lastSeenAt: now, createdAt: now,
           });
+          await forgetLinkedNumbers(writer.service, tx, [write]);
           added += 1;
           break;
         }
@@ -266,6 +280,7 @@ export async function applyGameDecision(decision: GameDecision, ctx: ApplyContex
           const other = await numberTaken(write.sourceId, write.externalId);
           if (other !== null) throw new BasisChangedError([changedField("external_id", null, other)]);
           await markChange(() => writer.update(gameSources, { id: link.id }, { externalId: write.externalId }));
+          await forgetLinkedNumbers(writer.service, tx, [write]);
           break;
         }
         case "update":

@@ -1,5 +1,6 @@
 // How a journal row reads to the admin: who, what and "was → became". Shared by the Vēsture tab of a card and the
 // journal screen.
+import { MERGE_MARK_KEY, mergedFromOf } from "@/lib/write/merge-mark";
 
 type JournalRow = {
   actor: "admin" | "sync" | "system";
@@ -44,14 +45,17 @@ function shown(value: unknown): string {
   return text.length > SHOWN_VALUE_LIMIT ? `${text.slice(0, SHOWN_VALUE_LIMIT - 3)}…` : text;
 }
 
-/** One line per field: the value on a create or delete, "was → became" on an update. */
+/** One line per field: the value on a create or delete, "was → became" on an update; a merge's row says what was merged. */
 export function changeLines(row: JournalRow): string[] {
+  const mergedFrom = mergedFromOf(row.after);
   const fields = new Set([...Object.keys(row.before ?? {}), ...Object.keys(row.after ?? {})]);
+  if (mergedFrom !== null) fields.delete(MERGE_MARK_KEY);
   const isUnchanged = (field: string) => row.action === "update" && JSON.stringify(row.before?.[field] ?? null) === JSON.stringify(row.after?.[field] ?? null);
   // An update row also carries the owner columns of a part, unchanged; they are not a change.
-  return [...fields].filter((field) => !HIDDEN_FIELDS.has(field) && !isUnchanged(field)).map((field) => {
+  const lines = [...fields].filter((field) => !HIDDEN_FIELDS.has(field) && !isUnchanged(field)).map((field) => {
     if (row.action === "create") return `${field}: ${shown(row.after?.[field])}`;
     if (row.action === "delete") return `${field}: ${shown(row.before?.[field])}`;
     return `${field}: ${shown(row.before?.[field])} → ${shown(row.after?.[field])}`;
   });
+  return mergedFrom === null ? lines : [`apvienots no #${mergedFrom}`, ...lines];
 }

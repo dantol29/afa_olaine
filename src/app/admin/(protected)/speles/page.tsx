@@ -8,6 +8,7 @@ import { sourceTypeLabel } from "@/lib/source-types";
 import { cn } from "@/lib/utils";
 
 import { deleteGame } from "./actions";
+import { deleteConfirmText } from "./delete-texts";
 import { PeriodFilter } from "./period-filter";
 
 // Spēles: games newest first. The filters are plain form fields sent by "Rādīt" (GET), so a filtered list has its own
@@ -98,9 +99,7 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
                   </AdminLink>
                   <RefusableDeleteButton
                     action={deleteGame.bind(null, game.id)}
-                    confirmMessage={game.sourceTypes.length > 0
-                      ? `Spēli "${game.home} — ${game.away}" ielādējis avots, un tā atgriezīsies nākamajā pārbaudē. Labāk to atzīmēt kā „Atcelta”. Dzēst tomēr?`
-                      : `Dzēst spēli "${game.home} — ${game.away}" ar tās protokolu?`}
+                    confirmMessage={deleteConfirmText(`${game.home} — ${game.away}`, { numbered: game.hasNumberedSource, numberless: game.hasNumberlessSource })}
                   />
                 </div>
               </td>

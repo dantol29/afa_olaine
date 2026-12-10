@@ -79,6 +79,7 @@ export function MergeForm({
       {current && target && (
         <p role="status" className="mt-3 text-sm text-club-navy">
           Uz „{target.name}” pāries: spēles — {current.games}, notikumi — {current.events}, varianti — {current.aliases}. „{recordName}” tiks dzēsts.
+          {current.proposals > 0 && ` Fona jautājumi par „${recordName}” tiks aizvērti: ${current.proposals}.`}
         </p>
       )}
       {(planError ?? state?.error) && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{planError ?? state?.error}</p>}

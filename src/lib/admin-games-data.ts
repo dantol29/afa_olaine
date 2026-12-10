@@ -15,6 +15,7 @@ import { compareProtocolOrder } from "@/lib/admin-protocol-order";
 import { loadTeamOptions } from "@/lib/admin-club-data";
 import { compareLatvian, sortByName } from "@/lib/ordering";
 import { gameEnd } from "@/lib/rules/time";
+import { MERGE_MARK_KEY } from "@/lib/write/merge-mark";
 import { GAME_PART_TABLES, tableName } from "@/lib/write/table-keys";
 
 // What the Spēles screens read: the list with its filters, the choices of the game form, and the game's card with its
@@ -67,6 +68,10 @@ export type GameListRow = {
   score: string | null;
   championship: string;
   sourceTypes: string[];
+  /** A source links it under a number: deleting it is remembered, so the sync does not create it again. */
+  hasNumberedSource: boolean;
+  /** A source links it without a number: deleted, it comes back at the next check. */
+  hasNumberlessSource: boolean;
   /** The admin has entered or changed something of this game. */
   isEditedByAdmin: boolean;
 };
@@ -80,6 +85,8 @@ async function loadAdminEditedGameIds(gameIds: readonly number[]): Promise<Set<n
   const rows = await db.select({ tableName: auditLog.tableName, recordKey: auditLog.recordKey, gameId: partGameId }).from(auditLog)
     .where(and(
       eq(auditLog.actor, "admin"),
+      // A merge moved the game's venue or a player of its protocol; that is not an edit of the game (write/merge-mark.ts).
+      sql`json_type(${auditLog.afterJson}, ${`$.${MERGE_MARK_KEY}`}) IS NULL`,
       or(
         and(eq(auditLog.tableName, "games"), inArray(auditLog.recordKey, gameIds.map(String))),
         and(inArray(auditLog.tableName, partNames), inArray(partGameId, [...gameIds])),
@@ -117,7 +124,7 @@ export async function loadGameList(filters: GameListFilters): Promise<{ rows: Ga
   const shown = found.slice(0, GAME_LIST_LIMIT);
   const ids = shown.map((row) => row.id);
   const [sourceRows, edited] = await Promise.all([
-    ids.length === 0 ? [] : db.selectDistinct({ gameId: gameSources.gameId, type: sources.type }).from(gameSources)
+    ids.length === 0 ? [] : db.selectDistinct({ gameId: gameSources.gameId, type: sources.type, numbered: sql<number>`${gameSources.externalId} is not null` }).from(gameSources)
       .innerJoin(sources, eq(sources.id, gameSources.sourceId)).where(inArray(gameSources.gameId, ids)),
     loadAdminEditedGameIds(ids),
   ]);
@@ -128,7 +135,9 @@ export async function loadGameList(filters: GameListFilters): Promise<{ rows: Ga
       home: row.homeEntry ?? row.homeOpponent ?? "", away: row.awayEntry ?? row.awayOpponent ?? "",
       score: row.homeScore === null ? null : `${row.homeScore}:${row.awayScore}`,
       championship: row.championship,
-      sourceTypes: sourceRows.filter((source) => source.gameId === row.id).map((source) => source.type).sort(),
+      sourceTypes: [...new Set(sourceRows.filter((source) => source.gameId === row.id).map((source) => source.type))].sort(),
+      hasNumberedSource: sourceRows.some((source) => source.gameId === row.id && source.numbered === 1),
+      hasNumberlessSource: sourceRows.some((source) => source.gameId === row.id && source.numbered === 0),
       isEditedByAdmin: edited.has(row.id),
     })),
   };

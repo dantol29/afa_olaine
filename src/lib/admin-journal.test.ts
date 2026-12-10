@@ -116,3 +116,20 @@ describe("unchanged fields", () => {
     assert.equal(await lastSetterOf(schema.teamRosters, 900, "number"), "sync");
   });
 });
+
+describe("rows of a merge", () => {
+  test("read as \"apvienots no #N\" instead of a field line", () => {
+    const moved = { actor: "admin", action: "update", before: { venue_id: 12 }, after: { venue_id: 70, merge: 12 } } as const;
+    assert.deepEqual(changeLines(moved), ["apvienots no #12", "venue_id: 12 → 70"]);
+    const deleted = { actor: "admin", action: "delete", before: { id: 12, name: "Vieta B" }, after: { merge: 12 } } as const;
+    assert.deepEqual(changeLines(deleted), ["apvienots no #12", "name: Vieta B"]);
+  });
+
+  test("are not the last setter of a field: the setter before the merge still counts", async () => {
+    await db.insert(schema.auditLog).values([
+      { createdAt: 1, actor: "sync", tableName: "opponents", recordKey: "901", action: "update", beforeJson: JSON.stringify({ logo_photo_id: null }), afterJson: JSON.stringify({ logo_photo_id: 5 }) },
+      { createdAt: 2, actor: "admin", tableName: "opponents", recordKey: "901", action: "update", beforeJson: JSON.stringify({ logo_photo_id: 5 }), afterJson: JSON.stringify({ logo_photo_id: 6, merge: 902 }) },
+    ]);
+    assert.equal(await lastSetterOf(schema.opponents, 901, "logo_photo_id"), "sync");
+  });
+});

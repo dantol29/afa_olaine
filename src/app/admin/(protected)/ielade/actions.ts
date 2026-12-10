@@ -2,7 +2,9 @@
 
 import { revalidatePath, revalidateTag, updateTag } from "next/cache";
 
-import { handleApply, handleCreateAll, handleRejectGroup, handleSaveAnswers, handleStartRun, type HandlerEnv } from "@/lib/admin-sync/handlers";
+import {
+  handleApply, handleCreateAll, handleRejectGroup, handleRestoreIgnored, handleSaveAnswers, handleStartRun, type HandlerEnv,
+} from "@/lib/admin-sync/handlers";
 import type { ActionOutcome } from "@/lib/admin-sync/outcome";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
@@ -10,8 +12,9 @@ import { createRunDeps } from "@/lib/sync/run/server-deps";
 import { PAGES_AFTER_WRITE, RUN_RESET_LAYOUTS } from "@/lib/write/audit-write";
 
 // The Ielāde screens' actions: start a whole run or the check of one connection, answer or reject a proposal, save a
-// batch of answers. Thin: parse the input, call the sync's functions, turn the result into a message. The public
-// pages are reset the same way a championship edit does, because an answer may create a game.
+// batch of answers, return a deleted game to the sync. Thin: parse the input, call the sync's functions, turn the
+// result into a message. The public pages are reset the same way a championship edit does, because an answer may
+// create a game.
 
 function resetPaths() {
   for (const path of PAGES_AFTER_WRITE) revalidatePath(path);
@@ -85,6 +88,14 @@ export async function saveAnswers(input: unknown): Promise<ActionOutcome> {
 export async function createAllNew(input: unknown): Promise<ActionOutcome> {
   await requireAdminSession();
   const outcome = await handleCreateAll(input, env);
+  refreshScreens();
+  return outcome;
+}
+
+/** «Atgriezt» on Ieteikumi → Dzēstās spēles: the id of the remembered game; the next run creates the game again. */
+export async function restoreDeletedGame(id: unknown): Promise<ActionOutcome> {
+  await requireAdminSession();
+  const outcome = await handleRestoreIgnored(id, env);
   refreshScreens();
   return outcome;
 }

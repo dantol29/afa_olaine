@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
 import { loadGameCard, loadGameList, parseGameListFilters } from "@/lib/admin-games-data";
+import { withWrite } from "@/lib/write/audit-write";
 
 import { saveGame } from "../app/admin/(protected)/speles/game-writes";
 import { saveGameEvent, saveLineupRow } from "../app/admin/(protected)/speles/protocol-writes";
@@ -136,5 +137,15 @@ describe("the games list", () => {
     assert.equal((await find())?.isEditedByAdmin, false);
     assert.ok("ok" in await saveGameEvent(game.id, null, formData({ kind: "goal", side: "home", playerName: "Kāds" }), afterCommit));
     assert.equal((await find())?.isEditedByAdmin, true);
+  });
+
+  test("a merge moving a synced game to another venue is not an edit by hand", async () => {
+    const [game] = await db.insert(schema.games).values({ homeEntryId: data.entries.first, awayOpponentId: data.opponents.paraugciems, venueId: data.venues.stadium, date: "2026-03-21", startTime: "10:00", ...at }).returning();
+    const [source] = await db.select().from(schema.sources).limit(1);
+    await db.insert(schema.gameSources).values({ gameId: game.id, sourceId: source.id, externalId: "89", lastSeenAt: Date.now(), ...at });
+    const [other] = await db.insert(schema.venues).values({ name: "Apvienotā vieta", ...at }).returning();
+    await withWrite({ actor: "admin", afterCommit }, (writer) => writer.update(schema.games, { id: game.id }, { venueId: other.id }, { mark: { merge: data.venues.stadium } }));
+    const find = async () => (await loadGameList(parseGameListFilters({ visi: "1" }))).rows.find((row) => row.id === game.id);
+    assert.equal((await find())?.isEditedByAdmin, false);
   });
 });

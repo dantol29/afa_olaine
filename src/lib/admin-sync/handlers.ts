@@ -1,8 +1,9 @@
 import "server-only";
 
 import { db as siteDatabase } from "@/db/client";
-import { parseAnswer, parseBatch, parseCreateAll, parseRejectGroup, parseSourceId } from "@/lib/admin-input/sync-answers";
+import { parseAnswer, parseBatch, parseCreateAll, parseIgnoredGameId, parseRejectGroup, parseSourceId } from "@/lib/admin-input/sync-answers";
 import { type ActionOutcome, answerOutcome, answersOutcome, OUTCOME_TEXTS, startOutcome } from "@/lib/admin-sync/outcome";
+import { restoreIgnoredGame } from "@/lib/sync/ignored-games";
 import { runSync } from "@/lib/sync/pipeline";
 import { applyAnswers, applyProposal, readOpenProposals, rejectProposals } from "@/lib/sync/proposals/answer";
 import type { RunDeps } from "@/lib/sync/run/deps";
@@ -65,4 +66,13 @@ export async function handleStartRun(sourceId: unknown, env: HandlerEnv): Promis
   const id = parseSourceId(sourceId);
   if (id === null) return { ok: false, message: OUTCOME_TEXTS.invalidSource };
   return startOutcome(await startSyncRun({ kind: "source", sourceId: id }, env.createDeps(), runSync, env.schedule), "source", env.now?.());
+}
+
+/** «Atgriezt» of a deleted game: forgets it, so the next run creates it again. A service write, without the journal. */
+export async function handleRestoreIgnored(input: unknown, env: HandlerEnv): Promise<ActionOutcome> {
+  const id = parseIgnoredGameId(input);
+  if (id === null) return { ok: false, message: OUTCOME_TEXTS.invalidIgnoredGame };
+  return (await restoreIgnoredGame(id, env.db))
+    ? { ok: true, message: OUTCOME_TEXTS.restored }
+    : { ok: false, stale: true, message: OUTCOME_TEXTS.alreadyRestored };
 }

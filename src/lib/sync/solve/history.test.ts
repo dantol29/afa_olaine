@@ -46,6 +46,33 @@ describe("readGameHistory", () => {
     assert.deepEqual(readGameHistory([parts, adminMark, syncMark]), { manualFields: [], protocolManual: false, protocolVersion: syncMark.id });
   });
 
+  test("a merge's rows are passed over: a value the sync set stays the sync's, a value the admin set stays manual", () => {
+    const merged = { merge: 12 };
+    const syncSet = row("sync", "games", "create", { venue_id: 12, start_time: "10:00" });
+    const moved = row("admin", "games", "update", { venue_id: 70, ...merged });
+    assert.deepEqual(readGameHistory([syncSet, moved]).manualFields, [], "moved by the merge: still the sync's");
+    const adminSet = row("admin", "games", "update", { venue_id: 12 });
+    assert.deepEqual(readGameHistory([syncSet, adminSet, moved]).manualFields, ["venueId"], "set by the admin before: still manual");
+    // Without the mark the same move is an admin's value, as before.
+    assert.deepEqual(readGameHistory([syncSet, row("admin", "games", "update", { venue_id: 70 })]).manualFields, ["venueId"]);
+  });
+
+  test("a merge moving or deleting protocol rows does not make the protocol manual", () => {
+    const mark = row("sync", "games", "update", { ...PROTOCOL_REPLACED_MARK });
+    const moved = row("admin", "game_events", "update", { game_id: 5, player_id: 3, merge: 4 });
+    const dropped = row("admin", "game_lineups", "delete", { merge: 4 });
+    assert.equal(readGameHistory([mark, moved, dropped]).protocolManual, false);
+    assert.equal(readGameHistory([moved]).protocolManual, false, "never replaced: still only real edits count");
+  });
+
+  test("entry roster rows: a merge's move of the player keeps who set number and position; the admin's pick in it is manual", () => {
+    const created = row("sync", "entry_rosters", "create", { number: 7, position: "Aizsargs" });
+    const moved = row("admin", "entry_rosters", "update", { player_id: 3, entry_id: 1, merge: 4 });
+    assert.deepEqual(readEntryRosterHistory([created, moved]), []);
+    // A number the admin keeps from the merged row is written without the mark (the writer refuses it marked).
+    assert.deepEqual(readEntryRosterHistory([created, moved, row("admin", "entry_rosters", "update", { number: 9, entry_id: 1 })]), ["number"]);
+  });
+
   test("entry roster rows: number and position set last by the admin", () => {
     assert.deepEqual(readEntryRosterHistory([
       row("admin", "entry_rosters", "create", { number: 7, position: null }),

@@ -35,6 +35,7 @@ const TABLE_LABELS: Record<string, string> = {
   sync_runs: "ielādes vēsture",
   sync_requests: "ielādes pieprasījumi",
   sync_proposals: "ieteikumi",
+  sync_ignored_games: "dzēstās spēles",
   audit_log: "žurnāla ieraksti",
 };
 

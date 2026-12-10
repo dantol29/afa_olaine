@@ -1,8 +1,8 @@
 import "server-only";
 
-import { and, eq, ne, or } from "drizzle-orm";
+import { and, asc, eq, ne, or } from "drizzle-orm";
 
-import { games, opponentAliases, opponents } from "@/db/schema";
+import { auditLog, games, opponentAliases, opponents } from "@/db/schema";
 import { requireSport, requireUnreferenced } from "@/lib/admin-club-write";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
@@ -11,10 +11,13 @@ import {
   deleteOwnerAlias, insertOwnerAlias, MERGE_STALE_MESSAGE, mergeVersion, type MergePlan, moveAliasesOnMerge,
 } from "@/lib/admin-directory-write";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
+import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
+import { openProposalsReferring, outdateProposalsReferring } from "@/lib/admin-merge/proposals";
 import { parseMergeInput, parseOpponentInput } from "@/lib/admin-input/directory";
 import { foldForSearch } from "@/lib/admin-suggestions";
+import { isLogoManual } from "@/lib/sync/solve/history";
 import type { AuditWriter } from "@/lib/write/audit-write";
-import type { Executor } from "@/lib/write/table-keys";
+import { type Executor, tableName } from "@/lib/write/table-keys";
 
 // Saves of Pretinieki, kept apart from the Server Actions so tests can run them. An opponent belongs to one sport
 // for good (a game picks its opponent among its sport's), and its name, with every name variant, is unique within
@@ -121,6 +124,7 @@ type OpponentMergeRows = {
   target: typeof opponents.$inferSelect;
   games: { id: number; homeOpponentId: number | null; awayOpponentId: number | null }[];
   aliasIds: number[];
+  proposalIds: number[];
 };
 
 async function readMergeRows(executor: Executor, opponentId: number, targetId: number): Promise<OpponentMergeRows> {
@@ -131,7 +135,8 @@ async function readMergeRows(executor: Executor, opponentId: number, targetId: n
   const gameRows = await executor.select({ id: games.id, homeOpponentId: games.homeOpponentId, awayOpponentId: games.awayOpponentId })
     .from(games).where(or(eq(games.homeOpponentId, opponentId), eq(games.awayOpponentId, opponentId)));
   const aliasRows = await executor.select({ id: opponentAliases.id }).from(opponentAliases).where(eq(opponentAliases.ownerId, opponentId));
-  return { merged, target, games: gameRows, aliasIds: aliasRows.map((row) => row.id) };
+  const proposalIds = await openProposalsReferring(executor, { table: "opponents", id: opponentId });
+  return { merged, target, games: gameRows, aliasIds: aliasRows.map((row) => row.id), proposalIds };
 }
 
 function planOf(rows: OpponentMergeRows): MergePlan {
@@ -140,6 +145,7 @@ function planOf(rows: OpponentMergeRows): MergePlan {
     games: gameIds.length,
     events: 0,
     aliases: rows.aliasIds.length,
+    proposals: rows.proposalIds.length,
     version: mergeVersion({ mergedId: rows.merged.id, targetId: rows.target.id, mergedName: rows.merged.name, gameIds, eventIds: [], aliasIds: rows.aliasIds }),
   };
 }
@@ -154,24 +160,43 @@ export async function planOpponentMerge(opponentId: number, targetId: number, ex
   }
 }
 
+/** Whether the admin chose the opponent's logo: set it last, by the journal (a merge's rows passed over). */
+async function logoChosenByAdmin(executor: Executor, opponentId: number): Promise<boolean> {
+  const rows = await executor.select().from(auditLog)
+    .where(and(eq(auditLog.tableName, tableName(opponents)), eq(auditLog.recordKey, String(opponentId)))).orderBy(asc(auditLog.id));
+  const history = rows.map((row) => ({
+    id: row.id, actor: row.actor, tableName: row.tableName, action: row.action,
+    before: row.beforeJson === null ? null : JSON.parse(row.beforeJson), after: row.afterJson === null ? null : JSON.parse(row.afterJson),
+  }));
+  return isLogoManual(history);
+}
+
+/**
+ * Every row is written with the merge mark: the sync reads none of it as the admin's own choice. One exception: a
+ * logo the admin chose for the merged opponent stays the admin's on the target (its own journal goes with the merged
+ * opponent), so the sync only proposes another one.
+ */
 async function moveOpponentRows(writer: AuditWriter, rows: OpponentMergeRows): Promise<void> {
   const { merged, target } = rows;
+  const mark = mergeMarkOf(merged.id);
   for (const game of rows.games) {
     await writer.update(games, { id: game.id }, {
       homeOpponentId: game.homeOpponentId === merged.id ? target.id : undefined,
       awayOpponentId: game.awayOpponentId === merged.id ? target.id : undefined,
-    });
+    }, { mark });
   }
-  await moveAliasesOnMerge(writer, opponentAliases, merged, target, sameOpponentName);
+  await moveAliasesOnMerge(writer, opponentAliases, merged, target, sameOpponentName, mark);
   // The target keeps its own logo; one without a logo takes the merged one's (the same shared photo row).
   if (target.logoPhotoId === null && merged.logoPhotoId !== null) {
-    await writer.update(opponents, { id: target.id }, { logoPhotoId: merged.logoPhotoId });
+    const chosen = await logoChosenByAdmin(writer.tx, merged.id);
+    await writer.update(opponents, { id: target.id }, { logoPhotoId: merged.logoPhotoId }, chosen ? {} : { mark });
   }
 }
 
 /**
- * "Apvienot": moves the merged opponent's games and variants to the target of the same sport, then deletes the merged
- * opponent, in one write. Refused when anything to move changed since the admin's "Pārbaudīt".
+ * "Apvienot": moves the merged opponent's games and variants to the target of the same sport, closes the sync's open
+ * questions that name the merged opponent, then deletes it, in one write. Refused when anything to move changed since
+ * the admin's "Pārbaudīt".
  */
 export async function mergeOpponent(opponentId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ targetId: number }>> {
   const parsed = parseMergeInput(formData);
@@ -180,7 +205,8 @@ export async function mergeOpponent(opponentId: number, formData: FormData, afte
     const rows = await readMergeRows(writer.tx, opponentId, parsed.targetId);
     if (planOf(rows).version !== parsed.version) throw new AdminInputError(MERGE_STALE_MESSAGE);
     await moveOpponentRows(writer, rows);
-    await writer.remove(opponents, { id: opponentId });
+    await outdateProposalsReferring(writer, { table: "opponents", id: opponentId }, Date.now());
+    await removeMergedRecord(writer, "opponents", opponentId);
     return { targetId: parsed.targetId };
   });
 }

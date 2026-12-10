@@ -147,6 +147,8 @@ export type SyncSnapshot = {
   games: KnownGame[];
   /** Open and rejected proposals of these connections; applied "who is it?" answers of these games. */
   proposals: StoredProposal[];
+  /** Games the admin deleted that the sync must not create again, as "<source type>|<number>" (sync_ignored_games). */
+  ignoredNumbers: ReadonlySet<string>;
 };
 
 // ---------------------------------------------------------------------------

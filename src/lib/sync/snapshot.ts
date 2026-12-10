@@ -4,12 +4,13 @@ import { and, asc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 
 import {
   auditLog, championships, entries, entryAliases, entryRosters, gameEvents, gameLineups, gameReferees, games, gameSources,
-  gameStaff, opponentAliases, opponents, photos, playerAliases, seasons, sourceLinks, sources, sports, staff, staffAliases,
-  syncProposals, venueAliases, venues,
+  gameStaff, opponentAliases, opponents, photos, playerAliases, players as playersTable, seasons, sourceLinks, sources, sports, staff, staffAliases,
+  syncIgnoredGames, syncProposals, venueAliases, venues,
 } from "@/db/schema";
 import { readMatchablePlayers } from "@/lib/preview/player-snapshot";
+import { answerPersonTableOf, ignoredNumberKey } from "@/lib/sync/keys";
 import { toStoredProposal } from "@/lib/sync/proposals/store";
-import { type AuditRow, readEntryRosterHistory, readGameHistory } from "@/lib/sync/solve/history";
+import { type AuditRow, isLogoManual, readEntryRosterHistory, readGameHistory } from "@/lib/sync/solve/history";
 import type {
   Alias, Connection, EntryRosterState, ExternalId, KnownGame, ProtocolRows, SourceType, StoredProposal, SyncSnapshot,
 } from "@/lib/sync/types";
@@ -118,16 +119,33 @@ export async function readKnownGame(executor: Executor, row: typeof games.$infer
 
 /** For each opponent, whether the admin set its logo last (then the sync only proposes a new one). */
 async function readManualLogos(executor: Executor): Promise<Set<number>> {
-  const rows = await executor.select({ recordKey: auditLog.recordKey, actor: auditLog.actor, action: auditLog.action, afterJson: auditLog.afterJson })
-    .from(auditLog).where(eq(auditLog.tableName, tableName(opponents))).orderBy(asc(auditLog.id));
-  const lastSetter = new Map<number, boolean>();
-  for (const row of rows) {
-    const after = row.afterJson === null ? {} : JSON.parse(row.afterJson) as Record<string, unknown>;
-    // As for game fields: an update that names the column sets it; a create sets it only with a value.
-    const sets = row.action === "update" ? "logo_photo_id" in after : row.action === "create" && after.logo_photo_id != null;
-    if (sets) lastSetter.set(Number(row.recordKey), row.actor === "admin");
+  const rows = await executor.select().from(auditLog).where(eq(auditLog.tableName, tableName(opponents))).orderBy(asc(auditLog.id));
+  const byOpponent = new Map<number, AuditRow[]>();
+  for (const row of rows) byOpponent.set(Number(row.recordKey), [...(byOpponent.get(Number(row.recordKey)) ?? []), toAuditRow(row)]);
+  // The rule of game fields (solve/history.ts), a merge's rows passed over.
+  return new Set([...byOpponent].filter(([, history]) => isLogoManual(history)).map(([id]) => id));
+}
+
+/**
+ * Applied answers that name a person no longer in the database (deleted, or merged away without the answer moved) are
+ * left out: written into a protocol they would refer to a missing person and the game would be skipped on every run.
+ * Without them the question is asked again. Every player and staff row counts, hidden and former ones too.
+ */
+async function withoutMissingPeople(executor: Executor, proposals: StoredProposal[]): Promise<StoredProposal[]> {
+  const named = { players: new Set<number>(), staff: new Set<number>() };
+  const tableOf = (proposal: StoredProposal) => (proposal.status === "applied" && proposal.answerPersonId !== null ? answerPersonTableOf(proposal) : null);
+  for (const proposal of proposals) {
+    const table = tableOf(proposal);
+    if (table) named[table].add(proposal.answerPersonId!);
   }
-  return new Set([...lastSetter].filter(([, manual]) => manual).map(([id]) => id));
+  const existing = {
+    players: new Set(named.players.size === 0 ? [] : (await executor.select({ id: playersTable.id }).from(playersTable).where(inArray(playersTable.id, [...named.players]))).map((row) => row.id)),
+    staff: new Set(named.staff.size === 0 ? [] : (await executor.select({ id: staff.id }).from(staff).where(inArray(staff.id, [...named.staff]))).map((row) => row.id)),
+  };
+  return proposals.filter((proposal) => {
+    const table = tableOf(proposal);
+    return table === null || existing[table].has(proposal.answerPersonId!);
+  });
 }
 
 async function readEntryRosterStates(executor: Executor, entryIds: readonly number[]): Promise<Map<number, EntryRosterState[]>> {
@@ -199,7 +217,9 @@ export async function readSyncSnapshot(executor: Executor, scope: SnapshotScope)
       inArray(syncProposals.kind, ["unknown_person", "side_unknown"]),
     ),
   )).orderBy(asc(syncProposals.id));
-  const proposals: StoredProposal[] = proposalRows.map(toStoredProposal);
+  const proposals: StoredProposal[] = await withoutMissingPeople(executor, proposalRows.map(toStoredProposal));
+  // The whole memory of deleted games: a few rows, and a number is known only after the read.
+  const ignoredRows = await executor.select({ sourceType: syncIgnoredGames.sourceType, externalId: syncIgnoredGames.externalId }).from(syncIgnoredGames);
 
   return {
     connections,
@@ -217,5 +237,6 @@ export async function readSyncSnapshot(executor: Executor, scope: SnapshotScope)
     entryRosters: entryRostersByEntry,
     games: known,
     proposals,
+    ignoredNumbers: new Set(ignoredRows.map((row) => ignoredNumberKey(row.sourceType, row.externalId))),
   };
 }

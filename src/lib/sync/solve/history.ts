@@ -1,9 +1,11 @@
 // What the journal says about a game or an entry roster row: which fields the admin set last ("manual"), whether the
 // protocol was edited by the admin after its last whole replacement, and which replacement is the current protocol
 // version. A field is manual when the last journal row that set it is the admin's: an `update`, or a `create` with a
-// non-empty value (left empty at creation is not a manual value, so the sync may fill it). Pure: the caller reads the
-// journal rows.
+// non-empty value (left empty at creation is not a manual value, so the sync may fill it). Rows of a merge
+// (write/merge-mark.ts) are passed over by every rule here: moving a game to the venue that stays, or a goal to the
+// player that stays, is neither a manual value nor an edit of the protocol. Pure: the caller reads the journal rows.
 import type { GameField } from "@/lib/sync/types";
+import { mergedFromOf } from "@/lib/write/merge-mark";
 
 export type AuditRow = {
   id: number;
@@ -46,14 +48,26 @@ function columnsSet(row: AuditRow): string[] {
   return [];
 }
 
+const isMergeRow = (row: AuditRow) => mergedFromOf(row.after) !== null;
+
 /** For each column, whether the last row that set it is the admin's. */
 function manualColumns(rows: readonly AuditRow[], table: string): Map<string, boolean> {
   const last = new Map<string, boolean>();
   for (const row of [...rows].sort((a, b) => a.id - b.id)) {
-    if (row.tableName !== table) continue;
+    if (row.tableName !== table || isMergeRow(row)) continue;
     for (const column of columnsSet(row)) last.set(column, row.actor === "admin");
   }
   return last;
+}
+
+/** Columns of `table` the admin set last in `rows` (a merge's rows passed over). */
+export function readManualColumns(rows: readonly AuditRow[], table: string): string[] {
+  return [...manualColumns(rows, table)].filter(([, manual]) => manual).map(([column]) => column);
+}
+
+/** `rows`: the journal rows of one opponent. Whether the admin set its logo last (then the sync only proposes one). */
+export function isLogoManual(rows: readonly AuditRow[]): boolean {
+  return readManualColumns(rows, "opponents").includes("logo_photo_id");
 }
 
 const isProtocolMark = (row: AuditRow) =>
@@ -71,7 +85,8 @@ export function readGameHistory(rows: readonly AuditRow[]): GameHistory {
   const protocolVersion = lastMark?.id ?? null;
   // The admin replaced the whole protocol last, or changed a part of it after the last replacement.
   const protocolManual = lastMark?.actor === "admin" || rows.some((row) =>
-    row.actor === "admin" && PROTOCOL_PART_TABLES.has(row.tableName) && (protocolVersion === null || row.id > protocolVersion));
+    row.actor === "admin" && !isMergeRow(row) && PROTOCOL_PART_TABLES.has(row.tableName)
+    && (protocolVersion === null || row.id > protocolVersion));
   return { manualFields, protocolManual, protocolVersion };
 }
 

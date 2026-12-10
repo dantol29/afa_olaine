@@ -10,6 +10,7 @@ import { formatFullDate } from "@/lib/date-display";
 import { sourceTypeLabel } from "@/lib/source-types";
 
 import { deleteGame } from "../actions";
+import { deleteConfirmText, deleteNote } from "../delete-texts";
 import { GameForm, type GameFormValues } from "./game-form";
 import { LineupEditor } from "./lineup-editor";
 import { ProtocolEditor } from "./protocol-editor";
@@ -60,7 +61,7 @@ export default async function AdminGameCardPage({
   if (!card) notFound();
   const active = TABS.find((candidate) => candidate.key === tab)?.key ?? "pamati";
   const { game } = card;
-  const hasSources = card.sources.length > 0;
+  const origin = { numbered: card.sources.some((source) => source.externalId !== null), numberless: card.sources.some((source) => source.externalId === null) };
 
   return (
     <div>
@@ -86,13 +87,11 @@ export default async function AdminGameCardPage({
           <div className="flex max-w-2xl items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
             <span className="text-sm text-club-navy">
               Dzēst spēli.{" "}
-              {hasSources && <span className="font-semibold text-club-red">Šo spēli ielādējis avots: izdzēsta tā atgriezīsies nākamajā pārbaudē, labāk to atzīmēt kā „Atcelta”.</span>}
+              {deleteNote(origin) !== null && <span className="font-semibold text-club-red">{deleteNote(origin)}</span>}
             </span>
             <RefusableDeleteButton
               action={deleteGame.bind(null, game.id)}
-              confirmMessage={hasSources
-                ? `Spēli "${card.home.name} — ${card.away.name}" ielādējis avots, un tā atgriezīsies nākamajā pārbaudē. Labāk to atzīmēt kā „Atcelta”. Dzēst tomēr?`
-                : `Dzēst spēli "${card.home.name} — ${card.away.name}" ar tās protokolu?`}
+              confirmMessage={deleteConfirmText(`${card.home.name} — ${card.away.name}`, origin)}
             />
           </div>
         </div>

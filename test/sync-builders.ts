@@ -104,7 +104,7 @@ export function snapshot(over: Partial<SyncSnapshot> = {}): SyncSnapshot {
       { id: VENUE.id, name: VENUE.name, aliases: [nameAlias("Parauga st.")] },
       { id: OTHER_VENUE.id, name: OTHER_VENUE.name, aliases: [] },
     ],
-    players: [], staff: [], entryRosters: new Map(), games: [], proposals: [], ...over,
+    players: [], staff: [], entryRosters: new Map(), games: [], proposals: [], ignoredNumbers: new Set(), ...over,
   };
 }
 

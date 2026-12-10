@@ -12,8 +12,12 @@
 //      run never creates a second copy of one real game by itself. A game of that date and sides without a link of
 //      this type (a manual one, or another source type's) is the same question, whatever its time. Otherwise a new game.
 //   Two rows of one read with the same date, time and sides (and no number) are one question "same time".
+// Before step 1, a row whose (source type, number) the admin deleted (sync_ignored_games) is dropped, unless a game
+// links that number again (the admin linked it by hand): it creates no game, asks nothing, links to nothing. A row
+// without a number cannot be remembered and is never dropped. Its number stays in the run's raw list (`rawNumbers`),
+// which is harmless: that list is only compared with the numbers of links, and a dropped number has none.
 // Pure.
-import { canonicalJson, sidesKeyPart } from "@/lib/sync/keys";
+import { canonicalJson, ignoredNumberKey, sidesKeyPart } from "@/lib/sync/keys";
 import { matchSide, sideContext } from "@/lib/sync/match/sides";
 import type {
   Connection, ConnectionRead, GameGroup, KnownGame, Observation, ObservedGame, RunContext, SideMatch, SideRef, SourceType,
@@ -151,7 +155,13 @@ export function groupObservations(reads: readonly ConnectionRead[], snapshot: Sy
   for (const read of [...reads].sort((a, b) => a.sourceId - b.sourceId)) {
     if (read.state !== "read") continue;
     const conn = connections.get(read.sourceId);
-    if (conn) for (const observation of observationsOf(read, conn, snapshot)) all.push({ conn, observation });
+    if (!conn) continue;
+    for (const observation of observationsOf(read, conn, snapshot)) {
+      const { externalId } = observation.game;
+      const key = externalId === null ? null : ignoredNumberKey(conn.type, externalId);
+      if (key !== null && snapshot.ignoredNumbers.has(key) && !byNumber.has(key)) continue;
+      all.push({ conn, observation });
+    }
   }
   // A game taken by one connection's row is not offered to another row of the same connection.
   const claimed = new Set<string>();

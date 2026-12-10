@@ -48,6 +48,8 @@ export function newGameKey(game: { sourceType: SourceType; externalId: string | 
 export function sameGameKey(game: { sourceType: SourceType; externalId: string | null; date: string; time: string | null }, sides: string): string {
   return `same:${game.sourceType}|${game.externalId ?? `${game.date}|${game.time ?? ""}|${sides}`}`;
 }
+/** A game number the sync must not create a game for (sync_ignored_games): unique within its source type. */
+export const ignoredNumberKey = (sourceType: string, externalId: string) => `${sourceType}|${externalId}`;
 export const opponentKey = (sportKey: string, type: SourceType, name: string) => `opponent:${sportKey}|${type}|${name}`;
 export const venueKey = (type: SourceType, name: string) => `venue:${type}|${name}`;
 export const ourTeamKey = (entryId: number) => `ourteam:${entryId}|viola`;
@@ -62,6 +64,14 @@ export function whoEntryKey(entryId: number, row: { personId: string | null; nam
 
 export function whoGameKey(gameId: number, occurrence: Occurrence): string {
   return `who:game:${gameId}|${occurrence.rowKind}|${occurrence.role}|${occurrence.side ?? "none"}|${occurrence.hash}|${occurrence.n}`;
+}
+/**
+ * Whom the stored answer of a "who is it?" / "which side?" question names (`after.answer.personId`): a staff member
+ * for a staff row of a protocol, else a player; null for every other kind.
+ */
+export function answerPersonTableOf(proposal: { kind: ProposalKind; subjectKey: string }): "players" | "staff" | null {
+  if (proposal.kind !== "unknown_person" && proposal.kind !== "side_unknown") return null;
+  return /^who:game:\d+\|staff\|/.test(proposal.subjectKey) ? "staff" : "players";
 }
 export function sideGameKey(gameId: number, occurrence: Occurrence): string {
   return `side:game:${gameId}|${occurrence.hash}|${occurrence.n}`;

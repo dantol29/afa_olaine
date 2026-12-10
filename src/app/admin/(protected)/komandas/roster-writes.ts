@@ -55,11 +55,22 @@ async function findRow(writer: AuditWriter, playerId: number, teamId: number, se
   return row;
 }
 
-/** Puts a player into a roster by the group rule: a new empty row, a cleared "aizgājis", or nothing. */
-async function placeInRoster(writer: AuditWriter, playerId: number, teamId: number, seasonId: number): Promise<Placement> {
-  const existing = await findRow(writer, playerId, teamId, seasonId);
+/** The number, position and photo a new roster row starts with; by default none. */
+export type RosterFields = Pick<RosterRow, "number" | "position" | "photoId">;
+
+/**
+ * Puts a player into a roster by the group rule: a new row, a cleared "aizgājis", or nothing. A new row starts empty
+ * unless `fields` are given (the new season carries them over inside the same team); a row that exists is never
+ * given them.
+ */
+export async function placeInRoster(
+  writer: AuditWriter, playerId: number, teamId: number, seasonId: number, fields?: RosterFields,
+  /** The row as the caller already read it (null: known to be absent); saves one read per player in a big group. */
+  known?: RosterRow | null,
+): Promise<Placement> {
+  const existing = known !== undefined ? known ?? undefined : await findRow(writer, playerId, teamId, seasonId);
   if (!existing) {
-    await writer.insert(teamRosters, { playerId, teamId, seasonId, createdAt: Date.now() });
+    await writer.insert(teamRosters, { playerId, teamId, seasonId, ...fields, createdAt: Date.now() });
     return "added";
   }
   if (!existing.hasLeft) return "already";

@@ -6,9 +6,11 @@ import { useState, useTransition } from "react";
 import type { ActionOutcome } from "@/lib/admin-sync/outcome";
 
 // A button that starts a run (all connections, or one) and says at once what came of it; the run itself goes on in the
-// background and its result shows in Vēsture.
+// background and its result shows in Vēsture. Also any other one-click sync action with an outcome («Atgriezt»).
 
-export function RunButton({ label, action, quiet = false }: { label: string; action: () => Promise<ActionOutcome>; quiet?: boolean }) {
+export function RunButton({ label, action, quiet = false, pendingLabel = "Sāk..." }: {
+  label: string; action: () => Promise<ActionOutcome>; quiet?: boolean; pendingLabel?: string;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [outcome, setOutcome] = useState<ActionOutcome | null>(null);
@@ -29,7 +31,7 @@ export function RunButton({ label, action, quiet = false }: { label: string; act
           router.refresh();
         })}
       >
-        {pending ? "Sāk..." : label}
+        {pending ? pendingLabel : label}
       </button>
       {outcome && <span role={outcome.ok ? "status" : "alert"} className={outcome.ok ? "text-sm font-semibold text-club-navy" : "text-sm font-semibold text-club-red"}>{outcome.message}</span>}
     </span>
