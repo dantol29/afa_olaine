@@ -11,7 +11,7 @@ export type PageGame = {
   /** Path of the protocol page, e.g. "/speles/game-9001/"; null — no link. */
   protocol?: string | null;
 };
-export type PageRosterRow = { personId: string; name: string; birthDate: string; group?: string };
+export type PageRosterRow = { personId: string; name: string; birthDate: string; group?: string; goals?: number };
 export type PagePerson = { name: string; id?: string };
 /** A line-up row of the protocol tab: shirt number, name, and the «(C)» / «(G)» marks. */
 export type PageLineupRow = { number: number; name: string; captain?: boolean; goalkeeper?: boolean };
@@ -59,7 +59,7 @@ function rosterRows(rows: readonly PageRosterRow[]): string {
       out.push(`<div class="tr th2"><div><span>${rowGroup}</span></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>`);
       group = rowGroup;
     }
-    out.push(`<div class="tr player " data-id="${row.personId}" data-reg-id="9${row.personId}"><div class="photo" data-id=""></div><div class="playerData"><span class="name">${escape(row.name)}</span><span class="description"><span>Dzimšanas datums: ${dottedDate(row.birthDate)}</span><span class="sep"></span><span>Spēlētāja statuss: Amatieris</span></span></div><div></div><div><i></i><span class="nodata">-</span></div><div><i></i><span class="nodata">-</span></div><div><i></i><span class="nodata">-</span></div><div><i></i><span class="nodata">-</span></div><div><i></i><span class="nodata">-</span></div></div>`);
+    out.push(`<div class="tr player " data-id="${row.personId}" data-reg-id="9${row.personId}"><div class="photo" data-id=""></div><div class="playerData"><span class="name">${escape(row.name)}</span><span class="description"><span>Dzimšanas datums: ${dottedDate(row.birthDate)}</span><span class="sep"></span><span>Spēlētāja statuss: Amatieris</span></span></div><div></div><div><i></i><span class="nodata">-</span></div><div><i></i><span class="nodata">-</span></div><div><i></i>${row.goals === undefined ? '<span class="nodata">-</span>' : `<span>${row.goals}</span>`}</div><div><i></i><span class="nodata">-</span></div><div><i></i><span class="nodata">-</span></div></div>`);
   }
   return out.join("\n");
 }

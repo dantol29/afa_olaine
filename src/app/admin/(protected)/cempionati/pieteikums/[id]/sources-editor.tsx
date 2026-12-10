@@ -5,11 +5,15 @@ import { useActionState, useState } from "react";
 import { RefusableDeleteButton } from "@/components/admin/refusable-delete-button";
 import { SOURCE_TYPES, sourceType, sourceTypeLabel } from "@/lib/source-types";
 
+import { startSourceCheck } from "@/app/admin/(protected)/ielade/actions";
+import { RunButton } from "@/components/admin/sync/run-button";
+import { countsText, formatRunTime, statusLabel } from "@/lib/admin-sync/run-format";
+
 import { createSource, deleteSource, updateSource } from "../../actions";
 
 // Avoti of an entry: each connection is a type (LFF, Viola) with the named links of that type and "ieslēgts". The
-// type is chosen once; another stage or type is a new connection. "Pārbaudīt tagad" (a check of this connection only)
-// comes with the background sync.
+// type is chosen once; another stage or type is a new connection. "Pārbaudīt tagad" runs a check of this connection
+// only (the same lock and run rows as the whole run).
 
 type Source = {
   id: number;
@@ -21,10 +25,6 @@ type Source = {
 };
 
 const FIELD_CLASS = "mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
-const RIGA_DATE_TIME = new Intl.DateTimeFormat("lv-LV", {
-  timeZone: "Europe/Riga", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-});
-const RUN_STATUS_LABELS: Record<string, string> = { running: "notiek", success: "izdevās", partial: "daļēji", error: "kļūda" };
 
 function LinkFields({ typeKey, links }: { typeKey: string; links: Source["links"] }) {
   const type = sourceType(typeKey);
@@ -49,8 +49,7 @@ function LinkFields({ typeKey, links }: { typeKey: string; links: Source["links"
 }
 
 function lastRunText(run: NonNullable<Source["lastRun"]>): string {
-  const counts = `pievienots ${run.addedCount}, mainīts ${run.autoChangedCount}, jautājumi ${run.proposalsCount}`;
-  return `${RIGA_DATE_TIME.format(new Date(run.startedAt))} — ${RUN_STATUS_LABELS[run.status] ?? run.status}; ${counts}${run.errorText ? `; ${run.errorText}` : ""}`;
+  return `${formatRunTime(run.startedAt)} — ${statusLabel(run.status)}; ${countsText(run)}${run.errorText ? `; ${run.errorText}` : ""}`;
 }
 
 function SourceCard({ source }: { source: Source }) {
@@ -83,10 +82,7 @@ function SourceCard({ source }: { source: Source }) {
           >
             {pending ? "Saglabā..." : "Saglabāt"}
           </button>
-          <button type="button" disabled className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy disabled:opacity-50">
-            Pārbaudīt tagad
-          </button>
-          <span className="text-xs text-slate-400">Pārbaude būs pieejama kopā ar ielādi fonā.</span>
+          <RunButton label="Pārbaudīt tagad" quiet action={startSourceCheck.bind(null, source.id)} />
         </div>
         {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{state.error}</p>}
         {state?.message && <p role="status" className="mt-2 text-sm font-semibold text-club-navy">{state.message}</p>}

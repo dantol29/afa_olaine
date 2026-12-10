@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { eq } from "drizzle-orm";
+import { before, describe, test } from "node:test";
+
+import * as schema from "@/db/schema";
+import {
+  countOpenProposals, loadClosedProposals, loadConnectionRows, loadGoalsComparison, loadQuestionBoard, loadRunDetail, loadSuggestionBoard,
+} from "@/lib/admin-sync-data";
+import { createMapFetcher, type MapPage } from "@/lib/sync/fetch";
+import { runSync } from "@/lib/sync/pipeline";
+import { rejectProposal } from "@/lib/sync/proposals/answer";
+import { createHarness } from "@/lib/sync/run/run-test-support";
+import { startSyncRun } from "@/lib/sync/run/start";
+import { insertDataset } from "../../test/dataset";
+import { applySchema, db } from "../../test/db";
+import { BLACK_TEAM_URL, CID, CLUBS, insertSyncData, ORANGE_TEAM_URL, type SyncData } from "../../test/sync-database";
+import { lffProtocolPage, lffTeamPage, type PageGame } from "../../test/sync-pages";
+
+// The loaders of the Ielāde screens on the site's own (in-memory) database, after one real run of the pipeline: the
+// questions, the run and its journal rows, the connections list, the closed proposals and the goals comparison.
+// Names are invented.
+
+const date = "2026-06-21";
+let sync: SyncData;
+const stranger: PageGame = { id: "9030", date, time: "10:00", home: CLUBS.black, away: { name: "Svešie", clubId: "2999" }, protocol: "/speles/game-9030/" };
+const played: PageGame = { id: "9001", date: "2026-05-31", time: "10:00", home: CLUBS.black, away: CLUBS.opponent, score: [1, 0], protocol: "/speles/game-9001/" };
+
+before(async () => {
+  await applySchema();
+  const data = await insertDataset(db);
+  sync = await insertSyncData(db, data);
+  const pages: Record<string, MapPage> = {
+    [BLACK_TEAM_URL]: lffTeamPage({ cid: CID, club: CLUBS.black, games: [played, stranger] }),
+    [ORANGE_TEAM_URL]: lffTeamPage({ cid: CID, club: CLUBS.orange, games: [] }),
+    "https://lff.lv/speles/game-9001/": lffProtocolPage({
+      cid: CID, date: played.date, time: "10:00", home: CLUBS.black, away: CLUBS.opponent, score: [1, 0],
+      events: [{ side: "home", kind: "goal", minute: 5, player: { name: "Nezināmais Vārtu Guvējs" } }], referees: [],
+    }),
+  };
+  const harness = createHarness(db);
+  // The journal stamps real time, so the run window (its start and end) must be real time too.
+  harness.deps.now = Date.now;
+  harness.deps.fetcher = createMapFetcher(pages);
+  let later: (() => Promise<void>) | undefined;
+  await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
+    later = callback;
+  });
+  await later!();
+});
+
+describe("the questions screen", () => {
+  test("an unknown opponent and an unknown scorer are cards with the options they need", async () => {
+    const { cards, options } = await loadQuestionBoard();
+    const kinds = cards.map((card) => card.kind);
+    assert.ok(kinds.includes("unknown_opponent"), kinds.join());
+    const opponent = cards.find((card) => card.kind === "unknown_opponent")!;
+    assert.ok(opponent.input.type === "opponent");
+    assert.ok((options.opponents[opponent.input.sportId] ?? []).some((option) => option.id === sync.opponents.main), "the opponents of the sport");
+    assert.ok((options.entries[opponent.input.championshipId] ?? []).some((option) => option.id === sync.entries.black), "the entries of the championship");
+    assert.ok(options.venues.some((venue) => venue.id === sync.venue));
+    assert.equal(opponent.connections.length, 1);
+    assert.match(opponent.connections[0], /LFF/);
+  });
+
+  test("only the questions of the chosen connections", async () => {
+    assert.deepEqual((await loadQuestionBoard([sync.sources.orange])).cards, []);
+    assert.ok((await loadQuestionBoard([sync.sources.black])).cards.length > 0);
+  });
+
+  test("the suggestions screen has none here; the counts say so", async () => {
+    assert.deepEqual((await loadSuggestionBoard()).cards, []);
+    const counts = await countOpenProposals();
+    assert.equal(counts.suggestions, 0);
+    assert.ok(counts.questions > 0);
+  });
+});
+
+describe("runs and connections", () => {
+  test("the latest run with its connection rows and its journal rows by the sync of those connections", async () => {
+    const detail = await loadRunDetail(null);
+    assert.ok(detail);
+    assert.equal(detail.run.sourceId, null);
+    assert.deepEqual(detail.sourceIds.sort(), [sync.sources.black, sync.sources.orange].sort());
+    assert.equal(detail.sourceRows.length, 2);
+    assert.ok(detail.changes.length > 0, "the run wrote a game");
+    assert.ok(detail.changes.every((row) => row.actor === "sync" && row.connection !== null));
+    assert.ok(detail.changes.some((row) => row.table === "games"));
+    assert.equal(await loadRunDetail(999999), undefined);
+    assert.equal((await loadRunDetail(detail.run.id))?.run.id, detail.run.id);
+  });
+
+  test("the connections list: type, entry, last run and open questions", async () => {
+    const rows = await loadConnectionRows();
+    const black = rows.find((row) => row.id === sync.sources.black)!;
+    assert.deepEqual([black.type, black.entryName, black.isEnabled], ["lff", CLUBS.black.name, true]);
+    assert.ok(black.lastRun && black.lastRun.sourceId === black.id);
+    assert.ok(black.openQuestions > 0);
+    assert.equal(rows.find((row) => row.id === sync.sources.orange)!.openQuestions, 0);
+  });
+});
+
+describe("closed proposals and the comparison", () => {
+  test("a rejected question moves to the closed list with its time", async () => {
+    const { cards } = await loadQuestionBoard();
+    const card = cards.find((candidate) => candidate.input.type === "rejectOnly") ?? cards.find((candidate) => candidate.kind === "unknown_opponent")!;
+    assert.deepEqual(await rejectProposal({ proposalId: card.proposalId, version: card.version }, { afterCommit: () => {}, now: () => 5000 }), { ok: true });
+    const closed = await loadClosedProposals();
+    assert.equal(closed[0].id, card.proposalId);
+    assert.deepEqual([closed[0].status, closed[0].resolvedAt], ["rejected", 5000]);
+    assert.match(closed[0].connection, /LFF/);
+  });
+
+  test("the goals of the team page against our protocols: per player, only of the games this connection links", async () => {
+    const { striker, midfielder } = sync.players;
+    const [strikerRow] = await db.select().from(schema.players).where(eq(schema.players.id, striker));
+    const [midfielderRow] = await db.select().from(schema.players).where(eq(schema.players.id, midfielder));
+    const blackGame = await db.select().from(schema.games).where(eq(schema.games.homeEntryId, sync.entries.black));
+    const linkedGame = blackGame.find((game) => game.date === played.date)!;
+    // A game added by hand (no link to this source) with a goal of the striker: it must not count.
+    const gameFields: Partial<typeof linkedGame> = { ...linkedGame };
+    delete gameFields.id;
+    const [handGame] = await db.insert(schema.games).values({ ...(gameFields as typeof linkedGame), date: "2026-04-01", homeScore: 1, awayScore: 0 }).returning();
+    const at = { createdAt: 1 };
+    await db.insert(schema.gameEvents).values([
+      { gameId: linkedGame.id, side: "home", kind: "goal", minute: 10, playerId: striker, ...at },
+      { gameId: linkedGame.id, side: "home", kind: "goal", minute: 20, playerId: striker, ...at },
+      { gameId: linkedGame.id, side: "home", kind: "goal", minute: 30, playerId: midfielder, ...at },
+      { gameId: handGame.id, side: "home", kind: "goal", minute: 5, playerId: striker, ...at },
+    ]);
+    const roster = [
+      { personId: "70001", name: strikerRow.name, birthDate: "2011-04-02", goals: 2 },
+      { personId: "70002", name: midfielderRow.name, birthDate: "2011-07-19", goals: 3 },
+      { personId: "70099", name: "Nezināmais Rezerves", birthDate: "2012-02-02", goals: 1 },
+    ];
+    const fetcher = createMapFetcher({ [BLACK_TEAM_URL]: lffTeamPage({ cid: CID, club: CLUBS.black, games: [], roster }) });
+    const result = await loadGoalsComparison(sync.sources.black, fetcher);
+    assert.ok("rows" in result, JSON.stringify(result));
+    const byName = Object.fromEntries(result.rows.map((row) => [row.name, [row.source, row.ours, row.status]]));
+    assert.deepEqual(byName, {
+      [strikerRow.name]: [2, 2, "same"],
+      [midfielderRow.name]: [3, 1, "differs"],
+      "Nezināmais Rezerves": [1, null, "sourceOnly"],
+    });
+    assert.deepEqual(await loadGoalsComparison(987654, fetcher), { error: "Salīdzināšana pieejama tikai LFF pieslēgumam ar komandas lapas saiti." });
+    const failed = await loadGoalsComparison(sync.sources.black, createMapFetcher({ [BLACK_TEAM_URL]: { status: 503 } }));
+    assert.ok("error" in failed && failed.error.startsWith("Lapa nav nolasīta"));
+  });
+});
+
+test("the schema of the test database has the tables the loaders read", () => {
+  assert.ok(schema.syncProposals && schema.syncRuns && schema.auditLog);
+});

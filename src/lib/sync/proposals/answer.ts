@@ -907,7 +907,28 @@ async function answerOne(writer: AuditWriter, proposalId: number, version: strin
   if (outcome === "outdated") return markOutdated(writer, proposalId, now);
   const afterJson = outcome.answer === undefined ? undefined : canonicalJson({ ...(proposal.after as object), answer: outcome.answer });
   await closeAs(writer, proposalId, "applied", now, afterJson);
+  await settleSiblings(writer, proposal, conn, now);
   return { ok: true };
+}
+
+const NAMED_KINDS = new Set<ProposalKind>(["unknown_opponent", "unknown_venue"]);
+
+/**
+ * One answer settles the same question of the other connections: an open proposal of the same kind and key (an unknown
+ * opponent or venue: of the same name, in the same sport, however each source types its key) closes as 'outdated' in
+ * the same transaction, so the card does not come back for another connection. A disagreement of connections is the
+ * exception: its other values were already rejected by the answer itself.
+ */
+async function settleSiblings(writer: AuditWriter, proposal: StoredProposal, conn: Connection, now: number): Promise<void> {
+  if (proposal.kind === "sources_disagree") return;
+  const open = await writer.tx.select().from(syncProposals).where(and(eq(syncProposals.kind, proposal.kind), eq(syncProposals.status, "open"), ne(syncProposals.id, proposal.id)));
+  const named = NAMED_KINDS.has(proposal.kind);
+  const sportOf = named ? new Map((await readConnections(writer.tx, [...new Set(open.map((row) => row.sourceId))])).map((other) => [other.sourceId, other.sportId])) : new Map<number, number>();
+  const nameOf = (after: unknown) => (after as { name?: string } | null)?.name;
+  const siblings = open.filter((row) => (named
+    ? sportOf.get(row.sourceId) === conn.sportId && nameOf(toStoredProposal(row).after) === nameOf(proposal.after) && nameOf(proposal.after) !== undefined
+    : row.subjectKey === proposal.subjectKey));
+  for (const sibling of siblings) await closeAs(writer, sibling.id, "outdated", now);
 }
 
 function refusalOf(error: unknown): Exclude<AnswerResult, { ok: true } | { stale: unknown }> | null {
@@ -951,38 +972,56 @@ class StaleBatch extends Error {
   }
 }
 
+type BatchItem = { id: number; version: string; action: Action };
+type BatchInput = { answers: Readonly<Record<number, Choice>>; versions: Readonly<Record<number, string>> };
+
 /**
- * "Saglabāt" of the questions screen: every answer in one transaction, all or nothing. Any stale answer (or a proposal
- * gone out of date) writes nothing; those that went out of date are then marked so in a short transaction of their
- * own, and the screen gets every stale proposal as it is now. Proposals without an answer stay open.
+ * One transaction for several answers, all or nothing. Any stale answer (or a proposal gone out of date) writes
+ * nothing; those that went out of date are then marked so in a short transaction of their own, and the screen gets
+ * every stale proposal as it is now.
  */
-export async function applyAnswers(
-  input: { answers: Readonly<Record<number, Choice>>; versions: Readonly<Record<number, string>> }, options: AnswerOptions,
-): Promise<AnswersResult> {
+async function runBatch(items: readonly BatchItem[], options: AnswerOptions): Promise<AnswersResult> {
+  let current = 0;
+  try {
+    const applied = await inTransaction(options, async (writer, now) => {
+      const stale: number[] = [];
+      for (const item of items) {
+        current = item.id;
+        const result = await answerOne(writer, item.id, item.version, item.action, now);
+        if ("stale" in result) stale.push(item.id);
+      }
+      if (stale.length > 0) throw new StaleBatch(stale);
+      return items.length;
+    });
+    return { ok: { applied } };
+  } catch (error) {
+    if (error instanceof StaleBatch) return { stale: { current: await markStale(items.filter((item) => error.ids.includes(item.id)), options) } };
+    const refusal = refusalOf(error);
+    if (refusal) return { ...refusal, proposalId: current };
+    throw error;
+  }
+}
+
+/**
+ * "Saglabāt" of the questions screen: every answer in one transaction, all or nothing (see runBatch). Proposals
+ * without an answer stay open.
+ */
+export async function applyAnswers(input: BatchInput, options: AnswerOptions): Promise<AnswersResult> {
   const ids = Object.keys(input.answers).map(Number).sort((a, b) => a - b);
   for (const id of ids) {
     const error = choiceError(input.answers[id]);
     if (error !== null) return { error, proposalId: id };
   }
-  let current = 0;
-  try {
-    const applied = await inTransaction(options, async (writer, now) => {
-      const stale: number[] = [];
-      for (const id of ids) {
-        current = id;
-        const result = await answerOne(writer, id, input.versions[id] ?? "", { mode: "apply", choice: input.answers[id] }, now);
-        if ("stale" in result) stale.push(id);
-      }
-      if (stale.length > 0) throw new StaleBatch(stale);
-      return ids.length;
-    });
-    return { ok: { applied } };
-  } catch (error) {
-    if (error instanceof StaleBatch) return { stale: { current: await markStale(error.ids, input, options) } };
-    const refusal = refusalOf(error);
-    if (refusal) return { ...refusal, proposalId: current };
-    throw error;
-  }
+  return runBatch(ids.map((id) => ({ id, version: input.versions[id] ?? "", action: { mode: "apply" as const, choice: input.answers[id] } })), options);
+}
+
+/**
+ * "Noraidīt" of a card that stands for the same question of several connections: each proposal is rejected with its
+ * own version, all in one transaction (a stale one rejects nothing).
+ */
+export function rejectProposals(input: { items: readonly { proposalId: number; version: string }[] }, options: AnswerOptions): Promise<AnswersResult> {
+  const items = [...input.items].sort((a, b) => a.proposalId - b.proposalId);
+  return runBatch(items.map((item) => ({ id: item.proposalId, version: item.version, action: { mode: "reject" as const } })), options);
 }
 
 class RollBack extends Error {}
@@ -992,20 +1031,18 @@ class RollBack extends Error {}
  * changed, its row is gone from the protocol) keeps that mark; anything else is rolled back again. Every stale proposal
  * is returned as it is now.
  */
-async function markStale(
-  ids: readonly number[], input: { answers: Readonly<Record<number, Choice>>; versions: Readonly<Record<number, string>> }, options: AnswerOptions,
-): Promise<ProposalView[]> {
+async function markStale(items: readonly BatchItem[], options: AnswerOptions): Promise<ProposalView[]> {
   const views: ProposalView[] = [];
-  for (const id of ids) {
+  for (const item of items) {
     try {
       await inTransaction({ ...options, afterCommit: () => {} }, async (writer, now) => {
-        const result = await answerOne(writer, id, input.versions[id] ?? "", { mode: "apply", choice: input.answers[id] }, now);
+        const result = await answerOne(writer, item.id, item.version, item.action, now);
         if ("ok" in result || result.stale.current?.status !== "outdated") throw new RollBack();
       });
     } catch (error) {
       if (!(error instanceof RollBack) && refusalOf(error) === null) throw error;
     }
-    const row = await readRow(options.db ?? db, id);
+    const row = await readRow(options.db ?? db, item.id);
     if (row) views.push(viewOf(row));
   }
   return views;
