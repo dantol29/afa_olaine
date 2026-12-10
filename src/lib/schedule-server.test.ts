@@ -94,9 +94,16 @@ describe("upcoming or a result, by Riga time (required change 11)", () => {
 });
 
 describe("game cards", () => {
-  test("leave out games postponed without a date and cancelled games; mark a technical result", async () => {
+  test("keep a postponed game upcoming and marked, past its date too; leave out cancelled games; mark a technical result", async () => {
     const entries = await cards(HOME_WIN_START);
-    assert.equal(gameCard(entries, ids.postponed), undefined);
+    // 16 May 2026, 11:00 in Riga: before it, and after it has passed.
+    const before = gameCard(entries, ids.postponed);
+    assert.deepEqual(before && [before.isPostponed, before.isPast, before.isOverdue, before.day], [true, false, false, "16"]);
+    const later = await cards(Date.UTC(2026, 5, 1));
+    const after = gameCard(later, ids.postponed);
+    assert.deepEqual(after && [after.isPostponed, after.isPast, after.isOverdue], [true, false, true]);
+    assert.ok(splitSchedule(later).upcoming.some((entry) => entry.key === `game-${ids.postponed}`));
+    assert.ok(!splitSchedule(later).past.some((entry) => entry.key === `game-${ids.postponed}`));
     assert.equal(gameCard(entries, ids.cancelled), undefined);
     const technical = gameCard(entries, ids.technical);
     assert.deepEqual(technical && [technical.isTechnical, technical.homeScore, technical.awayScore], [true, 3, 0]);
@@ -115,7 +122,7 @@ describe("game cards", () => {
   test("name the championship with its logo, and a friendly as a friendly", async () => {
     const entries = await cards(HOME_WIN_START);
     const league = gameCard(entries, data.games.homeWin);
-    assert.deepEqual([league?.league, league?.leagueLogoUrl, league?.venue], ["Parauga līga U15", "/uploads/leagues/parauga-liga.png", "Olaines pilsētas stadions"]);
+    assert.deepEqual([league?.league, league?.leagueLogoUrl, league?.venue, league?.venueAddress], ["Parauga līga U15", "/uploads/leagues/parauga-liga.png", "Olaines pilsētas stadions", "Parauga iela 1, Olaine"]);
     const friendly = gameCard(entries, ids.friendly);
     assert.deepEqual([friendly?.league, friendly?.leagueLogoUrl, friendly?.isMainTeam], [FRIENDLY_LEAGUE, null, true]);
   });

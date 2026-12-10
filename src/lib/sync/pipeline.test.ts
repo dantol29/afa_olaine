@@ -438,7 +438,7 @@ describe("which connections a run reads", () => {
 
   test("a Viola list read whole without any row of our team: the connection is partial and asks which team is ours", async () => {
     const tournament = "https://viola.example.lv/kalendars/?season=9";
-    const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, createdAt: START }).returning();
+    const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, isScheduled: true, createdAt: START }).returning();
     await world.main.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: tournament, createdAt: START });
     world.pages[`https://viola.example.lv${violaCalendarPath("9")}`] = readSyncFixture("viola/calendar-full.json");
     await runOnce(world, { kind: "source", sourceId: viola.id });
@@ -458,7 +458,7 @@ describe("a Viola connection", () => {
   });
 
   test("our team in the list: the game is created with its protocol; a repeat run changes nothing", async () => {
-    const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, createdAt: START }).returning();
+    const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, isScheduled: true, createdAt: START }).returning();
     await world.main.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: TOURNAMENT, createdAt: START });
     await world.main.insert(schema.entryAliases).values({ ownerId: world.sync.entries.black, kind: "external_id", sourceType: "viola", value: "7", createdAt: START });
     await world.main.insert(schema.opponentAliases).values({ ownerId: world.sync.opponents.main, kind: "name", sourceType: null, value: "SK Izdomājums", createdAt: START });

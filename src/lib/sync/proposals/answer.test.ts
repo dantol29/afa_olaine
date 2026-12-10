@@ -651,7 +651,7 @@ describe("more questions about names and games", () => {
 
   test("which team is ours on Viola: the team's number and name become the entry's; the question is not asked again", async () => {
     const tournament = "https://viola.example.lv/kalendars/?season=9";
-    const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, createdAt: START }).returning();
+    const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, isScheduled: true, createdAt: START }).returning();
     await world.main.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: tournament, createdAt: START });
     world.pages[`https://viola.example.lv${violaCalendarPath("9")}`] = readSyncFixture("viola/calendar-full.json");
     await runOnce(world, { kind: "source", sourceId: viola.id });
@@ -739,7 +739,7 @@ const violaRow = (game: { id: string; date: string; time: string }) =>
 
 /** A Viola connection of Black whose team number is known already, with the calendar of these rows. */
 async function addViola(rows: string[][]): Promise<number> {
-  const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, createdAt: START }).returning();
+  const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, isScheduled: true, createdAt: START }).returning();
   await world.main.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: VIOLA_TOURNAMENT, createdAt: START });
   await world.main.insert(schema.entryAliases).values({ ownerId: world.sync.entries.black, kind: "external_id", sourceType: "viola", value: "7", createdAt: START });
   world.pages[`https://viola.example.lv${violaCalendarPath("9")}`] = JSON.stringify({ total: String(rows.length), shown: rows.length, fields: VIOLA_FIELDS, items: rows });

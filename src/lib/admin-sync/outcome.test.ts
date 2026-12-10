@@ -34,8 +34,8 @@ test("a batch: the failing question is named, and nothing saved is said", () => 
 });
 
 test("starting a run: started, running since HH:MM in Riga, busy, disabled", () => {
-  assert.deepEqual(startOutcome({ runId: 5 }, "all"), { ok: true, message: OUTCOME_TEXTS.started });
-  assert.deepEqual(startOutcome({ runId: 5 }, "source"), { ok: true, message: OUTCOME_TEXTS.startedSource });
+  assert.deepEqual(startOutcome({ runId: 5 }, "all"), { ok: true, message: OUTCOME_TEXTS.started, runId: 5 });
+  assert.deepEqual(startOutcome({ runId: 5 }, "source"), { ok: true, message: OUTCOME_TEXTS.saving, runId: 5 });
   // 2026-06-01 07:05 UTC is 10:05 in Riga (summer time).
   const since = Date.UTC(2026, 5, 1, 7, 5);
   assert.equal(formatClock(since), "10:05");

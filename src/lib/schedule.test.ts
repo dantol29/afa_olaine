@@ -21,8 +21,10 @@ const U10 = { id: 9, name: "U10", sort: 1 };
  *  an entry without teams. */
 function game(id: number, rawDate: string, time: string, team: typeof MAIN | (typeof MAIN)[] | null, isPast = false): ScheduleGameFields {
   const teams = team === null ? [] : Array.isArray(team) ? team : [team];
-  return { id, rawDate, time, teams, isMainTeam: teams.includes(MAIN), isPast };
+  return { id, rawDate, time, teams, isMainTeam: teams.includes(MAIN), isPast, isPostponed: false, isOverdue: false };
 }
+
+const postponed = (entry: ScheduleGameFields, isOverdue = false): ScheduleGameFields => ({ ...entry, isPostponed: true, isOverdue });
 
 /** The club's teams as the server gives them: by sport, then in the admin team order. */
 const CLUB_TEAMS: ScheduleFilterTeam[] = [
@@ -68,6 +70,15 @@ describe("splitSchedule", () => {
     assert.deepEqual(keys(upcoming), ["event-2", "game-2"]);
     assert.deepEqual(keys(past), ["event-1", "game-1"]);
   });
+
+  test("a postponed game keeps its place while its date is ahead, and goes after the upcoming ones once it has passed", () => {
+    const { upcoming, past } = splitSchedule(buildSchedule(
+      [postponed(game(1, "2026-10-01", "12:00", MAIN), true), postponed(game(2, "2026-11-01", "12:00", MAIN)), game(3, "2026-12-01", "12:00", MAIN)],
+      [],
+    ));
+    assert.deepEqual(keys(upcoming), ["game-2", "game-3", "game-1"]);
+    assert.deepEqual(keys(past), []);
+  });
 });
 
 describe("filterScheduleByTeam", () => {
@@ -80,9 +91,9 @@ describe("filterScheduleByTeam", () => {
     assert.equal(filterScheduleByTeam(entries, null).length, 4);
   });
 
-  test("keeps the team's games and events, without events that belong to no team", () => {
-    assert.deepEqual(keys(filterScheduleByTeam(entries, WU8.id)), ["event-1"]);
-    assert.deepEqual(keys(filterScheduleByTeam(entries, U10.id)), ["game-2"]);
+  test("keeps the team's games and events, and the events of no team", () => {
+    assert.deepEqual(keys(filterScheduleByTeam(entries, WU8.id)), ["event-1", "event-2"]);
+    assert.deepEqual(keys(filterScheduleByTeam(entries, U10.id)), ["game-2", "event-2"]);
   });
 
   test("shows an event of several teams under each of them", () => {
@@ -140,6 +151,15 @@ describe("pickHomeEntries", () => {
       [event(1, "2026-11-28", "11:00", WU8), event(2, "2026-11-29", "10:00", null), event(3, "2026-11-30", "10:00", WU8)],
     ));
     assert.deepEqual(keys(pickHomeEntries(upcoming, 3)), ["game-1", "event-1", "event-2"]);
+  });
+
+  test("a postponed game is not the main team's next one, and one whose date has passed takes no slot", () => {
+    const { upcoming } = splitSchedule(buildSchedule(
+      [postponed(game(1, "2026-10-01", "12:00", MAIN), true), postponed(game(2, "2026-11-28", "12:00", MAIN)), game(3, "2026-12-12", "14:00", MAIN)],
+      [event(1, "2026-11-29", "11:00", WU8), event(2, "2026-11-30", "10:00", null)],
+    ));
+    assert.deepEqual(keys(pickHomeEntries(upcoming, 3)), ["game-3", "game-2", "event-1"]);
+    assert.deepEqual(keys(pickHomeEntries(splitSchedule(buildSchedule([postponed(game(1, "2026-10-01", "12:00", MAIN), true)], [])).upcoming, 3)), []);
   });
 
   test("takes the nearest entries when the main team has no upcoming game", () => {

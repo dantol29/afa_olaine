@@ -3,6 +3,8 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { parsePreviewInput } from "@/lib/admin-input/club-pages";
+import { savedHref } from "@/lib/admin-saved";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
@@ -22,17 +24,24 @@ export async function createClubPage(_previous: { error?: string } | undefined, 
   await requireAdminSession();
   const result = await saveClubPage(null, formData, resetClubPages);
   if ("error" in result) return result;
-  redirect("/admin/club-pages");
+  redirect(savedHref("/admin/club-pages"));
 }
 
 export async function updateClubPage(id: number, _previous: { error?: string } | undefined, formData: FormData) {
   await requireAdminSession();
   const result = await saveClubPage(id, formData, resetClubPages);
   if ("error" in result) return result;
-  redirect("/admin/club-pages");
+  redirect(savedHref("/admin/club-pages"));
 }
 
-export async function deleteClubPage(id: number) {
+export async function deleteClubPage(id: number): Promise<{ error?: string }> {
   await requireAdminSession();
-  await deleteClubPageRow(id, resetClubPages);
+  const result = await deleteClubPageRow(id, resetClubPages);
+  return "error" in result ? result : {};
+}
+
+/** The text and buttons of «Priekšskatīt», cleaned on the server. Nothing is written. */
+export async function prepareClubPagePreview(body: string, actionButtons: string) {
+  await requireAdminSession();
+  return parsePreviewInput(String(body), String(actionButtons));
 }

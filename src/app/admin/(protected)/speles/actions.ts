@@ -3,16 +3,15 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
+import type { BatchResult } from "@/lib/admin-batch-fields";
+import { deletedHref, savedHref } from "@/lib/admin-saved";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
 import { createFriendlyEntry as createFriendlyEntryRow, deleteGame as deleteGameRow, type GameSaveResult, saveGame, saveQuickScore as saveQuickScoreRow } from "./game-writes";
 import {
-  deleteGameEvent as deleteGameEventRow, moveGameEvent as moveGameEventRow, removeGameStaffRow as removeGameStaffRowById,
-  removeLineupRow as removeLineupRowById, removeReferee as removeRefereeById, saveGameEvent as saveGameEventRow,
-  saveGameStaffRow as saveGameStaffRowFields, saveLineupRow as saveLineupRowFields, saveReferee as saveRefereeRow,
-  updateLineupRow as updateLineupRowFields,
+  saveGameStaffChanges as saveGameStaffRows, saveLineupChanges as saveLineupRows, saveProtocolChanges as saveProtocolRows,
 } from "./protocol-writes";
 
 /**
@@ -40,7 +39,7 @@ export async function createGame(_prevState: GameFormState, formData: FormData):
   await requireAdminSession();
   const result = await saveGame(null, formData, resetGamePages);
   if ("error" in result) return formStateOf(result);
-  redirect(`/admin/speles/${result.ok.id}`);
+  redirect(savedHref(`/admin/speles/${result.ok.id}`));
 }
 
 export async function updateGame(id: number, _prevState: GameFormState, formData: FormData): Promise<GameFormState> {
@@ -61,7 +60,7 @@ export async function deleteGame(id: number): Promise<FormState> {
   await requireAdminSession();
   const result = await deleteGameRow(id, resetGamePages);
   if ("error" in result) return result;
-  redirect("/admin/speles");
+  redirect(deletedHref("/admin/speles"));
 }
 
 /** "Izveidot pieteikumu" in the game form: the entry comes back to the form, which then picks it. */
@@ -70,62 +69,22 @@ export async function createGameEntry(championshipId: number, formData: FormData
   return createFriendlyEntryRow(championshipId, formData, resetGamePages);
 }
 
-export async function saveGameEvent(gameId: number, eventId: number | null, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await saveGameEventRow(gameId, eventId, formData, resetGamePages);
-  return "error" in result ? result : { message: eventId === null ? "Notikums pievienots." : "Saglabāts." };
-}
+// The three protocol tabs: each saves its collected edits at once.
 
-export async function deleteGameEvent(eventId: number): Promise<FormState> {
+export async function saveProtocolChanges(gameId: number, formData: FormData): Promise<BatchResult> {
   await requireAdminSession();
-  const result = await deleteGameEventRow(eventId, resetGamePages);
+  const result = await saveProtocolRows(gameId, formData, resetGamePages);
   return "error" in result ? result : {};
 }
 
-export async function moveGameEvent(eventId: number, direction: "up" | "down"): Promise<FormState> {
+export async function saveLineupChanges(gameId: number, formData: FormData): Promise<BatchResult> {
   await requireAdminSession();
-  const result = await moveGameEventRow(eventId, direction, resetGamePages);
+  const result = await saveLineupRows(gameId, formData, resetGamePages);
   return "error" in result ? result : {};
 }
 
-export async function addLineupRow(gameId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
+export async function saveGameStaffChanges(gameId: number, formData: FormData): Promise<BatchResult> {
   await requireAdminSession();
-  const result = await saveLineupRowFields(gameId, formData, resetGamePages);
-  return "error" in result ? result : { message: "Pievienots." };
-}
-
-export async function updateLineupRow(rowId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await updateLineupRowFields(rowId, formData, resetGamePages);
-  return "error" in result ? result : { message: "Saglabāts." };
-}
-
-export async function removeLineupRow(rowId: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await removeLineupRowById(rowId, resetGamePages);
-  return "error" in result ? result : {};
-}
-
-export async function addGameStaffRow(gameId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await saveGameStaffRowFields(gameId, formData, resetGamePages);
-  return "error" in result ? result : { message: "Pievienots." };
-}
-
-export async function removeGameStaffRow(rowId: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await removeGameStaffRowById(rowId, resetGamePages);
-  return "error" in result ? result : {};
-}
-
-export async function addReferee(gameId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await saveRefereeRow(gameId, formData, resetGamePages);
-  return "error" in result ? result : { message: "Pievienots." };
-}
-
-export async function removeReferee(rowId: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await removeRefereeById(rowId, resetGamePages);
+  const result = await saveGameStaffRows(gameId, formData, resetGamePages);
   return "error" in result ? result : {};
 }

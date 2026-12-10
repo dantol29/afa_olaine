@@ -3,12 +3,13 @@ import "server-only";
 import { and, asc, eq, ne, or } from "drizzle-orm";
 
 import { auditLog, games, opponentAliases, opponents } from "@/db/schema";
-import { requireSport, requireUnreferenced } from "@/lib/admin-club-write";
+import { requireSport } from "@/lib/admin-club-write";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
+import { requireDeletable } from "@/lib/admin-delete-blockers";
 import {
-  deleteOwnerAlias, insertOwnerAlias, MERGE_STALE_MESSAGE, mergeVersion, type MergePlan, moveAliasesOnMerge,
+  deleteOwnerAlias, insertOwnerAlias, keepOldNameAsAlias, MERGE_STALE_MESSAGE, mergeVersion, type MergePlan, moveAliasesOnMerge,
 } from "@/lib/admin-directory-write";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
@@ -84,6 +85,7 @@ export async function saveOpponent(opponentId: number | null, formData: FormData
     const taken = await opponentNamedLike(writer.tx, existing.sportId, parsed.name, opponentId);
     if (taken) throw new AdminInputError(takenMessage(taken));
     await writer.update(opponents, { id: opponentId }, { name: parsed.name, logoPhotoId });
+    await keepOldNameAsAlias(writer, opponentAliases, opponentId, existing.name, parsed.name, sameOpponentName);
     return { id: opponentId, sportId: existing.sportId };
   });
 }
@@ -93,7 +95,7 @@ export async function deleteOpponent(opponentId: number, afterCommit: AfterCommi
   return saveAsAdmin([], afterCommit, async (writer) => {
     const [existing] = await writer.tx.select({ id: opponents.id }).from(opponents).where(eq(opponents.id, opponentId));
     if (!existing) return null;
-    await requireUnreferenced(writer, opponents, opponentId, "Pretinieku", "Ja tas ir tas pats, kas cits, apvienojiet tos ar „Apvienot ar…”.");
+    await requireDeletable(writer, "opponent", opponentId);
     await writer.remove(opponents, { id: opponentId });
     return null;
   });

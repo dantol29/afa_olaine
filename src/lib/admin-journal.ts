@@ -46,9 +46,11 @@ export function parseJournalFilters(rawParams: Record<string, string | string[] 
   );
   const date = (raw: string | undefined) => (raw && isIsoDate(raw) ? raw : null);
   const beforeId = Number(params.pirms);
+  const table = /^[a-z_]+$/.test(params.tabula ?? "") ? params.tabula! : null;
   return {
-    table: /^[a-z_]+$/.test(params.tabula ?? "") ? params.tabula! : null,
-    recordKey: params.ieraksts?.trim() || null,
+    table,
+    // A record number means something only within its table: alone it would find every table's record of that number.
+    recordKey: table ? params.ieraksts?.trim() || null : null,
     who: parseWho(params.kas),
     from: date(params.no),
     to: date(params.lidz),
@@ -57,7 +59,6 @@ export function parseJournalFilters(rawParams: Record<string, string | string[] 
 }
 
 export type JournalRow = HistoryRow & {
-  recordKey: string;
   /** "LFF · AFA Olaine" for a row of the background, else null. */
   connection: string | null;
 };
@@ -101,6 +102,12 @@ export async function loadConnectionNames(): Promise<Map<number, string>> {
   const rows = await db.select({ id: sources.id, type: sources.type, entry: entries.name }).from(sources)
     .innerJoin(entries, eq(entries.id, sources.entryId)).orderBy(asc(sources.id));
   return new Map(rows.map((row) => [row.id, `${sourceTypeLabel(row.type)} · ${row.entry}`]));
+}
+
+/** The entry of each connection: a connection's name links to the entry's «Avoti». */
+export async function loadConnectionEntries(): Promise<Map<number, number>> {
+  const rows = await db.select({ id: sources.id, entryId: sources.entryId }).from(sources);
+  return new Map(rows.map((row) => [row.id, row.entryId]));
 }
 
 /** Tables that have journal rows, for the table filter. */

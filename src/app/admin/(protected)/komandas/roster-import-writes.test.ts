@@ -12,7 +12,7 @@ import { applySchema, db } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { previewRosterImport, saveRosterImport } from "./roster-import-writes";
-import { saveRosterRow } from "./roster-writes";
+import { saveRosterRow } from "../../../../../test/admin-rows";
 
 // "Importēt sarakstu" through the preview: pasted text has no connection, so no question is stored anywhere; the
 // admin answers every "Kas tas ir?" before saving, and the save is written as the admin. The save rebuilds the plan

@@ -3,9 +3,11 @@ import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 
 import { seasons, sports } from "@/db/schema";
-import { requireSport, requireSportLinks, requireUnreferenced } from "@/lib/admin-club-write";
+import { requireSport, requireSportLinks } from "@/lib/admin-club-write";
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
+import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseSeasonInput, parseSportInput } from "@/lib/admin-input/sports";
+import { nextSeasonSortOrder } from "@/lib/rules/season";
 
 // Saves of the Sezonas screen, kept apart from the Server Actions so tests can run them. The sport's card is the only
 // place that edits the section description (the futsal page text) and picks the main team and the current season;
@@ -42,7 +44,7 @@ export async function deleteSport(sportId: number, afterCommit: AfterCommit): Pr
     const [existing] = await writer.tx.select({ id: sports.id }).from(sports).where(eq(sports.id, sportId));
     if (!existing) return null;
     // A main team or a current season is always one of the sport's own teams or seasons, so they block here too.
-    await requireUnreferenced(writer, sports, sportId, "Sporta veidu", "Sporta veidu ar sezonām vai komandām dzēst nevar.");
+    await requireDeletable(writer, "sport", sportId);
     await writer.remove(sports, { id: sportId });
     return null;
   });
@@ -67,8 +69,12 @@ export async function saveSeason(seasonId: number | null, sportId: number | null
       .where(and(eq(seasons.sportId, seasonSportId), eq(seasons.name, parsed.name)));
     if (sameName && sameName.id !== seasonId) throw new AdminInputError("Šim sporta veidam jau ir sezona ar šādu nosaukumu.");
 
+    // A new season left without an order gets the next one, as in the wizard, which would not see it otherwise.
+    const sortOrder = seasonId === null && parsed.sortOrder === null
+      ? nextSeasonSortOrder(await writer.tx.select({ sortOrder: seasons.sortOrder }).from(seasons).where(eq(seasons.sportId, seasonSportId)))
+      : parsed.sortOrder;
     const { id } = seasonId === null
-      ? await writer.insert(seasons, { ...parsed, sportId: seasonSportId, createdAt: Date.now() })
+      ? await writer.insert(seasons, { ...parsed, sortOrder, sportId: seasonSportId, createdAt: Date.now() })
       : await writer.update(seasons, { id: seasonId }, parsed);
     return { id };
   });
@@ -79,7 +85,7 @@ export async function deleteSeason(seasonId: number, afterCommit: AfterCommit): 
   return saveAsAdmin([], afterCommit, async (writer) => {
     const [existing] = await writer.tx.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, seasonId));
     if (!existing) return null;
-    await requireUnreferenced(writer, seasons, seasonId, "Sezonu", "Sezonu ar sastāviem vai čempionātiem dzēst nevar; pašreizējo sezonu vispirms nomainiet.");
+    await requireDeletable(writer, "season", seasonId);
     await writer.remove(seasons, { id: seasonId });
     return null;
   });

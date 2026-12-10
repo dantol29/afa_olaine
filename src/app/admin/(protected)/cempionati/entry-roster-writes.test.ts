@@ -11,8 +11,9 @@ import { journalMark, journalSince, journalSummary } from "../../../../../test/a
 import { applySchema, db } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
-import { previewEntryRoster, removeEntryRosterRow, saveEntryRoster, saveEntryRosterRow } from "./entry-roster-writes";
+import { previewEntryRoster, saveEntryRoster } from "./entry-roster-writes";
 import { createEntry } from "./entry-writes";
+import { removeEntryRosterRow, saveEntryRosterRow } from "../../../../../test/admin-rows";
 
 // An entry's roster through the shared preview. The entry has no connection, so nothing may be left as a stored
 // question: the two namesakes ("Pēteris Paraugs", told apart only by birthdate in the made-up dataset) are asked in

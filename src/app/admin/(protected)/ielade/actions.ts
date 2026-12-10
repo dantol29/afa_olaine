@@ -3,16 +3,17 @@
 import { revalidatePath, revalidateTag, updateTag } from "next/cache";
 
 import {
-  handleApply, handleCreateAll, handleRejectGroup, handleRestoreIgnored, handleSaveAnswers, handleStartRun, type HandlerEnv,
+  handleApply, handleCreateAll, handleRejectGroup, handleReopen, handleRestoreIgnored, handleSaveAnswers, handleSaveCheck, handleStartRun, type HandlerEnv,
 } from "@/lib/admin-sync/handlers";
 import type { ActionOutcome } from "@/lib/admin-sync/outcome";
+import { type GoalsComparison, loadGoalsComparison } from "@/lib/admin-sync-data";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { createRunDeps } from "@/lib/sync/run/server-deps";
 import { PAGES_AFTER_WRITE, RUN_RESET_LAYOUTS } from "@/lib/write/audit-write";
 
-// The Ielāde screens' actions: start a whole run or the check of one connection, answer or reject a proposal, save a
-// batch of answers, return a deleted game to the sync. Thin: parse the input, call the sync's functions, turn the
+// The Ielāde screens' actions: start a whole run, save the checked list of one connection, compare goals with LFF,
+// answer or reject a proposal, save a batch of answers, return a deleted game to the sync. Thin: parse the input, call the sync's functions, turn the
 // result into a message. The public pages are reset the same way a championship edit does, because an answer may
 // create a game.
 
@@ -44,20 +45,28 @@ function refreshScreens() {
 
 const env: HandlerEnv = { afterCommit: resetSyncPages, createDeps: () => createRunDeps(resetRunPages) };
 
-/** «Palaist ielādi tagad»: the whole run, as the schedule would start it. Answers at once; the result is in Vēsture. */
+/** «Palaist ielādi tagad»: the whole run, as the schedule would start it. Answers at once with the run's number. */
 export async function startFullRun(): Promise<ActionOutcome> {
   await requireAdminSession();
-  const outcome = await handleStartRun(undefined, env);
+  const outcome = await handleStartRun(env);
   refreshScreens();
   return outcome;
 }
 
-/** «Pārbaudīt tagad»: the check of one connection, with the same lock and the same run rows. */
-export async function startSourceCheck(sourceId: number): Promise<ActionOutcome> {
+/**
+ * «Saglabāt» under a check: `{ sourceId, fingerprint }`. No refresh here: it would read the source once more for the
+ * check's own page, which is left for the run's page (or reloaded by the screen when the check is out of date).
+ */
+export async function saveSourceCheck(input: unknown): Promise<ActionOutcome> {
   await requireAdminSession();
-  const outcome = await handleStartRun(sourceId, env);
-  refreshScreens();
-  return outcome;
+  return handleSaveCheck(input, env);
+}
+
+/** «Salīdzināt vārtus ar LFF»: reads the team page now; nothing is written. */
+export async function compareGoalsWithLff(sourceId: number): Promise<GoalsComparison> {
+  await requireAdminSession();
+  if (!Number.isSafeInteger(sourceId)) return { error: "Pieslēgums nav norādīts." };
+  return loadGoalsComparison(sourceId);
 }
 
 /** «Piemērot» of one proposal: `{ proposalId, version, draft? }`. */
@@ -72,6 +81,14 @@ export async function applyOne(input: unknown): Promise<ActionOutcome> {
 export async function rejectGroup(input: unknown): Promise<ActionOutcome> {
   await requireAdminSession();
   const outcome = await handleRejectGroup(input, env);
+  refreshScreens();
+  return outcome;
+}
+
+/** «Atvērt no jauna» on Ieteikumi → Slēgtie: `{ proposalId, version }` of a rejected proposal. */
+export async function reopenRejected(input: unknown): Promise<ActionOutcome> {
+  await requireAdminSession();
+  const outcome = await handleReopen(input, env);
   refreshScreens();
   return outcome;
 }

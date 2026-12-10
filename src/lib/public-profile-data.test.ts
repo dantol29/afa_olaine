@@ -121,6 +121,27 @@ test("criterion 7: a staff member with roles in two teams lists each; same-named
   assert.equal($.root().text().includes("Licences izdevējs"), false, "no licence tiles");
 });
 
+test("a former coach's profile says «Bijušais treneris»; a former person without a coaching position does not", async () => {
+  const noteOf = async (id: number) => {
+    const person = await loadStaffProfile(id);
+    return load(renderToStaticMarkup(createElement(StaffProfileContent, { person: { ...person!, photoUrl: null } })))("#player-profile-title ~ p").last().text();
+  };
+  const former = async (name: string, roleName: string | null) => {
+    const [person] = await db.insert(schema.staff).values({ name, status: "former", isVisible: true, ...at }).returning();
+    if (roleName !== null) {
+      const [role] = await db.insert(schema.staffRoles).values({ name: roleName, sortOrder: 9, ...at }).returning();
+      await db.insert(schema.staffPositions).values({ staffId: person.id, roleId: role.id, teamId: null, ...at });
+    }
+    return person.id;
+  };
+  assert.equal(await noteOf(await former("Izdomāts Treneris", "Vārtsargu treneris")), "Bijušais treneris");
+  assert.equal(await noteOf(await former("Izdomāta Trenere", "Trenere")), "Bijušais treneris");
+  assert.equal(await noteOf(await former("Izdomāts Vadītājs", "Menedžeris")), "Vairs nav klubā");
+  assert.equal(await noteOf(await former("Izdomāts Bezamata", null)), "Vairs nav klubā");
+  const active = renderToStaticMarkup(createElement(StaffProfileContent, { person: { ...(await loadStaffProfile(data.staff.coach))!, photoUrl: null } }));
+  assert.equal(/Bijušais|Vairs nav/.test(active), false, "no mark on a person who is not former");
+});
+
 test("criterion 7: a hidden staff member has no profile", async () => {
   const [hidden] = await db.insert(schema.staff).values({ name: "Slēptais Treneris", status: "active", isVisible: false, ...at }).returning();
   assert.equal(await loadStaffProfile(hidden.id), null);
@@ -135,7 +156,7 @@ test("fix 6: empty optional values break nothing and are not filled in", async (
 
   const [bare] = await db.insert(schema.staff).values({ name: "Jānis Bezamata", status: "active", isVisible: true, ...at }).returning();
   const person = await loadStaffProfile(bare.id);
-  assert.deepEqual(person, { id: bare.id, name: "Jānis Bezamata", photoUrl: null, description: null, mainRole: null, positions: [] });
+  assert.deepEqual(person, { id: bare.id, name: "Jānis Bezamata", photoUrl: null, description: null, mainRole: null, positions: [], isFormer: false });
   const $staff = load(renderToStaticMarkup(createElement(StaffProfileContent, { person: person! })));
   assert.equal($staff("#player-profile-title + p").length, 0, "no positions: no role line");
   assert.equal($staff("#player-stats-title").length, 0, "nothing to list: no Info block");

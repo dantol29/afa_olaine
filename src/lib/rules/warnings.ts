@@ -7,7 +7,7 @@
 import type { championships, entries, entryTeams, events, gameEvents, gameLineups, games, players, seasons, staff, teamRosters, teams } from "@/db/schema";
 import { nameKey } from "@/lib/player-import";
 import { PLAYER_GOAL_KINDS } from "@/lib/rules/player-stats";
-import { gameEnd, hasGameStarted, isGamePlayed, isGameShown, type TimedGame, type WallClock } from "@/lib/rules/time";
+import { gameEnd, hasGameStarted, isGamePlayed, isGameScheduled, type TimedGame, type WallClock } from "@/lib/rules/time";
 import { GAME_BUFFER_MINUTES, wallClockMinutes } from "@/lib/venue-clash";
 
 type Game = typeof games.$inferSelect;
@@ -123,13 +123,13 @@ export function teamSportMismatches(data: {
 
 export type VenueBooking = { kind: "game" | "event"; id: number; venueId: number; start: WallClock; end: WallClock };
 
-/** A shown game as a venue booking, ending by the end-of-game rule; null for a cancelled or postponed game, which
+/** A game as a venue booking, ending by the end-of-game rule; null for a cancelled or postponed game, which
  *  takes no venue time. */
 export function gameBooking(
   game: Pick<Game, "id" | "venueId" | "status"> & TimedGame,
   championship: Pick<Championship, "periods" | "periodMinutes"> | null,
 ): VenueBooking | null {
-  if (!isGameShown(game)) return null;
+  if (!isGameScheduled(game)) return null;
   return { kind: "game", id: game.id, venueId: game.venueId, start: { date: game.date, time: game.startTime }, end: gameEnd(game, championship) };
 }
 

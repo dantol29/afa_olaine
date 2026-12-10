@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 
+import { RecordCard } from "@/components/admin/record-card";
 import { db } from "@/db/client";
 import { events, eventTeams, photos, venues } from "@/db/schema";
 import { copySourceId } from "@/lib/admin-copy";
-import { getEventTitleHints, getTeamOptions, getVenueOptions } from "@/lib/admin-form-hints";
+import { getEventTitleHints, getTeamGroups, getTeamOptions, getVenueOptions } from "@/lib/admin-form-hints";
 import { loadEventGallery } from "@/lib/gallery-server";
 import { getEventBorderStripe } from "@/lib/schedule-server";
 import type { SearchParamValue } from "@/lib/url-state";
@@ -45,8 +46,9 @@ export default async function AdminEventFormPage({
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const [teamOptions, titles, venueOptions, borderStripe] = await Promise.all([
+  const [teamOptions, teamGroups, titles, venueOptions, borderStripe] = await Promise.all([
     getTeamOptions(),
+    getTeamGroups(),
     getEventTitleHints(),
     getVenueOptions(),
     getEventBorderStripe(),
@@ -57,12 +59,16 @@ export default async function AdminEventFormPage({
     // `?kopija=<id>` opens the new-event form filled from that event; an unknown id opens an empty form.
     const sourceId = copySourceId(query);
     const source = sourceId === null ? undefined : await findEvent(sourceId);
-    return <EventForm mode="create" teamOptions={teamOptions} copyOf={source} hints={hints} />;
+    return <EventForm mode="create" teamOptions={teamOptions} teamGroups={teamGroups} copyOf={source} hints={hints} />;
   }
 
   const eventId = Number(id);
   const event = await findEvent(eventId);
   if (!event) notFound();
 
-  return <EventForm mode="edit" eventId={eventId} event={event} teamOptions={teamOptions} hints={hints} />;
+  return (
+    <RecordCard title={event.title} basePath={`/admin/events/${eventId}`} table={events} recordId={eventId} tab={query.tab}>
+      <EventForm mode="edit" eventId={eventId} event={event} teamOptions={teamOptions} teamGroups={teamGroups} hints={hints} />
+    </RecordCard>
+  );
 }

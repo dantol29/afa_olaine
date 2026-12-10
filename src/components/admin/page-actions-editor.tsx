@@ -1,13 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { useAnnounceInput } from "@/components/admin/form-changes";
+import { HelpTip } from "@/components/admin/help-tip";
 import type { PageAction } from "@/lib/club-page-media";
 
 const FIELD = "mt-1.5 w-full border border-slate-200 px-3 py-2 text-sm";
 
 export function PageActionsEditor({ initialActions }: { initialActions: PageAction[] }) {
   const [actions, setActions] = useState(() => initialActions.map((action, index) => ({ ...action, key: String(index) })));
+  const value = JSON.stringify(actions.map(({ label, href, style, newTab }) => ({ label, href, style, newTab })));
+  const input = useRef<HTMLInputElement>(null);
+  useAnnounceInput(input, value);
   function update(key: string, patch: Partial<PageAction>) {
     setActions(current => current.map(action => action.key === key ? { ...action, ...patch } : action));
   }
@@ -19,9 +24,9 @@ export function PageActionsEditor({ initialActions }: { initialActions: PageActi
     });
   }
   return <fieldset className="mt-8 border-t border-slate-200 pt-6">
-    <legend className="px-1 text-base font-semibold">Darbību pogas</legend>
+    <legend className="px-1 text-base font-semibold">Darbību pogas <HelpTip topic="clubPage.buttons" label="Darbību pogas" /></legend>
     <p className="mb-4 text-sm text-slate-500">Pogas zem lapas teksta, piemēram, “Pieteikties” vai “Sazināties”.</p>
-    <input type="hidden" name="actionButtons" value={JSON.stringify(actions.map(({ label, href, style, newTab }) => ({ label, href, style, newTab })))} />
+    <input ref={input} type="hidden" name="actionButtons" value={value} data-change-label="Pogas" data-change-kind="summary" data-change-text="pogas mainītas" />
     <div className="space-y-4">{actions.map((action, index) => <div key={action.key} className="border border-slate-200 bg-white p-4">
       <div className="mb-3 flex items-center justify-between gap-3"><span className="text-sm font-semibold">Poga {index + 1}</span><div className="flex gap-1">
         <button type="button" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Pārvietot ${index + 1}. pogu augšup`} className="grid size-10 place-items-center disabled:opacity-25"><ArrowUp className="size-4" /></button>

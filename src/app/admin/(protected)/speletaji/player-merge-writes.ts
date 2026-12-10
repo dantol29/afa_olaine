@@ -267,7 +267,8 @@ async function writeMerge(writer: AuditWriter, rows: PlayerMergeRows, plan: Play
   }
 
   // 6. B, once nothing points at it.
-  await removeMergedRecord(writer, "players", merged.id);
+  // The kept player goes into the journal: the merged profile's address leads to theirs (public-profile-data.ts).
+  await removeMergedRecord(writer, "players", merged.id, kept.id);
 }
 
 /**
@@ -296,7 +297,7 @@ export async function mergePlayers(
   return result;
 }
 
-/** The pages a merge resets besides the player pages: both profiles (B's now answers "not found"). */
+/** The pages a merge resets besides the player pages: both profiles (B's now leads to A's). */
 export function mergedProfilePaths(keptId: number, mergedId: number): string[] {
   return [`/speletaji/${keptId}`, `/speletaji/${mergedId}`];
 }

@@ -1,3 +1,4 @@
+import { HelpTip } from "@/components/admin/help-tip";
 // Serviss → Diagnostika: one button, a masked copy of the database with a manifest, for finding out what went wrong
 // without access to the site. A plain link, no `download` attribute: the address answers with a file (its
 // Content-Disposition makes the browser save it) or, when refused, with a text that must be seen.
@@ -20,7 +21,8 @@ export default function AdminDiagnosticsPage() {
           className="inline-block rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark"
         >
           Lejupielādēt datubāzes kopiju
-        </a>
+        </a>{" "}
+        <HelpTip topic="diagnostics.download" label="Datubāzes kopija" />
         <p className="mt-3 text-xs text-slate-400">Kopijas izveide var ilgt dažas sekundes. Ja kopiju izveidot nevar (nepietiek vietas, datubāze pārāk liela, izveide jau notiek), atvērsies lapa ar paziņojumu.</p>
       </section>
     </div>

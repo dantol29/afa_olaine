@@ -26,7 +26,7 @@ In scope (user decisions):
 5. Assets in `public/`: `partner-*.png` (6), `birthday-bg-logo.png`, `birthday-player.png`, the 10 old TikTok images
    in `social/tiktok/` without the `-20261006` suffix (including `back-to-school.png` and `matchday.png`), `footer-{facebook,phone,x}.svg`, `upcoming-*` (4), `altero-liga.png`. Move the work
    sources (`hero-wordmark-source.png`, `social/tiktok-reels-reference.png`, `social/tiktok/captures-20261006.json`)
-   to `afa_olaine_private_files/design-sources/{brand,social}` before deleting them here.
+   to `<private storage>/design-sources/{brand,social}` before deleting them here.
 6. CSS in `globals.css`: classes `site-header-scroll`, `league-row-enter`, `news-text-fade-in`, `poll-result-enter`,
    `partners-marquee-track`, `partners-marquee-mask`, `league-scroll`, `no-scrollbar`, `article-gallery-frame` with
    their `@keyframes`, and the override `.admin-theme .text-slate-800`.

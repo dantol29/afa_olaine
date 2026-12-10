@@ -1,9 +1,10 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { entries, entryRosters } from "@/db/schema";
-import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
+import { type BatchSaveResult, saveBatch } from "@/lib/admin-batch";
+import { AdminInputError, type SaveResult } from "@/lib/admin-content-write";
 import {
   type EntryRosterInput, parseEntryRosterInput, parseEntryRosterRowInput, parseEntryRosterSubmission,
 } from "@/lib/admin-input/entry-roster";
@@ -11,12 +12,13 @@ import {
   manualLines, type PreviewLine, type PreviewSaveResult, previewLines, type RosterPlan, type RowOrigin,
 } from "@/lib/preview/roster-plan";
 import { previewRoster, type RosterTarget, saveRosterPreview } from "@/lib/preview/roster-save";
+import { versionOf } from "@/lib/preview/version";
 
 // An entry's roster (Pieteikums), kept apart from the Server Actions so tests can run it. "Ielīmēt tekstu" and
 // "Pievienot manuāli" both go through the shared preview (src/lib/preview/roster-save.ts): such input has no
 // connection, so no question is stored anywhere; every "Kas tas ir?" is answered before saving and the save is the
-// admin's, so the number and position of these rows count as the admin's own edit. A row's number and position can
-// also be edited, and a row removed, right in the roster.
+// admin's, so the number and position of these rows count as the admin's own edit. Numbers and positions are also
+// edited, and rows removed, right in the roster: collected there and saved together.
 
 type AfterCommit = () => void | Promise<void>;
 
@@ -65,23 +67,35 @@ export async function saveEntryRoster(entryId: number, raw: unknown, afterCommit
   return saveRosterPreview({ target: entryTarget(entryId), lines, origin, answers, versions, afterCommit });
 }
 
-/** The number and position of one roster row. */
-export async function saveEntryRosterRow(rowId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    const [row] = await writer.tx.select().from(entryRosters).where(eq(entryRosters.id, rowId));
-    if (!row) throw new AdminInputError("Sastāva rinda nav atrasta.");
-    const parsed = parseEntryRosterRowInput(formData, row.position);
-    if (parsed.error !== undefined) throw new AdminInputError(parsed.error);
-    await writer.update(entryRosters, { id: rowId }, parsed);
-    return { id: rowId };
-  });
-}
+/** What the Sastāvs tab shows of a roster row and may change. */
+export const entryRosterVersion = (row: { number: number | null; position: string | null }) => versionOf([row.number, row.position]);
 
-/** Takes a player out of the entry's roster; their games and goals stay. Already gone: nothing. */
-export async function removeEntryRosterRow(rowId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    const [row] = await writer.tx.select({ id: entryRosters.id }).from(entryRosters).where(eq(entryRosters.id, rowId));
-    if (row) await writer.remove(entryRosters, { id: rowId });
-    return null;
+/**
+ * "Saglabāt izmaiņas" of an entry's roster (row kind "r"): numbers and positions, and players taken out (their games
+ * and goals stay). Players are added through the preview only.
+ */
+export function saveEntryRosterChanges(entryId: number, formData: FormData, afterCommit: AfterCommit): Promise<BatchSaveResult> {
+  return saveBatch(formData, ["r"], afterCommit, async (writer) => {
+    await entryTarget(entryId).requireOwner(writer.tx);
+    const find = async (id: number) => {
+      const [row] = await writer.tx.select().from(entryRosters).where(and(eq(entryRosters.id, id), eq(entryRosters.entryId, entryId)));
+      return row;
+    };
+    return {
+      rows: {
+        r: {
+          readVersion: async (id) => {
+            const row = await find(id);
+            return row ? entryRosterVersion(row) : null;
+          },
+          remove: (id) => writer.remove(entryRosters, { id }),
+          update: async (id, data) => {
+            const parsed = parseEntryRosterRowInput(data, (await find(id))!.position);
+            if (parsed.error !== undefined) throw new AdminInputError(parsed.error);
+            await writer.update(entryRosters, { id }, parsed);
+          },
+        },
+      },
+    };
   });
 }

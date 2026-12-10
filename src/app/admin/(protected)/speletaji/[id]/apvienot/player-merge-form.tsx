@@ -1,8 +1,12 @@
 "use client";
 
-import Image from "next/image";
-import { useActionState, useState, useTransition } from "react";
+import { type FormEvent, useState, useTransition } from "react";
 
+import { useAdminForm } from "@/components/admin/admin-form";
+import { TableScroll } from "@/components/admin/table-scroll";
+import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { useConfirmStep } from "@/components/admin/confirmed-action";
+import { PersonPhoto } from "@/components/admin/person-photo";
 import { foldForSearch } from "@/lib/admin-suggestions";
 import {
   CARD_FIELD_LABELS, CARD_FIELDS, type CardField, keptDateIsApproximate, mergedNoteOf, type NoteChoice, type PlayerMergeConflict,
@@ -50,11 +54,16 @@ export function PlayerMergeForm({
   const [planError, setPlanError] = useState<string | null>(null);
   const [checking, startCheck] = useTransition();
   // A refusal of a stale plan brings the fresh one: shown at once, with the choices to make again.
-  const [state, formAction, merging] = useActionState(async (prev: FormState, formData: FormData) => {
+  const { state, send, pending: merging } = useAdminForm(async (prev: FormState, formData: FormData) => {
     const result = await merge(prev, formData);
     if (result?.plan) setShown(result.plan);
     return result;
-  }, undefined);
+  });
+  const step = useConfirmStep<{ form: HTMLFormElement; plan: PlayerMergePlan }>(merging, state?.error);
+  const ask = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (shown) step.ask({ form: event.currentTarget, plan: shown });
+  };
 
   const keptKey = nameKey(kept.name);
   const namesakes = candidates.filter((candidate) => nameKey(candidate.name) === keptKey);
@@ -128,14 +137,33 @@ export function PlayerMergeForm({
       </section>
 
       {shown && selected && shown.merged.id === selected.id && (
-        <PlanForm key={shown.version} plan={shown} formAction={formAction} merging={merging} error={state?.error} />
+        <PlanForm key={shown.version} plan={shown} submit={ask} merging={merging} error={state?.error} />
       )}
+      <ConfirmDialog
+        {...step.dialogState}
+        title={`Apvienot spēlētāju #${step.asked?.plan.merged.id ?? ""} ar „${kept.name}” (#${kept.id})?`}
+        confirmLabel="Apvienot"
+        pendingLabel="Apvieno…"
+        irreversible="Atgriezt nevarēs. Vecās vērtības paliek Žurnālā."
+        // A refusal that brings a fresh plan has rebuilt the choices below: they are made again, not sent again.
+        blocked={state?.plan ? step.dialogState.error : null}
+        danger
+        onConfirm={() => { if (step.asked) send(step.asked.form); }}
+      >
+        {step.asked && (
+          <>
+            <p>#{step.asked.plan.merged.id} „{step.asked.plan.merged.name}” tiks dzēsts; viņa profila adrese mājaslapā vedīs uz paliekošā spēlētāja profilu.</p>
+            <p>Pāries: {step.asked.plan.moves.filter((move) => move.count > 0).map((move) => `${move.label}: ${move.count}`).join(", ") || "nekas"}.</p>
+            {step.asked.plan.conflicts.length > 0 && <p>Konfliktos paliks izvēlētās rindas, otras tiks dzēstas: {step.asked.plan.conflicts.length}.</p>}
+          </>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }
 
-function PlanForm({ plan, formAction, merging, error }: {
-  plan: PlayerMergePlan; formAction: (formData: FormData) => void; merging: boolean; error: string | undefined;
+function PlanForm({ plan, submit, merging, error }: {
+  plan: PlayerMergePlan; submit: (event: FormEvent<HTMLFormElement>) => void; merging: boolean; error: string | undefined;
 }) {
   const [fields, setFields] = useState<Record<CardField, Side>>(plan.defaults);
   const [note, setNote] = useState<NoteChoice>("both");
@@ -150,64 +178,66 @@ function PlanForm({ plan, formAction, merging, error }: {
   const differs = new Set(plan.fields);
 
   return (
-    <form action={formAction}>
+    <form onSubmit={submit}>
       <input type="hidden" name="mergedId" value={merged.id} />
       <input type="hidden" name="version" value={plan.version} />
 
       <section aria-labelledby="merge-cards" className={SECTION_CLASS}>
         <h2 id="merge-cards" className="text-sm font-bold text-club-navy">Kartītes</h2>
         <p className="mt-1 text-xs text-slate-400">Pēc noklusējuma paliek šī spēlētāja vērtības; atšķirīgajās rindās var izvēlēties otra ieraksta vērtību.</p>
-        <table className="mt-3 w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-200 text-slate-400">
-              <th className="py-2 pr-3 font-semibold"><span className="sr-only">Lauks</span></th>
-              <th className="py-2 pr-3 font-semibold">Paliek: #{kept.id}</th>
-              <th className="py-2 font-semibold">Tiks dzēsts: #{merged.id}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {CARD_FIELDS.map((field) => (
-              <tr key={field} className="border-b border-slate-100 last:border-0">
-                <td className="py-2 pr-3 text-slate-500">{CARD_FIELD_LABELS[field]}</td>
-                {differs.has(field) ? (
-                  (["a", "b"] as const).map((side) => (
-                    <td key={side} className="py-2 pr-3">
-                      <label className="flex items-start gap-2 text-club-navy">
-                        <input
-                          type="radio"
-                          name={`field:${field}`}
-                          value={side}
-                          checked={fields[field] === side}
-                          onChange={() => setFields({ ...fields, [field]: side })}
-                          aria-label={`${CARD_FIELD_LABELS[field]}: #${side === "a" ? kept.id : merged.id} — ${field === "photoId" ? (side === "a" ? kept : merged).values[field] === "—" ? "bez foto" : "foto" : (side === "a" ? kept : merged).values[field]}`}
-                          className="mt-1"
-                        />
-                        <FieldValue field={field} value={(side === "a" ? kept : merged).values[field]} />
-                      </label>
-                    </td>
-                  ))
-                ) : (
-                  <td colSpan={2} className="py-2 text-slate-500"><FieldValue field={field} value={kept.values[field]} /> <span className="text-xs text-slate-400">(vienādi)</span></td>
-                )}
+        <TableScroll>
+          <table className="mt-3 w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-400">
+                <th className="py-2 pr-3 font-semibold"><span className="sr-only">Lauks</span></th>
+                <th className="py-2 pr-3 font-semibold">Paliek: #{kept.id}</th>
+                <th className="py-2 font-semibold">Tiks dzēsts: #{merged.id}</th>
               </tr>
-            ))}
-            <tr>
-              <td className="py-2 pr-3 align-top text-slate-500">Piezīme (tikai administrācijai)</td>
-              <td colSpan={2} className="py-2">
-                <div className="flex flex-wrap gap-4">
-                  {(["both", "a", "b"] as const).map((choice) => (
-                    <label key={choice} className="flex items-center gap-2 text-club-navy">
-                      <input type="radio" name="note" value={choice} checked={note === choice} onChange={() => setNote(choice)} />
-                      {NOTE_LABELS[choice]}
-                    </label>
-                  ))}
-                </div>
-                <p className="mt-1 whitespace-pre-line rounded-lg bg-club-gray-light px-3 py-2 text-xs text-club-navy">{notePreview ?? "(tukša)"}</p>
-                <p className="mt-1 text-xs text-slate-400">„datums aptuvens” piezīmē seko paliekošajam dzimšanas datumam.</p>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {CARD_FIELDS.map((field) => (
+                <tr key={field} className="border-b border-slate-100 last:border-0">
+                  <td className="py-2 pr-3 text-slate-500">{CARD_FIELD_LABELS[field]}</td>
+                  {differs.has(field) ? (
+                    (["a", "b"] as const).map((side) => (
+                      <td key={side} className="py-2 pr-3">
+                        <label className="flex items-start gap-2 text-club-navy">
+                          <input
+                            type="radio"
+                            name={`field:${field}`}
+                            value={side}
+                            checked={fields[field] === side}
+                            onChange={() => setFields({ ...fields, [field]: side })}
+                            aria-label={`${CARD_FIELD_LABELS[field]}: #${side === "a" ? kept.id : merged.id} — ${field === "photoId" ? (side === "a" ? kept : merged).values[field] === "—" ? "bez foto" : "foto" : (side === "a" ? kept : merged).values[field]}`}
+                            className="mt-1"
+                          />
+                          <FieldValue field={field} value={(side === "a" ? kept : merged).values[field]} />
+                        </label>
+                      </td>
+                    ))
+                  ) : (
+                    <td colSpan={2} className="py-2 text-slate-500"><FieldValue field={field} value={kept.values[field]} /> <span className="text-xs text-slate-400">(vienādi)</span></td>
+                  )}
+                </tr>
+              ))}
+              <tr>
+                <td className="py-2 pr-3 align-top text-slate-500">Piezīme (tikai administrācijai)</td>
+                <td colSpan={2} className="py-2">
+                  <div className="flex flex-wrap gap-4">
+                    {(["both", "a", "b"] as const).map((choice) => (
+                      <label key={choice} className="flex items-center gap-2 text-club-navy">
+                        <input type="radio" name="note" value={choice} checked={note === choice} onChange={() => setNote(choice)} />
+                        {NOTE_LABELS[choice]}
+                      </label>
+                    ))}
+                  </div>
+                  <p className="mt-1 whitespace-pre-line rounded-lg bg-club-gray-light px-3 py-2 text-xs text-club-navy">{notePreview ?? "(tukša)"}</p>
+                  <p className="mt-1 text-xs text-slate-400">„datums aptuvens” piezīmē seko paliekošajam dzimšanas datumam.</p>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
 
       <section aria-labelledby="merge-moves" className={SECTION_CLASS}>
@@ -270,7 +300,7 @@ function PlanForm({ plan, formAction, merging, error }: {
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <button type="submit" disabled={!ready || merging} className={BUTTON_CLASS}>{merging ? "Apvieno..." : "Apvienot"}</button>
         <span className="text-xs text-slate-400">
-          {ready ? `#${merged.id} tiks dzēsts; viņa profils mājaslapā vairs netiks atrasts.`
+          {ready ? `#${merged.id} tiks dzēsts; viņa profila adrese mājaslapā vedīs uz paliekošā spēlētāja profilu.`
             : [unanswered > 0 && `Izvēlieties rindu konfliktos (atlikuši: ${unanswered}).`, needsTick && "Atzīmējiet „Tas ir viens cilvēks”."].filter(Boolean).join(" ")}
         </span>
       </div>
@@ -290,7 +320,7 @@ function previewNote(build: () => string | null): string | null {
 
 function FieldValue({ field, value }: { field: CardField; value: string }) {
   if (field === "photoId" && value.startsWith("/")) {
-    return <Image src={value} alt="" width={48} height={64} className="h-16 w-12 rounded-lg bg-club-gray-light object-contain object-bottom" />;
+    return <PersonPhoto src={value} name="" size="row" />;
   }
   return <span>{value}</span>;
 }

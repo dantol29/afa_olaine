@@ -138,14 +138,14 @@ export async function buildManifest(copy: Client, options: ManifestOptions) {
 
   const linkRows = await query(copy, "SELECT source_id, name, url FROM source_links ORDER BY source_id, name");
   const connections = (await query(copy, `
-    SELECT sources.id, sources.type, sources.is_enabled, sources.entry_id, entries.name AS entry_name,
+    SELECT sources.id, sources.type, sources.is_scheduled, sources.entry_id, entries.name AS entry_name,
            championships.id AS championship_id, championships.name AS championship_name, seasons.name AS season_name
     FROM sources
     JOIN entries ON entries.id = sources.entry_id
     JOIN championships ON championships.id = entries.championship_id
     JOIN seasons ON seasons.id = championships.season_id
     ORDER BY sources.id`)).map((row) => ({
-    id: num(row.id), type: String(row.type), enabled: num(row.is_enabled) === 1,
+    id: num(row.id), type: String(row.type), scheduled: num(row.is_scheduled) === 1,
     entryId: num(row.entry_id), entryName: String(row.entry_name),
     championshipId: num(row.championship_id), championshipName: String(row.championship_name), seasonName: String(row.season_name),
     links: linkRows.filter((link) => num(link.source_id) === num(row.id)).map((link) => ({ name: String(link.name), url: String(link.url) })),
@@ -196,7 +196,7 @@ export const HOW_TO_READ = `
 - A field set by hand: the last audit_log row that changed the field has actor 'admin'. The sync does not overwrite it; it raises a 'manual_differs' proposal when the source says another value. A protocol replaced as a whole is an audit_log row whose after_json has "protocol": "replaced".
 - Connection rows of sync_runs (source_id set) are not linked to their whole-run row: they belong to the run whose row number is the greatest lower than theirs (the "runs" list of the manifest already groups them this way).
 - sync_requests.run_id points at the whole-run row. Its purpose/outcome/http_status/error_code tell how each page read went; the page text is never stored.
-- A game shared by two connections (two rows in game_sources): the sync changes its date, start time, venue, score, penalties and status only in a run where every enabled connection of the game was "read" AND listed that game. Otherwise these fields wait and no audit_log row appears for them (round, attendance and extra time do not need both). "Read" means the games list was fetched and understood at least in part: a connection with status partial counts if the game is in what was read; a connection with status error does not.
+- A game shared by two connections (two rows in game_sources): the sync changes its date, start time, venue, score, penalties and status only in a run where every connection of the game that takes part was "read" AND listed that game. Taking part: the automatic ones (sources.is_scheduled = 1) and, in a save by hand, the one being saved; a connection read only by hand does not hold back the others. Otherwise these fields wait and no audit_log row appears for them (round, attendance and extra time do not need both). "Read" means the games list was fetched and understood at least in part: a connection with status partial counts if the game is in what was read; a connection with status error does not.
 - game_sources.last_seen_at is set by every run for each connection that listed the game, also when the game's fields wait; it is not journaled. So an old value on one link and a recent one on the other shows which connection did not give the game.
 - "Full read" (needed for a game_missing proposal): the connection's whole games list was read and understood: every page, no row left unread (a known result mark does not count as unread), and for Viola at least one row of our team. It is about the games list only: a connection row can be partial for another reason (squad read in part) with a full list. A cancelled game is never reported missing.
 - Open questions: sync_proposals WHERE status = 'open', by kind.
@@ -206,7 +206,7 @@ export const HOW_TO_READ = `
 - "Statements hash" (manifest): a SHA-256 of the SQL statements that define the schema the running site expects. It is not computed from app.db: it only tells whether two bundles come from sites with the same schema definition.
 - "Clean-schema check": run on app.db: exactly the tables of schema 1.0.0, nothing left of the old schema, no photo addresses stored as text outside photos.url. Tables unknown to the schema are removed from the copy first and listed as dropped.
 - Freshness window: the sync changes a game's fields itself before the game starts and up to 48 hours after its start (Europe/Riga); later, or when the field was set by hand, a source's different value is only a proposal. A protocol changed by hand is not replaced by the sync even inside the window.
-- "Check one connection" and "a whole run with one connection" look the same in sync_runs.
+- A save by hand (the check on screen, then «Saglabāt») is a run with one connection and sends no letter; in sync_runs it looks like a whole run with one connection. The check itself writes nothing and is not logged.
 
 ${VOCABULARY_MARKDOWN}
 `.trim();
@@ -261,8 +261,8 @@ export function renderMarkdown(manifest: Manifest): string {
 
   add("## Connections", "");
   table(
-    ["Id", "Type", "Enabled", "Entry", "Championship", "Season", "Links (public source pages)"],
-    manifest.connections.map((entry) => [entry.id, entry.type, entry.enabled ? "yes" : "no", `${entry.entryName} (#${entry.entryId})`, `${entry.championshipName} (#${entry.championshipId})`, entry.seasonName, entry.links.map((link) => `${link.name}: ${link.url}`).join(" ; ")]),
+    ["Id", "Type", "Automatic", "Entry", "Championship", "Season", "Links (public source pages)"],
+    manifest.connections.map((entry) => [entry.id, entry.type, entry.scheduled ? "yes" : "no", `${entry.entryName} (#${entry.entryId})`, `${entry.championshipName} (#${entry.championshipId})`, entry.seasonName, entry.links.map((link) => `${link.name}: ${link.url}`).join(" ; ")]),
   );
 
   add("## Games the admin deleted and the sync must not create again", "");

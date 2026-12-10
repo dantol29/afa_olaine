@@ -13,6 +13,7 @@ export function parseChampionshipInput(formData: FormData) {
   const sortOrder = parseOptionalInteger(formData.get("sortOrder"));
   const isCurrent = formData.get("isCurrent") === "on";
   const isFriendly = formData.get("isFriendly") === "on";
+  const isScoreless = formData.get("isScoreless") === "on";
   const removeLogo = formData.get("removeLogo") === "on";
 
   if (!name) return { error: "Nosaukums ir obligāts." } as const;
@@ -27,7 +28,7 @@ export function parseChampionshipInput(formData: FormData) {
   if ((periods === null) !== (periodMinutes === null)) return { error: "Norādiet gan puslaiku skaitu, gan minūtes, vai nevienu." } as const;
   if (sortOrder === "invalid") return { error: "Secībai jābūt veselam skaitlim." } as const;
 
-  return { name, seasonId, playersPerSide, periods, periodMinutes, sortOrder, isCurrent, isFriendly, removeLogo } as const;
+  return { name, seasonId, playersPerSide, periods, periodMinutes, sortOrder, isCurrent, isFriendly, isScoreless, removeLogo } as const;
 }
 
 export function parseEntryInput(formData: FormData) {

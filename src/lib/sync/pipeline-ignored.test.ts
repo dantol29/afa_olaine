@@ -215,6 +215,21 @@ describe("deleting a game the sync created", () => {
   });
 });
 
+describe("«Atgriezt» for a source without automatic loading", () => {
+  test("the scheduled run does not bring the game back; a load of that source by hand does", async () => {
+    const [game] = await gameOn(orangeOnly.date);
+    await world.main.update(schema.sources).set({ isScheduled: false }).where(eq(schema.sources.id, world.sync.sources.orange));
+    await deleteAsAdmin(game.id);
+    const [remembered] = await readIgnoredGames(world.main);
+    await handleRestoreIgnored(remembered.id, { db: world.main, afterCommit: noReset, createDeps: () => world.harness.deps });
+    await runOnce(world);
+    assert.deepEqual(await gameOn(orangeOnly.date), []);
+    later();
+    await runOnce(world, { kind: "source", sourceId: world.sync.sources.orange });
+    assert.equal((await gameOn(orangeOnly.date)).length, 1);
+  });
+});
+
 describe("what is not remembered", () => {
   test("a game entered by hand, and a link without a number, write nothing", async () => {
     const manual = await withWrite({ actor: "admin", afterCommit: noReset }, (writer) => writer.insert(schema.games, {

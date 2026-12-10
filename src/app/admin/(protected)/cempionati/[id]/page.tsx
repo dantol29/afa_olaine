@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 
-import { AdminLink } from "@/components/admin/admin-link";
 import { AdminTabs } from "@/components/admin/admin-tabs";
+import { TableScroll } from "@/components/admin/table-scroll";
 import { RecordHistory } from "@/components/admin/record-history";
+import { TextLink } from "@/components/admin/text-link";
+import { HelpTip } from "@/components/admin/help-tip";
 import { db } from "@/db/client";
 import { championships } from "@/db/schema";
 import { loadRecordHistory } from "@/lib/admin-record-history";
@@ -14,6 +16,7 @@ import { NewEntryForm } from "./new-entry-form";
 
 const TABS = [
   { key: "pamati", label: "Pamati" },
+  { key: "pieteikumi", label: "Pieteikumi" },
   { key: "vesture", label: "Vēsture" },
 ] as const;
 
@@ -41,17 +44,24 @@ export default async function AdminChampionshipCardPage({
         {championship.sportName} · {championship.seasonName}
         {!championship.isCurrent && " · neaktuāls"}
         {championship.isFriendly && " · draudzības"}
+        {championship.isScoreless && " · rezultātu neuzskaita"}
       </p>
-      <AdminTabs active={active} tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/cempionati/${championship.id}?tab=${candidate.key}` }))} />
-      {active === "pamati" && (
-        <div className="flex flex-col gap-10">
-          <ChampionshipForm mode="edit" championship={championship} seasons={seasons} hasGames={await championshipHasGames(db, championship.id)} />
-          <section aria-labelledby="entries-title">
-            <h2 id="entries-title" className="mb-3 text-lg font-bold text-club-navy">Pieteikumi</h2>
+      <AdminTabs
+        active={active}
+        tabs={TABS.map((candidate) => ({
+          ...candidate,
+          href: `/admin/cempionati/${championship.id}?tab=${candidate.key}`,
+          count: candidate.key === "pieteikumi" ? championship.entries.length : undefined,
+        }))}
+      />
+      {active === "pamati" && <ChampionshipForm mode="edit" championship={championship} seasons={seasons} hasGames={await championshipHasGames(db, championship.id)} />}
+      {active === "pieteikumi" && (
+        <section aria-label="Pieteikumi">
+          <TableScroll>
             <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-400">
-                  <th className="p-4 font-semibold">Pieteikums</th>
+                  <th className="p-4 font-semibold">Pieteikums <HelpTip topic="championship.entriesTable" label="Pieteikums" /></th>
                   <th className="p-4 font-semibold">Kluba komandas</th>
                   <th className="p-4 font-semibold">Sastāvā</th>
                   <th className="p-4 font-semibold">Avoti</th>
@@ -61,12 +71,12 @@ export default async function AdminChampionshipCardPage({
                 {championship.entries.map((entry) => (
                   <tr key={entry.id} className="border-b border-slate-100 last:border-0">
                     <td className="p-4 font-semibold text-club-navy">
-                      <AdminLink href={`/admin/cempionati/pieteikums/${entry.id}`} className="hover:underline">{entry.name}</AdminLink>
+                      <TextLink href={`/admin/cempionati/pieteikums/${entry.id}`}>{entry.name}</TextLink>
                     </td>
                     <td className="p-4 text-slate-500">{entry.teams.join(", ") || "—"}</td>
                     <td className="p-4 text-slate-500">{entry.roster}</td>
                     <td className="p-4 text-slate-500">
-                      {entry.sources.map((source) => `${sourceTypeLabel(source.type)}${source.isEnabled ? "" : " (izslēgts)"}`).join(", ") || "—"}
+                      {entry.sources.map((source) => `${sourceTypeLabel(source.type)}${source.isScheduled ? "" : " (tikai ar roku)"}`).join(", ") || "—"}
                     </td>
                   </tr>
                 ))}
@@ -77,11 +87,11 @@ export default async function AdminChampionshipCardPage({
                 )}
               </tbody>
             </table>
-            <NewEntryForm championshipId={championship.id} />
-          </section>
-        </div>
+          </TableScroll>
+          <NewEntryForm championshipId={championship.id} />
+        </section>
       )}
-      {active === "vesture" && <RecordHistory rows={await loadRecordHistory(championships, championship.id)} />}
+      {active === "vesture" && <RecordHistory card={{ table: "championships", key: String(championship.id) }} rows={await loadRecordHistory(championships, championship.id)} />}
     </div>
   );
 }

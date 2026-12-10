@@ -246,6 +246,13 @@ export function parseGameStaffInput(formData: FormData) {
   return { side, roleText: roleText || null, staffId, newName: newName || null } as const;
 }
 
+/** The role of a staff or referee row, as the protocol writes it; empty means none. */
+export function parseRoleTextInput(formData: FormData) {
+  const roleText = text(formData, "roleText");
+  if (roleText.length > MAX_NAME_LENGTH) return { error: "Teksts ir pārāk garš." } as const;
+  return { roleText: roleText || null } as const;
+}
+
 export function parseRefereeInput(formData: FormData) {
   const name = text(formData, "name");
   const roleText = text(formData, "roleText");

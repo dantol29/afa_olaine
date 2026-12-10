@@ -1,10 +1,10 @@
 import "server-only";
 import { cachePublicData } from "@/lib/public-data-cache";
 
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { clubPageActions, clubPages } from "@/db/schema";
+import { auditLog, clubPageActions, clubPages } from "@/db/schema";
 import type { ClubPageMedia } from "@/lib/club-page-media";
 import { loadClubPageGallery } from "@/lib/gallery-server";
 
@@ -65,3 +65,18 @@ export async function loadPublishedClubPage(slug: string): Promise<ClubPage | nu
 }
 
 export const getPublishedClubPage = cachePublicData("published-club-page", loadPublishedClubPage);
+
+/** The current slug of the published page that last had `slug`, from the journal of its changes; null when none did. */
+export async function loadMovedClubPageSlug(slug: string): Promise<string | null> {
+  const [renamed] = await db.select({ recordKey: auditLog.recordKey })
+    .from(auditLog)
+    .where(and(eq(auditLog.tableName, "club_pages"), eq(auditLog.action, "update"), sql`json_extract(${auditLog.beforeJson}, '$.slug') = ${slug}`))
+    .orderBy(desc(auditLog.id))
+    .limit(1);
+  if (!renamed) return null;
+  const [page] = await db.select({ slug: clubPages.slug }).from(clubPages)
+    .where(and(eq(clubPages.id, Number(renamed.recordKey)), eq(clubPages.isPublished, true)));
+  return page && page.slug !== slug ? page.slug : null;
+}
+
+export const getMovedClubPageSlug = cachePublicData("moved-club-page", loadMovedClubPageSlug);

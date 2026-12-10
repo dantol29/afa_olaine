@@ -128,7 +128,7 @@ describe("criterion 11.1: one protocol line of an entry whose roster was typed b
     assert.equal(known.name, "Jānis Paraugs");
     const entryId = await typedEntry("AFA Parauga Halle", known);
 
-    const [viola] = await db.insert(schema.sources).values({ entryId, type: "viola", isEnabled: true, createdAt: START }).returning();
+    const [viola] = await db.insert(schema.sources).values({ entryId, type: "viola", isEnabled: true, isScheduled: true, createdAt: START }).returning();
     await db.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: "https://viola.example.lv/kalendars/?season=9", createdAt: START });
     await db.insert(schema.entryAliases).values({ ownerId: entryId, kind: "external_id", sourceType: "viola", value: "7", createdAt: START });
     await db.insert(schema.opponentAliases).values({ ownerId: sync.opponents.main, kind: "name", sourceType: null, value: "SK Izdomājums", createdAt: START });
@@ -157,7 +157,7 @@ describe("criterion 11.1: one protocol line of an entry whose roster was typed b
       const [owner] = await db.insert(schema.players).values({ name, birthdate: "2011-05-05", status: "active", isVisible: true, createdAt: START }).returning();
       const entryId = await typedEntry(club.name, owner);
       const url = lffTeamUrl(clubId, CID);
-      const [source] = await db.insert(schema.sources).values({ entryId, type: "lff", isEnabled: true, createdAt: START }).returning();
+      const [source] = await db.insert(schema.sources).values({ entryId, type: "lff", isEnabled: true, isScheduled: true, createdAt: START }).returning();
       await db.insert(schema.sourceLinks).values({ sourceId: source.id, name: "team", url, createdAt: START });
       const game: PageGame = {
         id: `93${clubId}`, date: clubId === "1009" ? "2026-05-28" : "2026-05-27", time: "14:00", home: club, away: CLUBS.opponent,
@@ -185,7 +185,7 @@ describe("criterion 11.1: one protocol line of an entry whose roster was typed b
       const [owner] = await db.insert(schema.players).values({ name, birthdate: "2011-06-06", status: "active", isVisible: true, createdAt: START }).returning();
       const entryId = await typedEntry(club.name, owner);
       const url = lffTeamUrl(clubId, CID);
-      const [source] = await db.insert(schema.sources).values({ entryId, type: "lff", isEnabled: true, createdAt: START }).returning();
+      const [source] = await db.insert(schema.sources).values({ entryId, type: "lff", isEnabled: true, isScheduled: true, createdAt: START }).returning();
       await db.insert(schema.sourceLinks).values({ sourceId: source.id, name: "team", url, createdAt: START });
       const game: PageGame = {
         id: `93${clubId}`, date: clubId === "1011" ? "2026-05-26" : "2026-05-25", time: "14:00", home: club, away: CLUBS.opponent,

@@ -10,6 +10,8 @@ export type CalendarEvent = {
   uid: string;
   title: string;
   location: string | null;
+  /** The venue's address, kept apart from `location`: clash checks and the admin calendar name the place only. */
+  venueAddress?: string | null;
   /** The venue record; null only for an entry a form is still planning. */
   venueId: number | null;
   allDay: boolean;
@@ -22,6 +24,8 @@ export type CalendarEvent = {
   timeLabel: string | null;
   dayLabel: string;
   monthLabel: string;
+  /** A postponed game: shown with its mark at the date it still has; it takes no venue time. */
+  isPostponed?: boolean;
   /** What kind of event this is, for at-a-glance color/icon coding. */
   eventType: "game" | "other";
   /** The club's own teams as one label ("WU12, WU8"), shown on the entry. Null for an entry of no team. */
@@ -135,6 +139,7 @@ function eventEntry(event: ClubEvent): CalendarEvent {
     uid: `event-${event.id}`,
     title: event.title,
     location: event.venue.name,
+    venueAddress: event.venue.address,
     venueId: event.venue.id,
     allDay: false,
     start,
@@ -154,11 +159,13 @@ function gameEntry(game: ClubGame): CalendarEvent {
     uid: `game-${game.id}`,
     title: `${game.home.name} – ${game.away.name}`,
     location: game.venue.name,
+    venueAddress: game.venue.address,
     venueId: game.venue.id,
     allDay: false,
     start,
     end,
     eventType: "game",
+    isPostponed: game.status === "postponed",
     ...teamFields(game.teams),
     homeTeam: game.home.name,
     awayTeam: game.away.name,

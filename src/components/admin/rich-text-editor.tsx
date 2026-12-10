@@ -10,6 +10,9 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useAnnounceInput } from "@/components/admin/form-changes";
+import { HelpTip } from "@/components/admin/help-tip";
+
 const BUTTON = "flex h-9 w-9 items-center justify-center rounded-md text-club-navy transition hover:bg-white hover:text-club-red disabled:pointer-events-none disabled:opacity-35";
 
 type RichTextEditorProps = {
@@ -28,6 +31,7 @@ export function RichTextEditor({ name, defaultValue, label, placeholder = "Sāc 
   const [value, setValue] = useState(defaultValue);
   const [showRequired, setShowRequired] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  useAnnounceInput(inputRef, value);
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -128,7 +132,10 @@ export function RichTextEditor({ name, defaultValue, label, placeholder = "Sāc 
         {enableTables && <>
           <span className="mx-1 h-5 w-px bg-slate-200" />
           <button type="button" disabled={!editor} onClick={() => editor?.chain().focus().insertTable({ rows: 4, cols: 3, withHeaderRow: true }).run()} className={`${BUTTON} w-auto gap-2 px-3`}><Table2 className="size-4" />Tabula</button>
-          <button type="button" disabled={!editor} onClick={insertLeagueTable} className={`${BUTTON} w-auto px-3`}>Līgas tabula</button>
+          <span className="inline-flex items-center">
+            <button type="button" disabled={!editor} onClick={insertLeagueTable} className={`${BUTTON} w-auto px-3`}>Līgas tabula</button>
+            <HelpTip topic="editor.tables" label="Tabulas" />
+          </span>
         </>}
       </div>
       {enableTables && tableState?.inTable && <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-slate-50 p-2" aria-label="Tabulas darbības">
@@ -145,11 +152,12 @@ export function RichTextEditor({ name, defaultValue, label, placeholder = "Sāc 
       {enableTables && <p className="border-t border-slate-200 px-4 py-2 text-xs font-normal text-slate-500">“Līgas tabula” ievieto gatavas kolonnas. Visas vērtības ievadi manuāli. Ieklikšķini šūnā, lai pievienotu vai dzēstu rindas un kolonnas.</p>}
       {maxLength !== undefined && (
         <p className={`border-t border-slate-200 px-4 py-2 text-xs font-normal ${value.length > maxLength ? "text-red-600" : "text-slate-500"}`}>
-          {value.length.toLocaleString("lv-LV")} / {maxLength.toLocaleString("lv-LV")} rakstzīmes (ar formatējumu){value.length > maxLength ? ". Teksts ir pārāk garš." : ""}
+          {value.length.toLocaleString("lv-LV")} / {maxLength.toLocaleString("lv-LV")} rakstzīmes (ar formatējumu){value.length > maxLength ? ". Teksts ir pārāk garš." : ""} <HelpTip topic="editor.counter" label="Rakstzīmes" />
+          <span className="ml-3 whitespace-nowrap">Saite <HelpTip topic="editor.link" label="Saite" /></span>
         </p>
       )}
       {showRequired && requiredMessage && <p role="alert" className="border-t border-slate-200 px-4 py-2 text-sm font-medium text-red-600">{requiredMessage}</p>}
-      <input ref={inputRef} type="hidden" name={name} value={value} />
+      <input ref={inputRef} type="hidden" name={name} value={value} data-change-label={label} data-change-kind="long" />
     </div>
   );
 }

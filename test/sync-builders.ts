@@ -22,7 +22,7 @@ export function connection(over: Partial<Connection> & { clubId?: string; cid?: 
   const { clubId = BLACK.clubId, cid = BLACK.cid, ...rest } = over;
   return {
     sourceId: BLACK.sourceId, type: "lff", entryId: BLACK.entryId, championshipId: CHAMPIONSHIP,
-    sportId: SPORT.id, sportKey: SPORT.key, enabled: true, links: { team: lffTeamUrl(clubId, cid) }, ...rest,
+    sportId: SPORT.id, sportKey: SPORT.key, enabled: true, scheduled: true, links: { team: lffTeamUrl(clubId, cid) }, ...rest,
   };
 }
 

@@ -38,3 +38,8 @@ export function sourceType(key: string): SourceType | null {
 export function sourceTypeLabel(key: string): string {
   return sourceType(key)?.label ?? key;
 }
+
+/** Whether the typed addresses are not the saved ones: a check of the source would read the saved ones. */
+export function hasUnsavedLinks(typed: Readonly<Record<string, string>>, saved: readonly { name: string; url: string }[]): boolean {
+  return Object.entries(typed).some(([name, url]) => url.trim() !== (saved.find((link) => link.name === name)?.url ?? ""));
+}

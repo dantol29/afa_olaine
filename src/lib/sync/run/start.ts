@@ -5,17 +5,22 @@ import { after } from "next/server";
 
 import { sources } from "@/db/schema";
 
-import type { RunDeps } from "@/lib/sync/run/deps";
+import type { RequestMeasure, RunDeps } from "@/lib/sync/run/deps";
 import { readRunMailFacts } from "@/lib/sync/run/history";
 import { buildRunMail, deliverRunMail, type MailOutcome } from "@/lib/sync/run/mail";
 import { finishRun, type RunHandle, RunExpiredError, type RunSummary, startRun } from "@/lib/sync/run/runs";
+import type { ConnectionRead } from "@/lib/sync/types";
 import { withBusyRetry } from "@/lib/write/write-queue";
 
 // Starting a run: take the lock, answer at once, and carry on in `after()` of Next, which keeps the process working
 // after the response and runs the cache reset ordered inside the callback when the callback ends. The work itself
 // (the pipeline) is passed in.
 
-export type RunScope = { kind: "all" } | { kind: "source"; sourceId: number };
+/** The list the check on screen read, with the fingerprint of what it showed and the requests it took. */
+export type PreparedRead = { read: Extract<ConnectionRead, { state: "read" }>; fingerprint: string; requests: readonly RequestMeasure[] };
+
+/** The whole schedule, or one connection by hand (a save after its check on screen). */
+export type RunScope = { kind: "all" } | { kind: "source"; sourceId: number; prepared?: PreparedRead };
 
 /** What the work reports: whether public data changed, so the caches are reset once at the end. */
 export type RunWorkOutcome = { changedData: boolean };
@@ -28,7 +33,7 @@ export type RunWork = (run: RunHandle, scope: RunScope, deps: RunDeps) => Promis
 
 export type StartSyncRunResult =
   | { runId: number } | { refused: "running"; since: number } | { refused: "busy" }
-  /** «Pārbaudīt tagad» of a connection that is turned off or gone: nothing to run. */
+  /** A run by hand of a connection that is turned off or gone: nothing to run. */
   | { refused: "disabled" };
 
 /** Runs a callback after the response; replaced in tests, which have no request. */
@@ -36,13 +41,14 @@ export type Schedule = (callback: () => Promise<void>) => void;
 
 const MAX_ERROR_TEXT = 200;
 
-/** The tail of every run: the letter (if there is a reason), then the summary rows. Throws RunExpiredError when the right to write is gone. */
+/** The tail of every run: the letter (if there is a reason and `letter` is not off), then the summary rows. Throws RunExpiredError when the right to write is gone. */
 export async function completeRun(
   deps: RunDeps,
   run: RunHandle,
   labels?: ReadonlyMap<number, string>,
+  { letter = true }: { letter?: boolean } = {},
 ): Promise<{ summary: RunSummary; mail: MailOutcome }> {
-  const facts = await readRunMailFacts(deps.db, run.runId);
+  const facts = letter ? await readRunMailFacts(deps.db, run.runId) : [];
   const mail = await deliverRunMail(deps, run, buildRunMail({ startedAt: run.startedAt, facts, labels }));
   await deps.checkpoint("beforeFinish");
   // The letter is not sent twice: only the closing write is retried when another process holds the database.

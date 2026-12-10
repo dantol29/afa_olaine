@@ -9,6 +9,7 @@ import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-conte
 import { rosterSeasonChoices } from "@/lib/admin-roster-seasons";
 import { BROKEN_WIZARD_INPUT, parseWizardInput, parseWizardSubmission, type WizardInput } from "@/lib/admin-input/season-wizard";
 import { compareLatvian, sortTeams } from "@/lib/ordering";
+import { nextSeasonSortOrder } from "@/lib/rules/season";
 import { versionOf } from "@/lib/preview/version";
 import type { Executor } from "@/lib/write/table-keys";
 
@@ -55,8 +56,6 @@ export type WizardSaved = { seasonId: number; seasonName: string; counts: Record
 export const NO_CURRENT_SEASON_MESSAGE = "Vispirms izvēlieties pašreizējo sezonu: nav, no kuras pārnest sastāvus.";
 export const OUTDATED_PLAN_MESSAGE = "Dati ir mainījušies kopš pārbaudes. Pārbaudiet plānu vēlreiz.";
 const OUTDATED_ROWS_MESSAGE = "Pašreizējās sezonas sastāvs ir mainījies. Atjaunojiet lapu un pārbaudiet vēlreiz.";
-/** The first order number when no season of the sport has one. */
-const FIRST_SORT_ORDER = 1;
 
 type SourceRow = typeof teamRosters.$inferSelect & { playerName: string; playerStatus: string; playerVisible: boolean };
 
@@ -89,9 +88,7 @@ function pickTargetSeason(
     if (!sameName.isDraft) throw new AdminInputError("Šim sporta veidam jau ir sezona ar šādu nosaukumu, un tā nav melnraksts.");
     return { id: sameName.id, name, sortOrder: sameName.sortOrder, isNew: false };
   }
-  // A new season must stand freshest: an empty order would put it after every season that has one.
-  const filled = seasonRows.flatMap((season) => (season.sortOrder === null ? [] : [season.sortOrder]));
-  return { id: null, name, sortOrder: filled.length > 0 ? Math.max(...filled) + 1 : FIRST_SORT_ORDER, isNew: true };
+  return { id: null, name, sortOrder: nextSeasonSortOrder(seasonRows), isNew: true };
 }
 
 async function readSourceRows(executor: Executor, teamIds: number[], seasonId: number): Promise<SourceRow[]> {

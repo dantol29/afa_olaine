@@ -10,7 +10,6 @@ const VALID = {
   excerpt: "  Īss ievads  ",
   date: " 2026-10-10 ",
   category: "Spēles",
-  teamId: "",
   authorStaffId: "",
   body: "<p>Teksts</p>",
 };
@@ -46,7 +45,7 @@ describe("parseArticleInput", () => {
       excerpt: "Īss ievads",
       date: "2026-10-10",
       category: "Spēles",
-      teamId: null,
+      teamIds: [],
       authorStaffId: null,
       body: "<p>Teksts</p>",
     });
@@ -65,9 +64,12 @@ describe("parseArticleInput", () => {
     assert.deepEqual(parse({ category: " Spēles" }), { error: "Jāizvēlas kategorija." });
   });
 
-  test("turns the optional team and author ids into numbers or null", () => {
-    const parsed = parse({ teamId: "3", authorStaffId: "7" });
-    assert.equal(parsed.teamId, 3);
+  test("takes every ticked team once, by number, and turns the optional author id into a number", () => {
+    const data = new FormData();
+    for (const [name, value] of Object.entries({ title: "T", excerpt: "E", date: "2026-08-01", category: "Klubs", body: "<p>x</p>", authorStaffId: "7" })) data.set(name, value);
+    for (const id of ["5", "3", "5", "nope"]) data.append("teamIds", id);
+    const parsed = parseArticleInput(data);
+    assert.deepEqual(parsed.teamIds, [3, 5]);
     assert.equal(parsed.authorStaffId, 7);
   });
 

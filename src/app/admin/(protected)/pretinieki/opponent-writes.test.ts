@@ -55,6 +55,15 @@ describe("opponent card", () => {
     assert.equal(await db.$count(schema.photos, eq(schema.photos.id, withLogo.logoPhotoId!)), 1);
   });
 
+  test("a rename keeps the old name as a variant; a change of case does not", async () => {
+    const id = await newOpponent("Vecais klubs");
+    const variants = async () => (await db.select().from(schema.opponentAliases).where(eq(schema.opponentAliases.ownerId, id))).map((row) => row.value);
+    assert.ok("ok" in await saveOpponent(id, formData({ name: "VECAIS KLUBS" }), afterCommit));
+    assert.deepEqual(await variants(), []);
+    assert.ok("ok" in await saveOpponent(id, formData({ name: "Jaunais klubs" }), afterCommit));
+    assert.deepEqual(await variants(), ["VECAIS KLUBS"]);
+  });
+
   test("an opponent with games is not deleted", async () => {
     const result = await deleteOpponent(data.opponents.paraugciems, afterCommit);
     assert.ok("error" in result && /spēles: 1/.test(result.error));

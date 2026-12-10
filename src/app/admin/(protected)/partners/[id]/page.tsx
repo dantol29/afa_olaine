@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 
+import { RecordCard } from "@/components/admin/record-card";
 import { db } from "@/db/client";
 import { partners, photos } from "@/db/schema";
 
@@ -8,10 +9,12 @@ import { PartnerForm } from "./partner-form";
 
 export default async function AdminPartnerFormPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
 
   if (id === "new") {
     return <PartnerForm mode="create" />;
@@ -33,5 +36,9 @@ export default async function AdminPartnerFormPage({
     .where(eq(partners.id, partnerId));
   if (!partner) notFound();
 
-  return <PartnerForm mode="edit" partner={partner} />;
+  return (
+    <RecordCard title={partner.name} basePath={`/admin/partners/${partner.id}`} table={partners} recordId={partner.id} tab={tab}>
+      <PartnerForm mode="edit" partner={partner} />
+    </RecordCard>
+  );
 }

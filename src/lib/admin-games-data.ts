@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, count, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
@@ -15,6 +15,7 @@ import { compareProtocolOrder } from "@/lib/admin-protocol-order";
 import { loadTeamOptions } from "@/lib/admin-club-data";
 import { compareLatvian, sortByName } from "@/lib/ordering";
 import { gameEnd } from "@/lib/rules/time";
+import { readProtocolManual } from "@/lib/sync/snapshot";
 import { MERGE_MARK_KEY } from "@/lib/write/merge-mark";
 import { GAME_PART_TABLES, tableName } from "@/lib/write/table-keys";
 
@@ -93,6 +94,17 @@ async function loadAdminEditedGameIds(gameIds: readonly number[]): Promise<Set<n
       ),
     ));
   return new Set(rows.map((row) => (row.tableName === "games" ? Number(row.recordKey) : row.gameId)).filter((id): id is number => id !== null));
+}
+
+/** How many games the Spēles screen opens with (current championships), for the menu: its number must be the list's. */
+export async function countDefaultGames(): Promise<number> {
+  const [row] = await db.select({ value: count() })
+    .from(games)
+    .leftJoin(homeEntries, eq(homeEntries.id, games.homeEntryId))
+    .leftJoin(awayEntries, eq(awayEntries.id, games.awayEntryId))
+    .innerJoin(championships, eq(championships.id, sql`coalesce(${homeEntries.championshipId}, ${awayEntries.championshipId})`))
+    .where(eq(championships.isCurrent, true));
+  return row.value;
 }
 
 export async function loadGameList(filters: GameListFilters): Promise<{ rows: GameListRow[]; isTruncated: boolean }> {
@@ -226,8 +238,8 @@ export async function loadGameCard(gameId: number, executor = db) {
       .from(gameStaff).innerJoin(staff, eq(staff.id, gameStaff.staffId)).where(eq(gameStaff.gameId, gameId)).orderBy(asc(gameStaff.id)),
     executor.select().from(gameReferees).where(eq(gameReferees.gameId, gameId)).orderBy(asc(gameReferees.id)),
     executor.select({
-      id: gameSources.id, type: sources.type, isEnabled: sources.isEnabled, externalId: gameSources.externalId, url: gameSources.url,
-      lastSeenAt: gameSources.lastSeenAt, entryName: entries.name,
+      id: gameSources.id, type: sources.type, isScheduled: sources.isScheduled, externalId: gameSources.externalId, url: gameSources.url,
+      lastSeenAt: gameSources.lastSeenAt, entryName: entries.name, entryId: entries.id,
     }).from(gameSources).innerJoin(sources, eq(sources.id, gameSources.sourceId)).innerJoin(entries, eq(entries.id, sources.entryId))
       .where(eq(gameSources.gameId, gameId)).orderBy(asc(gameSources.id)),
     executor.select({ entryId: entryRosters.entryId, playerId: entryRosters.playerId, number: entryRosters.number })
@@ -260,6 +272,8 @@ export async function loadGameCard(gameId: number, executor = db) {
     staff: staffRows,
     referees: refereeRows,
     sources: sourceRows,
+    /** Changed by hand: the load no longer replaces it. */
+    protocolManual: await readProtocolManual(executor, gameId),
     /** Each of our sides' entry roster: who may be picked first, with the entry's number. */
     rosters: rosterRows.map((row) => ({ entryId: row.entryId, playerId: row.playerId, number: row.number, name: playerName(row.playerId) })),
     playerName,

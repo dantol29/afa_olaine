@@ -99,7 +99,12 @@ describe("dates (required change 14)", () => {
     const facts = $("dd").map((_, fact) => $(fact).text()).get();
     assert.ok(facts.includes("14.10.2025"), facts.join(" | "));
     assert.ok(facts.includes("10:00–16:00"));
-    assert.ok(facts.includes("Olaines pilsētas stadions"));
+    // The venue's name with its address under it, and the pin as the map link, named by the address.
+    assert.ok(facts.includes("Olaines pilsētas stadionsParauga iela 1, Olaine"), facts.join(" | "));
+    const map = $("dd a");
+    assert.equal(map.attr("href"), "https://www.google.com/maps/search/?api=1&query=Parauga%20iela%201%2C%20Olaine");
+    assert.equal(map.attr("aria-label"), "Atvērt Google Maps: Parauga iela 1, Olaine");
+    assert.deepEqual([map.attr("target"), map.attr("rel")], ["_blank", "noopener noreferrer"]);
     assert.equal($.root().text().includes("2025-10-14"), false);
   });
 
@@ -108,6 +113,18 @@ describe("dates (required change 14)", () => {
     assert.ok(event);
     const $ = load(renderToStaticMarkup(createElement(EventPageContent, { event })));
     assert.ok($("dd").map((_, fact) => $(fact).text()).get().includes("30.12.2025 10:00 – 02.01.2026 16:00"));
+  });
+});
+
+describe("an event at a venue without an address", () => {
+  test("shows the venue's name alone, with a pin that is not a link", async () => {
+    const venue = await insertVenue({ name: "Parauga zāle", address: " " });
+    const event = await loadEventPage((await insertEvent({ venueId: venue.id })).id);
+    assert.ok(event);
+    assert.equal(event.address, null);
+    const $ = load(renderToStaticMarkup(createElement(EventPageContent, { event })));
+    assert.ok($("dd").map((_, fact) => $(fact).text()).get().includes("Parauga zāle"));
+    assert.equal($("dl a").length, 0);
   });
 });
 

@@ -95,7 +95,7 @@ async function seedConnections() {
   const connect = async (championshipName: string, entryName: string, type: "lff" | "viola", url: string) => {
     const championship = await one(database.insert(schema.championships).values({ seasonId: season.id, name: championshipName, ...at }).returning());
     const entry = await one(database.insert(schema.entries).values({ championshipId: championship.id, name: entryName, ...at }).returning());
-    const source = await one(database.insert(schema.sources).values({ entryId: entry.id, type, isEnabled: true, ...at }).returning());
+    const source = await one(database.insert(schema.sources).values({ entryId: entry.id, type, isEnabled: true, isScheduled: true, ...at }).returning());
     await database.insert(schema.sourceLinks).values({ sourceId: source.id, name: type === "lff" ? "team" : "tournament", url, ...at });
   };
   for (const { cid, clubId } of fetcher.catalog.teams) {

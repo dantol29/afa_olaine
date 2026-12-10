@@ -38,7 +38,7 @@ export type SnapshotScope = {
 export async function readConnections(executor: Executor, ids?: readonly number[]): Promise<Connection[]> {
   if (ids !== undefined && ids.length === 0) return [];
   const rows = await executor.select({
-    sourceId: sources.id, type: sources.type, entryId: sources.entryId, enabled: sources.isEnabled,
+    sourceId: sources.id, type: sources.type, entryId: sources.entryId, enabled: sources.isEnabled, scheduled: sources.isScheduled,
     championshipId: entries.championshipId, sportId: seasons.sportId, sportKey: sports.key,
   }).from(sources)
     .innerJoin(entries, eq(entries.id, sources.entryId))
@@ -51,7 +51,7 @@ export async function readConnections(executor: Executor, ids?: readonly number[
     .from(sourceLinks).where(inArray(sourceLinks.sourceId, rows.map((row) => row.sourceId)));
   return rows.map((row) => ({
     sourceId: row.sourceId, type: row.type as SourceType, entryId: row.entryId, championshipId: row.championshipId,
-    sportId: row.sportId, sportKey: row.sportKey, enabled: row.enabled,
+    sportId: row.sportId, sportKey: row.sportKey, enabled: row.enabled, scheduled: row.scheduled,
     links: Object.fromEntries(links.filter((link) => link.sourceId === row.sourceId).map((link) => [link.name, link.url])),
   }));
 }
@@ -88,6 +88,11 @@ async function gameAuditRows(executor: Executor, gameId: number): Promise<AuditR
     ),
   )).orderBy(asc(auditLog.id));
   return rows.map(toAuditRow);
+}
+
+/** Whether the game's protocol is the admin's: the same rule by which the load leaves it as it is (solve/history.ts). */
+export async function readProtocolManual(executor: Executor, gameId: number): Promise<boolean> {
+  return readGameHistory(await gameAuditRows(executor, gameId)).protocolManual;
 }
 
 /** The stored protocol in the plan's shape: events by sequence, the other parts in the order they were stored. */

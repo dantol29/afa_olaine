@@ -17,9 +17,9 @@ const MS_PER_DAY = MINUTES_PER_DAY * 60 * 1000;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_PATTERN = /^(\d{1,2}):(\d{2})$/;
 
-/** Statuses of a game that is shown at all: cancelled and postponed-without-a-date games are hidden everywhere and
- *  take no venue time. */
-const SHOWN_STATUSES: ReadonlySet<Game["status"]> = new Set(["normal", "technical"]);
+/** Statuses of a game that takes place at its date and time: it takes the venue and, once started, counts as played.
+ *  A postponed game does neither, but stays on the site with its mark (isGameShown). */
+const SCHEDULED_STATUSES: ReadonlySet<Game["status"]> = new Set(["normal", "technical"]);
 
 export type WallClock = { date: string; time: string };
 export type Regulation = { periods: number; periodMinutes: number };
@@ -102,9 +102,14 @@ export function gameSpan(game: TimedGame, championship: RegulationSource | null)
   return { start: new Date(rigaInstant(game.date, game.startTime)), end: new Date(rigaInstant(end.date, end.time)) };
 }
 
-/** A game is shown on the site, in calendars and lists and takes its venue: not cancelled, not postponed. */
+/** A game is shown on the site, in calendars and lists: every game but a cancelled one. */
 export function isGameShown(game: Pick<Game, "status">): boolean {
-  return SHOWN_STATUSES.has(game.status);
+  return game.status !== "cancelled";
+}
+
+/** A game that is expected to be played when it says: not cancelled, not postponed. */
+export function isGameScheduled(game: Pick<Game, "status">): boolean {
+  return SCHEDULED_STATUSES.has(game.status);
 }
 
 /** The game's start (date and time in Riga) has come: from that very minute it is no longer "upcoming". */
@@ -113,9 +118,9 @@ export function hasGameStarted(game: Pick<Game, "date" | "startTime">, now: Date
 }
 
 /** "Played" is not stored: the start has come and the game is normal or technical. Played games are results
- *  (with the score when there is one); the rest of the shown games are upcoming. */
+ *  (with the score when there is one); the rest of the shown games are upcoming, a postponed one whatever its date. */
 export function isGamePlayed(game: Pick<Game, "date" | "startTime" | "status">, now: Date | number): boolean {
-  return isGameShown(game) && hasGameStarted(game, now);
+  return isGameScheduled(game) && hasGameStarted(game, now);
 }
 
 /** An event is past once its end has come (the end time of its last day in Riga), not from the morning of its day. */

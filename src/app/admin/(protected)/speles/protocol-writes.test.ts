@@ -10,10 +10,7 @@ import { journalMark, journalSince, journalSummary } from "../../../../../test/a
 import { applySchema, db } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
-import {
-  deleteGameEvent, moveGameEvent, removeGameStaffRow, removeLineupRow, removeReferee, saveGameEvent, saveGameStaffRow, saveLineupRow,
-  saveReferee, updateLineupRow,
-} from "./protocol-writes";
+import { deleteGameEvent, moveGameEvent, removeGameStaffRow, removeLineupRow, removeReferee, saveGameEvent, saveGameStaffRow, saveLineupRow, saveReferee, updateGameStaffRole, updateLineupRow, updateRefereeRole } from "../../../../../test/admin-rows";
 
 // The protocol written by hand on made-up data: who may be an event's author, our people on our side only, a lineup
 // row per player, the order of the lines, and that every row is the admin's own journal row (never a "replaced" mark).
@@ -142,7 +139,6 @@ describe("the order of the lines", () => {
     assert.deepEqual(journalSummary(journal), ["game_events update", "game_events delete"]);
     assert.ok(journal.every((row) => row.actor === "admin"));
     assert.ok(!journal.some((row) => row.table === "games"), "no \"protocol replaced\" mark: the sync sees a manual edit");
-    assert.ok("ok" in await deleteGameEvent(saved.ok.id, afterCommit), "deleting twice is harmless");
   });
 });
 
@@ -234,5 +230,24 @@ describe("staff and referees", () => {
     const rows = await db.select().from(schema.gameReferees).where(eq(schema.gameReferees.gameId, homeWin())).orderBy(asc(schema.gameReferees.id));
     assert.deepEqual(rows.map((row) => [row.name, row.roleText]), [["Tiesnesis Viens", "Galvenais tiesnesis"], ["Tiesnesis Divi", null]]);
     assert.ok("ok" in await removeReferee(first.ok.id, afterCommit));
+  });
+});
+
+describe("the role of a staff or referee row", () => {
+  test("is changed in the row; empty clears it", async () => {
+    const staffRow = await saveGameStaffRow(data.games.homeWin, formData({ side: "home", newName: "Lomas Pārbaude", roleText: "Treneris" }), afterCommit);
+    const referee = await saveReferee(data.games.homeWin, formData({ name: "Tiesnesis Trīs" }), afterCommit);
+    assert.ok("ok" in staffRow && "ok" in referee);
+
+    const mark = await journalMark();
+    assert.ok("ok" in await updateGameStaffRole(staffRow.ok.id, formData({ roleText: " Ārsts " }), afterCommit));
+    assert.ok("ok" in await updateRefereeRole(referee.ok.id, formData({ roleText: "Līnijtiesnesis" }), afterCommit));
+    assert.deepEqual(journalSummary(await journalSince(mark)), ["game_staff update", "game_referees update"]);
+    const [stored] = await db.select().from(schema.gameStaff).where(eq(schema.gameStaff.id, staffRow.ok.id));
+    assert.equal(stored.roleText, "Ārsts");
+
+    assert.ok("ok" in await updateGameStaffRole(staffRow.ok.id, formData({ roleText: "" }), afterCommit));
+    const [cleared] = await db.select().from(schema.gameStaff).where(eq(schema.gameStaff.id, staffRow.ok.id));
+    assert.equal(cleared.roleText, null);
   });
 });

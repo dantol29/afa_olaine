@@ -8,6 +8,7 @@ import { MERGE_STALE_MESSAGE } from "@/lib/admin-directory-write";
 import { MERGE_REFERENCES } from "@/lib/admin-merge/references";
 import { mergedNoteOf, type PlayerMergePlan } from "@/lib/admin-merge/player-merge-plan";
 import { findBlockingReferences } from "@/lib/admin-references";
+import { loadMergedPlayerId } from "@/lib/public-profile-data";
 import { withWrite } from "@/lib/write/audit-write";
 
 import { applySchema, db } from "../../../../../test/db";
@@ -119,7 +120,7 @@ describe("player merge: every reference moves", () => {
       "team_rosters update", "entry_rosters update", "game_lineups update", "game_events update", "game_events update", "staff update",
       "player_aliases update", "player_aliases update", "player_aliases create", "players delete",
     ]);
-    assert.deepEqual(marked.at(-1), { actor: "admin", table: "players", action: "delete", key: String(b), after: { merge: b } });
+    assert.deepEqual(marked.at(-1), { actor: "admin", table: "players", action: "delete", key: String(b), after: { merge: b, merge_into: a } });
   });
 
   test("a repeat save of the same plan is refused: B is gone", async () => {
@@ -440,5 +441,21 @@ describe("mergedNoteOf", () => {
     assert.equal(mergedNoteOf({ adminNote: "Dātums   ĀPTUVENS\nno skolas" }, { id: 42, adminNote: null }, "a", false), "no skolas");
     assert.equal(mergedNoteOf({ adminNote: "tēvs: datums\taptuvens, māte zina" }, { id: 42, adminNote: null }, "a", false), "tēvs: māte zina");
     assert.equal(mergedNoteOf({ adminNote: null }, { id: 8, adminNote: "datums aptuvens" }, "both", false), null, "no empty \"Apvienots ar\" line");
+  });
+});
+
+describe("player merge: the merged profile's address", () => {
+  test("leads to the player who stayed, through later merges, and nowhere when that one is hidden", async () => {
+    const { a, b } = await pair();
+    assert.equal(await loadMergedPlayerId(b), null);
+    assert.ok("ok" in await merge(a, b, await planOf(a, b)));
+    assert.equal(await loadMergedPlayerId(b), a);
+    const kept = await playerRow(a);
+    const c = (await newPlayer({ name: kept.name, birthdate: kept.birthdate })).id;
+    assert.ok("ok" in await merge(c, a, await planOf(c, a)));
+    assert.equal(await loadMergedPlayerId(b), c);
+    assert.equal(await loadMergedPlayerId(a), c);
+    await db.update(schema.players).set({ isVisible: false }).where(eq(schema.players.id, c));
+    assert.equal(await loadMergedPlayerId(b), null);
   });
 });

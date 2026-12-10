@@ -10,7 +10,7 @@ import {
   hasEventEnded,
   hasGameStarted,
   isGamePlayed,
-  isGameShown,
+  isGameScheduled, isGameShown,
   rigaInstant,
   type TimedGame,
 } from "@/lib/rules/time";
@@ -98,11 +98,13 @@ describe("end of a game (fix 1)", () => {
 });
 
 describe("shown and played games", () => {
-  test("cancelled and postponed games are not shown", () => {
+  test("only a cancelled game is not shown; a postponed one is shown but not scheduled", () => {
+    assert.equal(isGameScheduled({ status: "postponed" }), false);
+    assert.equal(isGameScheduled({ status: "technical" }), true);
     assert.equal(isGameShown({ status: "normal" }), true);
     assert.equal(isGameShown({ status: "technical" }), true);
     assert.equal(isGameShown({ status: "cancelled" }), false);
-    assert.equal(isGameShown({ status: "postponed" }), false);
+    assert.equal(isGameShown({ status: "postponed" }), true);
   });
 
   test("a started cancelled or postponed game is not played", () => {

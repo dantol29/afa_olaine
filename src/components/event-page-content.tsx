@@ -9,6 +9,7 @@ import { sanitizeRichText } from "@/lib/rich-text";
 import { ArticleHeroImage } from "./article-hero-image";
 import { ArticleShareButtons } from "./article-share-buttons";
 import { ClubPageGallery } from "./club-page-gallery";
+import { MapsLink } from "./venue-address";
 
 /** An event's own page, laid out like a news article: photo on top, the facts, the description, the gallery. Without
  *  a main photo the page starts with a short dark band instead. */
@@ -24,7 +25,7 @@ export function EventPageContent({ event }: { event: EventPage }) {
   const teams = event.teams.length > 0
     ? [{ icon: Users, label: event.teams.length > 1 ? "Komandas" : "Komanda", text: event.teams.map((team) => team.name).join(", ") }]
     : [];
-  const facts = [...when, { icon: MapPin, label: "Vieta", text: event.location }, ...teams];
+  const facts = [...when, { icon: MapPin, label: "Vieta", text: event.location, address: event.address }, ...teams];
 
   return (
     <article className="bg-[#050505] text-white">
@@ -48,15 +49,28 @@ export function EventPageContent({ event }: { event: EventPage }) {
         <p className="mb-4 font-sans text-sm font-semibold uppercase tracking-wide text-[#fbb040] sm:text-base">Pasākums</p>
         <h1 className="font-heading text-[34px] font-semibold uppercase leading-[0.96] tracking-[-0.02em] sm:text-[46px] lg:text-[56px]">{event.title}</h1>
         <dl className="mt-7 grid gap-4 font-sans text-[16px] sm:grid-cols-2 sm:text-[17px]">
-          {facts.map(({ icon: Icon, label, text }) => (
-            <div key={label} className="flex items-start gap-3">
-              <Icon className="mt-0.5 size-5 shrink-0 text-[#fbb040]" aria-hidden="true" />
-              <div>
-                <dt className="sr-only">{label}</dt>
-                <dd className="text-white/85">{text}</dd>
+          {facts.map((fact) => {
+            const { icon: Icon, label, text } = fact;
+            const address = "address" in fact ? fact.address : null;
+            return (
+              <div key={label} className="flex items-start gap-3">
+                {/* With an address the pin is its map link; the link sits in the <dd>, so only its room is kept here. */}
+                {address ? <span aria-hidden="true" className="size-5 shrink-0" /> : <Icon className="mt-0.5 size-5 shrink-0 text-[#fbb040]" aria-hidden="true" />}
+                <div className="min-w-0">
+                  <dt className="sr-only">{label}</dt>
+                  <dd className="relative text-white/85">
+                    {text}
+                    {address && (
+                      <>
+                        <span className="block break-words text-white/55">{address}</span>
+                        <MapsLink address={address} className="absolute -left-8 top-0.5 size-5" iconClassName="size-5" />
+                      </>
+                    )}
+                  </dd>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </dl>
         <div className="mt-7 flex justify-start">
           <ArticleShareButtons title={event.title} />

@@ -3,15 +3,16 @@ import { cachePublicData } from "@/lib/public-data-cache";
 import { desc, eq, inArray, ne, type SQL } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { articles, photos, sports, staff, staffPositions, staffRoles, teams } from "@/db/schema";
+import { articles, photos, staff, staffPositions, staffRoles } from "@/db/schema";
 import { articleAddress, articleIdFromAddress, articlePath } from "@/lib/article-path";
 import { staffProfilePath } from "@/lib/club-paths";
+import { getTeamsByArticle } from "@/lib/article-teams";
 import { loadArticleGallery } from "@/lib/gallery-server";
-import { formatArticleDate, type Article, type ArticlePage } from "@/lib/jaunumi";
+import { formatArticleDate, type Article, type ArticlePage, type ArticleTeam } from "@/lib/jaunumi";
 import { mainRole } from "@/lib/rules/staff-role";
 
-// Articles with their cover (photos), team and its sport, and author (staff). An article without a team is club-wide;
-// one without an author is signed by the club.
+// Articles with their cover (photos), teams and their sports, and author (staff). An article without a team is
+// club-wide; one without an author is signed by the club.
 
 const NEWEST_FIRST = [desc(articles.date), desc(articles.createdAt), desc(articles.id)];
 
@@ -24,10 +25,6 @@ const articleColumns = {
   category: articles.category,
   body: articles.body,
   image: photos.url,
-  teamId: teams.id,
-  teamName: teams.name,
-  teamSort: teams.sort,
-  sportName: sports.name,
   authorId: staff.id,
   authorName: staff.name,
   authorVisible: staff.isVisible,
@@ -38,8 +35,6 @@ function selectArticles(where: SQL | undefined, limit?: number) {
     .select(articleColumns)
     .from(articles)
     .innerJoin(photos, eq(photos.id, articles.photoId))
-    .leftJoin(teams, eq(teams.id, articles.teamId))
-    .leftJoin(sports, eq(sports.id, teams.sportId))
     .leftJoin(staff, eq(staff.id, articles.authorStaffId))
     .where(where)
     .orderBy(...NEWEST_FIRST);
@@ -64,7 +59,7 @@ async function loadAuthorRoles(staffIds: number[]): Promise<Map<number, string>>
   return roles;
 }
 
-function toArticle(row: ArticleRow, authorRoles: Map<number, string>): Article {
+function toArticle(row: ArticleRow, teams: ArticleTeam[], authorRoles: Map<number, string>): Article {
   return {
     id: row.id,
     slug: row.slug,
@@ -74,10 +69,7 @@ function toArticle(row: ArticleRow, authorRoles: Map<number, string>): Article {
     date: formatArticleDate(row.date),
     dateKey: row.date,
     category: row.category,
-    team: row.teamName ?? undefined,
-    teamId: row.teamId ?? undefined,
-    teamSort: row.teamSort ?? undefined,
-    teamSport: row.sportName ?? undefined,
+    teams,
     image: row.image,
     authorName: row.authorName ?? undefined,
     authorPosition: row.authorId === null ? undefined : authorRoles.get(row.authorId),
@@ -89,8 +81,8 @@ function toArticle(row: ArticleRow, authorRoles: Map<number, string>): Article {
 
 async function toArticles(rows: ArticleRow[]): Promise<Article[]> {
   const authorIds = [...new Set(rows.flatMap((row) => (row.authorId === null ? [] : [row.authorId])))];
-  const authorRoles = await loadAuthorRoles(authorIds);
-  return rows.map((row) => toArticle(row, authorRoles));
+  const [authorRoles, teamsByArticle] = await Promise.all([loadAuthorRoles(authorIds), getTeamsByArticle(rows.map((row) => row.id))]);
+  return rows.map((row) => toArticle(row, teamsByArticle.get(row.id) ?? [], authorRoles));
 }
 
 /** All articles, newest first; `limit` keeps only the newest ones. */

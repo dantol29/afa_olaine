@@ -3,7 +3,6 @@ import { before, test } from "node:test";
 
 import { eq } from "drizzle-orm";
 
-import { addRosterPlayer } from "@/app/admin/(protected)/komandas/roster-writes";
 import { savePlayer } from "@/app/admin/(protected)/speletaji/player-writes";
 import * as schema from "@/db/schema";
 import { loadAttention } from "@/lib/admin-attention";
@@ -15,6 +14,7 @@ import { parsePlayerListFilters } from "@/lib/admin-player-list";
 import { applySchema, db } from "../../test/db";
 import { type Dataset, insertDataset } from "../../test/dataset";
 import { formData } from "../../test/form";
+import { addRosterPlayer } from "../../test/admin-rows";
 
 // What the Spēlētāji screens and the Sastāvs tab read, on the invented dataset. Required change 13 end to end: a
 // player created without a team is found with "bez komandas" and leaves that list once put into a roster.

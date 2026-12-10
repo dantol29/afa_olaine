@@ -9,7 +9,7 @@ import type { Client } from "@libsql/client";
 export const MASKING_STATEMENTS: readonly string[] = [
   // Login attempt counters: keys hold addresses of visitors.
   "DELETE FROM admin_login_limits",
-  // The address that gets the sync emails.
+  // The club's contact address.
   "UPDATE site_settings SET email = ''",
   // An answer of the mail server can quote an address.
   "UPDATE sync_runs SET email_error = NULL",

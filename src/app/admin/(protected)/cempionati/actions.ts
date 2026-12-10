@@ -3,15 +3,18 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireAdminSession } from "@/lib/auth";
+import type { BatchResult } from "@/lib/admin-batch-fields";
+import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
+import { deletedHref, savedHref } from "@/lib/admin-saved";
+import { entrySavedMessage } from "@/lib/admin-entry-texts";
 import type { PreviewSaveResult, RosterPlan } from "@/lib/preview/roster-plan";
+import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
 import { deleteChampionship as deleteChampionshipRow, saveChampionship } from "./championship-writes";
 import {
-  previewEntryRoster as buildEntryRosterPlan, removeEntryRosterRow as removeEntryRosterRowById, saveEntryRoster as saveEntryRosterRows,
-  saveEntryRosterRow as saveEntryRosterRowFields,
+  previewEntryRoster as buildEntryRosterPlan, saveEntryRoster as saveEntryRosterRows, saveEntryRosterChanges as saveEntryRosterChangeRows,
 } from "./entry-roster-writes";
 import {
   addEntryAlias as addEntryAliasRow, createEntry as createEntryRow, deleteEntry as deleteEntryRow, deleteEntryAlias as deleteEntryAliasRow,
@@ -21,7 +24,7 @@ import { createSource as createSourceRow, deleteSource as deleteSourceRow, saveS
 
 /**
  * Runs after a committed write. Championships and entries name the games on every page (lists, cards, team pages,
- * calendars, the homepage table and its championship), entry rosters mark players in profiles, so the whole site is
+ * calendars, the homepage table and its championship), so the whole site is
  * reset, then the admin screens that show them.
  */
 function resetChampionshipPages() {
@@ -38,14 +41,15 @@ export async function createChampionship(_prevState: FormState, formData: FormDa
   await requireAdminSession();
   const result = await saveChampionship(null, formData, resetChampionshipPages);
   if ("error" in result) return result;
-  redirect(`/admin/cempionati/${result.ok.id}`);
+  // A new championship has no entries yet: they are the next thing to add.
+  redirect(savedHref(`/admin/cempionati/${result.ok.id}?tab=pieteikumi`));
 }
 
 export async function updateChampionship(id: number, _prevState: FormState, formData: FormData) {
   await requireAdminSession();
   const result = await saveChampionship(id, formData, resetChampionshipPages);
   if ("error" in result) return result;
-  redirect("/admin/cempionati");
+  redirect(savedHref("/admin/cempionati"));
 }
 
 export async function deleteChampionship(id: number): Promise<FormState> {
@@ -58,13 +62,13 @@ export async function createEntry(championshipId: number, _prevState: FormState,
   await requireAdminSession();
   const result = await createEntryRow(championshipId, formData, resetChampionshipPages);
   if ("error" in result) return result;
-  redirect(`/admin/cempionati/pieteikums/${result.ok.id}`);
+  redirect(savedHref(`/admin/cempionati/pieteikums/${result.ok.id}`));
 }
 
 export async function updateEntry(id: number, _prevState: FormState, formData: FormData): Promise<FormState> {
   await requireAdminSession();
   const result = await saveEntry(id, formData, resetChampionshipPages);
-  return "error" in result ? result : { message: "Saglabāts." };
+  return "error" in result ? result : { message: entrySavedMessage(formData.getAll("teamIds").length) };
 }
 
 export async function moveEntry(id: number, _prevState: FormState, formData: FormData): Promise<FormState> {
@@ -73,12 +77,12 @@ export async function moveEntry(id: number, _prevState: FormState, formData: For
   return "error" in result ? result : { message: "Pieteikums pārcelts." };
 }
 
-/** Deletes from the entry's own card, so a success leaves for the championship's card. */
+/** Deletes from the entry's own card, so a success leaves for the championship's list of entries. */
 export async function deleteEntry(id: number): Promise<FormState> {
   await requireAdminSession();
   const result = await deleteEntryRow(id, resetChampionshipPages);
   if ("error" in result) return result;
-  redirect(result.ok ? `/admin/cempionati/${result.ok.championshipId}` : "/admin/cempionati");
+  redirect(deletedHref(result.ok ? `/admin/cempionati/${result.ok.championshipId}?tab=pieteikumi` : "/admin/cempionati"));
 }
 
 export async function addEntryAlias(entryId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
@@ -102,7 +106,9 @@ export async function createSource(entryId: number, _prevState: FormState, formD
 export async function updateSource(sourceId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
   await requireAdminSession();
   const result = await saveSource(sourceId, formData, resetChampionshipPages);
-  return "error" in result ? result : { message: "Saglabāts." };
+  if ("error" in result) return result;
+  const { closed } = result.ok;
+  return { message: closed > 0 ? `Saglabāts. Aizvērti jautājumi un ieteikumi: ${closed}.` : "Saglabāts." };
 }
 
 export async function deleteSource(sourceId: number): Promise<FormState> {
@@ -123,14 +129,15 @@ export async function saveEntryRoster(entryId: number, submission: unknown): Pro
   return saveEntryRosterRows(entryId, submission, resetChampionshipPages);
 }
 
-export async function saveEntryRosterRow(rowId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
+/** "Saglabāt izmaiņas" of the roster tab. */
+export async function saveEntryRosterChanges(entryId: number, formData: FormData): Promise<BatchResult> {
   await requireAdminSession();
-  const result = await saveEntryRosterRowFields(rowId, formData, resetChampionshipPages);
-  return "error" in result ? result : { message: "Saglabāts." };
+  const result = await saveEntryRosterChangeRows(entryId, formData, resetChampionshipPages);
+  return "error" in result ? result : {};
 }
 
-export async function removeEntryRosterRow(rowId: number): Promise<FormState> {
+/** Asked before the delete is confirmed; reads only. */
+export async function checkChampionshipDelete(id: number): Promise<string | null> {
   await requireAdminSession();
-  const result = await removeEntryRosterRowById(rowId, resetChampionshipPages);
-  return "error" in result ? result : {};
+  return currentDeleteBlocker("championship", id);
 }

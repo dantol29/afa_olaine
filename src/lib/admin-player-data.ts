@@ -21,6 +21,11 @@ import { staffPlayerMismatches } from "@/lib/rules/warnings";
 // most, so the list is read whole and filtered by the shared rule. Read-only.
 
 /** The Spēlētāji list: filtered players by name, each with photo, namesake mark and this season's teams. */
+/** All players, whatever the list's filters: the "n no m" of its heading. */
+export async function countPlayers(): Promise<number> {
+  return db.$count(players);
+}
+
 export async function loadPlayerList(filters: PlayerListFilters) {
   const [rows, rosterRows, allSports, labels] = await Promise.all([
     db.select({
@@ -106,6 +111,7 @@ export async function loadPlayerEntriesAndGames(playerId: number) {
   const [entryRows, lineupGames, eventGames] = await Promise.all([
     db.select({
       id: entryRosters.id, number: entryRosters.number, position: entryRosters.position, entryName: entries.name,
+      entryId: entries.id, championshipId: championships.id,
       championshipName: championships.name, seasonName: seasons.name,
       season: { id: seasons.id, name: seasons.name, sortOrder: seasons.sortOrder },
     })
@@ -164,7 +170,7 @@ export async function loadTeamRoster(teamId: number, sportId: number, requestedS
 
   const rows = await db.select({
     id: teamRosters.id, number: teamRosters.number, position: teamRosters.position, hasLeft: teamRosters.hasLeft,
-    photoUrl: photos.url,
+    photoId: teamRosters.photoId, photoUrl: photos.url,
     player: {
       id: players.id, name: players.name, birthdate: players.birthdate, number: players.number, position: players.position,
       status: players.status, isVisible: players.isVisible,

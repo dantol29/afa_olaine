@@ -6,7 +6,7 @@ import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { db } from "@/db/client";
 import { auditLog, games, gameSources } from "@/db/schema";
 import { unmovableColumns } from "@/lib/admin-merge/references";
-import { MERGE_MARK_KEY, type MergeMark } from "@/lib/write/merge-mark";
+import { MERGE_INTO_KEY, MERGE_MARK_KEY, type MergeMark } from "@/lib/write/merge-mark";
 import { isServiceTable, serviceWriter, type ServiceWriter } from "@/lib/write/service-write";
 import {
   diffSnapshots, type Executor, partsOf, PROTOCOL_TABLES, recordKey, type RowKey, rowKey, type Snapshot,
@@ -97,7 +97,10 @@ function createBaseWriter(tx: Executor, actor: WriteActor) {
     options?: WriteOptions,
   ) {
     // The mark goes into "became"; a deleted row has no "became" of its own, so there it is the only key.
-    if (options?.mark !== undefined) after = { ...(after ?? {}), [MERGE_MARK_KEY]: options.mark.merge };
+    if (options?.mark !== undefined) {
+      const { merge, into } = options.mark;
+      after = { ...(after ?? {}), [MERGE_MARK_KEY]: merge, ...(into === undefined ? {} : { [MERGE_INTO_KEY]: into }) };
+    }
     await tx.insert(auditLog).values({
       createdAt: Date.now(),
       actor: actor.actor,

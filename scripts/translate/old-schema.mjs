@@ -1,5 +1,5 @@
 // Recognises the database the translation may start from: AFA's schema 0.1.5 of @dantol29/database plus the futsal
-// column that scripts/migrate-futsal.mjs adds outside the package. Recognition goes by table and column names, not by
+// column that the site's old setup commands added outside the package. Recognition goes by table and column names, not by
 // PRAGMA user_version (0 both for this schema and for an empty file) and not by column order or NOT NULL flags: the
 // production database grew by ALTER TABLE, so its columns come in another order than in a fresh 0.1.5 database
 // (checked on the production snapshot of 2026-12-09).

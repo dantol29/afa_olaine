@@ -2,11 +2,12 @@ import "server-only";
 
 import { and, eq, ne } from "drizzle-orm";
 
-import { entryTeams, sports, teamRosters, teams } from "@/db/schema";
-import { requireSport, requireSportLinks, requireUnreferenced } from "@/lib/admin-club-write";
+import { entryTeams, teamRosters, teams } from "@/db/schema";
+import { requireSport, requireSportLinks } from "@/lib/admin-club-write";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
+import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseTeamInput } from "@/lib/admin-input/teams";
 
 // Saves of a team's card (Komandas → Pamati), kept apart from the Server Actions so tests can run them. The group
@@ -69,9 +70,7 @@ export async function deleteTeam(teamId: number, afterCommit: AfterCommit): Prom
   return saveAsAdmin([], afterCommit, async (writer) => {
     const [existing] = await writer.tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId));
     if (!existing) return null;
-    const [mainOf] = await writer.tx.select({ name: sports.name }).from(sports).where(eq(sports.mainTeamId, teamId));
-    if (mainOf) throw new AdminInputError(`Komandu nevar dzēst: tā ir sporta veida "${mainOf.name}" pamatkomanda.`);
-    await requireUnreferenced(writer, teams, teamId, "Komandu", "Komandu ar vēsturi atzīmējiet kā neaktīvu.");
+    await requireDeletable(writer, "team", teamId);
     await writer.remove(teams, { id: teamId });
     return null;
   });

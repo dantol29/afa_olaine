@@ -3,6 +3,8 @@
 import { Search, X } from "lucide-react";
 import { useId, useState } from "react";
 
+import { CountLabel } from "@/components/admin/count-label";
+
 function normalize(value: string) {
   return value
     .normalize("NFD")
@@ -12,7 +14,7 @@ function normalize(value: string) {
 
 export function AdminSearch({ placeholder = "Meklēt…" }: { placeholder?: string }) {
   const [query, setQuery] = useState("");
-  const [matches, setMatches] = useState<number | null>(null);
+  const [matches, setMatches] = useState<{ shown: number; all: number } | null>(null);
   const id = useId();
 
   function applySearch(value: string) {
@@ -32,7 +34,7 @@ export function AdminSearch({ placeholder = "Meklēt…" }: { placeholder?: stri
       group.hidden = groupItems.length > 0 && groupItems.every((item) => item.hidden);
     }
 
-    setMatches(items.length > 0 ? visible : null);
+    setMatches(items.length > 0 ? { shown: visible, all: items.length } : null);
   }
 
   return (
@@ -54,7 +56,11 @@ export function AdminSearch({ placeholder = "Meklēt…" }: { placeholder?: stri
           </button>
         )}
       </div>
-      {query && matches === 0 && (
+      {/* The heading keeps counting everything; this says how many of them the search left. */}
+      {query && matches !== null && matches.shown > 0 && (
+        <p role="status" className="mt-2 text-sm text-slate-400"><CountLabel label="Atrasti" count={matches.shown} total={matches.all} /></p>
+      )}
+      {query && matches?.shown === 0 && (
         <p role="status" className="mt-3 rounded-xl bg-white p-5 text-center text-sm text-slate-400 shadow-sm">
           Nekas netika atrasts.
         </p>

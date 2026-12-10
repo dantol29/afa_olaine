@@ -4,6 +4,7 @@ import { and, eq, gte, inArray, lt, ne } from "drizzle-orm";
 
 import { entryRosters, syncProposals } from "@/db/schema";
 import { canonicalJson, sweepScopeOf } from "@/lib/sync/keys";
+import { rejectionKey } from "@/lib/sync/proposals/would-create";
 import { REREAD_EXPIRED_MESSAGE } from "@/lib/sync/solve/protocol";
 import type { ProposalDraft, ProposalKind, ProposalRef, ProposalStatus, Side, StoredProposal, SweepScope } from "@/lib/sync/types";
 import type { ServiceWriter } from "@/lib/write/service-write";
@@ -45,15 +46,6 @@ export function toStoredProposal(row: ProposalRow): StoredProposal {
 
 const sameSubject = (ref: ProposalRef) =>
   and(eq(syncProposals.sourceId, ref.sourceId), eq(syncProposals.subjectKey, ref.subjectKey), eq(syncProposals.kind, ref.kind));
-
-/**
- * What a rejection is about. A disagreement's "after" also lists the other connections' values (the choices); the
- * admin rejected this connection's own value, so only that decides whether it is asked again.
- */
-function rejectionKey(kind: ProposalKind, afterJson: string | null): string | null {
-  if (kind !== "sources_disagree" || afterJson === null) return afterJson;
-  return jsonOf((JSON.parse(afterJson) as { value?: unknown }).value);
-}
 
 /**
  * Stores one draft whose key is final (a new game's key already rendered). Open with the same connection, key and kind:

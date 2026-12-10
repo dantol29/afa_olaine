@@ -38,6 +38,28 @@ export async function insertOwnerAlias(
   return { id };
 }
 
+/**
+ * A rename keeps the old name as a name variant, so a source that still writes it finds the same record. Nothing is
+ * added when the two names are one spelling (case, punctuation) or the variant is already there; a variant that is
+ * now the name itself goes. The caller has checked that no other record has the new name.
+ */
+export async function keepOldNameAsAlias(
+  writer: AuditWriter,
+  table: OwnerAliasTable,
+  ownerId: number,
+  oldName: string,
+  newName: string,
+  sameName: (x: string, y: string) => boolean,
+): Promise<void> {
+  if (sameName(oldName, newName)) return;
+  const own = await writer.tx.select().from(table).where(eq(table.ownerId, ownerId));
+  for (const alias of own) {
+    if (alias.kind === "name" && sameName(alias.value, newName)) await writer.remove(table, { id: alias.id });
+  }
+  const variant = { kind: "name", sourceType: null, value: oldName } as const;
+  if (!own.some((row) => sameAlias(row, variant, sameName))) await writer.insert(table, { ownerId, ...variant, createdAt: Date.now() });
+}
+
 /** Deletes one variant of an owner; already gone — nothing. */
 export async function deleteOwnerAlias(writer: AuditWriter, table: OwnerAliasTable, aliasId: number): Promise<void> {
   const [existing] = await writer.tx.select({ id: table.id }).from(table).where(eq(table.id, aliasId));

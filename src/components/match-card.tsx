@@ -1,11 +1,13 @@
 import Image from "next/image";
 import { TeamLogo } from "./team-logo";
+import { AddressWithPin } from "./venue-address";
 
 import { colorFor, initialsFor, MONTHS, type Team, type UpcomingGame } from "@/lib/games";
 import { yearUnlessCurrent } from "@/lib/date-display";
 
-/** `isTechnical`: a technical result, its score awarded; the card marks it "tehn." (plan §5.3). */
-export type MatchCardGame = UpcomingGame & { homeScore?: number | null; awayScore?: number | null; isTechnical?: boolean };
+/** `isTechnical`: a technical result, its score awarded; the card marks it "tehn." (plan §5.3). `isPostponed`: the game
+ *  was put off; the card says so across its top, keeping the date it has until a new one is entered. */
+export type MatchCardGame = UpcomingGame & { homeScore?: number | null; awayScore?: number | null; isTechnical?: boolean; isPostponed?: boolean };
 
 function dateLabel(game: UpcomingGame) {
   const month = MONTHS.indexOf(game.month) + 1;
@@ -46,6 +48,9 @@ export function MatchCard({
       </span>
 
       <div className="flex w-full flex-col">
+        {game.isPostponed && (
+          <p className="-mx-5 mb-4 mt-[-0.875rem] bg-[#fbb040] px-5 py-2 text-center font-heading text-[24px] font-semibold uppercase leading-none tracking-wide text-[#050505] sm:-mx-6 sm:mt-[-1.125rem]">Pārcelta</p>
+        )}
         <div className="flex items-center justify-between gap-4 text-sm font-semibold">
           <span>{game.day}. {game.month}</span>
           {game.leagueLogoUrl ? <Image src={game.leagueLogoUrl} alt={game.league} width={138} height={72} className="h-12 w-auto object-contain brightness-0 invert" /> : <span className="font-heading text-sm font-semibold uppercase text-white/65">{game.league}</span>}
@@ -68,6 +73,9 @@ export function MatchCard({
             {game.isTechnical && <abbr title="Tehniskais rezultāts" className="ml-2 font-normal text-white/65 no-underline">tehn.</abbr>}
           </p>
           <p className="mt-1 max-w-md font-sans text-sm text-white/80">{game.venue}</p>
+          {game.venueAddress && (
+            <p className="max-w-md break-words font-sans text-sm text-white/55"><AddressWithPin address={game.venueAddress} /></p>
+          )}
         </div>
       </div>
     </article>

@@ -10,9 +10,8 @@ import { applySchema, db } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { savePlayer } from "../speletaji/player-writes";
-import {
-  addNewRosterPlayer, addRosterPlayer, copyRoster, moveRosterRows, removeRosterRow, saveRosterRow, takeFromProfile,
-} from "./roster-writes";
+import { copyRoster, moveRosterRows } from "./roster-writes";
+import { addNewRosterPlayer, addRosterPlayer, removeRosterRow, saveRosterRow } from "../../../../../test/admin-rows";
 
 // Komandas → Sastāvs: one row per player, team and season, the season always of the team's sport. Group actions
 // (move, copy) add rows without number, position and photo, clear "aizgājis" of a returning player and leave other
@@ -120,16 +119,14 @@ describe("a roster row", () => {
     assert.deepEqual(await saveRosterRow(row.id, rowForm(row, { position: "Libero" }), afterCommit), { error: "Jāizvēlas pozīcija no saraksta." });
   });
 
-  test("'ņemt no profila' fills only the empty number and position from the profile", async () => {
-    const playerId = await createPlayer("Profila Ņēmējs", { number: 14, position: "Pussargs" });
+  test("the profile's own position may be saved even when it is not one of the list ('ņemt no profila' fills it in)", async () => {
+    const playerId = await createPlayer("Profila Ņēmējs", { number: 14, position: "Libero" });
     assert.ok("ok" in await addRosterPlayer(data.teams.main, data.seasons.football, playerId, afterCommit));
     const row = await rowOf(playerId, data.teams.main, data.seasons.football);
-    assert.ok("ok" in await saveRosterRow(row.id, rowForm(row, { position: "Uzbrucējs" }), afterCommit));
-    const mark = await journalMark();
-    assert.deepEqual(await takeFromProfile(row.id, afterCommit), { ok: null });
-    assert.deepEqual((await journalSince(mark))[0].after, { number: 14, player_id: playerId, team_id: data.teams.main });
-    const after = await rowOf(playerId, data.teams.main, data.seasons.football);
-    assert.deepEqual([after.number, after.position], [14, "Uzbrucējs"]);
+    assert.ok("ok" in await saveRosterRow(row.id, rowForm(row, { number: "14", position: "Libero" }), afterCommit));
+    const saved = await rowOf(playerId, data.teams.main, data.seasons.football);
+    assert.deepEqual([saved.number, saved.position], [14, "Libero"]);
+    assert.deepEqual(await saveRosterRow(row.id, rowForm(saved, { position: "Saspēles vadītājs" }), afterCommit), { error: "Jāizvēlas pozīcija no saraksta." });
   });
 
   test("shared photo: replacing the roster photo keeps the player's main photo, and the file is still served", async () => {

@@ -25,7 +25,6 @@ const FIELDS = {
   excerpt: "Sākas treniņi.",
   date: "2026-08-01",
   category: "Klubs",
-  teamId: "",
   authorStaffId: "",
   body: "<p>Teksts</p>",
 };
@@ -47,7 +46,7 @@ describe("saveArticle", () => {
     const mark = await journalMark();
     resets = 0;
     const result = await saveArticle(null, formData({
-      ...FIELDS, teamId: String(data.teams.footballU15), authorStaffId: String(data.staff.coach),
+      ...FIELDS, authorStaffId: String(data.staff.coach),
       image: pngFile(1600, 900), highlights: [pngFile(), pngFile()],
     }), afterCommit);
     assert.ok("ok" in result);
@@ -79,7 +78,8 @@ describe("saveArticle", () => {
       ...FIELDS, image: pngFile(), removeHighlights: "on",
     }), afterCommit);
     assert.ok("ok" in result);
-    assert.deepEqual(journalSummary(await journalSince(mark)), ["photos create", "articles update", "article_photos delete"]);
+    // No team is ticked in this save, so the dataset article's team link goes too.
+    assert.deepEqual(journalSummary(await journalSince(mark)), ["photos create", "articles update", "article_teams delete", "article_photos delete"]);
     assert.equal(await photoUrl(data.photos.cover), "/uploads/news/sezonas-sakums.jpg");
     assert.ok(fileExists("/uploads/news/sezonas-sakums.jpg"), "the replaced cover's file stays");
     assert.ok(fileExists("/uploads/players/paraugs-a.png"), "the unlinked gallery photo's file stays");
@@ -88,14 +88,39 @@ describe("saveArticle", () => {
 
   test("an unchanged save writes nothing to the journal", async () => {
     const [article] = await db.select().from(schema.articles).where(eq(schema.articles.id, data.articles.seasonStart));
+    await db.insert(schema.articleTeams).values({ articleId: article.id, teamId: data.teams.footballU15 });
     const mark = await journalMark();
     const result = await saveArticle(article.id, formData(withFields(FIELDS, {
       title: article.title, excerpt: article.excerpt, date: article.date, category: article.category, body: article.body,
-      teamId: article.teamId === null ? "" : String(article.teamId),
       authorStaffId: article.authorStaffId === null ? "" : String(article.authorStaffId),
+      teamIds: [String(data.teams.footballU15)],
     })), afterCommit);
     assert.ok("ok" in result);
     assert.deepEqual(await journalSince(mark), []);
+  });
+
+  test("several teams of two sports: each link journaled; unticking one removes only it; none makes the article club-wide", async () => {
+    const teamsOf = async (id: number) => (await db.select().from(schema.articleTeams).where(eq(schema.articleTeams.articleId, id))).map((row) => row.teamId).sort();
+    const both = [data.teams.footballU15, data.teams.futsalU15];
+    const created = await saveArticle(null, formData({ ...FIELDS, title: "Divas komandas", teamIds: both.map(String), image: pngFile() }), afterCommit);
+    assert.ok("ok" in created);
+    assert.deepEqual(await teamsOf(created.ok.id), [...both].sort());
+
+    const resave = (teamIds: number[]) => saveArticle(created.ok.id, formData({ ...FIELDS, title: "Divas komandas", teamIds: teamIds.map(String) }), afterCommit);
+    let mark = await journalMark();
+    assert.ok("ok" in await resave([data.teams.futsalU15]));
+    assert.deepEqual(journalSummary(await journalSince(mark)), ["article_teams delete"]);
+    assert.deepEqual(await teamsOf(created.ok.id), [data.teams.futsalU15]);
+
+    mark = await journalMark();
+    assert.deepEqual(await resave([data.teams.futsalU15, 999]), { error: "Kāda no izvēlētajām komandām vairs nav atrodama." });
+    assert.deepEqual(await journalSince(mark), []);
+
+    assert.ok("ok" in await resave([data.teams.footballU15, data.teams.futsalU15]));
+    mark = await journalMark();
+    assert.deepEqual(await deleteArticle(created.ok.id, afterCommit), { ok: null });
+    assert.deepEqual(journalSummary(await journalSince(mark)), ["article_teams delete", "article_teams delete", "articles delete"]);
+    assert.deepEqual(await teamsOf(created.ok.id), []);
   });
 
   test("a refused gallery file: nothing is saved and this request's stored files are removed; old files stay", async () => {

@@ -12,12 +12,13 @@ export function dateKeyOf(year: number, month: number, day: number): string {
   return new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
 }
 
-/** `month` is 0-based. Days before `minKey` are shown but cannot be picked. */
-export function CalendarMonthGrid({ year, month, selectedKey, minKey, onPick }: {
+/** `month` is 0-based. Days before `minKey` are shown but cannot be picked. `todayKey` outlines today (admin only). */
+export function CalendarMonthGrid({ year, month, selectedKey, minKey, todayKey, onPick }: {
   year: number;
   month: number;
   selectedKey: string | null;
   minKey?: string;
+  todayKey?: string;
   onPick: (dateKey: string) => void;
 }) {
   const firstDay = new Date(Date.UTC(year, month, 1));
@@ -38,12 +39,15 @@ export function CalendarMonthGrid({ year, month, selectedKey, minKey, onPick }: 
             key={day}
             type="button"
             aria-pressed={selected}
+            aria-current={key === todayKey ? "date" : undefined}
             aria-label={label}
             disabled={minKey !== undefined && key < minKey}
             onClick={() => onPick(key)}
             className={cn(
               "flex h-11 items-center justify-center rounded-lg text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-club-red disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent",
               selected ? "bg-club-red font-semibold text-white" : "hover:bg-slate-100",
+              // A frame, not a fill: today stays apart from the chosen day.
+              key === todayKey && !selected && "font-semibold text-club-red ring-2 ring-inset ring-club-red",
             )}
           >
             {day}

@@ -1,16 +1,22 @@
 import { notFound } from "next/navigation";
 
 import { AdminTabs } from "@/components/admin/admin-tabs";
+import { TableScroll } from "@/components/admin/table-scroll";
 import { RecordHistory } from "@/components/admin/record-history";
-import { RefusableDeleteButton } from "@/components/admin/refusable-delete-button";
+import { DeleteAction } from "@/components/admin/delete-action";
+import { TEXT_LINK_CLASS, TextLink } from "@/components/admin/text-link";
+import { HelpTip } from "@/components/admin/help-tip";
+import { InternalOnlyNote } from "@/components/admin/internal-only-note";
 import { games } from "@/db/schema";
 import { loadClubPlayerChoices, loadGameCard, loadGameFormChoices, loadStaffChoices, type GameCard } from "@/lib/admin-games-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { formatFullDate } from "@/lib/date-display";
 import { sourceTypeLabel } from "@/lib/source-types";
+import { cn } from "@/lib/utils";
 
 import { deleteGame } from "../actions";
-import { deleteConfirmText, deleteNote } from "../delete-texts";
+import { deleteConsequence, deleteNote } from "../delete-texts";
+import { eventVersion, gameStaffVersion, lineupVersion, refereeVersion } from "../protocol-writes";
 import { GameForm, type GameFormValues } from "./game-form";
 import { LineupEditor } from "./lineup-editor";
 import { ProtocolEditor } from "./protocol-editor";
@@ -61,6 +67,13 @@ export default async function AdminGameCardPage({
   if (!card) notFound();
   const active = TABS.find((candidate) => candidate.key === tab)?.key ?? "pamati";
   const { game } = card;
+  const ourSideKeys = new Set<string>(ourSides(card).map((side) => side.side));
+  const tabCounts: Partial<Record<(typeof TABS)[number]["key"], number>> = {
+    protokols: card.events.length,
+    sastavs: card.lineups.filter((row) => ourSideKeys.has(row.side)).length,
+    vadiba: card.staff.filter((row) => ourSideKeys.has(row.side)).length + card.referees.length,
+    avoti: card.sources.length,
+  };
   const origin = { numbered: card.sources.some((source) => source.externalId !== null), numberless: card.sources.some((source) => source.externalId === null) };
 
   return (
@@ -70,11 +83,17 @@ export default async function AdminGameCardPage({
         {card.championship.name} · {formatFullDate(game.date)} {game.startTime} · {card.venue.name}
       </p>
       {card.warnings.length > 0 && (
-        <ul aria-label="Brīdinājumi" className="mb-4 flex flex-col gap-1 rounded-xl border-l-4 border-amber-500 bg-amber-500/10 p-3 text-sm text-club-navy">
-          {card.warnings.map((warning) => <li key={warning.key}>🟠 {warning.text}</li>)}
-        </ul>
+        <div className="mb-4 flex flex-col gap-1 rounded-xl border-l-4 border-amber-500 bg-amber-500/10 p-3 text-sm text-club-navy">
+          <ul aria-label="Brīdinājumi" className="flex flex-col gap-1">
+            {card.warnings.map((warning) => <li key={warning.key}>🟠 {warning.text}</li>)}
+          </ul>
+          <p className="flex items-center gap-1 text-xs text-slate-500">Par brīdinājumiem <HelpTip topic="game.warnings" label="Brīdinājumi" /></p>
+        </div>
       )}
-      <AdminTabs active={active} tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/speles/${game.id}?tab=${candidate.key}` }))} />
+      <AdminTabs
+        active={active}
+        tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/speles/${game.id}?tab=${candidate.key}`, count: tabCounts[candidate.key] }))}
+      />
       {active === "pamati" && (
         <div className="flex flex-col gap-10">
           <GameForm
@@ -86,28 +105,44 @@ export default async function AdminGameCardPage({
           />
           <div className="flex max-w-2xl items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
             <span className="text-sm text-club-navy">
-              Dzēst spēli.{" "}
+              Dzēst spēli. <HelpTip topic="games.delete" label="Dzēst spēli" />{" "}
               {deleteNote(origin) !== null && <span className="font-semibold text-club-red">{deleteNote(origin)}</span>}
             </span>
-            <RefusableDeleteButton
+            <DeleteAction
               action={deleteGame.bind(null, game.id)}
-              confirmMessage={deleteConfirmText(`${card.home.name} — ${card.away.name}`, origin)}
+              title={`Dzēst spēli „${card.home.name} — ${card.away.name}”?`}
+              what={deleteConsequence(origin)}
             />
           </div>
         </div>
       )}
-      {active === "protokols" && <ProtocolTab card={card} />}
-      {active === "sastavs" && <LineupTab card={card} />}
+      {active === "protokols" && (
+        <>
+          <InternalOnlyNote className="mb-3">mājaslapa protokolu nerāda; no tā tikai mūsu spēlētāju vārti skaitās viņu profilos.</InternalOnlyNote>
+          <ProtocolTab card={card} />
+        </>
+      )}
+      {active === "sastavs" && (
+        <>
+          <InternalOnlyNote className="mb-3">spēles sastāvu mājaslapa nerāda.</InternalOnlyNote>
+          <LineupTab card={card} />
+        </>
+      )}
+      {active === "vadiba" && <InternalOnlyNote className="mb-3">spēles vadību un tiesnešus mājaslapa nerāda.</InternalOnlyNote>}
       {active === "vadiba" && (
         <StaffEditor
           gameId={game.id}
-          sides={ourSides(card).map((side) => ({ side: side.side, name: side.name, rows: card.staff.filter((row) => row.side === side.side) }))}
+          sides={ourSides(card).map((side) => ({
+            side: side.side,
+            name: side.name,
+            rows: card.staff.filter((row) => row.side === side.side).map((row) => ({ ...row, version: gameStaffVersion(row) })),
+          }))}
           staffChoices={await loadStaffChoices()}
-          referees={card.referees}
+          referees={card.referees.map((row) => ({ ...row, version: refereeVersion(row) }))}
         />
       )}
       {active === "avoti" && <SourcesTab card={card} />}
-      {active === "vesture" && <RecordHistory rows={await loadRecordHistory(games, game.id)} />}
+      {active === "vesture" && <RecordHistory card={{ table: "games", key: String(game.id) }} rows={await loadRecordHistory(games, game.id)} />}
     </div>
   );
 }
@@ -128,15 +163,23 @@ function ProtocolTab({ card }: { card: GameCard }) {
   const namedIds = card.events.flatMap((event) => [event.playerId, event.secondPlayerId])
     .filter((playerId): playerId is number => playerId !== null && !inLineup.has(playerId) && !rosterIds.has(playerId));
   return (
-    <ProtocolEditor
-      gameId={card.game.id}
-      otherPlayers={[...new Set(namedIds)].map((playerId) => ({ id: playerId, name: card.playerName(playerId) }))}
-      home={{ name: card.home.name, isOurs: card.home.entryId !== null }}
-      away={{ name: card.away.name, isOurs: card.away.entryId !== null }}
-      events={card.events}
-      lineupPlayers={card.lineups.map((row) => ({ id: row.playerId, name: row.name }))}
-      rosterPlayers={[...rosterOnly.values()].sort((a, b) => a.name.localeCompare(b.name, "lv"))}
-    />
+    <>
+      {card.protocolManual && (
+        <p className="mb-3 w-fit bg-amber-50 p-3 text-sm text-amber-700">
+          <strong>Protokols labots ar roku.</strong>
+          {card.sources.length > 0 && " Ielāde to vairs neaizstāj; atšķirības rāda Ieteikumos."}
+        </p>
+      )}
+      <ProtocolEditor
+        gameId={card.game.id}
+        otherPlayers={[...new Set(namedIds)].map((playerId) => ({ id: playerId, name: card.playerName(playerId) }))}
+        home={{ name: card.home.name, isOurs: card.home.entryId !== null }}
+        away={{ name: card.away.name, isOurs: card.away.entryId !== null }}
+        events={card.events.map((event) => ({ ...event, version: eventVersion(event) }))}
+        lineupPlayers={card.lineups.map((row) => ({ id: row.playerId, name: row.name }))}
+        rosterPlayers={[...rosterOnly.values()].sort((a, b) => a.name.localeCompare(b.name, "lv"))}
+      />
+    </>
   );
 }
 
@@ -147,7 +190,7 @@ async function LineupTab({ card }: { card: GameCard }) {
       sides={ourSides(card).map((side) => ({
         side: side.side,
         name: side.name,
-        rows: card.lineups.filter((row) => row.side === side.side),
+        rows: card.lineups.filter((row) => row.side === side.side).map((row) => ({ ...row, version: lineupVersion(row) })),
         roster: card.rosters.filter((row) => row.entryId === side.entryId)
           .map((row) => ({ id: row.playerId, name: row.name, number: row.number }))
           .sort((a, b) => a.name.localeCompare(b.name, "lv")),
@@ -160,45 +203,40 @@ async function LineupTab({ card }: { card: GameCard }) {
 function SourcesTab({ card }: { card: GameCard }) {
   return (
     <div>
-      <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
-        <thead>
-          <tr className="border-b border-slate-200 text-slate-400">
-            <th className="p-4 font-semibold">Avots</th>
-            <th className="p-4 font-semibold">Numurs avotā</th>
-            <th className="p-4 font-semibold">Protokols</th>
-            <th className="p-4 font-semibold">Pēdējoreiz redzēta</th>
-            <th className="p-4" />
-          </tr>
-        </thead>
-        <tbody>
-          {card.sources.map((source) => (
-            <tr key={source.id} className="border-b border-slate-100 last:border-0">
-              <td className="p-4 font-semibold text-club-navy">
-                {sourceTypeLabel(source.type)} · {source.entryName}
-                {!source.isEnabled && <span className="ml-2 text-xs font-normal text-slate-400">izslēgts</span>}
-              </td>
-              <td className="p-4 text-slate-500">{source.externalId ?? "—"}</td>
-              <td className="p-4">
-                {source.url
-                  ? <a href={source.url} target="_blank" rel="noreferrer" className="font-semibold text-club-navy hover:underline">{sourceTypeLabel(source.type)} protokols</a>
-                  : <span className="text-slate-400">—</span>}
-              </td>
-              <td className="p-4 text-slate-500">{RIGA_DATE_TIME.format(new Date(source.lastSeenAt))}</td>
-              <td className="p-4 text-right">
-                {/* Un-linking is for a game that vanished from its source; the check that finds that comes with the sync. */}
-                <button type="button" disabled title="Pieejams, kad avots ziņo, ka spēle no tā pazudusi (ielāde vēl nav ieslēgta)" className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-400">
-                  Atsaistīt
-                </button>
-              </td>
+      <TableScroll>
+        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-slate-400">
+              <th className="p-4 font-semibold">Avots <HelpTip topic="game.sourcesTable" label="Avoti" /></th>
+              <th className="p-4 font-semibold">Numurs avotā</th>
+              <th className="p-4 font-semibold">Protokols</th>
+              <th className="p-4 font-semibold">Pēdējoreiz redzēta</th>
             </tr>
-          ))}
-          {card.sources.length === 0 && (
-            <tr>
-              <td colSpan={5} className="p-8 text-center text-slate-400">Šo spēli neviens avots neredz — tā ievadīta ar roku.</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {card.sources.map((source) => (
+              <tr key={source.id} className="border-b border-slate-100 last:border-0">
+                <td className="p-4 font-semibold text-club-navy">
+                  <TextLink href={`/admin/cempionati/pieteikums/${source.entryId}?tab=avoti`}>{sourceTypeLabel(source.type)} · {source.entryName}</TextLink>
+                  {!source.isScheduled && <span className="ml-2 text-xs font-normal text-slate-400">tikai ar roku</span>}
+                </td>
+                <td className="p-4 text-slate-500">{source.externalId ?? "—"}</td>
+                <td className="p-4">
+                  {source.url
+                    ? <a href={source.url} target="_blank" rel="noreferrer" className={cn("font-semibold text-club-navy", TEXT_LINK_CLASS)}>{sourceTypeLabel(source.type)} protokols</a>
+                    : <span className="text-slate-400">—</span>}
+                </td>
+                <td className="p-4 text-slate-500">{RIGA_DATE_TIME.format(new Date(source.lastSeenAt))}</td>
+              </tr>
+            ))}
+            {card.sources.length === 0 && (
+              <tr>
+                <td colSpan={4} className="p-8 text-center text-slate-400">Šo spēli neviens avots neredz — tā ievadīta ar roku.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </TableScroll>
     </div>
   );
 }

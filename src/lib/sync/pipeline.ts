@@ -5,24 +5,28 @@ import {
 } from "@/lib/sync/apply";
 import { groupObservations } from "@/lib/sync/group";
 import { buildRunContext, planGroup, planRun } from "@/lib/sync/plan";
+import { buildSourcePreview } from "@/lib/sync/preview/source-preview";
 import { readConnectionList, readProtocols } from "@/lib/sync/read";
 import type { RunDeps } from "@/lib/sync/run/deps";
 import { createRequestLog, type RequestLog } from "@/lib/sync/run/requests";
 import {
   beginSourceRun, finishSourceRun, RunExpiredError, type RunHandle, type SourceRunHandle, type SourceRunStatus,
 } from "@/lib/sync/run/runs";
-import { completeRun, type RunScope, type RunWork } from "@/lib/sync/run/start";
+import { completeRun, type PreparedRead, type RunScope, type RunWork } from "@/lib/sync/run/start";
+import { forRun, isInScheduledRun, observationKey, wantedProtocols } from "@/lib/sync/run-scope";
 import { readConnections, readSyncSnapshot } from "@/lib/sync/snapshot";
-import { hasOpenReread, needsProtocolRead } from "@/lib/sync/solve/protocol";
 import { planRoster } from "@/lib/sync/solve/roster";
 import type {
-  Connection, ConnectionRead, GameDecision, GameGroup, ObservedGame, RosterDecision, SweepScope, SyncSnapshot,
+  Connection, ConnectionRead, GameDecision, GameGroup, RosterDecision, SweepScope, SyncSnapshot,
 } from "@/lib/sync/types";
 import { BasisChangedError } from "@/lib/write/write-basis";
 import { BUSY_RETRY_MS, isBusyError, withBusyRetry } from "@/lib/write/write-queue";
 
 // The sync run: read everything, then decide, then write.
-//   1. Every enabled connection of the run, in source id order, gets its row and is read (all pages of its list).
+//   1. Every connection of the run, in source id order, gets its row and is read (all pages of its list). A whole run
+//      takes the scheduled connections; a run by hand (a save after the check on screen) takes its one connection,
+//      scheduled or not, uses the list the check read, writes nothing if that no longer plans the same, and sends no
+//      letter. A list that could not be read closes its row at once, so the run's page shows it while the rest goes on.
 //   2. The database snapshot of what was read; then the protocol pages the run needs (new games, games without a
 //      protocol, recent ones, ones whose score changed, ones with an open "read again"), decided against that snapshot.
 //   3. The plan (pure). Nothing is written before every connection was read, so their order cannot matter.
@@ -45,6 +49,7 @@ export const OUR_TEAM_MISSING_TEXT = "mūsu komanda sarakstā nav atrasta";
 export const SKIPPED_TEXT = "spēle izlaista: dati mainījās rakstīšanas laikā";
 export const ROSTER_SKIPPED_TEXT = "sastāvs izlaists: dati mainījās";
 export const TURNED_OFF_TEXT = "pieslēgums izslēgts darba laikā";
+export const STALE_PREVIEW_TEXT = "dati mainījās pēc pārbaudes: nekas nav saglabāts";
 
 type ReadOk = Extract<ConnectionRead, { state: "read" }>;
 
@@ -56,6 +61,8 @@ type Tally = {
 
 type RunState = {
   run: RunHandle; deps: RunDeps; requests: RequestLog;
+  /** The connection of a run by hand; null in a whole run. */
+  byHand: number | null;
   tallies: Map<number, Tally>;
   reads: ConnectionRead[];
   createdGameIds: Set<number>;
@@ -74,13 +81,13 @@ function worsen(tally: Tally | undefined, status: "partial" | "error", note: str
 }
 
 /** The snapshot of the run: its connections, the dates and numbers of everything it read. */
-function readSnapshotOf(state: RunState): Promise<SyncSnapshot> {
+async function readSnapshotOf(state: RunState): Promise<SyncSnapshot> {
   const games = state.reads.flatMap((read) => (read.state === "read" ? read.games : []));
-  return readSyncSnapshot(state.deps.db, {
+  return forRun(await readSyncSnapshot(state.deps.db, {
     sourceIds: [...state.tallies.keys()],
     dates: [...new Set(games.map((game) => game.date))].sort(),
     numbers: [...new Set(games.flatMap((game) => (game.externalId === null ? [] : [game.externalId])))].sort(),
-  });
+  }), state.byHand);
 }
 
 /**
@@ -94,28 +101,6 @@ function liveReads(state: RunState, snapshot: SyncSnapshot): ConnectionRead[] {
     state.noSweep.add(read.sourceId);
     return false;
   });
-}
-
-/** Which protocol pages each connection reads: decided per group against the snapshot (solve/protocol.ts). */
-function wantedProtocols(reads: readonly ConnectionRead[], snapshot: SyncSnapshot, now: number): Map<number, Set<string>> {
-  const groups = groupObservations(reads, snapshot, buildRunContext(reads, snapshot));
-  const wanted = new Map<number, Set<string>>();
-  for (const group of groups) {
-    if (group.question) continue;
-    const known = group.gameId === null ? null : snapshot.games.find((game) => game.id === group.gameId) ?? null;
-    for (const { game } of group.observations) {
-      const wantedAgain = known !== null && hasOpenReread(known.id, snapshot.proposals, now);
-      if (game.protocolUrl === null || !(needsProtocolRead(game, known, now) || wantedAgain)) continue;
-      wanted.set(game.sourceId, (wanted.get(game.sourceId) ?? new Set()).add(game.protocolUrl));
-    }
-  }
-  return wanted;
-}
-
-/** An observation as itself, whichever way round a group turned it. */
-function observationKey(game: ObservedGame): string {
-  const sides = [game.home.name, game.away.name].sort().join("|");
-  return [game.sourceId, game.externalId ?? "", game.date, game.time ?? "", sides, game.protocolUrl ?? ""].join("|");
 }
 
 /** The groups of a fresh grouping that hold the same observations (or, for a game seen by nobody, the same game). */
@@ -230,6 +215,108 @@ async function writeRoster(state: RunState, decision: RosterDecision): Promise<v
   state.skippedRosters.add(scopeKey);
 }
 
+/** Steps 2 to 5 after the snapshot: the protocol pages, the plan, the writes and the sweep. */
+async function carryOut(state: RunState, snapshot: SyncSnapshot): Promise<void> {
+  const { run, deps } = state;
+  // 2. The protocol pages the run needs.
+  const wanted = wantedProtocols(state.reads, snapshot, deps.now());
+  // One connection after another, like the lists: the source sees one request at a time.
+  for (const [index, read] of state.reads.entries()) {
+    const urls = wanted.get(read.sourceId);
+    if (read.state !== "read" || !urls) continue;
+    const conn = state.tallies.get(read.sourceId)!.conn;
+    state.reads[index] = await readProtocols(
+      conn, read, deps.fetcher, (game) => game.protocolUrl !== null && urls.has(game.protocolUrl), state.requests.observerFor(conn.sourceId),
+    );
+    await state.requests.flush();
+  }
+
+  // 3. The plan.
+  const now = deps.now();
+  const plan = planRun(state.reads, snapshot, now);
+  const groups = new Map(plan.groups.map((group) => [group.key, group]));
+  // A list read whole that the plan still cannot take as whole (a Viola list where no row is our team) is partial
+  // too; a list already partial when read got its note above.
+  for (const read of state.reads) {
+    const readState = plan.states.get(read.sourceId);
+    if (read.state === "read" && read.list === "full" && readState?.state === "read" && readState.list === "partial") {
+      worsen(state.tallies.get(read.sourceId), "partial", OUR_TEAM_MISSING_TEXT);
+    }
+  }
+  await deps.checkpoint("planned");
+
+  // 4. The writes.
+  for (const decision of plan.games) {
+    if (decisionIsEmpty(decision)) continue;
+    await deps.checkpoint(`write:${decision.groupKey}`);
+    await writeGame(state, decision, groups.get(decision.groupKey)!, snapshot);
+  }
+  for (const roster of plan.rosters) {
+    if (roster.writes.length + roster.proposals.length === 0) continue;
+    await deps.checkpoint(`write:roster:${roster.entryId}|${roster.sourceId}`);
+    await writeRoster(state, roster);
+  }
+  if (plan.identity.length > 0) {
+    await deps.checkpoint("write:identity");
+    const sourceIds = new Set(plan.identity.map((draft) => draft.sourceId));
+    await attemptWrite(state, sourceIds, async () => {
+      countProposals(state, await applyIdentityDrafts(plan.identity, { deps, run }), plan.identity[0].sourceId);
+    });
+  }
+  for (const logo of plan.logos) {
+    await deps.checkpoint(`write:logo:${logo.opponentId}`);
+    await attemptWrite(state, [logo.sourceId], async () => {
+      if (!(await applyLogo(logo, { deps, run }))) return;
+      state.changedData = true;
+      const tally = state.tallies.get(logo.sourceId);
+      if (tally) tally.changed += 1;
+    });
+  }
+
+  // 5. The sweep: only scopes read whole, none of a connection whose write was skipped or failed, and none of a
+  //    connection turned off since (checked again inside the sweep's own transaction).
+  for (const { sourceId, scopes } of plan.sweep) {
+    if (state.noSweep.has(sourceId)) continue;
+    const kept = scopes.filter((sweepScope: SweepScope) => {
+      if (sweepScope.kind === "roster") return !state.skippedRosters.has(`${sourceId}|${sweepScope.entryId}`);
+      return !state.skippedLists.has(sourceId);
+    });
+    if (kept.length === 0) continue;
+    await deps.checkpoint(`write:sweep:${sourceId}`);
+    await attemptWrite(state, [sourceId], async () => {
+      if ((await applySweep(sourceId, kept, { deps, run })) === null) worsen(state.tallies.get(sourceId), "partial", TURNED_OFF_TEXT);
+    });
+  }
+}
+
+/** The list the check on screen read, instead of reading it again; its requests go to this run's log. */
+function takePrepared(state: RunState, prepared: PreparedRead): PreparedRead["read"] {
+  const observe = state.requests.observerFor(prepared.read.sourceId);
+  for (const measure of prepared.requests) observe(measure);
+  return prepared.read;
+}
+
+/** Whether the list of the check, set against the database as it is now, plans what the screen showed. */
+function isStale(state: RunState, prepared: PreparedRead, snapshot: SyncSnapshot): boolean {
+  const conn = snapshot.connections.find((candidate) => candidate.sourceId === prepared.read.sourceId);
+  return !conn || buildSourcePreview(conn, prepared.read, snapshot, state.deps.now()).fingerprint !== prepared.fingerprint;
+}
+
+/** Closes the row of one connection with what its tally says. */
+async function closeSourceRow(state: RunState, tally: Tally): Promise<void> {
+  const errorText = [...new Set([...(tally.errorText === null ? [] : [tally.errorText]), ...tally.notes])].join("; ");
+  try {
+    await withBusyRetry(() => finishSourceRun(state.deps, state.run, tally.row, {
+      status: tally.status, addedCount: tally.added, autoChangedCount: tally.changed, proposalsCount: tally.proposals,
+      ...(errorText !== "" ? { errorText } : {}),
+    }));
+  } catch (error) {
+    // The run's own closing marks a row left running as an error; the other rows and the letter still go.
+    if (error instanceof RunExpiredError) throw error;
+    console.error("Sync connection row could not be closed", { runId: state.run.runId, sourceId: tally.conn.sourceId, error });
+  }
+}
+
 /** A connection whose row could not be started: a row with the error, so the run and its letter show it. */
 async function recordUnstarted(state: RunState, sourceId: number, cause: unknown) {
   const busy = isBusyError(cause);
@@ -262,10 +349,12 @@ function labelsOf(snapshot: SyncSnapshot | null, tallies: Map<number, Tally>): M
  * write has gone stops at once (RunExpiredError): its rows are closed by the next lock.
  */
 export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: RunDeps) => {
-  const all = await readConnections(deps.db, scope.kind === "source" ? [scope.sourceId] : undefined);
-  const inRun = all.filter((conn) => conn.enabled).sort((a, b) => a.sourceId - b.sourceId);
+  const byHand = scope.kind === "source" ? scope.sourceId : null;
+  const prepared = scope.kind === "source" ? scope.prepared : undefined;
+  const all = await readConnections(deps.db, byHand === null ? undefined : [byHand]);
+  const inRun = all.filter((conn) => (byHand === null ? isInScheduledRun(conn) : conn.enabled)).sort((a, b) => a.sourceId - b.sourceId);
   const state: RunState = {
-    run, deps, requests: createRequestLog(deps, run), tallies: new Map(), reads: [], createdGameIds: new Set(),
+    run, deps, byHand, requests: createRequestLog(deps, run), tallies: new Map(), reads: [], createdGameIds: new Set(),
     skippedLists: new Set(), skippedRosters: new Set(), noSweep: new Set(), changedData: false,
   };
 
@@ -284,12 +373,13 @@ export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: Ru
     const tally: Tally = { conn, row, status: "success", errorText: null, notes: new Set(), added: 0, changed: 0, proposals: 0 };
     state.tallies.set(conn.sourceId, tally);
     await deps.checkpoint(`read:${conn.sourceId}`);
-    const read = await readConnectionList(conn, deps.fetcher, state.requests.observerFor(conn.sourceId));
+    const read = prepared ? takePrepared(state, prepared) : await readConnectionList(conn, deps.fetcher, state.requests.observerFor(conn.sourceId));
     await state.requests.flush();
     state.reads.push(read);
     if (read.state === "error") {
       tally.status = "error";
       tally.errorText = read.error;
+      await closeSourceRow(state, tally);
     } else if (read.list === "partial" || read.problems.length > 0) {
       // A list not read whole, a roster read in part, a game number repeated in the list: read, but not all of it.
       worsen(tally, "partial", read.problems.join("; ") || "saraksts nolasīts daļēji");
@@ -298,95 +388,20 @@ export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: Ru
 
   let snapshot: SyncSnapshot | null = null;
   if (state.reads.some((read) => read.state === "read")) {
-    // 2. The snapshot, then the protocol pages the run needs.
     snapshot = await readSnapshotOf(state);
-    const wanted = wantedProtocols(state.reads, snapshot, deps.now());
-    // One connection after another, like the lists: the source sees one request at a time.
-    for (const [index, read] of state.reads.entries()) {
-      const urls = wanted.get(read.sourceId);
-      if (read.state !== "read" || !urls) continue;
-      const conn = state.tallies.get(read.sourceId)!.conn;
-      state.reads[index] = await readProtocols(
-        conn, read, deps.fetcher, (game) => game.protocolUrl !== null && urls.has(game.protocolUrl), state.requests.observerFor(conn.sourceId),
-      );
-      await state.requests.flush();
-    }
-
-    // 3. The plan.
-    const now = deps.now();
-    const plan = planRun(state.reads, snapshot, now);
-    const groups = new Map(plan.groups.map((group) => [group.key, group]));
-    // A list read whole that the plan still cannot take as whole (a Viola list where no row is our team) is partial
-    // too; a list already partial when read got its note above.
-    for (const read of state.reads) {
-      const readState = plan.states.get(read.sourceId);
-      if (read.state === "read" && read.list === "full" && readState?.state === "read" && readState.list === "partial") {
-        worsen(state.tallies.get(read.sourceId), "partial", OUR_TEAM_MISSING_TEXT);
-      }
-    }
-    await deps.checkpoint("planned");
-
-    // 4. The writes.
-    for (const decision of plan.games) {
-      if (decisionIsEmpty(decision)) continue;
-      await deps.checkpoint(`write:${decision.groupKey}`);
-      await writeGame(state, decision, groups.get(decision.groupKey)!, snapshot);
-    }
-    for (const roster of plan.rosters) {
-      if (roster.writes.length + roster.proposals.length === 0) continue;
-      await deps.checkpoint(`write:roster:${roster.entryId}|${roster.sourceId}`);
-      await writeRoster(state, roster);
-    }
-    if (plan.identity.length > 0) {
-      await deps.checkpoint("write:identity");
-      const sourceIds = new Set(plan.identity.map((draft) => draft.sourceId));
-      await attemptWrite(state, sourceIds, async () => {
-        countProposals(state, await applyIdentityDrafts(plan.identity, { deps, run }), plan.identity[0].sourceId);
-      });
-    }
-    for (const logo of plan.logos) {
-      await deps.checkpoint(`write:logo:${logo.opponentId}`);
-      await attemptWrite(state, [logo.sourceId], async () => {
-        if (!(await applyLogo(logo, { deps, run }))) return;
-        state.changedData = true;
-        const tally = state.tallies.get(logo.sourceId);
-        if (tally) tally.changed += 1;
-      });
-    }
-
-    // 5. The sweep: only scopes read whole, none of a connection whose write was skipped or failed, and none of a
-    //    connection turned off since (checked again inside the sweep's own transaction).
-    for (const { sourceId, scopes } of plan.sweep) {
-      if (state.noSweep.has(sourceId)) continue;
-      const kept = scopes.filter((sweepScope: SweepScope) => {
-        if (sweepScope.kind === "roster") return !state.skippedRosters.has(`${sourceId}|${sweepScope.entryId}`);
-        return !state.skippedLists.has(sourceId);
-      });
-      if (kept.length === 0) continue;
-      await deps.checkpoint(`write:sweep:${sourceId}`);
-      await attemptWrite(state, [sourceId], async () => {
-        if ((await applySweep(sourceId, kept, { deps, run })) === null) worsen(state.tallies.get(sourceId), "partial", TURNED_OFF_TEXT);
-      });
-    }
+    if (prepared && isStale(state, prepared, snapshot)) worsen(state.tallies.get(prepared.read.sourceId), "partial", STALE_PREVIEW_TEXT);
+    else await carryOut(state, snapshot);
   }
 
   for (const tally of state.tallies.values()) {
-    const errorText = [...new Set([...(tally.errorText === null ? [] : [tally.errorText]), ...tally.notes])].join("; ");
     await deps.checkpoint(`write:finish:${tally.conn.sourceId}`);
-    try {
-      await withBusyRetry(() => finishSourceRun(deps, run, tally.row, {
-        status: tally.status, addedCount: tally.added, autoChangedCount: tally.changed, proposalsCount: tally.proposals,
-        ...(errorText !== "" ? { errorText } : {}),
-      }));
-    } catch (error) {
-      // The run's own closing marks a row left running as an error; the other rows and the letter still go.
-      if (error instanceof RunExpiredError) throw error;
-      console.error("Sync connection row could not be closed", { runId: run.runId, sourceId: tally.conn.sourceId, error });
-    }
+    // A row already closed (its list was not read) stays as it is: only running rows are finished.
+    await closeSourceRow(state, tally);
   }
   for (const { sourceId, error } of unstarted) await recordUnstarted(state, sourceId, error);
   await state.requests.flush();
   await state.requests.prune();
-  await completeRun(deps, run, labelsOf(snapshot, state.tallies));
+  // A save by hand was watched on screen: no letter for it.
+  await completeRun(deps, run, labelsOf(snapshot, state.tallies), { letter: byHand === null });
   return { changedData: state.changedData };
 };

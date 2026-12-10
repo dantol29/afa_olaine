@@ -1,5 +1,5 @@
 // Safety check before anything on the cPanel host touches the database: `npm run build:hosting` and
-// `npm run db:migrate`. See docs/hosting.md. FK Olaine has its own version.
+// `npm run db:migrate` (scripts/db-migrate.mjs). See docs/hosting.md. FK Olaine has its own version.
 //
 // On the host, `node` and `npm` are CloudLinux wrappers: each run loads the environment variables of the application
 // whose environment was activated (`source ~/nodevenv/repositories/<app>/24/bin/activate`), including
@@ -8,9 +8,10 @@
 // - another site's environment is active (the prompt still shows it after `cd`): a migration would change that
 //   site's database;
 // - no environment is active: the database defaults to an empty ./local.db and a migration "succeeds" on it.
-// Both stop here. Off the host (no ~/nodevenv) the check only reports the database. With --require-backup (used by
-// `npm run db:migrate`) it also stops on the host when the site's newest copy set (scripts/db-ops.mjs) is older than
-// two hours, belongs to another site or was altered, and when the last snapshot installation did not finish.
+// Both stop here. Off the host (no ~/nodevenv) the check only reports the database. Before a database change
+// (checkBeforeDatabaseChange, or --require-backup on the command line) it also stops on the host when the site's
+// newest copy set (scripts/db-ops.mjs) is older than two hours, belongs to another site or was altered, and when the
+// last snapshot installation did not finish.
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -62,18 +63,28 @@ export function checkHostingEnv({ root = projectRoot, env = process.env, home = 
   return { onHost, database };
 }
 
+/**
+ * The check before a step that changes the database (`npm run db:migrate`, scripts/db-migrate.mjs): the environment as
+ * above and, on the host with `requireBackup`, a fresh copy set of this site and a finished snapshot installation.
+ * Throws with what to do; returns what checkHostingEnv found.
+ */
+export function checkBeforeDatabaseChange({ root = projectRoot, env = process.env, home = homedir(), requireBackup = true } = {}) {
+  const found = checkHostingEnv({ root, env, home });
+  if (found.onHost && requireBackup) {
+    const missingBackup = backupProblem(readLastBackup(root, { env, home }));
+    if (missingBackup) {
+      throw new Error(`${missingBackup} Run ${backupCommand(root, home)} first (it must be less than ${BACKUP_MAX_AGE_MINUTES} minutes old).`);
+    }
+    const unfinished = installStateProblem({ role: roleOfAppRoot(root, home), home, cwd: root });
+    if (unfinished) throw new Error(unfinished);
+  }
+  return found;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { onHost, database } = checkHostingEnv();
-    // `npm run db:migrate` passes --require-backup: a migration changes the live database, so it needs a fresh copy.
-    if (onHost && process.argv.includes("--require-backup")) {
-      const missingBackup = backupProblem(readLastBackup(projectRoot));
-      if (missingBackup) {
-        throw new Error(`${missingBackup} Run ${backupCommand(projectRoot)} first (it must be less than ${BACKUP_MAX_AGE_MINUTES} minutes old).`);
-      }
-      const unfinished = installStateProblem({ role: roleOfAppRoot(projectRoot), cwd: projectRoot });
-      if (unfinished) throw new Error(unfinished);
-    }
+    // --require-backup: the step after this one changes the live database, so it needs a fresh copy.
+    const { database } = checkBeforeDatabaseChange({ requireBackup: process.argv.includes("--require-backup") });
     console.log(`Hosting check passed. Database: ${database}`);
   } catch (error) {
     console.error(`Stopped: ${error.message}`);

@@ -1,13 +1,16 @@
 import "server-only";
 
 import { db as siteDatabase } from "@/db/client";
-import { parseAnswer, parseBatch, parseCreateAll, parseIgnoredGameId, parseRejectGroup, parseSourceId } from "@/lib/admin-input/sync-answers";
+import { parseAnswer, parseBatch, parseCreateAll, parseIgnoredGameId, parseRejectGroup, parseSaveCheck } from "@/lib/admin-input/sync-answers";
 import { type ActionOutcome, answerOutcome, answersOutcome, OUTCOME_TEXTS, startOutcome } from "@/lib/admin-sync/outcome";
 import { restoreIgnoredGame } from "@/lib/sync/ignored-games";
 import { runSync } from "@/lib/sync/pipeline";
-import { applyAnswers, applyProposal, readOpenProposals, rejectProposals } from "@/lib/sync/proposals/answer";
+import { loadSourcePreview } from "@/lib/sync/preview/load";
+import { applyAnswers, applyProposal, readOpenProposals, rejectProposals, reopenProposal } from "@/lib/sync/proposals/answer";
 import type { RunDeps } from "@/lib/sync/run/deps";
+import { readRunningSince } from "@/lib/sync/run/runs";
 import { type Schedule, startSyncRun } from "@/lib/sync/run/start";
+import { isInScheduledRun } from "@/lib/sync/run-scope";
 import { readConnections } from "@/lib/sync/snapshot";
 import type { Executor } from "@/lib/write/table-keys";
 
@@ -43,6 +46,15 @@ export async function handleRejectGroup(input: unknown, env: HandlerEnv): Promis
   return answersOutcome(await rejectProposals(parsed.ok, answerOptions(env)), "rejected");
 }
 
+/** «Atvērt no jauna» of a rejected proposal: `{ proposalId, version }`. */
+export async function handleReopen(input: unknown, env: HandlerEnv): Promise<ActionOutcome> {
+  const parsed = parseAnswer(input);
+  if ("error" in parsed) return { ok: false, message: parsed.error };
+  const result = await reopenProposal(parsed.ok, answerOptions(env));
+  if ("ok" in result) return { ok: true, message: OUTCOME_TEXTS.reopened };
+  return "refused" in result ? { ok: false, message: OUTCOME_TEXTS.reopenDisabled } : answerOutcome(result);
+}
+
 /** «Saglabāt»: `{ items: [{ proposalId, version, draft }] }`, all or nothing. */
 export async function handleSaveAnswers(input: unknown, env: HandlerEnv): Promise<ActionOutcome> {
   const parsed = parseBatch(input);
@@ -60,12 +72,33 @@ export async function handleCreateAll(input: unknown, env: HandlerEnv): Promise<
   return answersOutcome(await applyAnswers(parsed.ok, answerOptions(env)), "created");
 }
 
-/** «Palaist ielādi tagad» (no `sourceId`) and «Pārbaudīt tagad» (one connection). */
-export async function handleStartRun(sourceId: unknown, env: HandlerEnv): Promise<ActionOutcome> {
-  if (sourceId === undefined) return startOutcome(await startSyncRun({ kind: "all" }, env.createDeps(), runSync, env.schedule), "all", env.now?.());
-  const id = parseSourceId(sourceId);
-  if (id === null) return { ok: false, message: OUTCOME_TEXTS.invalidSource };
-  return startOutcome(await startSyncRun({ kind: "source", sourceId: id }, env.createDeps(), runSync, env.schedule), "source", env.now?.());
+/** «Palaist ielādi tagad»: the same run the schedule starts. The answer names the run and the connections it reads. */
+export async function handleStartRun(env: HandlerEnv): Promise<ActionOutcome> {
+  const deps = env.createDeps();
+  const sourceIds = (await readConnections(deps.db)).filter(isInScheduledRun).map((conn) => conn.sourceId);
+  const outcome = startOutcome(await startSyncRun({ kind: "all" }, deps, runSync, env.schedule), "all", env.now?.());
+  return outcome.ok ? { ...outcome, sourceIds } : outcome;
+}
+
+/**
+ * «Saglabāt» under the check of one connection: `{ sourceId, fingerprint }`. Refused at once while a run is going,
+ * before the source is asked anything. Otherwise the list is read again; if it no longer
+ * plans what the screen showed, nothing is written. Otherwise a run by hand of this connection starts with that read.
+ */
+export async function handleSaveCheck(input: unknown, env: HandlerEnv): Promise<ActionOutcome> {
+  const parsed = parseSaveCheck(input);
+  if (parsed === null) return { ok: false, message: OUTCOME_TEXTS.invalidSource };
+  const { sourceId, fingerprint } = parsed;
+  const deps = env.createDeps();
+  const since = await readRunningSince(deps.db, deps.now());
+  if (since !== null) return startOutcome({ refused: "running", since }, "source", deps.now());
+  const loaded = await loadSourcePreview(deps, sourceId);
+  if (loaded.state === "gone") return { ok: false, message: OUTCOME_TEXTS.disabled };
+  if (loaded.state === "error") return { ok: false, message: OUTCOME_TEXTS.unreadSource(loaded.error) };
+  if (loaded.preview.fingerprint !== fingerprint) return { ok: false, stale: true, message: OUTCOME_TEXTS.stalePreview };
+  const scope = { kind: "source" as const, sourceId, prepared: { read: loaded.read, fingerprint, requests: loaded.requests } };
+  const outcome = startOutcome(await startSyncRun(scope, deps, runSync, env.schedule), "source", env.now?.());
+  return outcome.ok ? { ...outcome, sourceIds: [sourceId] } : outcome;
 }
 
 /** «Atgriezt» of a deleted game: forgets it, so the next run creates it again. A service write, without the journal. */

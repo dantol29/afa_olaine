@@ -8,10 +8,10 @@ import { loadGameCard, loadGameList, parseGameListFilters } from "@/lib/admin-ga
 import { withWrite } from "@/lib/write/audit-write";
 
 import { saveGame } from "../app/admin/(protected)/speles/game-writes";
-import { saveGameEvent, saveLineupRow } from "../app/admin/(protected)/speles/protocol-writes";
 import { applySchema, db, insertEvent } from "../../test/db";
 import { type Dataset, insertDataset } from "../../test/dataset";
 import { formData } from "../../test/form";
+import { saveGameEvent, saveLineupRow } from "../../test/admin-rows";
 
 // The game card's warnings and the games list on made-up data. The warnings are the admin home's rules on one game:
 // goals against the score, a player outside the lineup, an event on the other side than the player's, venue clashes.
@@ -84,6 +84,19 @@ describe("warnings on the game card", () => {
     const loaded = await card(result.ok.id);
     assert.equal(loaded.game.endTime, "11:10");
     assert.deepEqual(loaded.calculatedEnd, { date: "2026-03-04", time: "11:25" });
+  });
+});
+
+describe("«Protokols labots ar roku»", () => {
+  test("only after the admin changed the protocol", async () => {
+    const [{ id: gameId }] = await db.insert(schema.games).values({
+      homeEntryId: data.entries.first, awayOpponentId: data.opponents.paraugciems, venueId: data.venues.stadium,
+      date: "2026-09-09", startTime: "10:00", createdAt: 0,
+    }).returning();
+    assert.equal((await loadGameCard(gameId))?.protocolManual, false);
+    const saved = await saveGameEvent(gameId, null, formData({ kind: "goal", side: "home", minute: "5" }), () => {});
+    assert.ok("ok" in saved, JSON.stringify(saved));
+    assert.equal((await loadGameCard(gameId))?.protocolManual, true);
   });
 });
 

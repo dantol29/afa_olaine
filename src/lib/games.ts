@@ -16,6 +16,8 @@ export type UpcomingGame = {
   home: Team;
   away: Team;
   venue: string;
+  /** Absent or null when the venue has none on file. */
+  venueAddress?: string | null;
   league: string;
   leagueLogoUrl?: string | null;
 };

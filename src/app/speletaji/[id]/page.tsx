@@ -11,18 +11,22 @@ import { StructuredData } from "@/components/structured-data";
 import { webPageData } from "@/lib/web-page-data";
 import { absoluteSiteUrl, getSiteUrl } from "@/lib/site-url";
 import { playerProfilePath } from "@/lib/club-paths";
-import { loadPlayerProfile } from "@/lib/public-profile-data";
+import { loadMergedPlayerId, loadPlayerProfile } from "@/lib/public-profile-data";
 
 type PlayerPageProps = { params: Promise<{ id: string }> };
 
-// A hidden player is "not found", like a missing one. Old /komanda/speletaji/<id> addresses are not redirected here:
+// A hidden player is "not found", like a missing one; one merged into another leads to that profile. Old /komanda/speletaji/<id> addresses are not redirected here:
 // the translation gave players new numbers, so the old number would lead to another person.
 const getPlayer = cache(async function getPlayer(idParam: string) {
   const id = Number(idParam);
   if (!Number.isSafeInteger(id) || id <= 0) return null;
 
   const player = await loadPlayerProfile(id);
-  if (!player) return null;
+  if (!player) {
+    const survivor = await loadMergedPlayerId(id);
+    if (survivor !== null) permanentRedirect(playerProfilePath(survivor));
+    return null;
+  }
   if (idParam !== String(player.id)) permanentRedirect(playerProfilePath(player.id));
   return player;
 });

@@ -2,7 +2,11 @@
 
 import { useState, useTransition } from "react";
 
+import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { NO_ANSWER_TEXT, useConfirmStep } from "@/components/admin/confirmed-action";
+import { DisabledReason } from "@/components/admin/disabled-reason";
 import { PersonQuestion, RowStatusBadge } from "@/components/admin/preview/person-question";
+import { HelpTip } from "@/components/admin/help-tip";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import {
   type Answers, changeFor, confirmSuggested, effectiveAnswer, initialAnswers, type PlanRow, type PreviewSaveCounts,
@@ -50,7 +54,7 @@ function lineDetails(row: PlanRow): string {
 }
 
 export function RosterPreview({
-  inputKey, canCheck, check, save, onSaved, onCancel,
+  inputKey, canCheck, check, save, onSaved, onCancel, siteEffects, blockedReason,
 }: {
   /** The current input as one string: an input changed after "Pārbaudīt" must be checked again. */
   inputKey: string;
@@ -59,10 +63,15 @@ export function RosterPreview({
   save: (answers: Answers, versions: Record<string, string>) => Promise<PreviewSaveResult>;
   onSaved: (counts: PreviewSaveCounts) => void;
   onCancel: () => void;
+  /** "Mājaslapā" in the window before saving. */
+  siteEffects?: string[];
+  /** Why nothing may be saved now, e.g. unsaved edits of the roster the save would reload. */
+  blockedReason?: string | null;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const step = useConfirmStep<{ added: number; changed: number; created: number }>(pending, error);
 
   const runCheck = () => startTransition(async () => {
     setError(null);
@@ -77,7 +86,7 @@ export function RosterPreview({
 
   const inputChanged = preview !== null && preview.inputKey !== inputKey;
   const resolved = preview && resolvePlan(preview.plan, preview.answers);
-  const blocker = inputChanged
+  const blocker = blockedReason ? blockedReason : inputChanged
     ? "Ievade mainīta pēc pārbaudes — pārbaudiet vēlreiz."
     : preview && preview.staleKeys.size > 0
       ? "Novecojušās rindas jāatbild no jauna."
@@ -93,8 +102,16 @@ export function RosterPreview({
     if (!preview) return;
     setError(null);
     const versions = Object.fromEntries(preview.plan.rows.map((row) => [row.key, row.version]));
-    const result = await save(preview.answers, versions);
+    let result: PreviewSaveResult;
+    try {
+      result = await save(preview.answers, versions);
+    } catch {
+      setError(NO_ANSWER_TEXT);
+      return;
+    }
     if ("stale" in result) {
+      // The rows to answer again are on the page, so the window gives way to them.
+      step.close();
       const { plan, staleKeys } = result.stale;
       const stale = new Set(staleKeys);
       // Answers of rows whose basis changed are dropped; the others are kept for rows still in the plan.
@@ -113,6 +130,16 @@ export function RosterPreview({
     onSaved(result.ok);
   });
 
+  const askSave = () => {
+    if (!resolved || "error" in resolved) return;
+    setError(null);
+    step.ask({
+      added: resolved.ok.filter((row) => row.change.kind === "add").length,
+      changed: resolved.ok.filter((row) => row.change.kind === "update").length,
+      created: resolved.ok.filter((row) => row.person.kind === "new").length,
+    });
+  };
+
   const hasSuggestions = preview?.plan.rows.some((row) => row.suggestedId !== null && !preview.answers[row.key]) ?? false;
 
   return (
@@ -120,11 +147,12 @@ export function RosterPreview({
       <div className="mt-3 flex flex-wrap gap-3">
         <button type="button" onClick={runCheck} disabled={pending || !canCheck} className={PREVIEW_BUTTON_CLASS}>Pārbaudīt</button>
         <button type="button" onClick={() => { setPreview(null); setError(null); onCancel(); }} className={PREVIEW_SECONDARY_BUTTON_CLASS}>Atcelt</button>
+        <span className="self-center"><DisabledReason text={!canCheck && "Vispirms ievadiet vismaz vienu spēlētāju"} /></span>
       </div>
 
       {preview && (
         <div className="mt-5 flex flex-col gap-3">
-          <h3 className="text-sm font-bold text-club-navy">Pārbaude</h3>
+          <h3 className="text-sm font-bold text-club-navy">Pārbaude <HelpTip topic="preview.roster" label="Pārbaude" /></h3>
           {preview.plan.rows.map((row) => {
             // An outdated row shows only an explicit answer: its fresh automatic pick stays unchecked (marked), so
             // one click confirms it.
@@ -152,14 +180,23 @@ export function RosterPreview({
                 Apstiprināt ieteiktos
               </button>
             )}
-            <button type="button" onClick={runSave} disabled={pending || blocker !== null} className={PREVIEW_BUTTON_CLASS}>
+            <button type="button" onClick={askSave} disabled={pending || blocker !== null} className={PREVIEW_BUTTON_CLASS}>
               {pending ? "Saglabā..." : "Saglabāt"}
             </button>
-            {blocker && <span className="text-xs text-slate-500">{blocker}</span>}
+            {blocker && <span className="whitespace-pre-line text-xs text-slate-500">{blocker}</span>}
           </div>
         </div>
       )}
-      {error && <p role="alert" className="mt-3 text-sm font-semibold text-club-red">{error}</p>}
+      {error && <p role="alert" className="mt-3 whitespace-pre-line text-sm font-semibold text-club-red">{error}</p>}
+      <ConfirmDialog
+        {...step.dialogState}
+        title="Saglabāt sarakstu?"
+        confirmLabel="Saglabāt"
+        siteEffects={siteEffects}
+        onConfirm={runSave}
+      >
+        {step.asked && <p>Pievienos: {step.asked.added}, mainīs: {step.asked.changed}, jauni spēlētāji: {step.asked.created}.</p>}
+      </ConfirmDialog>
     </div>
   );
 }

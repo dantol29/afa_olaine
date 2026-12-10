@@ -96,6 +96,7 @@ describe("getScheduleForRange", () => {
     assert.deepEqual(sameDay.map((event) => [event.eventType, event.team, event.timeLabel]), [
       ["other", "U9", "10:00"],
       ["game", "U15", "10:00"],
+      ["game", "U15", "15:00"],
     ]);
     const starts = schedule.map((event) => event.start.getTime());
     assert.deepEqual(starts, [...starts].sort((a, b) => a - b));
@@ -121,9 +122,10 @@ describe("getScheduleForRange", () => {
     assert.equal(schedule.find((event) => event.uid === `game-${data.games.homeWin}`)?.end.toISOString(), "2026-05-09T09:25:00.000Z");
   });
 
-  test("leaves out games postponed without a date and cancelled games, and has no trainings", () => {
+  test("has a postponed game marked, leaves out cancelled games, and has no trainings", () => {
     const uids = schedule.map((event) => event.uid);
-    assert.ok(!uids.includes(`game-${games.postponed}`));
+    assert.equal(schedule.find((event) => event.uid === `game-${games.postponed}`)?.isPostponed, true);
+    assert.equal(schedule.find((event) => event.uid === `game-${games.sameStart}`)?.isPostponed, false);
     assert.ok(!uids.includes(`game-${games.cancelled}`));
     assert.ok(uids.every((uid) => /^(game|event)-\d+$/.test(uid)));
   });

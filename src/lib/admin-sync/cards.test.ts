@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { whoEntryKey } from "@/lib/sync/keys";
 import type { ProposalView } from "@/lib/sync/proposals/answer";
 import { PROPOSAL_KINDS, type ProposalKind } from "@/lib/sync/types";
 import {
-  buildCards, canApply, cardReady, type CardLookups, draftReady, fieldOf, KIND_TITLES, protocolSummary, QUESTION_KINDS, SUGGESTION_KINDS, valueText,
+  buildCards, canApply, cardReady, type CardLookups, draftReady, fieldOf, KIND_TITLES, noteOf, protocolSummary, QUESTION_KINDS, SUGGESTION_KINDS, valueText,
 } from "./cards";
 
 // Which inputs each kind of question gets, how duplicates and disagreements are grouped, when an answer is complete.
@@ -121,6 +122,17 @@ describe("what the inputs hold", () => {
     assert.deepEqual([staff.input.staff, staff.input.candidates.map((candidate) => candidate.id)], [true, [3]]);
   });
 
+  test("a new person starts «aktīvs» only for a name from our entry's roster; protocol and staff names stay «nav no kluba»", () => {
+    const statusOf = (subjectKey: string, content: Record<string, unknown>) => {
+      const card = only(view("unknown_person", { subjectKey, after: { content, candidates: [] } }));
+      assert.ok(card.input.type === "person");
+      return card.input.newStatus;
+    };
+    assert.equal(statusOf(whoEntryKey(5, { personId: "77", name: "Jānis Izdomātais", birthDate: null, sequence: 0 }), { name: "Jānis Izdomātais" }), "active");
+    assert.equal(statusOf("who:game:5|abc|0", { rowKind: "lineup", name: "Jānis Izdomātais" }), "external");
+    assert.equal(statusOf("who:game:5|staff|abc|0", { rowKind: "staff", name: "Anna Ozola" }), "external");
+  });
+
   test("people: a candidate the question had who no longer exists (merged away, deleted) is not offered", () => {
     const withExisting: CardLookups = { ...lookups, existingPeople: { players: [9], staff: [] } };
     const person = view("unknown_person", {
@@ -216,4 +228,76 @@ describe("when an answer is complete", () => {
     assert.equal(cardReady(sameGame, { kind: "newGame" }, null), true, "«nē, tā ir cita spēle» is the no");
     assert.equal(cardReady(only(view("reread")), null, null), false);
   });
+});
+
+describe("what a card is about", () => {
+  const subject = (proposal: ProposalView) => only(proposal).subject;
+  const personAfter = (content: Record<string, unknown>, row?: Record<string, unknown>) => ({ content, deferred: row ? { rowKind: content.rowKind, row } : null, candidates: [] });
+
+  test("an unknown player of a roster: name, birth date and position as the source gives them", () => {
+    assert.deepEqual(subject(view("unknown_person", { after: { content: { name: "Jānis Izdomātais", birthDate: "2012-03-05", position: "Aizsargs" }, candidates: [] } })), {
+      name: "Jānis Izdomātais", facts: ["dzimšanas datums: 05.03.2012.", "pozīcija: Aizsargs"],
+    });
+    assert.deepEqual(subject(view("unknown_person", { after: { content: { name: "Jānis Izdomātais", birthDate: null, position: null }, candidates: [] } }))?.facts,
+      ["dzimšanas datuma avotā nav", "pozīcijas avotā nav"]);
+  });
+
+  test("an unknown person of a protocol: what the row says about him", () => {
+    assert.deepEqual(subject(view("unknown_person", { after: personAfter({ rowKind: "lineup", name: "Pēteris Paraugs", side: "home" }, { number: 1, isGoalkeeper: true, isCaptain: false }) })), {
+      name: "Pēteris Paraugs", facts: ["protokola sastāvs", "mājinieku pusē", "numurs 1", "vārtsargs", "dzimšanas datuma protokolā nav"],
+    });
+    assert.deepEqual(subject(view("unknown_person", { after: personAfter({ rowKind: "staff", name: "Anna Izdomātā", side: "away" }, { roleText: "Ārste" }) }))?.facts,
+      ["komandas vadība: Ārste", "viesu pusē", "dzimšanas datuma protokolā nav"]);
+    assert.deepEqual(subject(view("side_unknown", { gameId: 5, after: personAfter({ rowKind: "event", kind: "goal", name: "Pēteris Paraugs", side: null, minute: 45, addedMinutes: 2, role: "main" }) })), {
+      name: "Pēteris Paraugs", facts: ["protokola notikums: Vārti", "45+2. minūtē", "dzimšanas datuma protokolā nav"],
+    });
+  });
+
+  test("a missing player, a changed field and a new logo are named", () => {
+    const named: CardLookups = { ...lookups, playerNames: { 7: "Kārlis Paraugs" }, rosterRowNames: { 12: "Mārtiņš Paraugs" } };
+    const of = (proposal: ProposalView) => buildCards([proposal], PROPOSAL_KINDS, named)[0].subject;
+    assert.deepEqual(of(view("roster_missing", { before: { rowId: 3, playerId: 7 } })), { name: "Kārlis Paraugs", facts: [] });
+    assert.deepEqual(of(view("manual_differs", { subjectKey: "entryroster:12|number", before: 4, after: 9 })), { name: "Mārtiņš Paraugs", facts: ["pieteikuma saraksts: numurs"] });
+    assert.deepEqual(of(view("late_change", { subjectKey: "game:5|startTime" })), { name: null, facts: ["lauks: laiks"] });
+    assert.deepEqual(of(view("logo_manual", { subjectKey: "opponent:football|lff|Izdomātā komanda" })), { name: "Izdomātā komanda", facts: ["pretinieks"] });
+  });
+
+  test("the stored message is shown only where it says more than the title", () => {
+    assert.equal(noteOf("unknown_person", "Kas tas ir?"), null);
+    assert.equal(noteOf("same_time", "Divas spēles vienā laikā: divas vai viena?"), "Divas spēles vienā laikā: divas vai viena?");
+    assert.equal(only(view("unknown_venue", { after: { name: "Laukums" } })).message, null);
+  });
+});
+
+test("every kind of card says what it is about: a subject, a value from the source, a game or the choices", () => {
+  const observations = { observations: [{ sourceId: 1, date: "2026-06-06", time: null, home: "Black", away: "Svešie", venueId: 3, venueText: "x" }] };
+  const person = { content: { rowKind: "event", kind: "goal", name: "Jānis Izdomātais" }, deferred: null, candidates: [] };
+  const game = { gameId: 5 };
+  const samples: Record<ProposalKind, Partial<ProposalView>> = {
+    manual_differs: { ...game, subjectKey: "game:5|startTime", before: "13:00", after: "11:00" },
+    late_change: { ...game, subjectKey: "game:5|round", before: 1, after: 2 },
+    sources_disagree: { ...game, subjectKey: "game:5|date", before: "2026-06-06", after: { value: "2026-06-07" } },
+    protocol_changed: { ...game, subjectKey: "game:5|protocol" },
+    game_missing: game,
+    reread: game,
+    logo_manual: { subjectKey: "opponent:football|lff|Izdomātā komanda", after: "https://lff.lv/x.png" },
+    unknown_opponent: { after: { name: "Svešie" } },
+    looks_like_us: { after: { name: "Black U15" } },
+    id_conflict: { before: { byNumber: { kind: "entry", entryId: 8 } }, after: { name: "Svešie" } },
+    unknown_venue: { after: { name: "Laukums" } },
+    our_team_unknown: { after: { teams: [{ name: "AFA Olaine", externalId: "77" }] } },
+    unknown_person: { after: person },
+    side_unknown: { ...game, after: person },
+    roster_missing: { before: { rowId: 3, playerId: 7 } },
+    same_game: { before: { candidates: [game] }, after: observations },
+    no_time: { after: observations },
+    no_venue: { after: observations },
+    new_game_variant: { after: observations },
+    same_time: { after: observations },
+  };
+  for (const kind of PROPOSAL_KINDS) {
+    const card = only(view(kind, samples[kind]));
+    const about = card.subject?.name || card.becomes || card.gameLabel || (card.input.type === "team" && card.input.teams[0]?.name);
+    assert.ok(about, kind);
+  }
 });

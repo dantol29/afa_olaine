@@ -25,7 +25,7 @@ import { isGameShown } from "@/lib/rules/time";
 // - a game belongs to every team linked to either of our entries, so a game between two of our entries is one game
 //   that each of their teams sees; a game of an entry without linked teams belongs to no team and shows only in the
 //   general lists;
-// - cancelled games and games postponed without a new date are not shown anywhere (rules/time isGameShown);
+// - cancelled games are not shown anywhere; a postponed one is shown, marked, with the date it has (rules/time);
 // - "upcoming or played" is not decided here: it depends on the moment of the request (rules/time), and these rows are
 //   cached for the length of a render.
 
@@ -38,12 +38,14 @@ type Championship = typeof championshipsTable.$inferSelect;
 /** A team as the filters and calendars know it: its sport tells apart teams with the same name. */
 export type ClubTeam = ScheduleFilterTeam;
 
+export type ClubVenue = { id: number; name: string; address: string | null };
+
 export type GameSide = { name: string; logo: string | null; isOurs: boolean };
 
 export type ClubGame = Pick<Game, "id" | "date" | "startTime" | "endTime" | "status" | "homeScore" | "awayScore" | "periods" | "periodMinutes"> & {
   home: GameSide;
   away: GameSide;
-  venue: { id: number; name: string };
+  venue: ClubVenue;
   championship: (Pick<Championship, "name" | "isFriendly" | "periods" | "periodMinutes"> & { logoUrl: string | null }) | null;
   /** Teams of both our entries, each once, in the club's team order. */
   teams: ClubTeam[];
@@ -58,7 +60,7 @@ export type ClubEvent = {
   startTime: string;
   endDate: string | null;
   endTime: string;
-  venue: { id: number; name: string };
+  venue: ClubVenue;
   teams: ClubTeam[];
 };
 
@@ -114,7 +116,7 @@ export async function loadClubSchedule(): Promise<ClubSchedule> {
     db.select({ id: sportsTable.id, key: sportsTable.key, name: sportsTable.name, mainTeamId: sportsTable.mainTeamId }).from(sportsTable),
     db.select({ id: teamsTable.id, name: teamsTable.name, sort: teamsTable.sort, sportId: teamsTable.sportId, isActive: teamsTable.isActive }).from(teamsTable),
     db.select({ id: opponentsTable.id, name: opponentsTable.name, logoPhotoId: opponentsTable.logoPhotoId }).from(opponentsTable),
-    db.select({ id: venuesTable.id, name: venuesTable.name }).from(venuesTable),
+    db.select({ id: venuesTable.id, name: venuesTable.name, address: venuesTable.address }).from(venuesTable),
   ]);
 
   const sportsById = new Map(sportRows.map((sport) => [sport.id, sport]));
@@ -143,6 +145,11 @@ export async function loadClubSchedule(): Promise<ClubSchedule> {
   ]);
   const photoUrl = (id: number | null) => (id === null ? null : photoUrls.get(id) ?? null);
 
+  function venueOf(id: number): ClubVenue {
+    const venue = venuesById.get(id);
+    return { id, name: venue?.name ?? "", address: venue?.address?.trim() || null };
+  }
+
   function sideOf(entryId: number | null, opponentId: number | null): GameSide {
     if (entryId !== null) return { name: entriesById.get(entryId)?.name ?? "", logo: CLUB_CREST, isOurs: true };
     const opponent = opponentId === null ? undefined : opponentsById.get(opponentId);
@@ -166,7 +173,7 @@ export async function loadClubSchedule(): Promise<ClubSchedule> {
       periodMinutes: game.periodMinutes,
       home: sideOf(game.homeEntryId, game.homeOpponentId),
       away: sideOf(game.awayEntryId, game.awayOpponentId),
-      venue: { id: game.venueId, name: venuesById.get(game.venueId)?.name ?? "" },
+      venue: venueOf(game.venueId),
       championship: championship
         ? {
             name: championship.name,
@@ -188,7 +195,7 @@ export async function loadClubSchedule(): Promise<ClubSchedule> {
     startTime: event.startTime,
     endDate: event.endDate,
     endTime: event.endTime,
-    venue: { id: event.venueId, name: venuesById.get(event.venueId)?.name ?? "" },
+    venue: venueOf(event.venueId),
     teams: teamsOf(teamIdsByEvent.get(event.id) ?? []),
   }));
 

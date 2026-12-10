@@ -3,6 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { savedHref } from "@/lib/admin-saved";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
@@ -21,17 +22,18 @@ export async function createPartner(_prevState: { error?: string } | undefined, 
   await requireAdminSession();
   const result = await savePartner(null, formData, resetPartnerPages);
   if ("error" in result) return result;
-  redirect("/admin/partners");
+  redirect(savedHref("/admin/partners"));
 }
 
 export async function updatePartner(id: number, _prevState: { error?: string } | undefined, formData: FormData) {
   await requireAdminSession();
   const result = await savePartner(id, formData, resetPartnerPages);
   if ("error" in result) return result;
-  redirect("/admin/partners");
+  redirect(savedHref("/admin/partners"));
 }
 
-export async function deletePartner(id: number) {
+export async function deletePartner(id: number): Promise<{ error?: string }> {
   await requireAdminSession();
-  await deletePartnerRow(id, resetPartnerPages);
+  const result = await deletePartnerRow(id, resetPartnerPages);
+  return "error" in result ? result : {};
 }

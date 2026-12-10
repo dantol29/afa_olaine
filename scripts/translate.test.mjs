@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -17,47 +16,9 @@ import { answersTemplate, buildQuestions, findAnswerProblems, TEAM_GENDERS } fro
 import { buildReference, isoBirthdate } from "./translate/reference.mjs";
 import { reconcile } from "./translate/reconcile.mjs";
 
+import { createOldDatabase, filledAnswers, OLD_SCHEMA_SQL, scratch } from "../test/old-database.mjs";
+
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
-const OLD_SCHEMA_SQL = readFileSync(path.join(projectRoot, "test", "fixtures", "schema-0.1.5.sql"), "utf8");
-
-/** A database of the old schema as production has it: 0.1.5 plus the futsal column, a futsal team and two coaches. */
-function createOldDatabase(file) {
-  const database = new DatabaseSync(file);
-  database.exec(OLD_SCHEMA_SQL);
-  database.exec(`
-    ALTER TABLE site_settings ADD COLUMN futsal_description TEXT;
-    INSERT INTO teams (id, name, is_main, is_futsal, sort, created_at) VALUES (3, 'Example Futsal', 0, 1, 2, 1767225600000);
-    INSERT INTO coaches (id, name, position, license, authority, created_at) VALUES (1, 'Example Head Coach', 'Galvenais treneris', 'UEFA A', 'LFF', 1767225600000),
-      (2, 'Example Goalkeeping Coach', 'Treneris', 'UEFA C', 'LFF', 1767225600000);
-    INSERT INTO coach_teams (coach_id, team_id) VALUES (1, 1);
-    -- The old admin stores dates of birth as DD.MM.YYYY. (src/lib/birthdate.ts); the shared fixture has ISO dates.
-    UPDATE players SET birthdate = '01.01.2000.' WHERE id = 1;
-    UPDATE players SET birthdate = '01.05.2011.' WHERE id = 2;
-    INSERT INTO site_settings (id, legal_name, legal_address, reg_nr, bank_name, bank_account, bank_code, stadium_address, phone, email,
-      sakumlapas_atteli, futsal_description, updated_at)
-      VALUES (1, 'Example Club', 'Example Street 1', '40000000000', 'Example Bank', 'LV00EXMP0000000000000', 'EXMPLV2X', 'Example Stadium',
-      '+371 20000000', 'club@example.lv', NULL, '', 1767225600000);
-  `);
-  database.close();
-}
-
-function scratch(prefix) {
-  return realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
-}
-
-function filledAnswers(questions) {
-  const template = answersTemplate(questions);
-  for (const question of template.questions) {
-    if (question.kind === "team-gender") question.answer = "male";
-    if (question.kind === "main-team") question.answer = question.input.teams[0]?.id ?? "none";
-    if (question.kind === "coach-without-team") question.answer = "whole-club";
-    if (question.kind === "seasons") {
-      question.answer = { football: { create: ["2026"], current: "2026", rosters: "2026" }, futsal: { create: ["2026/27"], current: "2026/27", rosters: "2026/27" } };
-    }
-  }
-  return template;
-}
-
 test("the old schema is recognised by its tables and columns, whatever their order; other databases are refused", () => {
   const dir = scratch("translate-schema-");
   try {
@@ -363,7 +324,7 @@ test("the reference describes the old database by what survives the translation,
     assert.equal(forward.birthdate, null);
 
     assert.deepEqual(reference.articles.find((article) => article.id === 7), {
-      id: 7, slug: "first-win", title: "First win", date: "2026-12-06", category: "Spēles", excerpt: "Short", team: "Example Futsal",
+      id: 7, slug: "first-win", title: "First win", date: "2026-12-06", category: "Spēles", excerpt: "Short", teams: ["Example Futsal"],
       author: "Example Head Coach", cover: "/uploads/articles/cover.jpg", gallery: ["/uploads/articles/g1.jpg", "/uploads/articles/cover.jpg"],
       body: reference.articles.find((article) => article.id === 7).body,
     });
@@ -522,9 +483,11 @@ test("the translation carries every value over, keeps public numbers and counter
     ]);
 
     // Public numbers stay; counters stay even after the last event was deleted and for a table that never had records.
-    assert.deepEqual(all("SELECT id, slug, author_staff_id, team_id FROM articles ORDER BY id"), [
-      { id: 7, slug: "first-win", author_staff_id: 2, team_id: 2 }, { id: 8, slug: "second", author_staff_id: 1, team_id: null },
+    assert.deepEqual(all("SELECT id, slug, author_staff_id FROM articles ORDER BY id"), [
+      { id: 7, slug: "first-win", author_staff_id: 2 }, { id: 8, slug: "second", author_staff_id: 1 },
     ]);
+    // The one team of an old article is its one link; an article without a team gets none.
+    assert.deepEqual(all("SELECT article_id, team_id FROM article_teams ORDER BY article_id"), [{ article_id: 7, team_id: 2 }]);
     assert.deepEqual(all("SELECT name, seq FROM sqlite_sequence WHERE name IN ('articles', 'events', 'club_pages', 'partners', 'polls') ORDER BY name"), [
       { name: "articles", seq: 8 }, { name: "club_pages", seq: 4 }, { name: "events", seq: 9 }, { name: "partners", seq: 5 }, { name: "polls", seq: 3 },
     ]);
@@ -579,7 +542,9 @@ test("a failure in the middle, a broken reference at the end or a wrong pairing 
     const sqlBefore = tableSql(work.database);
     const failures = [
       [{ afterInsert: (table) => { if (table === "players") throw new Error("disk full"); } }, /disk full/],
-      [{ afterInsert: (table, handle) => { if (table === "articles") handle.exec("UPDATE articles SET team_id = 999 WHERE id = 7"); } }, /Broken references after the translation: articles/],
+      [{ afterInsert: (table, handle) => { if (table === "article_teams") handle.exec("UPDATE article_teams SET team_id = 999 WHERE article_id = 7"); } }, /Broken references after the translation: article_teams/],
+      // A lost link breaks no reference either.
+      [{ afterInsert: (table, handle) => { if (table === "article_teams") handle.exec("DELETE FROM article_teams"); } }, /does not match the old one[\s\S]*article 7/],
       // Valid references, wrong data: the article is tied to the other coach. Only the reconciliation sees it.
       [{ afterInsert: (table, handle) => { if (table === "articles") handle.exec("UPDATE articles SET author_staff_id = 1 WHERE id = 7"); } }, /does not match the old one[\s\S]*article 7/],
       [{ afterInsert: (table, handle) => { if (table === "teams") handle.exec("UPDATE teams SET gender = 'mixed' WHERE id = 2"); } }, /team 2 Example U15 gender/],

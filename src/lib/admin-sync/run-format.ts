@@ -1,4 +1,5 @@
 // How the run history reads to the admin: states, mail, times and counts in Latvian. Pure.
+import { WRITE_RIGHT_MS } from "@/lib/sync/run/limits";
 
 export const RUN_STATUS_LABELS: Readonly<Record<string, string>> = { running: "notiek", success: "izdevās", partial: "daļēji", error: "kļūda" };
 export const MAIL_STATUS_LABELS: Readonly<Record<string, string>> = {
@@ -16,7 +17,19 @@ export function formatRunTime(timestamp: number): string {
   return RIGA_DATE_TIME.format(new Date(timestamp));
 }
 
-export const statusLabel = (status: string) => RUN_STATUS_LABELS[status] ?? status;
+export const INTERRUPTED_RUN_LABEL = "pārtraukta";
+export const NO_SOURCES_LABEL = "nebija neviena avota";
+
+/**
+ * The state of a run or of one connection's row in it, as the admin reads it. The stored status alone would call a cut
+ * off run "notiek" until the next one closes it, and a run that had nothing to read "izdevās". `sourceCount`: the
+ * number of connection rows, for a whole run only.
+ */
+export function statusLabel(row: { status: string; startedAt: number }, { sourceCount, now = Date.now() }: { sourceCount?: number; now?: number } = {}): string {
+  if (row.status === "running" && row.startedAt <= now - WRITE_RIGHT_MS) return INTERRUPTED_RUN_LABEL;
+  if (row.status === "success" && sourceCount === 0) return NO_SOURCES_LABEL;
+  return RUN_STATUS_LABELS[row.status] ?? row.status;
+}
 export const mailLabel = (status: string | null) => (status === null ? "nav" : MAIL_STATUS_LABELS[status] ?? status);
 
 /** "12 s" or "3 min 5 s"; "—" for a run that has not finished. */

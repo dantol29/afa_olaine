@@ -7,6 +7,7 @@ import { PublicCalendar } from "@/components/public-calendar";
 import { toDateKey } from "@/lib/calendar";
 import { CALENDAR_DATE_PARAM } from "@/lib/schedule";
 import { getEventBorderStripe, getScheduleCards } from "@/lib/schedule-server";
+import { getSiteUrl } from "@/lib/site-url";
 import { TEAM_FILTER_PARAM, firstSearchParam, type SearchParamValue } from "@/lib/url-state";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         todayKey={toDateKey(now)}
         initialTeam={firstSearchParam(params[TEAM_FILTER_PARAM]) ?? null}
         initialDate={firstSearchParam(params[CALENDAR_DATE_PARAM]) ?? null}
+        siteUrl={getSiteUrl()}
       />
       <SiteEnding />
     </main>

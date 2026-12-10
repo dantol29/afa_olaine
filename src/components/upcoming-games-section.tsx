@@ -8,8 +8,9 @@ export async function UpcomingGamesSection() {
   const [{ entries: schedule }, eventBorderStripe] = await Promise.all([getScheduleCards(new Date()), getEventBorderStripe()]);
   const { upcoming, past } = splitSchedule(schedule);
   // With nothing planned, the block shows the latest results instead; events have no result, so only games.
-  const entries = upcoming.length > 0
-    ? pickHomeEntries(upcoming, HOME_CARD_COUNT)
+  const next = pickHomeEntries(upcoming, HOME_CARD_COUNT);
+  const entries = next.length > 0
+    ? next
     : past.filter((entry) => entry.kind === "game").slice(0, HOME_CARD_COUNT);
 
   return (

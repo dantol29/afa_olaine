@@ -34,7 +34,7 @@ const answerOf = async (id: number) => JSON.parse((await rowOf(id)).afterJson!).
 before(async () => {
   await applySchema();
   data = await insertDataset(db);
-  [{ id: sourceId }] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "lff", isEnabled: true, createdAt: T0 }).returning();
+  [{ id: sourceId }] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "lff", isEnabled: true, isScheduled: true, createdAt: T0 }).returning();
   const player = async (name: string) => (await db.insert(schema.players).values({ name, birthdate: "2012-02-02", status: "active", isVisible: true, createdAt: T0 }).returning())[0].id;
   people.merged = await player("Dublis Pirmais");
   people.kept = await player("Paliekošais Otrais");

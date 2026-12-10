@@ -12,10 +12,10 @@ import { searchSite } from "@/lib/search-server";
 import { applySchema, db } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
-import { saveRosterRow } from "../komandas/roster-writes";
 import { saveTeam } from "../komandas/team-writes";
-import { addPosition, saveStaff } from "../vadiba/staff-writes";
+import { saveStaff } from "../vadiba/staff-writes";
 import { savePlayer } from "./player-writes";
+import { addPosition, saveRosterRow } from "../../../../../test/admin-rows";
 
 // Criterion 7 (hidden and former, plan §6) through the admin: what the admin changes on the Spēlētāji card, on a
 // roster row, on a team card and on a Vadība card reaches what the public pages read, with no other step. The public loaders are read

@@ -1,11 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState } from "react";
 
+import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { SaveButton } from "@/components/admin/save-button";
+import { HelpTip } from "@/components/admin/help-tip";
 import { handleImageInputChange } from "@/lib/client-image-resize";
-import { useUnsavedChangesGuard } from "@/components/admin/unsaved-changes";
 
+import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
 import { createPartner, updatePartner } from "../actions";
 
 type Partner = {
@@ -22,15 +24,16 @@ export function PartnerForm(
 ) {
   const action =
     props.mode === "create" ? createPartner : updatePartner.bind(null, props.partner.id);
-  const [state, formAction, pending] = useActionState(action, undefined);
-  const unsavedFormRef = useUnsavedChangesGuard(pending, state);
   const partner = props.mode === "edit" ? props.partner : null;
+  const { formRef, onSubmit, saveButton, state, dialog } = useConfirmedForm(action, {
+    mode: partner ? "edit" : "create",
+    title: partner ? `Saglabāt partneri „${partner.name}”?` : "Izveidot partneri?",
+    effects: partner ? (changes) => siteEffectLines("partner", changes) : NEW_RECORD_EFFECTS.partner,
+  });
 
   return (
-    <form ref={unsavedFormRef} action={formAction} className="max-w-md">
-      <h1 className="mb-6 text-2xl font-extrabold text-club-navy">
-        {props.mode === "create" ? "Jauns partneris" : "Rediģēt partneri"}
-      </h1>
+    <form ref={formRef} onSubmit={onSubmit} className="max-w-md">
+      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauns partneris</h1>}
 
       <label className="block text-sm font-semibold text-club-navy">
         Nosaukums
@@ -45,7 +48,7 @@ export function PartnerForm(
       </label>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Logotips</span>
+        <span className="block text-sm font-semibold text-club-navy">Logotips <HelpTip topic="partner.logo" label="Logotips" /></span>
         {partner?.logoUrl && (
           <Image
             src={partner.logoUrl}
@@ -59,6 +62,7 @@ export function PartnerForm(
           type="file"
           onChange={handleImageInputChange}
           name="logo"
+          data-change-label="Logotips"
           accept="image/*"
           required={props.mode === "create"}
           className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
@@ -70,7 +74,7 @@ export function PartnerForm(
       </div>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Izmērs
+        Izmērs <HelpTip topic="partner.size" label="Izmērs" />
         <select
           name="size"
           required
@@ -83,12 +87,12 @@ export function PartnerForm(
       </label>
 
       <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-club-navy">
-        <input type="checkbox" name="needsWhite" defaultChecked={partner?.needsWhite ?? false} />
-        Balts uz tumša fona (invertē logotipu kājenē)
+        <input type="checkbox" name="needsWhite" data-change-label="Balts uz tumša fona" defaultChecked={partner?.needsWhite ?? false} />
+        Balts uz tumša fona (invertē logotipu kājenē) <HelpTip topic="partner.needsWhite" label="Balts uz tumša fona" />
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Saite (nav obligāta)
+        Saite (nav obligāta) <HelpTip topic="partner.website" label="Saite" />
         <input
           type="url"
           name="websiteUrl"
@@ -103,13 +107,8 @@ export function PartnerForm(
 
       {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="mt-6 rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
-      >
-        {pending ? "Saglabā..." : "Saglabāt"}
-      </button>
+      <SaveButton label={partner ? "Saglabāt" : "Izveidot partneri"} {...saveButton} className="mt-6" />
+      {dialog}
     </form>
   );
 }

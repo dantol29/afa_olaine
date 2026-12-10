@@ -1,11 +1,13 @@
 import { notFound } from "next/navigation";
 
-import { AdminLink } from "@/components/admin/admin-link";
 import { AdminTabs } from "@/components/admin/admin-tabs";
+import { TableScroll } from "@/components/admin/table-scroll";
 import { AliasesEditor } from "@/components/admin/aliases-editor";
 import { GameLinesTable } from "@/components/admin/game-lines-table";
 import { MergeForm } from "@/components/admin/merge-form";
 import { RecordHistory } from "@/components/admin/record-history";
+import { TextLink } from "@/components/admin/text-link";
+import { HelpTip } from "@/components/admin/help-tip";
 import { venues } from "@/db/schema";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { loadVenueCard } from "@/lib/admin-sports-data";
@@ -17,7 +19,8 @@ import { VenueForm } from "./venue-form";
 const TABS = [
   { key: "pamati", label: "Pamati" },
   { key: "varianti", label: "Varianti" },
-  { key: "speles", label: "Spēles un notikumi" },
+  { key: "speles", label: "Spēles" },
+  { key: "notikumi", label: "Notikumi" },
   { key: "vesture", label: "Vēsture" },
 ] as const;
 
@@ -36,16 +39,22 @@ export default async function AdminVenueCardPage({
   const venue = await loadVenueCard(venueId);
   if (!venue) notFound();
   const active = TABS.find((candidate) => candidate.key === tab)?.key ?? "pamati";
+  const tabCounts: Partial<Record<(typeof TABS)[number]["key"], number>> = {
+    varianti: venue.aliases.length, speles: venue.games.length, notikumi: venue.events.length,
+  };
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{venue.name}</h1>
-      <p className="mb-4 text-sm text-slate-500">Spēles: {venue.games.length} · Notikumi: {venue.events.length}</p>
-      <AdminTabs active={active} tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/vietas/${venue.id}?tab=${candidate.key}` }))} />
+      <h1 className="mb-4 text-2xl font-extrabold text-club-navy">{venue.name}</h1>
+      <AdminTabs
+        active={active}
+        tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/vietas/${venue.id}?tab=${candidate.key}`, count: tabCounts[candidate.key] }))}
+      />
       {active === "pamati" && (
         <>
           <VenueForm mode="edit" venue={venue} />
           <MergeForm
+            help={<HelpTip topic="venue.merge" label="Apvienot ar" />}
             recordName={venue.name}
             targets={venue.mergeTargets}
             plan={planVenueMerge.bind(null, venue.id)}
@@ -54,11 +63,11 @@ export default async function AdminVenueCardPage({
         </>
       )}
       {active === "varianti" && (
-        <AliasesEditor aliases={venue.aliases} addAction={addVenueAlias.bind(null, venue.id)} deleteAction={deleteVenueAlias} />
+        <AliasesEditor help={<HelpTip topic="venue.aliases" label="Varianti" />} numbersUnused aliases={venue.aliases} addAction={addVenueAlias.bind(null, venue.id)} deleteAction={deleteVenueAlias} />
       )}
-      {active === "speles" && (
-        <div className="flex flex-col gap-8">
-          <GameLinesTable games={venue.games} />
+      {active === "speles" && <GameLinesTable games={venue.games} />}
+      {active === "notikumi" && (
+        <TableScroll size="plain">
           <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
             <thead>
               <tr className="border-b border-slate-200 text-slate-400">
@@ -71,7 +80,7 @@ export default async function AdminVenueCardPage({
                 <tr key={event.id} className="border-b border-slate-100 last:border-0">
                   <td className="whitespace-nowrap p-4 text-slate-500">{formatFullDate(event.date)} {event.startTime}</td>
                   <td className="p-4 font-semibold text-club-navy">
-                    <AdminLink href={`/admin/events/${event.id}`} className="hover:underline">{event.title}</AdminLink>
+                    <TextLink href={`/admin/events/${event.id}`}>{event.title}</TextLink>
                   </td>
                 </tr>
               ))}
@@ -82,9 +91,9 @@ export default async function AdminVenueCardPage({
               )}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
-      {active === "vesture" && <RecordHistory rows={await loadRecordHistory(venues, venue.id)} />}
+      {active === "vesture" && <RecordHistory card={{ table: "venues", key: String(venue.id) }} rows={await loadRecordHistory(venues, venue.id)} />}
     </div>
   );
 }

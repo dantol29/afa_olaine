@@ -1,12 +1,10 @@
 import "server-only";
 
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import { playerAliases, players, seasons, sports, staffAliases, teams } from "@/db/schema";
 import { AdminInputError } from "@/lib/admin-content-write";
 import type { parseAliasInput } from "@/lib/admin-input/aliases";
-import { describeReferences, findBlockingReferences } from "@/lib/admin-references";
 import { type SportLinkProblem, sportLinkProblems } from "@/lib/rules/sport-links";
 import type { AuditWriter, WriteOptions } from "@/lib/write/audit-write";
 
@@ -45,14 +43,6 @@ export async function requireSportLinks(writer: AuditWriter, side: SportLinkSide
     const season = linkedSeasons.find((row) => row.id === sport.currentSeasonId) ?? null;
     const [problem] = sportLinkProblems(sport, mainTeam, season);
     if (problem) throw new AdminInputError(SPORT_LINK_MESSAGES[side][problem]);
-  }
-}
-
-/** Refuses a delete while other records point at the row; `advice` says what to do instead. */
-export async function requireUnreferenced(writer: AuditWriter, table: SQLiteTable, id: number, what: string, advice: string): Promise<void> {
-  const references = await findBlockingReferences(writer.tx, table, id);
-  if (references.length > 0) {
-    throw new AdminInputError(`${what} nevar dzēst: uz to atsaucas citi ieraksti (${describeReferences(references)}). ${advice}`);
   }
 }
 

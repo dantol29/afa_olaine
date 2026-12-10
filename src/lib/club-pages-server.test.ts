@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { before, describe, test } from "node:test";
 
 import * as schema from "@/db/schema";
-import { loadPublishedClubPage, loadPublishedClubPages } from "@/lib/club-pages-server";
+import { loadMovedClubPageSlug, loadPublishedClubPage, loadPublishedClubPages } from "@/lib/club-pages-server";
+import { withWrite } from "@/lib/write/audit-write";
 import { applySchema, db } from "../../test/db";
 
 // Club pages on schema 1.0.0 look as before (plan §7 "В"): the layout, the photos with alt and caption, and the
@@ -63,5 +64,24 @@ describe("club pages", () => {
     assert.equal(await loadPublishedClubPage("melnraksts"), null);
     assert.equal(await loadPublishedClubPage("nav-tadas"), null);
     assert.deepEqual((await loadPublishedClubPages()).map((page) => page.slug), ["atbalstitaji", "akademija", "vesture"]);
+  });
+});
+
+describe("a renamed club page", () => {
+  const rename = (id: number, values: Partial<typeof schema.clubPages.$inferInsert>) =>
+    withWrite({ actor: "admin", afterCommit: () => {} }, (writer) => writer.update(schema.clubPages, { id }, values));
+
+  test("every old address leads to the current one while the page is published", async () => {
+    const [page] = await db.insert(schema.clubPages).values({ title: "Telpas", slug: "pirma", description: "Īsi.", body: "<p>.</p>", ...at }).returning();
+    await rename(page.id, { slug: "otra" });
+    await rename(page.id, { slug: "tresa" });
+    assert.equal(await loadMovedClubPageSlug("pirma"), "tresa");
+    assert.equal(await loadMovedClubPageSlug("otra"), "tresa");
+    assert.equal(await loadMovedClubPageSlug("nekad-nav-bijusi"), null);
+    await rename(page.id, { isPublished: false });
+    assert.equal(await loadMovedClubPageSlug("pirma"), null, "a draft is not on the site");
+    await rename(page.id, { isPublished: true, slug: "pirma" });
+    assert.equal(await loadMovedClubPageSlug("pirma"), null, "renamed back: the address is its own again");
+    assert.equal(await loadMovedClubPageSlug("tresa"), "pirma");
   });
 });

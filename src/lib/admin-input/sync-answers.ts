@@ -84,9 +84,10 @@ export function parseBatch(input: unknown): { ok: ParsedBatch } | { error: strin
   return { ok: { answers, versions } };
 }
 
-/** The number of a connection (a check or a run of one connection) from a Server Action's input. */
-export function parseSourceId(input: unknown): number | null {
-  return isId(input) ? input : null;
+/** «Saglabāt» under the check of one connection: its number and the fingerprint of what the screen showed. */
+export function parseSaveCheck(input: unknown): { sourceId: number; fingerprint: string } | null {
+  const { sourceId, fingerprint } = (typeof input === "object" && input !== null ? input : {}) as { sourceId?: unknown; fingerprint?: unknown };
+  return isId(sourceId) && typeof fingerprint === "string" && fingerprint !== "" ? { sourceId, fingerprint } : null;
 }
 
 /** «Atgriezt» of a remembered deleted game: the id of its sync_ignored_games row. */

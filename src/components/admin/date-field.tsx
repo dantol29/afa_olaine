@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
+import { useAnnounceInput } from "@/components/admin/form-changes";
 import { CalendarMonthGrid, MONTHS } from "@/components/calendar-month-grid";
 import { formatFullDate } from "@/lib/date-display";
 import { cn } from "@/lib/utils";
@@ -20,10 +21,12 @@ function todayKey(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Riga", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
-export function DateField({ name, label, hint, value, onChange, min, required, className }: {
+export function DateField({ name, label, help, hint, value, onChange, min, required, className }: {
   /** Omit for a field that only drives the page (it then sends nothing with the form). */
   name?: string;
   label: string;
+  /** The «?» beside the label. */
+  help?: ReactNode;
   hint?: string;
   value: string;
   onChange: (value: string) => void;
@@ -32,6 +35,9 @@ export function DateField({ name, label, hint, value, onChange, min, required, c
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // The calendar opens outside the form's elements, so the form learns of a picked day only from here.
+  const input = useRef<HTMLInputElement>(null);
+  useAnnounceInput(input, value);
   const [shown, setShown] = useState({ year: 0, month: 0 });
 
   function openAt(dateKey: string) {
@@ -52,11 +58,14 @@ export function DateField({ name, label, hint, value, onChange, min, required, c
 
   return (
     <div className={cn("relative block text-sm font-semibold text-club-navy", className)}>
-      <span>{label}</span>
+      <span>{label} {help}</span>
       {/* Carries the value and, when required, the browser's "fill this in" check; people use the button. */}
       {name && (
         <input
+          ref={input}
           name={name}
+          data-change-label={label}
+          data-change-text={value ? formatFullDate(value) : ""}
           value={value}
           required={required}
           onChange={() => {}}
@@ -103,11 +112,23 @@ export function DateField({ name, label, hint, value, onChange, min, required, c
                 month={shown.month}
                 selectedKey={value || null}
                 minKey={min}
+                todayKey={todayKey()}
                 onPick={(dateKey) => {
                   onChange(dateKey);
                   setOpen(false);
                 }}
               />
+              <button
+                type="button"
+                disabled={min !== undefined && todayKey() < min}
+                onClick={() => {
+                  onChange(todayKey());
+                  setOpen(false);
+                }}
+                className="mt-3 h-10 w-full rounded-lg border border-slate-200 text-sm font-semibold text-club-navy hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-club-red disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Šodien
+              </button>
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>

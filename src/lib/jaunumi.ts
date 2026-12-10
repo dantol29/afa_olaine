@@ -8,6 +8,9 @@ export type ArticleCategory =
   | "Treniņi"
   | "Pasākumi";
 
+/** `sort` is the admin display order; team filters are grouped by `sport`, as two sports may have teams of the same name. */
+export type ArticleTeam = { id: number; name: string; sort: number; sport: string; isActive: boolean };
+
 export type Article = {
   id: number;
   slug: string;
@@ -18,12 +21,8 @@ export type Article = {
   date: string;
   dateKey: string;
   category: ArticleCategory;
-  team?: string;
-  teamId?: number;
-  /** The team's admin display order, for ordering team filter options. */
-  teamSort?: number;
-  /** The team's sport: team filters are grouped by it, as two sports may have teams of the same name. */
-  teamSport?: string;
+  /** Empty for a club-wide article. */
+  teams: ArticleTeam[];
   /** The cover photo's address. */
   image: string;
   authorName?: string;

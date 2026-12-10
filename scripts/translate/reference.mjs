@@ -140,7 +140,7 @@ export function buildReference(database) {
 
   const articles = all("SELECT * FROM articles ORDER BY id").map((article) => ({
     id: article.id, slug: article.slug, title: article.title, date: article.date, category: article.category, excerpt: article.excerpt,
-    team: article.team_id === null ? null : teamName.get(article.team_id), author: article.author_coach_id === null ? null : coachName.get(article.author_coach_id),
+    teams: namesOf(article.team_id === null ? [] : [article], "team_id"), author: article.author_coach_id === null ? null : coachName.get(article.author_coach_id),
     cover: article.image, gallery: lines(article.highlights), body: textHash(article.body),
   }));
 

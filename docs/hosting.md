@@ -191,13 +191,28 @@ links to other folders, and otherwise refuses. It needs only Node, so it can als
 `CRON_SECRET`) runs for each site, logging to `~/cron-sync.log` (FK) and `~/cron-sync_afa_olaine.log` (AFA). The
 top-scorer sync is not scheduled. The address takes `POST` only, with `Authorization: Bearer $CRON_SECRET`, and answers at
 once: 202 (run started), 409 (a run is going), 503 (database busy). A secret in the address (`?secret=`) is not read; the
-cron lines of both sites send the header (checked 2026-12-10).
+cron lines of both sites send the header (checked 2026-12-10). On schema 1.0.0 the AFA run reads only the connections
+with "Ielādēt automātiski" ticked.
 
 ## Database changes
 
 1. Back up: `node scripts/db-ops.mjs backup --role prod` (prints the set and its database hash).
 2. Install packages if `package-lock.json` changed (a new database release always changes it).
-3. `npm run db:migrate` (checks the environment, a fresh copy set and a finished snapshot installation first).
+3. `npm run db:migrate` (`scripts/db-migrate.mjs`). It first prints the installed `@olaine/database` version, then
+   checks the environment, a fresh copy set and a finished snapshot installation, then runs the package's standard
+   migration and its "schema is clean" checks:
+   - a database already on schema 1.0.0 is checked and left unchanged (safe to repeat);
+   - a 1.0.0 database of an earlier shape is brought up to date, so migrate before building. Before
+     `sources.is_scheduled` ("Ielādēt automātiski"): connections that were switched on become automatic, and the open
+     questions of those that were off are closed. Before `article_teams`: each article's one team moves there;
+   - an old 0.1.x database is refused unchanged: it has to be translated to 1.0.0 first (`npm run build:translate`,
+     `scripts/translate/cli.mjs`); the migration never converts it;
+   - an empty database, or none at the configured path, is refused unless the command is
+     `npm run db:migrate -- --new-install` (libSQL would otherwise create an empty file at a mistyped path). On the host
+     the copy-set check still applies, so a missing database cannot be created this way: a new site gets its database
+     by a snapshot installation;
+   - anything else is refused unchanged.
+   The schema is created only by the package: there is no `drizzle-kit push` and no table the site creates itself.
 4. Build as above. Between the migration and the new build the old build runs on the migrated database, so pages that
    read a changed table may fail for those minutes: deploy at a quiet time.
 

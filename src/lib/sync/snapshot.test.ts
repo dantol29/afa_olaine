@@ -21,7 +21,7 @@ let gameId: number;
 before(async () => {
   await applySchema();
   data = await insertDataset(db);
-  [{ id: sourceId }] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "lff", isEnabled: true, createdAt: T0 }).returning();
+  [{ id: sourceId }] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "lff", isEnabled: true, isScheduled: true, createdAt: T0 }).returning();
   await db.insert(schema.sourceLinks).values({ sourceId, name: "team", url: "https://lff.lv/klubi/x-1003/?cid=5003", createdAt: T0 });
   gameId = await withWrite({ actor: "sync", sourceId, afterCommit: noReset }, async (writer) => {
     const game = await writer.insert(schema.games, {

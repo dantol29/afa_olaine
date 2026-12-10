@@ -1,14 +1,18 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
+import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { SaveButton } from "@/components/admin/save-button";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { MAX_BODY_LENGTH } from "@/lib/content-limits";
+import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
 import { createClubPage, updateClubPage } from "../actions";
 import type { ClubPageMedia } from "@/lib/club-page-media";
 import { PageActionsEditor } from "@/components/admin/page-actions-editor";
 import { PagePhotosEditor } from "@/components/admin/page-photos-editor";
-import { useUnsavedChangesGuard } from "@/components/admin/unsaved-changes";
+import { ClubPagePreviewButton } from "@/components/admin/club-page-preview";
+import { HelpTip } from "@/components/admin/help-tip";
 
 type ClubPage = {
   id: number;
@@ -32,18 +36,23 @@ function slugify(value: string) {
 export function ClubPageForm(props: { mode: "create" } | { mode: "edit"; page: ClubPage }) {
   const page = props.mode === "edit" ? props.page : null;
   const action = props.mode === "create" ? createClubPage : updateClubPage.bind(null, props.page.id);
-  const [state, formAction, pending] = useActionState(action, undefined);
-  const unsavedFormRef = useUnsavedChangesGuard(pending, state);
+  const { formRef, onSubmit, saveButton, state, dialog } = useConfirmedForm(action, {
+    mode: page ? "edit" : "create",
+    title: page ? `Saglabāt lapu „${page.title}”?` : "Izveidot lapu?",
+    effects: page ? (changes) => siteEffectLines("clubPage", changes) : NEW_RECORD_EFFECTS.clubPage,
+  });
   const [slug, setSlug] = useState(page?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(props.mode === "edit");
   const media: ClubPageMedia = page?.media ?? { layout: "gallery", photos: [], actions: [] };
 
   return (
-    <form ref={unsavedFormRef} action={formAction} className="max-w-2xl">
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">
-        {props.mode === "create" ? "Jauna kluba lapa" : "Rediģēt kluba lapu"}
-      </h1>
-      <p className="mb-6 text-sm text-slate-500">Publicēta lapa automātiski parādīsies galvenajā navigācijā.</p>
+    <form ref={formRef} onSubmit={onSubmit} className="max-w-2xl">
+      {props.mode === "create" && (
+        <>
+          <h1 className="mb-1 text-2xl font-extrabold text-club-navy">Jauna kluba lapa</h1>
+          <p className="mb-6 text-sm text-slate-500">Jauna lapa ir melnraksts, kamēr to neatzīmē kā publicētu; publicēta lapa parādās galvenajā navigācijā.</p>
+        </>
+      )}
 
       <label className="block text-sm font-semibold text-club-navy">
         Virsraksts
@@ -51,7 +60,7 @@ export function ClubPageForm(props: { mode: "create" } | { mode: "edit"; page: C
           onChange={(event) => { if (!slugTouched) setSlug(slugify(event.target.value)); }} className={FIELD} />
       </label>
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Lapas saite
+        Lapas saite <HelpTip topic="clubPage.slug" label="Lapas saite" />
         <div className="mt-1.5 flex items-center rounded-lg border border-slate-200 bg-white focus-within:border-club-red">
           <span className="shrink-0 pl-3 text-sm text-slate-400">/klubs/</span>
           <input name="slug" required maxLength={100} value={slug}
@@ -60,7 +69,7 @@ export function ClubPageForm(props: { mode: "create" } | { mode: "edit"; page: C
         </div>
       </label>
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Īsais apraksts
+        Īsais apraksts <HelpTip topic="clubPage.description" label="Īsais apraksts" />
         <textarea name="description" required maxLength={240} rows={2} defaultValue={page?.description ?? ""} className={FIELD} />
         <span className="mt-1 block text-xs font-normal text-slate-400">Redzams zem lapas virsraksta un meklētāju rezultātos.</span>
       </label>
@@ -71,18 +80,19 @@ export function ClubPageForm(props: { mode: "create" } | { mode: "edit"; page: C
       <PageActionsEditor initialActions={media.actions} />
       <PagePhotosEditor media={media} />
       <label className="mt-4 block max-w-40 text-sm font-semibold text-club-navy">
-        Secība izvēlnē
+        Secība izvēlnē <HelpTip topic="clubPage.order" label="Secība izvēlnē" />
         <input type="number" name="displayOrder" step={1} defaultValue={page?.displayOrder ?? 0} className={FIELD} />
       </label>
       <label className="mt-4 flex items-center gap-3 text-sm font-semibold text-club-navy">
-        <input type="checkbox" name="isPublished" defaultChecked={page?.isPublished ?? true} className="h-4 w-4 accent-club-red" />
-        Publicēta un redzama izvēlnē
+        <input type="checkbox" name="isPublished" defaultChecked={page?.isPublished ?? false} className="h-4 w-4 accent-club-red" />
+        Publicēta un redzama izvēlnē <HelpTip topic="clubPage.published" label="Publicēta un redzama izvēlnē" />
       </label>
       {state?.error && <p className="mt-4 text-sm font-semibold text-club-red">{state.error}</p>}
-      <button type="submit" disabled={pending}
-        className="mt-6 rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50">
-        {pending ? "Saglabā..." : "Saglabāt"}
-      </button>
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <SaveButton label={page ? "Saglabāt" : "Izveidot lapu"} {...saveButton} />
+        <ClubPagePreviewButton formRef={formRef} photos={media.photos} />
+      </div>
+      {dialog}
     </form>
   );
 }

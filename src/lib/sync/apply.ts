@@ -39,7 +39,7 @@ export type ProposalOutcome = { sourceId: number; outcome: UpsertOutcome };
 
 export type ApplyOutcome = {
   gameId: number | null;
-  /** New games, links and entry roster rows. */
+  /** New games (the runs' «pievienots» and the statistics' «pievienotas spēles»): not their links, not roster rows. */
   added: number;
   /** The decision changed an existing record (fields, protocol, a link's number, a roster row's position). */
   changed: boolean;
@@ -264,7 +264,6 @@ export async function applyGameDecision(decision: GameDecision, ctx: ApplyContex
             gameId: requireGame(), sourceId: write.sourceId, externalId: write.externalId, url: write.url, lastSeenAt: now, createdAt: now,
           });
           await forgetLinkedNumbers(writer.service, tx, [write]);
-          added += 1;
           break;
         }
         case "linkSeen": {
@@ -341,7 +340,6 @@ export async function applyRosterDecision(decision: RosterDecision, ctx: Omit<Ap
       }
       if (mismatches.length > 0) throw new BasisChangedError(mismatches);
     }
-    let added = 0;
     let changed = false;
     for (const write of decision.writes) {
       if (write.kind === "rosterAdd") {
@@ -349,7 +347,6 @@ export async function applyRosterDecision(decision: RosterDecision, ctx: Omit<Ap
           .where(and(eq(entryRosters.entryId, decision.entryId), eq(entryRosters.playerId, write.playerId))).limit(1);
         if (existing) throw new BasisChangedError([changedField("entry_rosters", null, existing.id)]);
         await writer.insert(entryRosters, { entryId: decision.entryId, playerId: write.playerId, number: null, position: write.position, createdAt: now });
-        added += 1;
       } else if (write.kind === "rosterUpdate") {
         const before = await lastAuditId(tx);
         await writer.update(entryRosters, { id: write.rowId }, { position: write.position });
@@ -365,7 +362,7 @@ export async function applyRosterDecision(decision: RosterDecision, ctx: Omit<Ap
       }
     }
     const proposals = await storeDrafts(writer, decision.proposals, now, ctx.run.startedAt);
-    return { gameId: null, added, changed, wroteData: (await lastAuditId(tx)) !== auditBefore, proposals };
+    return { gameId: null, added: 0, changed, wroteData: (await lastAuditId(tx)) !== auditBefore, proposals };
   }, ctx.deps.db));
 }
 

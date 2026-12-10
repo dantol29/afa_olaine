@@ -3,10 +3,11 @@ import "server-only";
 import { eq } from "drizzle-orm";
 
 import { playerAliases, players } from "@/db/schema";
-import { insertPersonAlias, requirePlayer, requireUnreferenced } from "@/lib/admin-club-write";
+import { insertPersonAlias, requirePlayer } from "@/lib/admin-club-write";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
+import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { parsePlayerInput } from "@/lib/admin-input/players";
 import { isAllowedPosition } from "@/lib/player-positions";
@@ -55,10 +56,7 @@ export async function deletePlayer(playerId: number, afterCommit: AfterCommit): 
   return saveAsAdmin([], afterCommit, async (writer) => {
     const [existing] = await writer.tx.select({ id: players.id }).from(players).where(eq(players.id, playerId));
     if (!existing) return null;
-    await requireUnreferenced(
-      writer, players, playerId, "Spēlētāju",
-      "Spēlētāju ar vēsturi paslēpiet vai atzīmējiet kā bijušo; kļūdainu sastāva rindu var noņemt komandas sastāvā.",
-    );
+    await requireDeletable(writer, "player", playerId);
     await writer.remove(players, { id: playerId });
     return null;
   });

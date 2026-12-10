@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { categoryCode, filterArticles, groupTeamOptionsBySport, newsCategoryOptions, newsTeamOptions, parseCategoryParam } from "@/lib/news-filters";
+import { categoryCode, filterArticles, groupTeamOptionsBySport, newsCategoryOptions, newsTeamOptions, parseCategoryParam, parseNewsTeamParam } from "@/lib/news-filters";
+
+const girls = { id: 3, name: "WU12", sort: 0, sport: "Futbols", isActive: true };
+const league = { id: 1, name: "2. liga", sort: 1, sport: "Futbols", isActive: true };
 
 const articles = [
-  { category: "Klubs" as const },
-  { category: "Spēles" as const, teamId: 3, team: "WU12", teamSort: 0, teamSport: "Futbols" },
-  { category: "Treniņi" as const, teamId: 1, team: "2. liga", teamSort: 1, teamSport: "Futbols" },
-  { category: "Spēles" as const, teamId: 1, team: "2. liga", teamSort: 1, teamSport: "Futbols" },
+  { category: "Klubs" as const, teams: [] },
+  { category: "Spēles" as const, teams: [girls] },
+  { category: "Treniņi" as const, teams: [league] },
+  { category: "Spēles" as const, teams: [league] },
 ];
 
 describe("newsTeamOptions", () => {
@@ -17,15 +20,24 @@ describe("newsTeamOptions", () => {
 
   test("teams of the same name in two sports stay apart, grouped by sport", () => {
     const options = newsTeamOptions([
-      { category: "Spēles", teamId: 7, team: "U15", teamSort: 0, teamSport: "Futzāls" },
-      { category: "Spēles", teamId: 2, team: "U15", teamSort: 1, teamSport: "Futbols" },
-      { category: "Spēles", teamId: 1, team: "Pamatsastāvs", teamSort: 0, teamSport: "Futbols" },
+      { category: "Spēles", teams: [{ id: 7, name: "U15", sort: 0, sport: "Futzāls", isActive: true }, { id: 2, name: "U15", sort: 1, sport: "Futbols", isActive: true }] },
+      { category: "Spēles", teams: [{ id: 1, name: "Pamatsastāvs", sort: 0, sport: "Futbols", isActive: true }] },
     ]);
     assert.deepEqual(options.map((option) => option.id), [1, 2, 7]);
     assert.deepEqual(groupTeamOptionsBySport(options).map((group) => [group.sport, group.options.map((option) => option.id)]), [
       ["Futbols", [1, 2]],
       ["Futzāls", [7]],
     ]);
+  });
+
+  test("an inactive team is not offered; its articles stay in the unfiltered list", () => {
+    const gone = { id: 9, name: "U19", sort: 2, sport: "Futbols", isActive: false };
+    const withOld = [...articles, { category: "Spēles" as const, teams: [gone] }, { category: "Klubs" as const, teams: [gone, girls] }];
+    const options = newsTeamOptions(withOld);
+    assert.deepEqual(options.map((option) => option.id), [girls.id, league.id]);
+    assert.equal(parseNewsTeamParam(String(gone.id), options), null, "an address naming it means no filter");
+    assert.equal(filterArticles(withOld, null, null).length, withOld.length);
+    assert.equal(filterArticles(withOld, girls.id, null).length, 2);
   });
 
   test("teams of one sport make one group", () => {
@@ -61,5 +73,11 @@ describe("filterArticles", () => {
     assert.equal(filterArticles(articles, 1, null).length, 2);
     assert.equal(filterArticles(articles, 1, "Spēles").length, 1);
     assert.equal(filterArticles(articles, 3, "Treniņi").length, 0);
+  });
+
+  test("an article of several teams shows under each of them, and once without a team filter", () => {
+    const both = [{ category: "Klubs" as const, teams: [girls, league] }];
+    assert.deepEqual([null, girls.id, league.id, 99].map((teamId) => filterArticles(both, teamId, null).length), [1, 1, 1, 0]);
+    assert.deepEqual(newsTeamOptions(both).map((option) => option.id), [girls.id, league.id]);
   });
 });

@@ -2,8 +2,10 @@
 // into a `Choice` (admin-input/sync-answers.ts), which also checks it. Pure.
 import type { PersonStatus } from "@/lib/club-labels";
 
-/** Status a new person starts with: a name read from a source is not yet known to be the club's. */
+/** Status a new person starts with: a name read from a protocol is not yet known to be the club's. */
 export const DEFAULT_NEW_PERSON_STATUS: PersonStatus = "external";
+/** A name read from the roster of our own entry is our player. */
+export const OWN_ROSTER_NEW_STATUS: PersonStatus = "active";
 
 export type AnswerDraft =
   | { kind: "player"; playerId: number }

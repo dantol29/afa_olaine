@@ -1,7 +1,7 @@
 // Pure rules for the public /jaunumi filters, shared by the server page and the client component so both read a
 // URL such as ?komanda=3&kategorija=speles the same way. A value that does not match anything means "no filter".
 import { compareLatvian, compareTeamOrder } from "@/lib/ordering";
-import type { ArticleCategory } from "@/lib/jaunumi";
+import type { ArticleCategory, ArticleTeam } from "@/lib/jaunumi";
 import { parseIdParam } from "@/lib/url-state";
 
 export const NEWS_CATEGORY_PARAM = "kategorija";
@@ -15,7 +15,7 @@ const CATEGORY_CODES: Record<ArticleCategory, string> = {
   Pasākumi: "pasakumi",
 };
 
-type FilterableArticle = { category: ArticleCategory; teamId?: number; team?: string; teamSort?: number; teamSport?: string };
+type FilterableArticle = { category: ArticleCategory; teams: readonly ArticleTeam[] };
 
 /** A team filter option; `sport` tells apart teams of the same name in two sports. */
 export type NewsTeamOption = { id: number; name: string; sport: string };
@@ -29,14 +29,11 @@ export function parseCategoryParam(value: string | null | undefined, options: re
   return options.find((category) => CATEGORY_CODES[category] === value) ?? null;
 }
 
-/** Every distinct team that has an article, by sport and in the admin team order inside it. Club-wide articles have
- *  no team and are not listed. */
+/** Every distinct active team that has an article, by sport and in the admin team order inside it. Club-wide articles
+ *  have no team and are not listed. An inactive team is in no drop-down; its articles stay in the unfiltered list, and
+ *  an address naming it means "no filter". */
 export function newsTeamOptions(articles: readonly FilterableArticle[]): NewsTeamOption[] {
-  const teams = new Map<number, NewsTeamOption & { sort: number }>();
-  for (const article of articles) {
-    if (article.teamId === undefined || !article.team || article.teamSort === undefined) continue;
-    teams.set(article.teamId, { id: article.teamId, name: article.team, sort: article.teamSort, sport: article.teamSport ?? "" });
-  }
+  const teams = new Map(articles.flatMap((article) => article.teams).filter((team) => team.isActive).map((team) => [team.id, team]));
   return [...teams.values()]
     .sort((a, b) => compareLatvian(a.sport, b.sport) || compareTeamOrder(a, b))
     .map(({ id, name, sport }) => ({ id, name, sport }));
@@ -62,5 +59,5 @@ export function newsCategoryOptions(articles: readonly FilterableArticle[]): Art
 export const parseNewsTeamParam = parseIdParam;
 
 export function filterArticles<T extends FilterableArticle>(articles: readonly T[], teamId: number | null, category: ArticleCategory | null): T[] {
-  return articles.filter((article) => (teamId === null || article.teamId === teamId) && (category === null || article.category === category));
+  return articles.filter((article) => (teamId === null || article.teams.some((team) => team.id === teamId)) && (category === null || article.category === category));
 }

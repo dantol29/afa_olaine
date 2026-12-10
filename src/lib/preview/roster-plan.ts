@@ -10,7 +10,7 @@
 // and draw candidates from what the run read.
 import { formatIsoBirthdate, parseBirthdateIso } from "@/lib/birthdate";
 import { isPersonStatus, type PersonStatus, STATUS_LABELS } from "@/lib/club-labels";
-import { nameKey, type ParseOptions, parseRoster } from "@/lib/player-import";
+import { nameKey, nameWords, type ParseOptions, parseRoster } from "@/lib/player-import";
 import { type MatchablePlayer, matchPerson, type PersonCandidate } from "@/lib/preview/person-match";
 import { versionOf } from "@/lib/preview/version";
 
@@ -52,6 +52,8 @@ export type PlanRow = {
   candidates: PersonCandidate[];
   autoPlayerId: number | null;
   suggestedId: number | null;
+  /** A pasted line that is likely not a person: one word, no date and nobody on file it could be. Left unanswered. */
+  unrecognized: boolean;
   version: string;
 };
 
@@ -78,17 +80,20 @@ export type PreviewSaveCounts = { createdPlayers: number; added: number; changed
 /** A save's answer: done, refused with a message, or nothing saved because rows went out of date ("novecojis"). */
 export type PreviewSaveResult = { ok: PreviewSaveCounts } | { error: string } | { stale: { plan: RosterPlan; staleKeys: string[] } };
 
-export type RowStatus = "save" | "waiting" | "unchanged" | "skipped" | "stale";
+export type RowStatus = "save" | "waiting" | "incomplete" | "unrecognized" | "unchanged" | "skipped" | "stale";
 export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
   save: "tiks saglabāts",
   waiting: "gaida atbildi",
+  incomplete: "jāpapildina",
+  unrecognized: "nav atpazīts",
   unchanged: "bez izmaiņām",
   skipped: "netiks importēts",
   stale: "novecojis",
 };
 
-/** Status of a new player when the admin has not chosen one: a typed-in name is not yet known to be the club's. */
-export const DEFAULT_NEW_STATUS: PersonStatus = "external";
+/** Status of a new player when the admin has not chosen one. Every preview fills a roster of OUR team (a team's season
+ *  roster or an entry's), so the person is the club's; "nav no kluba" is picked by hand for a real guest. */
+export const DEFAULT_NEW_STATUS: PersonStatus = "active";
 
 /** The text's rows, dates as the database stores them. */
 export function previewLines(text: string, options: ParseOptions = {}): PreviewLine[] {
@@ -158,6 +163,7 @@ export function buildRosterPlan(scope: RosterScope, lines: readonly PreviewLine[
       origin,
       line,
       ...match,
+      unrecognized: origin.kind === "paste" && line.birthdate === null && match.candidates.length === 0 && nameWords(line.name).length < 2,
       version: versionOf({
         line: [line.name, line.birthdate, line.number, line.position],
         candidates: match.candidates.map((candidate) => [candidate.id, candidate.name, candidate.birthdate, candidate.adminNote, candidate.byVariant]),
@@ -174,7 +180,7 @@ export function effectiveAnswer(row: PlanRow, answers: Answers): PersonAnswer | 
   return answers[row.key] ?? (row.autoPlayerId === null ? null : { kind: "player", playerId: row.autoPlayerId });
 }
 
-/** The answer offered for a new player: the row's name and date, status "nav no kluba". */
+/** The answer offered for a new player: the row's name and date, status "aktīvs". */
 export function newPlayerAnswer(row: PlanRow): NewPlayerAnswer {
   return {
     kind: "new",
@@ -188,7 +194,7 @@ export function newPlayerAnswer(row: PlanRow): NewPlayerAnswer {
 /** Answers a fresh preview starts with: rows nobody on file fits start as a new player (still editable). */
 export function initialAnswers(plan: RosterPlan): Answers {
   const answers: Answers = {};
-  for (const row of plan.rows) if (row.candidates.length === 0) answers[row.key] = newPlayerAnswer(row);
+  for (const row of plan.rows) if (row.candidates.length === 0 && !row.unrecognized) answers[row.key] = newPlayerAnswer(row);
   return answers;
 }
 
@@ -227,9 +233,9 @@ export function changeFor(plan: RosterPlan, row: PlanRow, answer: PersonAnswer |
 export function rowStatus(plan: RosterPlan, row: PlanRow, answers: Answers, staleKeys: ReadonlySet<string> = new Set()): RowStatus {
   if (staleKeys.has(row.key)) return "stale";
   const answer = effectiveAnswer(row, answers);
-  if (!answer) return "waiting";
+  if (!answer) return row.unrecognized ? "unrecognized" : "waiting";
   if (answer.kind === "skip") return "skipped";
-  if (answer.kind === "new") return "save";
+  if (answer.kind === "new") return "error" in checkNewPlayer(answer) ? "incomplete" : "save";
   return changeFor(plan, row, answer)?.kind === "none" ? "unchanged" : "save";
 }
 
@@ -244,40 +250,54 @@ function lineLabel(row: PlanRow): string {
   return `${row.line.lineNumber}. rinda (${row.line.name})`;
 }
 
+/** The new player of an answer as it would be written, or what is still missing. */
+function checkNewPlayer(answer: NewPlayerAnswer): { ok: Extract<ResolvedRow["person"], { kind: "new" }> } | { error: string } {
+  const name = answer.name.replace(/\s+/g, " ").trim();
+  if (!name) return { error: "jaunam spēlētājam vajag vārdu un uzvārdu." };
+  if (!answer.birthdate.trim()) return { error: "jaunam spēlētājam vajag dzimšanas datumu." };
+  const birthdate = parseBirthdateIso(answer.birthdate);
+  if (!birthdate.ok) return { error: birthdate.error };
+  if (!isPersonStatus(answer.status)) return { error: "jāizvēlas statuss." };
+  return { ok: { kind: "new", name, birthdate: birthdate.value, status: answer.status, approximateDate: answer.approximateDate } };
+}
+
 /**
  * Checks every answer against the plan and returns the rows to write. Refuses an unanswered row, a player who is not
- * among the row's candidates, an incomplete new player, and one person picked for two rows.
+ * among the row's candidates, an incomplete new player, and one person picked for two rows. The refusal names every
+ * such row, one per line.
  */
 export function resolvePlan(plan: RosterPlan, answers: Answers): { ok: ResolvedRow[] } | { error: string } {
   const resolved: ResolvedRow[] = [];
+  const problems: string[] = [];
   const pickedBy = new Map<number, PlanRow>();
   for (const row of plan.rows) {
     const answer = effectiveAnswer(row, answers);
-    if (!answer) return { error: `${lineLabel(row)}: jāatbild, kas tas ir.` };
+    if (!answer) {
+      problems.push(row.unrecognized
+        ? `${lineLabel(row)}: nav atpazīts — izvēlieties „neimportēt” vai ievadiet spēlētāja datus.`
+        : `${lineLabel(row)}: jāatbild, kas tas ir.`);
+      continue;
+    }
     if (answer.kind === "skip") continue;
     if (answer.kind === "player") {
       if (!row.candidates.some((candidate) => candidate.id === answer.playerId)) {
-        return { error: `${lineLabel(row)}: izvēlētais spēlētājs nav starp piedāvātajiem.` };
+        problems.push(`${lineLabel(row)}: izvēlētais spēlētājs nav starp piedāvātajiem.`);
+        continue;
       }
       const earlier = pickedBy.get(answer.playerId);
-      if (earlier) return { error: `${lineLabel(row)} un ${lineLabel(earlier)}: viens spēlētājs izvēlēts divām rindām.` };
+      if (earlier) {
+        problems.push(`${lineLabel(row)} un ${lineLabel(earlier)}: viens spēlētājs izvēlēts divām rindām.`);
+        continue;
+      }
       pickedBy.set(answer.playerId, row);
       resolved.push({ row, person: answer, change: rosterChange(row.line, plan.rosterRows[answer.playerId] ?? null) });
       continue;
     }
-    const name = answer.name.replace(/\s+/g, " ").trim();
-    if (!name) return { error: `${lineLabel(row)}: jaunam spēlētājam vajag vārdu un uzvārdu.` };
-    if (!answer.birthdate.trim()) return { error: `${lineLabel(row)}: jaunam spēlētājam vajag dzimšanas datumu.` };
-    const birthdate = parseBirthdateIso(answer.birthdate);
-    if (!birthdate.ok) return { error: `${lineLabel(row)}: ${birthdate.error}` };
-    if (!isPersonStatus(answer.status)) return { error: `${lineLabel(row)}: jāizvēlas statuss.` };
-    resolved.push({
-      row,
-      person: { kind: "new", name, birthdate: birthdate.value, status: answer.status, approximateDate: answer.approximateDate },
-      change: rosterChange(row.line, null),
-    });
+    const person = checkNewPlayer(answer);
+    if ("error" in person) problems.push(`${lineLabel(row)}: ${person.error}`);
+    else resolved.push({ row, person: person.ok, change: rosterChange(row.line, null) });
   }
-  return { ok: resolved };
+  return problems.length > 0 ? { error: problems.join("\n") } : { ok: resolved };
 }
 
 /** "aktīvs / bijušais / nav no kluba" for the new-player status choice, in this order. */

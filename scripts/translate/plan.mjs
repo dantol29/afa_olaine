@@ -216,9 +216,11 @@ export function planTranslation(database, answersFile, { now, audit = {} }) {
     if (photoId === null && !problems.some((problem) => problem.startsWith(`${where} cover`))) problems.push(`${where}: no cover photo.`);
     table("articles").push({
       id: article.id, slug: article.slug, title: article.title, excerpt: article.excerpt, date: article.date, category: article.category,
-      team_id: article.team_id === null ? null : teamPairs.get(article.team_id), photo_id: photoId,
+      photo_id: photoId,
       author_staff_id: article.author_coach_id === null ? null : staffPairs.get(article.author_coach_id), body: article.body, created_at: article.created_at,
     });
+    // The old schema had one team per article.
+    if (article.team_id !== null) table("article_teams").push({ article_id: article.id, team_id: teamPairs.get(article.team_id) });
     gallery("article_photos", "article_id", article.id, lines(article.highlights).map((src, index) => ({ photoId: photo(src, `${where} gallery ${index + 1}`) })), article.created_at);
   }
 

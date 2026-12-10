@@ -4,7 +4,6 @@ import { asc, eq } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { homePhotos, photos, siteSettings } from "@/db/schema";
-import { normalizePublicContactEmail } from "@/lib/public-contact-email";
 
 export type SiteSettings = {
   legalName: string;
@@ -53,7 +52,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
       .select()
       .from(siteSettings)
       .where(eq(siteSettings.id, SETTINGS_ID));
-    return row ? { ...row, email: normalizePublicContactEmail(row.email) } : DEFAULT_SITE_SETTINGS;
+    return row ?? DEFAULT_SITE_SETTINGS;
   } catch {
     return DEFAULT_SITE_SETTINGS;
   }

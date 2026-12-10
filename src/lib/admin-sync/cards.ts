@@ -6,9 +6,17 @@
 // the same unknown opponent or the same game). Open proposals with the same kind and key are one card; the answer goes
 // to the lowest id, the others close with the next whole read. Disagreeing values of one field (`sources_disagree`) are
 // one card as well, whose members are the choices.
-import type { AnswerDraft } from "@/lib/admin-sync/drafts";
+import { type AnswerDraft, DEFAULT_NEW_PERSON_STATUS, OWN_ROSTER_NEW_STATUS } from "@/lib/admin-sync/drafts";
+import type { PersonStatus } from "@/lib/club-labels";
+import { formatIsoBirthdate } from "@/lib/birthdate";
+import { formatFullDate } from "@/lib/date-display";
+import { EVENT_KIND_LABELS } from "@/lib/protocol-form";
+import { GAME_FIELD_LABELS } from "@/lib/sync/field-labels";
 import type { ProposalView } from "@/lib/sync/proposals/answer";
-import type { ProposalKind } from "@/lib/sync/types";
+import type { GameField, ProposalKind } from "@/lib/sync/types";
+
+/** The start of a question key about a row of an entry's roster (sync/keys.ts whoEntryKey, which only the server has). */
+const WHO_ENTRY_PREFIX = "who:entry:";
 
 /** Kinds shown on «Pārbaude» (questions about who or what something is) and on «Ieteikumi» (changes to apply). */
 export const QUESTION_KINDS: readonly ProposalKind[] = [
@@ -57,7 +65,7 @@ export type CardInput =
   | { type: "plain" }
   | { type: "rejectOnly" }
   /** `player` / `newPlayer`, or `staff` / `newStaff` when `staff`. */
-  | { type: "person"; staff: boolean; name: string; birthdate: string | null; candidates: PersonOption[] }
+  | { type: "person"; staff: boolean; name: string; birthdate: string | null; candidates: PersonOption[]; newStatus: PersonStatus }
   /** `side`; `home` / `away` hold our players of that side, null when the side is not ours. */
   | { type: "side"; home: Option[] | null; away: Option[] | null }
   /** `opponent` / `newOpponent` / `entry` (one of the championship's entries: "it is ours"). */
@@ -84,12 +92,24 @@ export type CardInput =
   /** One of several connections' values: applies that member's proposal. */
   | { type: "pick"; members: PickMember[] };
 
+/** Whom or what a card asks about, as the source gives it. */
+export type CardSubject = { name: string | null; facts: string[] };
+
+/** What a subject needs from the database: names behind ids. */
+export type SubjectLookups = {
+  playerNames?: Readonly<Record<number, string>>;
+  /** Player names of entry roster rows, by row id. */
+  rosterRowNames?: Readonly<Record<number, string>>;
+};
+
 export type ProposalCard = {
   /** Kind and key: stable between renders and the same for duplicates. */
   key: string;
   kind: ProposalKind;
   title: string;
-  message: string;
+  /** The question's own text; null when it only repeats the title. */
+  message: string | null;
+  subject: CardSubject | null;
   /** The proposal the answer goes to (the lowest id among the duplicates). */
   proposalId: number;
   version: string;
@@ -101,12 +121,17 @@ export type ProposalCard = {
   was: string | null;
   becomes: string | null;
   input: CardInput;
+  /**
+   * For a question a new game waits for: the games that will not be created when it is rejected, for the «Noraidīt»
+   * window. Null — the question stops no game; `games` null — the stored question does not say which.
+   */
+  notCreated: { games: string[] | null } | null;
   /** The same question of other (enabled) connections, each with the version the admin sees: one rejection rejects them all. */
   duplicates: { proposalId: number; version: string }[];
 };
 
 /** Everything the loader read besides the proposals themselves. */
-export type CardLookups = {
+export type CardLookups = SubjectLookups & {
   connectionNames: Readonly<Record<number, string>>;
   connectionInfo: Readonly<Record<number, { sportId: number; championshipId: number; enabled?: boolean }>>;
   gameLabels: Readonly<Record<number, string>>;
@@ -193,7 +218,91 @@ function personInput(view: ProposalView, lookups: CardLookups): CardInput {
   const rowName = asText(content.name) || asText(asRecord(deferred.row).name);
   // The question carries the date for roster rows (`birthDate`); protocol rows have none.
   const birthdate = typeof content.birthDate === "string" ? content.birthDate : null;
-  return { type: "person", staff, name: rowName, birthdate, candidates };
+  // Only the question of our entry's roster (`who:entry:…`) is surely about our own player; a protocol's is not.
+  const newStatus = !staff && view.subjectKey.startsWith(WHO_ENTRY_PREFIX) ? OWN_ROSTER_NEW_STATUS : DEFAULT_NEW_PERSON_STATUS;
+  return { type: "person", staff, name: rowName, birthdate, candidates, newStatus };
+}
+
+const SIDE_TEXTS: Readonly<Record<string, string>> = { home: "mājinieku pusē", away: "viesu pusē" };
+
+function minuteText(content: Record<string, unknown>): string | null {
+  const minute = asNumber(content.minute);
+  if (minute === null) return null;
+  const added = asNumber(content.addedMinutes);
+  return `${minute}${added ? `+${added}` : ""}. minūtē`;
+}
+
+/** The facts of a person's row: a roster row has the date and the position, a protocol row what happened. */
+function personFacts(after: Record<string, unknown>): string[] {
+  const content = asRecord(after.content);
+  const row = asRecord(asRecord(after.deferred).row);
+  const side = SIDE_TEXTS[asText(content.side)];
+  const facts: (string | null | undefined)[] = [];
+  switch (content.rowKind) {
+    case "event":
+      facts.push(`protokola notikums: ${EVENT_KIND_LABELS[asText(content.kind)] ?? asText(content.kind)}`, minuteText(content), side,
+        content.role === "second" ? "otrs dalībnieks (piespēle / nomainītais)" : null);
+      break;
+    case "lineup": {
+      const number = asNumber(row.number) ?? asNumber(content.number);
+      facts.push("protokola sastāvs", side, number === null ? null : `numurs ${number}`,
+        row.isGoalkeeper === true ? "vārtsargs" : null, row.isCaptain === true ? "kapteinis" : null);
+      break;
+    }
+    case "staff":
+      facts.push(`komandas vadība: ${asText(row.roleText) || "loma avotā nav norādīta"}`, side);
+      break;
+    default: {
+      const birthdate = asText(content.birthDate);
+      return [
+        birthdate ? `dzimšanas datums: ${formatIsoBirthdate(birthdate)}` : "dzimšanas datuma avotā nav",
+        asText(content.position) ? `pozīcija: ${asText(content.position)}` : "pozīcijas avotā nav",
+      ];
+    }
+  }
+  return [...facts.filter((fact): fact is string => Boolean(fact)), "dzimšanas datuma protokolā nav"];
+}
+
+/**
+ * Whom or what the proposal is about, where the title, the game and "was → becomes" do not already say it: the person,
+ * the changed field, the opponent of a logo.
+ */
+export function subjectOf(view: ProposalView, lookups: SubjectLookups): CardSubject | null {
+  switch (view.kind) {
+    case "unknown_person": case "side_unknown": {
+      const after = asRecord(view.after);
+      const name = asText(asRecord(after.content).name) || asText(asRecord(asRecord(after.deferred).row).name);
+      return { name: name || null, facts: personFacts(after) };
+    }
+    case "roster_missing": {
+      const playerId = asNumber(asRecord(view.before).playerId);
+      if (playerId === null) return null;
+      return { name: lookups.playerNames?.[playerId] ?? `spēlētājs ${playerId}`, facts: [] };
+    }
+    case "manual_differs": case "late_change": case "sources_disagree": {
+      const field = fieldOf(view.subjectKey);
+      if (field === null) return null;
+      const rosterRowId = /^entryroster:(\d+)\|/.exec(view.subjectKey)?.[1];
+      if (rosterRowId !== undefined) {
+        const label = field === "number" ? "numurs" : "pozīcija";
+        return { name: lookups.rosterRowNames?.[Number(rosterRowId)] ?? null, facts: [`pieteikuma saraksts: ${label}`] };
+      }
+      const label = GAME_FIELD_LABELS[field as GameField];
+      return label ? { name: null, facts: [`lauks: ${label}`] } : null;
+    }
+    case "logo_manual": {
+      const name = /^opponent:[^|]*\|[^|]*\|(.*)$/.exec(view.subjectKey)?.[1];
+      return name ? { name, facts: ["pretinieks"] } : null;
+    }
+    default: return null;
+  }
+}
+
+/** The stored message where it says more than the title does. */
+const KINDS_WITH_A_NOTE: ReadonlySet<ProposalKind> = new Set(["late_change", "same_time", "reread"]);
+
+export function noteOf(kind: ProposalKind, message: string): string | null {
+  return KINDS_WITH_A_NOTE.has(kind) ? message : null;
 }
 
 function sideRefEntryId(value: unknown): number | null {
@@ -253,6 +362,32 @@ function inputOf(view: ProposalView, lookups: CardLookups, members: ProposalView
   }
 }
 
+/** Questions about a name: the games waiting for the answer are recorded with them (plan.ts). */
+const NAME_KINDS: ReadonlySet<ProposalKind> = new Set(["unknown_opponent", "looks_like_us", "id_conflict", "unknown_venue"]);
+/** Questions about one new game itself: what the sources say about it is the question. */
+const NEW_GAME_KINDS: ReadonlySet<ProposalKind> = new Set(["same_game", "no_time", "no_venue", "new_game_variant", "same_time"]);
+
+const gameText = (game: Record<string, unknown>) =>
+  `${formatFullDate(asText(game.date))} ${asText(game.time) || "--:--"}, ${asText(game.home)} – ${asText(game.away)}`;
+const gameOrder = (game: Record<string, unknown>) => `${asText(game.date)} ${asText(game.time)} ${asText(game.home)}`;
+
+function notCreatedOf(members: readonly ProposalView[]): ProposalCard["notCreated"] {
+  const { kind } = members[0];
+  if (NEW_GAME_KINDS.has(kind)) return { games: [...new Set(members.flatMap(observationsOf).map(gameText))] };
+  if (!NAME_KINDS.has(kind)) return null;
+  const recorded = members.map((member) => asRecord(member.before).games);
+  if (!recorded.every(Array.isArray)) return { games: null };
+  const waiting = recorded.flat().filter(isRecord).sort((a, b) => gameOrder(a).localeCompare(gameOrder(b)));
+  return { games: [...new Set(waiting.map(gameText))] };
+}
+
+/** What a closed proposal was about, where `subjectOf` says nothing: the name asked about, or the new game. */
+export function aboutText(view: ProposalView): string | null {
+  if (NAME_KINDS.has(view.kind)) return asText(asRecord(view.after).name) || null;
+  if (NEW_GAME_KINDS.has(view.kind)) return [...new Set(observationsOf(view).map(gameText))].join(" | ") || null;
+  return null;
+}
+
 /** "was" and "becomes" of a card: the changed value, the observation of a new game, or the name asked about. */
 function textsOf(view: ProposalView, lookups: CardLookups, members: ProposalView[]): { was: string | null; becomes: string | null } {
   const field = fieldOf(view.subjectKey);
@@ -274,27 +409,39 @@ function textsOf(view: ProposalView, lookups: CardLookups, members: ProposalView
 }
 
 /**
- * Cards of the open proposals of the given kinds, oldest first. Same kind and key: one card (the lowest id answers);
- * a disagreement's members are its choices.
+ * The open proposals the screen shows, one group per card. The only rule of what counts as a card, so the numbers in
+ * the menu, on the tabs and on the home never differ from the cards listed.
  */
-export function buildCards(views: readonly ProposalView[], kinds: readonly ProposalKind[], lookups: CardLookups): ProposalCard[] {
+export function groupProposals(
+  views: readonly ProposalView[], kinds: readonly ProposalKind[], connectionInfo: Readonly<Record<number, { enabled?: boolean }>>,
+): Map<string, ProposalView[]> {
   const wanted = new Set(kinds);
   const groups = new Map<string, ProposalView[]>();
   for (const view of [...views].sort((a, b) => a.id - b.id)) {
     if (view.status !== "open" || !wanted.has(view.kind)) continue;
     // A turned-off connection no longer speaks: its proposals are not shown, so a card is always answered through an
     // enabled connection (the answer to a disabled one is refused).
-    if (lookups.connectionInfo[view.sourceId]?.enabled === false) continue;
+    if (connectionInfo[view.sourceId]?.enabled === false) continue;
     const key = `${view.kind}|${view.subjectKey}`;
     groups.set(key, [...(groups.get(key) ?? []), view]);
   }
+  return groups;
+}
+
+/**
+ * Cards of the open proposals of the given kinds, oldest first. Same kind and key: one card (the lowest id answers);
+ * a disagreement's members are its choices.
+ */
+export function buildCards(views: readonly ProposalView[], kinds: readonly ProposalKind[], lookups: CardLookups): ProposalCard[] {
+  const groups = groupProposals(views, kinds, lookups.connectionInfo);
   return [...groups.entries()].map(([key, members]): ProposalCard => {
     const view = members[0];
     const names = members.map((member) => lookups.connectionNames[member.sourceId] ?? `avots ${member.sourceId}`);
     return {
-      key, kind: view.kind, title: KIND_TITLES[view.kind], message: view.message, proposalId: view.id, version: view.version,
+      key, kind: view.kind, title: KIND_TITLES[view.kind], message: noteOf(view.kind, view.message), subject: subjectOf(view, lookups), proposalId: view.id, version: view.version,
       connections: [...new Set(names)], gameId: view.gameId, gameLabel: view.gameId === null ? null : lookups.gameLabels[view.gameId] ?? null,
       ...textsOf(view, lookups, members), input: inputOf(view, lookups, members), duplicates: members.slice(1).map((member) => ({ proposalId: member.id, version: member.version })),
+      notCreated: notCreatedOf(members),
     };
   });
 }

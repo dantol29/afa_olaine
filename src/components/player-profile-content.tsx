@@ -6,6 +6,7 @@ import { formatFullDate } from "@/lib/date-display";
 import type { PlayerProfile, StaffProfile } from "@/lib/public-profile-data";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { FORMER_PLAYER_NOTE } from "@/lib/rules/player-display";
+import { formerStaffNote } from "@/lib/rules/staff-role";
 
 type ProfileStat = { value: string | number; label: string; wide?: boolean };
 type PersonProfile = { name: string; number: number | null; subtitle: string | null; note?: string; photoUrl: string | null; stats: ProfileStat[]; descriptionHtml?: string | null };
@@ -53,6 +54,7 @@ export function StaffProfileContent({ person }: { person: StaffProfile }) {
         name: person.name,
         number: null,
         subtitle: person.mainRole,
+        note: person.isFormer ? formerStaffNote(person.positions.map((position) => position.role)) : undefined,
         photoUrl: person.photoUrl,
         descriptionHtml: person.description,
         stats: person.positions.map((position) => ({ value: position.team, label: position.role, wide: true })),

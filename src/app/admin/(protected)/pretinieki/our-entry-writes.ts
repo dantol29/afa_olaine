@@ -3,7 +3,7 @@ import "server-only";
 import { formatFullDate } from "@/lib/date-display";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 
-import { championships, entries, entryAliases, games, opponentAliases, opponents, seasons, sources, syncProposals } from "@/db/schema";
+import { championships, entries, entryAliases, games, opponentAliases, opponents, seasons, sources, syncProposals, teams } from "@/db/schema";
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
 import { parseOurEntryInput, type OurEntryTarget } from "@/lib/admin-input/our-entry";
 import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
@@ -20,10 +20,13 @@ import { isEmptyProtocol } from "@/lib/sync/solve/protocol";
 import type { AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
+import { writeTeamLinks } from "../cempionati/entry-writes";
+
 // "Tā ir mūsu komanda" (Pretinieki → card): an opponent that is really one of our entries (the sync once took a row of
 // our own team for an opponent). The admin picks a championship of the opponent's sport and in it an existing entry or
 // a new one; the plan shows what changes, the save does it in one write with the "was" check (the plan is built again
 // inside the transaction and must have the version the admin saw):
+// - a new entry is linked to the club teams the admin ticked (without one its games are in no team's filter);
 // - the entry gets the opponent's name, its name variants and its source numbers as variants (entry_aliases); a name
 //   or number another entry of the championship has refuses the whole plan (a number is unique within a championship,
 //   entry-alias-owners.ts);
@@ -67,6 +70,8 @@ export type OurEntryPlan = {
   opponent: { id: number; name: string };
   championship: { id: number; name: string };
   entry: { id: number | null; name: string };
+  /** The club teams a new entry is given; none for an existing one, which keeps its own. */
+  teams: string[];
   games: OurEntryGame[];
   /** Games of the opponent outside this championship: not changed. */
   otherGames: number;
@@ -89,6 +94,7 @@ type OurEntryRows = {
   opponentAliasRows: (typeof opponentAliases.$inferSelect)[];
   championship: { id: number; name: string };
   entry: { id: number | null; name: string };
+  teams: { id: number; name: string }[];
   moved: MovedGame[];
   otherGameIds: number[];
   aliases: EntryAlias[];
@@ -216,6 +222,9 @@ async function readRows(executor: Executor, opponentId: number, target: OurEntry
   if (!opponent) throw new AdminInputError("Pretinieks nav atrasts.");
   const championship = await readChampionship(executor, target.championshipId, opponent.sportId);
   const entry = await readTargetEntry(executor, target);
+  const newTeams = target.teamIds.length === 0 ? [] : await executor.select({ id: teams.id, name: teams.name }).from(teams)
+    .where(inArray(teams.id, target.teamIds)).orderBy(asc(teams.id));
+  if (newTeams.length !== target.teamIds.length) throw new AdminInputError("Komanda nav atrasta.");
   const opponentAliasRows = await executor.select().from(opponentAliases).where(eq(opponentAliases.ownerId, opponentId)).orderBy(asc(opponentAliases.id));
 
   const gameRows = await executor.select().from(games)
@@ -253,20 +262,20 @@ async function readRows(executor: Executor, opponentId: number, target: OurEntry
   const names = [opponent.name, ...opponentAliasRows.filter((row) => row.kind === "name").map((row) => row.value)];
   const proposalIds = await proposalsToClose(executor, championship.id, opponentId, names, otherGameIds.length === 0);
   const warnings = await duplicateWarnings(executor, entry, moved);
-  return { opponent, opponentAliasRows, championship, entry, moved, aliases, proposalIds, otherGameIds, warnings };
+  return { opponent, opponentAliasRows, championship, entry, teams: newTeams, moved, aliases, proposalIds, otherGameIds, warnings };
 }
 
 function planOf(rows: OurEntryRows): OurEntryPlan {
   const { opponent, championship, entry } = rows;
   const shown = {
-    opponent: { id: opponent.id, name: opponent.name }, championship, entry,
+    opponent: { id: opponent.id, name: opponent.name }, championship, entry, teams: rows.teams.map((team) => team.name),
     games: rows.moved.map(({ id, date, startTime, home, away, side, protocol }) => ({ id, date, startTime, home, away, side, protocol })),
     otherGames: rows.otherGameIds.length, aliases: rows.aliases, opponentRemoved: rows.otherGameIds.length === 0, proposals: rows.proposalIds.length,
     warnings: rows.warnings,
   };
   // Everything the write relies on: each game's last journal row catches an edit of the game or its protocol meanwhile.
   const version = versionOf([
-    shown, rows.opponentAliasRows.map((row) => [row.id, row.kind, row.sourceType, row.value]),
+    shown, rows.teams.map((team) => team.id), rows.opponentAliasRows.map((row) => [row.id, row.kind, row.sourceType, row.value]),
     rows.moved.map((game) => [game.id, game.lastAuditId, game.rereadSourceId, game.row.homeEntryId, game.row.awayEntryId]),
     rows.otherGameIds, rows.proposalIds,
   ]);
@@ -286,6 +295,7 @@ export async function planOurEntry(opponentId: number, target: OurEntryTarget, e
 async function writeRows(writer: AuditWriter, rows: OurEntryRows, championshipId: number, now: number): Promise<{ entryId: number; rereads: number }> {
   const mark = mergeMarkOf(rows.opponent.id);
   const entryId = rows.entry.id ?? (await writer.insert(entries, { championshipId, name: rows.entry.name, createdAt: now })).id;
+  if (rows.entry.id === null) await writeTeamLinks(writer, entryId, rows.teams.map((team) => team.id));
   for (const game of rows.moved) {
     await writer.update(games, { id: game.id }, game.side === "home"
       ? { homeOpponentId: null, homeEntryId: entryId }

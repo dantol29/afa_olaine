@@ -53,6 +53,33 @@ describe("venue card", () => {
   });
 });
 
+describe("a rename keeps the old name", () => {
+  const variants = async (ownerId: number) => (await db.select().from(schema.venueAliases).where(eq(schema.venueAliases.ownerId, ownerId)))
+    .map((row) => [row.kind, row.sourceType, row.value]);
+  const rename = async (id: number, name: string) => {
+    const result = await saveVenue(id, formData({ name, address: "" }), afterCommit);
+    assert.ok("ok" in result, JSON.stringify(result));
+  };
+
+  test("as a name variant, in the journal as the admin's; the old name stays taken", async () => {
+    const id = await newVenue("Vecais laukums");
+    const mark = await journalMark();
+    await rename(id, "Jaunais laukums");
+    assert.deepEqual(await variants(id), [["name", null, "Vecais laukums"]]);
+    assert.deepEqual(journalSummary(await journalSince(mark)), ["venues update", "venue_aliases create"]);
+    assert.ok("error" in await saveVenue(null, formData({ name: "vecais laukums", address: "" }), afterCommit));
+  });
+
+  test("another spelling of the same name adds nothing; renaming back leaves no variant equal to the name", async () => {
+    const id = await newVenue("Pirmais nosaukums");
+    await rename(id, "pirmais nosaukums.");
+    assert.deepEqual(await variants(id), []);
+    await rename(id, "Otrais nosaukums");
+    await rename(id, "Pirmais nosaukums");
+    assert.deepEqual(await variants(id), [["name", null, "Otrais nosaukums"]]);
+  });
+});
+
 describe("Apvienot ar…", () => {
   test("moves games, events and variants, adds the merged name as a variant, then deletes the merged venue", async () => {
     const duplicate = await newVenue("Olaines stadions (rezerves ieraksts)");

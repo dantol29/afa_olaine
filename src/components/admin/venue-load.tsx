@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpTip } from "@/components/admin/help-tip";
 import { bookingsAtVenue, clashLevel, wallClockMinutes, worstLevel, type ClashLevel, type PlannedBooking, type VenueBooking, type VenueClash } from "@/lib/venue-clash";
 
 import { useVenueBookings } from "./use-venue-bookings";
@@ -52,7 +53,7 @@ export function VenueLoad({ planned, excludeKey }: { planned: PlannedBooking; ex
 
   return (
     <section aria-label="Vietas noslodze" className="mt-3 rounded-lg border border-slate-200 p-3 text-sm">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Vietas noslodze</h3>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Vietas noslodze <HelpTip topic="game.venueLoad" label="Vietas noslodze" /></h3>
       {worst ? (
         <p className={`mt-1 font-semibold ${SUMMARY[worst].style}`}>{SUMMARY[worst].text}</p>
       ) : (

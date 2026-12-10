@@ -3,16 +3,17 @@ import "server-only";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { championships, entries, gameEvents, games, players, seasons, sports, staff, staffPositions, staffRoles, teamRosters, teams } from "@/db/schema";
+import { auditLog, championships, entries, gameEvents, games, players, seasons, sports, staff, staffPositions, staffRoles, teamRosters, teams } from "@/db/schema";
 import { loadPhotoUrls } from "@/lib/public-team-data";
 import { profileDetails } from "@/lib/rules/player-display";
 import { PLAYER_GOAL_KINDS, playerGoals } from "@/lib/rules/player-stats";
 import { currentSeasonIds } from "@/lib/rules/season";
 import { mainRole, sortPositions } from "@/lib/rules/staff-role";
+import { MERGE_INTO_KEY } from "@/lib/write/merge-mark";
 import { richTextHasContent } from "@/lib/rich-text";
 
 // Profiles exist only for people shown on the site: a hidden person's address answers "not found". A visible former
-// player keeps the profile, with a mark.
+// player or staff member keeps the profile, with a mark.
 
 /** Label of a staff position without a team: the whole club. */
 export const CLUB_POSITION_LABEL = "Klubs";
@@ -36,6 +37,7 @@ export type StaffProfile = {
   description: string | null;
   mainRole: string | null;
   positions: { team: string; role: string }[];
+  isFormer: boolean;
 };
 
 /** Goals from the event feed; a game's championship (friendly or not) is the one of its entries. */
@@ -66,6 +68,24 @@ function selectProfileRosters(where: SQL) {
     .innerJoin(seasons, eq(seasons.id, teamRosters.seasonId))
     .innerJoin(sports, eq(sports.id, teams.sportId))
     .where(where);
+}
+
+/** Where the address of a merged-away player leads: the player who stayed, following later merges; null when that
+ *  one is hidden or the id was never merged. The journal's row of the deletion names the player who stayed. */
+export async function loadMergedPlayerId(id: number): Promise<number | null> {
+  const seen = new Set<number>();
+  let current = id;
+  while (!seen.has(current)) {
+    seen.add(current);
+    const [row] = await db.select({ into: sql<number | null>`json_extract(${auditLog.afterJson}, ${`$.${MERGE_INTO_KEY}`})` })
+      .from(auditLog)
+      .where(and(eq(auditLog.tableName, "players"), eq(auditLog.recordKey, String(current)), eq(auditLog.action, "delete")));
+    if (!row || row.into === null) break;
+    current = row.into;
+  }
+  if (current === id) return null;
+  const [survivor] = await db.select({ id: players.id }).from(players).where(and(eq(players.id, current), eq(players.isVisible, true)));
+  return survivor?.id ?? null;
 }
 
 export async function loadPlayerProfile(id: number): Promise<PlayerProfile | null> {
@@ -131,6 +151,7 @@ export async function loadStaffProfile(id: number): Promise<StaffProfile | null>
     description: person.description && richTextHasContent(person.description) ? person.description : null,
     mainRole: mainRole(positions)?.name ?? null,
     positions: sortPositions(positions).map((position) => ({ team: teamLabel(position), role: position.role.name })),
+    isFormer: person.status === "former",
   };
 }
 

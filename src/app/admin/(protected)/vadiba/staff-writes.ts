@@ -3,13 +3,16 @@ import "server-only";
 import { and, eq, isNull, ne } from "drizzle-orm";
 
 import { players, staff, staffAliases, staffPositions, staffRoles, teams } from "@/db/schema";
-import { insertPersonAlias, requireUnreferenced } from "@/lib/admin-club-write";
+import { type BatchSaveResult, saveBatch } from "@/lib/admin-batch";
+import { insertPersonAlias } from "@/lib/admin-club-write";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
+import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
+import { parseOptionalInteger } from "@/lib/admin-input/sports";
 import { parsePositionInput, parseRoleInput, parseStaffInput } from "@/lib/admin-input/staff";
-import { compareRoles } from "@/lib/rules/staff-role";
+import { versionOf } from "@/lib/preview/version";
 import type { AuditWriter } from "@/lib/write/audit-write";
 
 // Saves of the Vadība screen, kept apart from the Server Actions so tests can run them: a person's card, their
@@ -20,6 +23,14 @@ import type { AuditWriter } from "@/lib/write/audit-write";
 type AfterCommit = () => void | Promise<void>;
 
 const UPLOAD_FOLDER = "coaches";
+
+/** The person's positions in one team, or in the whole club (teamId null). */
+function positionsInScope(writer: AuditWriter, staffId: number, teamId: number | null) {
+  return writer.tx.select({ id: staffPositions.id, roleId: staffPositions.roleId }).from(staffPositions).where(and(
+    eq(staffPositions.staffId, staffId),
+    teamId === null ? isNull(staffPositions.teamId) : eq(staffPositions.teamId, teamId),
+  ));
+}
 
 async function requireStaff(writer: AuditWriter, staffId: number) {
   const [person] = await writer.tx.select().from(staff).where(eq(staff.id, staffId));
@@ -70,41 +81,74 @@ export async function deleteStaff(staffId: number, afterCommit: AfterCommit): Pr
   return saveAsAdmin([], afterCommit, async (writer) => {
     const [existing] = await writer.tx.select({ id: staff.id }).from(staff).where(eq(staff.id, staffId));
     if (!existing) return null;
-    await requireUnreferenced(writer, staff, staffId, "Cilvēku", "Cilvēku ar vēsturi atzīmējiet kā bijušo vai paslēpiet.");
+    await requireDeletable(writer, "staff", staffId);
     await writer.remove(staff, { id: staffId });
     return null;
   });
 }
 
-/** Adds a position: a role in a team or, without a team, in the whole club. The same one twice is refused. */
-export async function addPosition(staffId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
-  const parsed = parsePositionInput(formData);
-  if (parsed.error !== undefined) return { error: parsed.error };
+const SAME_POSITION_MESSAGE = "Šāds amats šim cilvēkam jau ir.";
+const TEAM_TAKEN_MESSAGE = "Šim cilvēkam šajā komandā jau ir loma: vienā komandā ir viena loma. Mainiet to tabulas rindā.";
 
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    await requireStaff(writer, staffId);
-    const [role] = await writer.tx.select({ id: staffRoles.id }).from(staffRoles).where(eq(staffRoles.id, parsed.roleId));
-    if (!role) throw new AdminInputError("Izvēlētā loma vairs nav atrodama.");
-    if (parsed.teamId !== null) {
-      const [team] = await writer.tx.select({ id: teams.id }).from(teams).where(eq(teams.id, parsed.teamId));
-      if (!team) throw new AdminInputError("Izvēlētā komanda vairs nav atrodama.");
-    }
-    const [same] = await writer.tx.select({ id: staffPositions.id }).from(staffPositions).where(and(
-      eq(staffPositions.staffId, staffId),
-      eq(staffPositions.roleId, parsed.roleId),
-      parsed.teamId === null ? isNull(staffPositions.teamId) : eq(staffPositions.teamId, parsed.teamId),
-    ));
-    if (same) throw new AdminInputError("Šāds amats šim cilvēkam jau ir.");
-    const { id } = await writer.insert(staffPositions, { staffId, ...parsed, createdAt: Date.now() });
-    return { id };
-  });
+async function requireRole(writer: AuditWriter, roleId: number) {
+  const [role] = await writer.tx.select({ id: staffRoles.id }).from(staffRoles).where(eq(staffRoles.id, roleId));
+  if (!role) throw new AdminInputError("Izvēlētā loma vairs nav atrodama.");
 }
 
-export async function deletePosition(positionId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    const [existing] = await writer.tx.select({ id: staffPositions.id }).from(staffPositions).where(eq(staffPositions.id, positionId));
-    if (existing) await writer.remove(staffPositions, { id: positionId });
-    return null;
+function readPosition(formData: FormData) {
+  const parsed = parsePositionInput(formData);
+  if (parsed.error !== undefined) throw new AdminInputError(parsed.error);
+  return parsed;
+}
+
+/**
+ * A position: a role in a team or, without a team, in the whole club. A person holds one role in a team (the role
+ * is changed in its row); posts of the whole club may be several, each once.
+ */
+async function insertPosition(writer: AuditWriter, staffId: number, formData: FormData): Promise<number> {
+  const parsed = readPosition(formData);
+  await requireRole(writer, parsed.roleId);
+  if (parsed.teamId !== null) {
+    const [team] = await writer.tx.select({ id: teams.id }).from(teams).where(eq(teams.id, parsed.teamId));
+    if (!team) throw new AdminInputError("Izvēlētā komanda vairs nav atrodama.");
+  }
+  const inScope = await positionsInScope(writer, staffId, parsed.teamId);
+  if (inScope.some((position) => position.roleId === parsed.roleId)) throw new AdminInputError(SAME_POSITION_MESSAGE);
+  if (parsed.teamId !== null && inScope.length > 0) throw new AdminInputError(TEAM_TAKEN_MESSAGE);
+  return (await writer.insert(staffPositions, { staffId, roleId: parsed.roleId, teamId: parsed.teamId, createdAt: Date.now() })).id;
+}
+
+/** Another role for an existing position; the team stays. */
+async function changePositionRole(writer: AuditWriter, positionId: number, formData: FormData) {
+  const { roleId } = readPosition(formData);
+  const [position] = await writer.tx.select().from(staffPositions).where(eq(staffPositions.id, positionId));
+  if (!position) throw new AdminInputError("Amats nav atrasts.");
+  await requireRole(writer, roleId);
+  const inScope = await positionsInScope(writer, position.staffId, position.teamId);
+  if (inScope.some((other) => other.id !== positionId && other.roleId === roleId)) throw new AdminInputError(SAME_POSITION_MESSAGE);
+  await writer.update(staffPositions, { id: positionId }, { roleId });
+}
+
+/** What the Amati tab shows of a position and may change. */
+export const positionVersion = (row: { roleId: number; teamId: number | null }) => versionOf([row.roleId, row.teamId]);
+
+/** "Saglabāt izmaiņas" of a person's Amati tab (row kind "p"). */
+export function savePositionChanges(staffId: number, formData: FormData, afterCommit: AfterCommit): Promise<BatchSaveResult> {
+  return saveBatch(formData, ["p"], afterCommit, async (writer) => {
+    await requireStaff(writer, staffId);
+    return {
+      rows: {
+        p: {
+          readVersion: async (id) => {
+            const [row] = await writer.tx.select().from(staffPositions).where(and(eq(staffPositions.id, id), eq(staffPositions.staffId, staffId)));
+            return row ? positionVersion(row) : null;
+          },
+          remove: (id) => writer.remove(staffPositions, { id }),
+          update: (id, data) => changePositionRole(writer, id, data),
+          add: (data) => insertPosition(writer, staffId, data),
+        },
+      },
+    };
   });
 }
 
@@ -128,46 +172,49 @@ export async function deleteAlias(aliasId: number, afterCommit: AfterCommit): Pr
   });
 }
 
+const SAME_NAME_MESSAGE = "Loma ar šādu nosaukumu jau ir. Ja divas lomas mainās nosaukumiem, saglabājiet to divās reizēs.";
+
 /** Creates a role (roleId null) or saves its name and order. Role names are unique. */
-export async function saveRole(roleId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+async function writeRole(writer: AuditWriter, roleId: number | null, formData: FormData): Promise<number> {
   const parsed = parseRoleInput(formData);
-  if (parsed.error !== undefined) return { error: parsed.error };
-
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    const [sameName] = await writer.tx.select({ id: staffRoles.id }).from(staffRoles).where(eq(staffRoles.name, parsed.name));
-    if (sameName && sameName.id !== roleId) throw new AdminInputError("Loma ar šādu nosaukumu jau ir.");
-    if (roleId === null) return { id: (await writer.insert(staffRoles, { ...parsed, createdAt: Date.now() })).id };
-    const [existing] = await writer.tx.select({ id: staffRoles.id }).from(staffRoles).where(eq(staffRoles.id, roleId));
-    if (!existing) throw new AdminInputError("Loma nav atrasta.");
-    return { id: (await writer.update(staffRoles, { id: roleId }, parsed)).id };
-  });
+  if (parsed.error !== undefined) throw new AdminInputError(parsed.error);
+  const [sameName] = await writer.tx.select({ id: staffRoles.id }).from(staffRoles).where(eq(staffRoles.name, parsed.name));
+  if (sameName && sameName.id !== roleId) throw new AdminInputError(SAME_NAME_MESSAGE);
+  if (roleId === null) return (await writer.insert(staffRoles, { name: parsed.name, sortOrder: parsed.sortOrder, createdAt: Date.now() })).id;
+  return (await writer.update(staffRoles, { id: roleId }, { name: parsed.name, sortOrder: parsed.sortOrder })).id;
 }
 
-/** Deletes a role no position uses. Already gone: nothing. */
-export async function deleteRole(roleId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    const [existing] = await writer.tx.select({ id: staffRoles.id }).from(staffRoles).where(eq(staffRoles.id, roleId));
-    if (!existing) return null;
-    await requireUnreferenced(writer, staffRoles, roleId, "Lomu", "Vispirms noņemiet amatus ar šo lomu.");
-    await writer.remove(staffRoles, { id: roleId });
-    return null;
-  });
-}
+/** What the Lomas tab shows of a role and may change. */
+export const roleVersion = (row: { name: string; sortOrder: number | null }) => versionOf([row.name, row.sortOrder]);
 
 /**
- * Moves a role one place up or down in the display order. The order shown is the rule's order (roles without a
- * number last, by name), so after a move every role gets its place number 1, 2, 3…; only changed numbers are written.
+ * "Saglabāt izmaiņas" of Vadība → Lomas (row kind "r"). A role that only moved arrives with its number alone; the
+ * arrows number the roles 1, 2, 3… in the shown order. A role used by positions is not deleted.
  */
-export async function moveRole(roleId: number, direction: "up" | "down", afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    const roles = (await writer.tx.select().from(staffRoles)).sort(compareRoles);
-    const index = roles.findIndex((role) => role.id === roleId);
-    const target = index + (direction === "up" ? -1 : 1);
-    if (index < 0 || target < 0 || target >= roles.length) return null;
-    [roles[index], roles[target]] = [roles[target], roles[index]];
-    for (const [position, role] of roles.entries()) {
-      if (role.sortOrder !== position + 1) await writer.update(staffRoles, { id: role.id }, { sortOrder: position + 1 });
-    }
-    return null;
-  });
+export function saveRoleChanges(formData: FormData, afterCommit: AfterCommit): Promise<BatchSaveResult> {
+  return saveBatch(formData, ["r"], afterCommit, async (writer) => ({
+    readOrder: () => writer.tx.select({ id: staffRoles.id, place: staffRoles.sortOrder }).from(staffRoles),
+    rows: {
+      r: {
+        readVersion: async (id) => {
+          const [row] = await writer.tx.select().from(staffRoles).where(eq(staffRoles.id, id));
+          return row ? roleVersion(row) : null;
+        },
+        remove: async (id) => {
+          await requireDeletable(writer, "role", id);
+          await writer.remove(staffRoles, { id });
+        },
+        update: async (id, data) => {
+          if (data.has("name")) {
+            await writeRole(writer, id, data);
+            return;
+          }
+          const sortOrder = parseOptionalInteger(data.get("sortOrder"));
+          if (sortOrder === "invalid") throw new AdminInputError("Secībai jābūt veselam skaitlim.");
+          await writer.update(staffRoles, { id }, { sortOrder });
+        },
+        add: (data) => writeRole(writer, null, data),
+      },
+    },
+  }));
 }

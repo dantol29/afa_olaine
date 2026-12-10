@@ -21,6 +21,8 @@ export type EventPage = {
   venueId: number;
   /** The venue's name. */
   location: string;
+  /** The venue's address; null when there is none. */
+  address: string | null;
   /** Sanitized when saved; null when there is none. */
   description: string | null;
   image: string | null;
@@ -41,6 +43,7 @@ export async function loadEventPage(id: number): Promise<EventPage | null> {
       endTime: events.endTime,
       venueId: events.venueId,
       location: venues.name,
+      address: venues.address,
       description: events.description,
       image: photos.url,
     })
@@ -58,6 +61,7 @@ export async function loadEventPage(id: number): Promise<EventPage | null> {
   ]);
   return {
     ...event,
+    address: event.address?.trim() || null,
     gallery,
     teams: eventTeamRows.sort(compareTeamOrder).map(({ id: teamId, name }) => ({ id: teamId, name })),
   };

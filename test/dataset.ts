@@ -1,4 +1,5 @@
-// Invented club data on schema 1.0.0 for tests, and the base of the initial seed of a new installation (Т9.1).
+// Invented club data on schema 1.0.0 for tests, and the data `npm run local:setup` seeds a new local database with
+// (scripts/local/seed.mjs).
 // Every name here is made up. It holds the cases the site must get right:
 // - two of our entries in one championship, which also play each other;
 // - teams with the same name in football and futsal;
@@ -84,7 +85,8 @@ export async function insertDataset(db: Database) {
   ]);
   const derby = await one(db.insert(schema.games).values({ homeEntryId: firstEntry.id, awayEntryId: secondEntry.id, venueId: stadium.id, date: "2026-06-13", startTime: "10:00", round: "6. kārta", ...at }).returning());
 
-  const article = await one(db.insert(schema.articles).values({ slug: "sezonas-sakums", title: "Sezonas sākums", excerpt: "U15 uzvar pirmajā spēlē.", date: "2026-05-10", category: "Spēles", teamId: footballU15.id, photoId: coverPhoto.id, authorStaffId: coach.id, body: "<p>Divi vārti.</p>", ...at }).returning());
+  const article = await one(db.insert(schema.articles).values({ slug: "sezonas-sakums", title: "Sezonas sākums", excerpt: "U15 uzvar pirmajā spēlē.", date: "2026-05-10", category: "Spēles", photoId: coverPhoto.id, authorStaffId: coach.id, body: "<p>Divi vārti.</p>", ...at }).returning());
+  await db.insert(schema.articleTeams).values({ articleId: article.id, teamId: footballU15.id });
   await db.insert(schema.articlePhotos).values({ articleId: article.id, photoId: sharedPhoto.id, position: 0, alt: "Pēteris Paraugs", ...at });
 
   await db.insert(schema.partners).values({ name: "Parauga partneris", photoId: partnerLogo.id, websiteUrl: "https://example.com", ...at });

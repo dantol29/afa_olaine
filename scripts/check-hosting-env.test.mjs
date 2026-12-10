@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { checkHostingEnv } from "./check-hosting-env.mjs";
+import { checkBeforeDatabaseChange, checkHostingEnv } from "./check-hosting-env.mjs";
 
 const HOST_DB = "file:/home/club/afa_olaine-data/app.db";
 
@@ -53,4 +53,14 @@ test("off the host it only reports the database, from the environment or a local
     rmSync(home, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("before a database change on the host a fresh copy set is required, unless the caller asks for no copy", () => {
+  const { home, root } = host();
+  try {
+    const env = { CL_APP_ROOT: "repositories/afa_olaine", TURSO_DATABASE_URL: HOST_DB };
+    assert.throws(() => checkBeforeDatabaseChange({ root, home, env }), /Run node scripts\/db-ops\.mjs backup --role prod first/);
+    assert.deepEqual(checkBeforeDatabaseChange({ root, home, env, requireBackup: false }), { onHost: true, database: HOST_DB });
+    assert.throws(() => checkBeforeDatabaseChange({ root, home, env: {}, requireBackup: false }), /No hosting environment is active/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });

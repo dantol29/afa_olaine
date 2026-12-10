@@ -4,13 +4,14 @@ import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, max, n
 
 import { db } from "@/db/client";
 import {
-  auditLog, championships, entries, entryRosters, gameEvents, games, gameSources, opponents, playerAliases, players, sources, staff, syncProposals, syncRuns, venues,
+  auditLog, championships, entries, entryRosters, gameEvents, games, gameSources, opponents, playerAliases, players, sources, staff, syncIgnoredGames, syncProposals, syncRuns, venues,
 } from "@/db/schema";
 import { loadGameLines } from "@/lib/admin-sports-data";
 import { loadConnectionNames, type JournalRow } from "@/lib/admin-journal";
 import { STATUS_LABELS } from "@/lib/club-labels";
-import {
-  buildCards, type CardLookups, type Option, type PersonOption, type ProposalCard, QUESTION_KINDS, SUGGESTION_KINDS,
+import { aboutText,
+  buildCards, groupProposals, type CardLookups, type CardSubject, noteOf, type Option, type PersonOption, type ProposalCard, QUESTION_KINDS, type SubjectLookups,
+  subjectOf, SUGGESTION_KINDS,
 } from "@/lib/admin-sync/cards";
 import { countRequestsSince } from "@/lib/admin-sync-requests";
 import { failedInARow, STREAK_LIMIT, statsSince, summarizeWeek, type WeekTotals } from "@/lib/admin-sync/stats";
@@ -24,7 +25,8 @@ import { parseLffTeamLink } from "@/lib/sync/parsers/lff/link";
 import { parseLffRoster } from "@/lib/sync/parsers/lff/roster";
 import { type ProposalView, readOpenProposals, viewOf } from "@/lib/sync/proposals/answer";
 import { readableLink } from "@/lib/sync/registry";
-import { sourceRowsOfRun } from "@/lib/sync/run/runs";
+import { sourceRowsOfRun, WRITE_RIGHT_MS, readRunningSince } from "@/lib/sync/run/runs";
+import { loadSourcePreview } from "@/lib/sync/preview/load";
 import { readConnections } from "@/lib/sync/snapshot";
 import type { ProposalKind } from "@/lib/sync/types";
 import type { Fetcher } from "@/lib/sync/fetch";
@@ -41,7 +43,7 @@ export type AnswerOptions = {
 };
 
 const RUN_CHANGES_LIMIT = 500;
-const CLOSED_LIMIT = 200;
+export const CLOSED_LIMIT = 200;
 const MAX_CANDIDATE_MARKS = 3;
 
 const byName = (a: Option, b: Option) => a.name.localeCompare(b.name, "lv");
@@ -130,6 +132,27 @@ async function existingPeopleOf(views: readonly ProposalView[]): Promise<NonNull
   return { players: playerRows.map((row) => row.id), staff: staffRows.map((row) => row.id) };
 }
 
+/** The player names behind the ids a question carries (a missing roster row, a changed number or position). */
+async function subjectLookupsOf(views: readonly ProposalView[]): Promise<SubjectLookups> {
+  const playerIds = views.flatMap((view) => {
+    const playerId = view.kind === "roster_missing" ? (view.before as { playerId?: unknown } | null)?.playerId : undefined;
+    return typeof playerId === "number" ? [playerId] : [];
+  });
+  const rowIds = views.flatMap((view) => {
+    const rowId = /^entryroster:(\d+)\|/.exec(view.subjectKey)?.[1];
+    return rowId === undefined ? [] : [Number(rowId)];
+  });
+  const [named, rows] = await Promise.all([
+    playerIds.length === 0 ? [] : db.select({ id: players.id, name: players.name }).from(players).where(inArray(players.id, playerIds)),
+    rowIds.length === 0 ? [] : db.select({ id: entryRosters.id, name: players.name }).from(entryRosters)
+      .innerJoin(players, eq(players.id, entryRosters.playerId)).where(inArray(entryRosters.id, rowIds)),
+  ]);
+  return {
+    playerNames: Object.fromEntries(named.map((row) => [row.id, row.name])),
+    rosterRowNames: Object.fromEntries(rows.map((row) => [row.id, row.name])),
+  };
+}
+
 async function loadLookups(views: readonly ProposalView[]): Promise<CardLookups> {
   const gameIds = gameIdsOf(views);
   const [names, connections, lines, venueRows, personCandidates, sidePlayers, existingPeople] = await Promise.all([
@@ -138,12 +161,13 @@ async function loadLookups(views: readonly ProposalView[]): Promise<CardLookups>
     db.select({ id: venues.id, name: venues.name }).from(venues),
     currentCandidates(views), currentSidePlayers(views), existingPeopleOf(views),
   ]);
+  const subjects = await subjectLookupsOf(views);
   return {
     connectionNames: Object.fromEntries(names),
     connectionInfo: Object.fromEntries(connections.map((conn) => [conn.sourceId, { sportId: conn.sportId, championshipId: conn.championshipId, enabled: conn.enabled }])),
     gameLabels: Object.fromEntries(lines.map((line) => [line.id, `${line.date} ${line.startTime}, ${line.home} – ${line.away}`])),
     venueNames: Object.fromEntries(venueRows.map((row) => [row.id, row.name])),
-    personCandidates, sidePlayers, existingPeople,
+    personCandidates, sidePlayers, existingPeople, ...subjects,
   };
 }
 
@@ -166,7 +190,7 @@ export function loadSuggestionBoard(): Promise<ProposalBoard> {
 }
 
 export type ClosedProposal = {
-  id: number; kind: ProposalKind; message: string; status: string; connection: string; gameId: number | null; resolvedAt: number | null; lastSeenAt: number;
+  id: number; kind: ProposalKind; message: string | null; subject: CardSubject | null; status: string; version: string; connection: string; gameId: number | null; resolvedAt: number | null; lastSeenAt: number;
 };
 
 /** The latest answered, rejected and outdated proposals (newest first). */
@@ -175,21 +199,48 @@ export async function loadClosedProposals(): Promise<ClosedProposal[]> {
     db.select().from(syncProposals).where(ne(syncProposals.status, "open")).orderBy(desc(syncProposals.resolvedAt), desc(syncProposals.id)).limit(CLOSED_LIMIT),
     loadConnectionNames(),
   ]);
-  return rows.map((row) => {
-    const view = viewOf(row);
+  const views = rows.map(viewOf);
+  const subjects = await subjectLookupsOf(views);
+  return rows.map((row, index) => {
+    const view = views[index];
     return {
-      id: row.id, kind: view.kind, message: row.message, status: row.status, connection: names.get(row.sourceId) ?? `avots ${row.sourceId}`,
+      id: row.id, kind: view.kind, message: noteOf(view.kind, row.message), version: view.version,
+      subject: subjectOf(view, subjects) ?? (aboutText(view) === null ? null : { name: aboutText(view), facts: [] }), status: row.status, connection: names.get(row.sourceId) ?? `avots ${row.sourceId}`,
       gameId: row.gameId, resolvedAt: row.resolvedAt, lastSeenAt: row.lastSeenAt,
     };
   });
 }
 
+/** Open questions and suggestions as cards, the way the screens list them (one question of two connections is one). */
 export async function countOpenProposals(): Promise<{ questions: number; suggestions: number }> {
-  const views = await readOpenProposals(db);
+  const [views, connections] = await Promise.all([
+    readOpenProposals(db),
+    db.select({ id: sources.id, enabled: sources.isEnabled }).from(sources),
+  ]);
+  const info = Object.fromEntries(connections.map((row) => [row.id, { enabled: row.enabled }]));
   return {
-    questions: views.filter((view) => QUESTION_KINDS.includes(view.kind)).length,
-    suggestions: views.filter((view) => SUGGESTION_KINDS.includes(view.kind)).length,
+    questions: groupProposals(views, QUESTION_KINDS, info).size,
+    suggestions: groupProposals(views, SUGGESTION_KINDS, info).size,
   };
+}
+
+/** The numbers of the four Ielāde tabs: open cards, all runs, and the requests of the last 7 days. */
+export async function countIeladeTabs(now: number = Date.now()) {
+  const [open, runs, requests] = await Promise.all([
+    countOpenProposals(),
+    db.$count(syncRuns, isNull(syncRuns.sourceId)),
+    countRequestsSince(statsSince(now)),
+  ]);
+  return { ...open, runs, requests };
+}
+
+/** The numbers of the lists of Ieteikumi that are not the open one. */
+export async function countClosedLists() {
+  const [closed, deletedGames] = await Promise.all([
+    db.$count(syncProposals, ne(syncProposals.status, "open")),
+    db.$count(syncIgnoredGames),
+  ]);
+  return { closed, deletedGames };
 }
 
 // ---------------------------------------------------------------------------
@@ -197,14 +248,14 @@ export async function countOpenProposals(): Promise<{ questions: number; suggest
 // ---------------------------------------------------------------------------
 
 export type ConnectionRow = {
-  id: number; type: string; isEnabled: boolean; entryId: number; entryName: string; championshipName: string;
+  id: number; type: string; isScheduled: boolean; entryId: number; entryName: string; championshipName: string;
   lastRun: typeof syncRuns.$inferSelect | null; openQuestions: number;
 };
 
 /** Every connection with its entry, its last run and how many questions wait for it. */
 export async function loadConnectionRows(): Promise<ConnectionRow[]> {
   const rows = await db.select({
-    id: sources.id, type: sources.type, isEnabled: sources.isEnabled, entryId: entries.id, entryName: entries.name, championshipName: championships.name,
+    id: sources.id, type: sources.type, isScheduled: sources.isScheduled, entryId: entries.id, entryName: entries.name, championshipName: championships.name,
   }).from(sources).innerJoin(entries, eq(entries.id, sources.entryId)).innerJoin(championships, eq(championships.id, entries.championshipId))
     .orderBy(asc(sources.id));
   if (rows.length === 0) return [];
@@ -220,6 +271,24 @@ export async function loadConnectionRows(): Promise<ConnectionRow[]> {
   }));
 }
 
+/** The connections «Palaist ielādi tagad» would read now, in the order it reads them. */
+export async function loadScheduledSources(): Promise<{ id: number; label: string }[]> {
+  const rows = await db.select({ id: sources.id, type: sources.type, entryName: entries.name, championshipName: championships.name })
+    .from(sources).innerJoin(entries, eq(entries.id, sources.entryId)).innerJoin(championships, eq(championships.id, entries.championshipId))
+    .where(and(eq(sources.isEnabled, true), eq(sources.isScheduled, true))).orderBy(asc(sources.id));
+  return rows.map((row) => ({ id: row.id, label: `${sourceTypeLabel(row.type)} · ${row.entryName} · ${row.championshipName}` }));
+}
+
+/** The check of one connection for its screen: the connection's name, whether a run is going, and what a save would do. */
+export async function loadSourceCheck(sourceId: number, fetcher: Fetcher = createHttpFetcher()) {
+  return loadSourcePreview({ db, fetcher, now: Date.now }, sourceId);
+}
+
+/** Since when a run is going, or null. */
+export async function loadRunningSince(now: number = Date.now()): Promise<number | null> {
+  return readRunningSince(db, now);
+}
+
 export const RECENT_RUN_COUNT = 30;
 
 export type RunDetail = {
@@ -227,6 +296,8 @@ export type RunDetail = {
   sourceRows: (typeof syncRuns.$inferSelect)[];
   changes: JournalRow[];
   hasMoreChanges: boolean;
+  /** The run is still at work (a "running" row older than the right to write is a cut-off one). */
+  going: boolean;
   /** Connections of the run's rows (their number is the key of its questions). */
   sourceIds: number[];
 };
@@ -240,7 +311,8 @@ export async function loadRunDetail(runId: number | null, now: number = Date.now
   const sourceRows = await sourceRowsOfRun(db, run.id);
   const sourceIds = sourceRows.flatMap((row) => (row.sourceId === null ? [] : [row.sourceId]));
   const names = await loadConnectionNames();
-  if (sourceIds.length === 0) return { run, sourceRows, changes: [], hasMoreChanges: false, sourceIds };
+  const going = run.status === "running" && run.startedAt > now - WRITE_RIGHT_MS;
+  if (sourceIds.length === 0) return { run, sourceRows, changes: [], hasMoreChanges: false, going, sourceIds };
   // The run's own writes: the background (the sync) of its connections between its start and its end. Answers the
   // admin gives are journalled as the connection's sync too, but outside this window.
   const found = await db.select().from(auditLog).where(and(
@@ -252,13 +324,13 @@ export async function loadRunDetail(runId: number | null, now: number = Date.now
     after: row.afterJson ? JSON.parse(row.afterJson) as Record<string, unknown> : null,
     connection: row.actorSourceId === null ? null : names.get(row.actorSourceId) ?? `avots ${row.actorSourceId}`,
   }));
-  return { run, sourceRows, changes, hasMoreChanges: found.length > RUN_CHANGES_LIMIT, sourceIds };
+  return { run, sourceRows, changes, hasMoreChanges: found.length > RUN_CHANGES_LIMIT, going, sourceIds };
 }
 
 export const CHANGES_LIMIT = RUN_CHANGES_LIMIT;
 
 // ---------------------------------------------------------------------------
-// «Salīdzinājums ar LFF»
+// «Salīdzināt vārtus ar LFF»
 // ---------------------------------------------------------------------------
 
 export type GoalsComparison = { rows: GoalsRow[] } | { error: string };
@@ -320,7 +392,7 @@ async function ownGoalsOf(entryId: number, sourceId: number): Promise<OurPlayerG
 // ---------------------------------------------------------------------------
 
 export type ConnectionStat = {
-  id: number; label: string; lastSuccessAt: number | null; failedInARow: number; openQuestions: number;
+  id: number; entryId: number; label: string; lastSuccessAt: number | null; failedInARow: number; openQuestions: number;
 };
 
 export type SyncStats = {
@@ -330,14 +402,14 @@ export type SyncStats = {
 };
 
 /**
- * State of each enabled connection and the totals of the last 7 days. Read only and cheap: the latest rows of a
+ * State of each automatic connection and the totals of the last 7 days. Read only and cheap: the latest rows of a
  * connection (newest first, capped), whole-run rows, proposals and the request count of the period only.
  */
 export async function loadSyncStats(now: number = Date.now()): Promise<SyncStats> {
   const since = statsSince(now);
   const [rows, open] = await Promise.all([
-    db.select({ id: sources.id, type: sources.type, entryName: entries.name }).from(sources).innerJoin(entries, eq(entries.id, sources.entryId))
-      .where(eq(sources.isEnabled, true)).orderBy(asc(sources.id)),
+    db.select({ id: sources.id, type: sources.type, entryId: entries.id, entryName: entries.name }).from(sources).innerJoin(entries, eq(entries.id, sources.entryId))
+      .where(and(eq(sources.isEnabled, true), eq(sources.isScheduled, true))).orderBy(asc(sources.id)),
     readOpenProposals(db),
   ]);
   const connections = await Promise.all(rows.map(async (row): Promise<ConnectionStat> => {
@@ -348,7 +420,7 @@ export async function loadSyncStats(now: number = Date.now()): Promise<SyncStats
       : (await db.select({ startedAt: syncRuns.startedAt }).from(syncRuns)
         .where(and(eq(syncRuns.sourceId, row.id), eq(syncRuns.status, "success"))).orderBy(desc(syncRuns.id)).limit(1))[0]);
     return {
-      id: row.id, label: `${sourceTypeLabel(row.type)} · ${row.entryName}`, lastSuccessAt: success?.startedAt ?? null,
+      id: row.id, entryId: row.entryId, label: `${sourceTypeLabel(row.type)} · ${row.entryName}`, lastSuccessAt: success?.startedAt ?? null,
       failedInARow: failedInARow(recent),
       openQuestions: open.filter((view) => view.sourceId === row.id && QUESTION_KINDS.includes(view.kind)).length,
     };

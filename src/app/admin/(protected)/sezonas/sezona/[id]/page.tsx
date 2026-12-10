@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 
+import { RecordCard } from "@/components/admin/record-card";
 import { db } from "@/db/client";
 import { seasons } from "@/db/schema";
 import { loadSportOptions } from "@/lib/admin-club-data";
@@ -12,9 +13,9 @@ export default async function AdminSeasonFormPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ sport?: string }>;
+  searchParams: Promise<{ sport?: string; tab?: string }>;
 }) {
-  const [{ id }, { sport }] = await Promise.all([params, searchParams]);
+  const [{ id }, { sport, tab }] = await Promise.all([params, searchParams]);
   const sportOptions = await loadSportOptions();
 
   if (id === "new") {
@@ -29,5 +30,9 @@ export default async function AdminSeasonFormPage({
   if (!season) notFound();
   const sportName = sportOptions.find((option) => option.id === season.sportId)?.name ?? "";
 
-  return <SeasonForm mode="edit" season={season} sportName={sportName} />;
+  return (
+    <RecordCard title={season.name} subtitle={`Sporta veids: ${sportName}`} basePath={`/admin/sezonas/sezona/${season.id}`} table={seasons} recordId={season.id} tab={tab}>
+      <SeasonForm mode="edit" season={season} />
+    </RecordCard>
+  );
 }

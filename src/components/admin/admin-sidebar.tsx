@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { AdminLink } from "@/components/admin/admin-link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -13,6 +13,7 @@ import {
   History,
   Lightbulb,
   House,
+  Inbox,
   LogOut,
   MapPin,
   Medal,
@@ -30,6 +31,9 @@ import {
   DatabaseBackup,
 } from "lucide-react";
 
+import { CountLabel } from "@/components/admin/count-label";
+import { RUN_GOING_ATTRIBUTE } from "@/components/admin/sync/run-refresh";
+import { MENU_COUNTS_PATH, type MenuCounts } from "@/lib/admin-menu-types";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/admin/login/actions";
 
@@ -64,6 +68,7 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
       { href: "/admin/ielade/parbaude", label: "Pārbaude", icon: RefreshCw },
       { href: "/admin/ielade/ieteikumi", label: "Ieteikumi", icon: Lightbulb },
       { href: "/admin/ielade/vesture", label: "Vēsture", icon: History },
+      { href: "/admin/ielade/pieprasijumi", label: "Pieprasījumi", icon: Inbox },
     ],
   },
   {
@@ -85,7 +90,48 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
   },
 ];
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+/** While a load's page reloads itself every few seconds, the menu reads its numbers only this often. */
+const RUN_GOING_READ_MS = 15_000;
+
+/**
+ * Read again on every change of screen and every new server render (a save). The numbers shown stay until the new
+ * ones come, and stay if they do not.
+ */
+function useMenuCounts(pathname: string, stamp: number): MenuCounts | null {
+  const [counts, setCounts] = useState<MenuCounts | null>(null);
+  const lastRead = useRef({ pathname: "", at: 0 });
+  useEffect(() => {
+    const isSamePage = lastRead.current.pathname === pathname;
+    if (isSamePage && Date.now() - lastRead.current.at < RUN_GOING_READ_MS && document.querySelector(`[${RUN_GOING_ATTRIBUTE}]`)) return;
+    lastRead.current = { pathname, at: Date.now() };
+    const abort = new AbortController();
+    fetch(MENU_COUNTS_PATH, { signal: abort.signal, cache: "no-store" })
+      .then((response) => (response.ok && !response.redirected ? response.json() as Promise<MenuCounts> : null))
+      .then((next) => { if (next) setCounts(next); })
+      // The menu works without its numbers, so a lost request is not reported.
+      .catch(() => {});
+    return () => abort.abort();
+  }, [pathname, stamp]);
+  return counts;
+}
+
+/** What stands at the right edge of a menu item: where action is expected a pill, a dot for a failed load, else a number. */
+function MenuMark({ href, counts }: { href: string; counts: MenuCounts }) {
+  const name = href.split("/").pop() ?? "";
+  const waiting = href === HOME_HREF ? counts.urgent : name === "parbaude" ? counts.questions : name === "ieteikumi" ? counts.suggestions : null;
+  if (waiting !== null) return <CountLabel count={waiting} tone="attention" hideZero className="ml-auto" />;
+  if (name === "vesture") {
+    return counts.loadFailed ? (
+      <>
+        <span aria-hidden="true" data-load-failed className="ml-auto size-2.5 shrink-0 rounded-full bg-[#ff3b4e]" />
+        <span className="sr-only"> (pēdējā ielāde neizdevās)</span>
+      </>
+    ) : null;
+  }
+  return <CountLabel count={counts.lists[name]} isCapped={name === "speles" && counts.areGamesCapped} hideZero className="ml-auto" />;
+}
+
+function SidebarContent({ counts, onNavigate }: { counts: MenuCounts | null; onNavigate?: () => void }) {
   const pathname = usePathname();
 
   return (
@@ -125,6 +171,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                   >
                     <Icon className="size-4 shrink-0" aria-hidden="true" />
                     {item.label}
+                    {counts && <MenuMark href={item.href} counts={counts} />}
                   </AdminLink>
                 );
               })}
@@ -148,8 +195,10 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function AdminSidebar() {
+export function AdminSidebar({ stamp }: { stamp: number }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const counts = useMenuCounts(pathname, stamp);
 
   return (
     <>
@@ -176,7 +225,7 @@ export function AdminSidebar() {
 
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col justify-between overflow-y-auto border-r border-white/15 bg-[#111] p-6 lg:flex">
-        <SidebarContent />
+        <SidebarContent counts={counts} />
       </aside>
 
       {/* Mobile slide-out menu */}
@@ -195,7 +244,7 @@ export function AdminSidebar() {
             >
               <X className="h-5 w-5" />
             </button>
-            <SidebarContent onNavigate={() => setOpen(false)} />
+            <SidebarContent counts={counts} onNavigate={() => setOpen(false)} />
           </div>
         </div>
       )}

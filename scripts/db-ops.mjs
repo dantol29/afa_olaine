@@ -441,6 +441,8 @@ function copyThroughTemporaryName(source, target) {
   const partial = `${target}.installing`;
   rmSync(partial, { force: true });
   copyFileSync(source, partial);
+  // A snapshot's files are read-only and a copy keeps that; the site must be able to write to what is installed.
+  chmodSync(partial, 0o644);
   renameSync(partial, target);
 }
 

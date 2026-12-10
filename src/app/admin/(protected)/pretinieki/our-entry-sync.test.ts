@@ -112,7 +112,7 @@ const lastRunsSucceeded = async (count: number) => {
   assert.deepEqual(runs.slice(-count).map((row) => row.status), Array(count).fill("success"), JSON.stringify(runs.slice(-count)));
 };
 
-const target = (entryId: number | null, name = "") => ({ championshipId: sync.championship, entryId, name });
+const target = (entryId: number | null, name = "", teamIds: number[] = []) => ({ championshipId: sync.championship, entryId, name, teamIds });
 const planOk = async (opponentId: number, entryId: number | null, name = ""): Promise<OurEntryPlan> => {
   const plan = await planOurEntry(opponentId, target(entryId, name), db);
   assert.ok("ok" in plan, JSON.stringify(plan));
@@ -130,9 +130,11 @@ async function insertQuestion(sourceId: number, kind: string, subjectKey: string
 const statusOf = async (id: number) => (await proposalRows(db)).find((row) => row.id === id)!.status;
 const setBlackEnabled = (isEnabled: boolean) => db.update(schema.sources).set({ isEnabled }).where(eq(schema.sources.id, sync.sources.black));
 
-const save = (opponentId: number, entryId: number | null, name: string, version: string) => saveOurEntry(opponentId, formData({
-  championshipId: String(sync.championship), entryId: entryId === null ? "" : String(entryId), name, version,
-}), afterCommit);
+const save = (opponentId: number, entryId: number | null, name: string, version: string, teamIds: number[] = []) => {
+  const data = formData({ championshipId: String(sync.championship), entryId: entryId === null ? "" : String(entryId), name, version });
+  for (const teamId of teamIds) data.append("teamIds", String(teamId));
+  return saveOurEntry(opponentId, data, afterCommit);
+};
 
 before(async () => {
   await applySchema();
@@ -217,10 +219,16 @@ describe("«Tā ir mūsu komanda» between runs of the sync", () => {
     // A question of the cup's connection naming White: White is deleted, so it is closed though of another championship.
     const cupQuestion = await insertQuestion(cupSource, "id_conflict", `opponent:football|lff|${WHITE.name}`,
       { byName: { kind: "opponent", opponentId: whiteOpponent }, byNumber: { kind: "entry", entryId: cupEntry } }, { name: WHITE.name, externalId: WHITE.clubId, logoUrl: null });
-    const plan = await planOk(whiteOpponent, null, WHITE.name);
-    assert.equal(plan.proposals, 1);
+    const withoutTeams = await planOk(whiteOpponent, null, WHITE.name);
+    assert.equal(withoutTeams.proposals, 1);
+    const planned = await planOurEntry(whiteOpponent, target(null, WHITE.name, [data.teams.main]), db);
+    assert.ok("ok" in planned, JSON.stringify(planned));
+    const plan = planned.ok;
+    assert.equal(plan.teams.length, 1);
+    assert.notEqual(plan.version, withoutTeams.version, "the teams are part of what the admin saw");
+    assert.deepEqual(await save(whiteOpponent, null, WHITE.name, plan.version), { error: OUR_ENTRY_STALE_MESSAGE });
     const from = await lastAuditId();
-    const saved = await save(whiteOpponent, null, WHITE.name, plan.version);
+    const saved = await save(whiteOpponent, null, WHITE.name, plan.version, [data.teams.main]);
     assert.ok("ok" in saved, JSON.stringify(saved));
     const entryId = saved.ok.entryId;
     assert.deepEqual([saved.ok.opponentRemoved, saved.ok.rereads], [true, 3]);
@@ -236,8 +244,10 @@ describe("«Tā ir mūsu komanda» between runs of the sync", () => {
     assert.deepEqual(numbers.map((row) => [row.kind, row.sourceType, row.value]), [["external_id", "lff", WHITE.clubId]]);
     const journal = await journalSince(from);
     assert.deepEqual(journal[0], ["entries", "create", "admin", null], "the new entry is the admin's own choice");
-    assert.ok(journal.slice(1).every(([, , actor, merge]) => actor === "admin" && merge === whiteOpponent), JSON.stringify(journal));
-    assert.deepEqual(journal.slice(1).map(([table, action]) => `${table} ${action}`), [
+    assert.deepEqual(journal[1], ["entry_teams", "create", "admin", null], "and so is its team");
+    assert.deepEqual((await db.select().from(schema.entryTeams).where(eq(schema.entryTeams.entryId, entryId))).map((link) => link.teamId), [data.teams.main]);
+    assert.ok(journal.slice(2).every(([, , actor, merge]) => actor === "admin" && merge === whiteOpponent), JSON.stringify(journal));
+    assert.deepEqual(journal.slice(2).map(([table, action]) => `${table} ${action}`), [
       ...Array(4).fill("games update"), "entry_aliases create", "opponent_aliases delete", "opponents delete",
     ]);
     const games = await Promise.all([recent, old, manual].map((game) => gameOf(game.id!)));

@@ -20,7 +20,7 @@ let sourceId: number;
 before(async () => {
   await applySchema();
   data = await insertDataset(db);
-  [{ id: sourceId }] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "lff", isEnabled: true, createdAt: T0 }).returning();
+  [{ id: sourceId }] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "lff", isEnabled: true, isScheduled: true, createdAt: T0 }).returning();
 });
 
 beforeEach(async () => {

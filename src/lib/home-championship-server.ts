@@ -11,7 +11,7 @@ import { homeChampionshipId } from "@/lib/rules/home-championship";
 export type HomeChampionship = { id: number; name: string; logoUrl: string | null };
 
 /** The homepage's main championship (rule: rules/home-championship) with its logo, or null when there is none. The
- *  partner bar shows its logo; the games blocks of the homepage start from the same championship. */
+ *  partner bar shows its logo and the league table is this championship's. */
 export async function loadHomeChampionship(): Promise<HomeChampionship | null> {
   const [allSports, allSeasons, currentChampionships, allEntries, links] = await Promise.all([
     db.select({ id: sports.id, key: sports.key, mainTeamId: sports.mainTeamId }).from(sports),

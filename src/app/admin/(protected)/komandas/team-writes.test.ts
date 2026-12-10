@@ -161,6 +161,17 @@ describe("deleteTeam", () => {
     assert.equal(await db.$count(schema.teams, eq(schema.teams.id, data.teams.footballU15)), 1);
   });
 
+  test("a team only a news article is about is refused too", async () => {
+    const created = await saveTeam(null, formData({ name: "U9 rakstā", sportId: String(data.sports.football), gender: "male", isActive: "on" }), afterCommit);
+    assert.ok("ok" in created);
+    await db.insert(schema.articleTeams).values({ articleId: data.articles.seasonStart, teamId: created.ok.id });
+    const refused = await deleteTeam(created.ok.id, afterCommit);
+    assert.ok("error" in refused);
+    assert.match(refused.error, /\(raksti: 1\)/);
+    await db.delete(schema.articleTeams).where(eq(schema.articleTeams.teamId, created.ok.id));
+    assert.deepEqual(await deleteTeam(created.ok.id, afterCommit), { ok: null });
+  });
+
   test("deleting an unused team with the shared photo: journaled, the photo row and file stay", async () => {
     const created = await saveTeam(null, formData({ name: "U8", sportId: String(data.sports.football), gender: "male", isActive: "on" }), afterCommit);
     assert.ok("ok" in created);

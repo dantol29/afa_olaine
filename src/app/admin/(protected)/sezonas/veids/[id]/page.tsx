@@ -1,11 +1,15 @@
 import { notFound } from "next/navigation";
 
+import { RecordCard } from "@/components/admin/record-card";
+import { db } from "@/db/client";
+import { sports } from "@/db/schema";
 import { loadSportsOverview } from "@/lib/admin-club-data";
 
+import { emptyTeamNames } from "../../season-wizard-writes";
 import { SportForm } from "./sport-form";
 
-export default async function AdminSportFormPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function AdminSportFormPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
   if (id === "new") return <SportForm mode="create" teamOptions={[]} seasonOptions={[]} />;
 
   const sportId = Number(id);
@@ -14,15 +18,19 @@ export default async function AdminSportFormPage({ params }: { params: Promise<{
   if (!sport) notFound();
 
   return (
-    <SportForm
-      mode="edit"
-      sport={{
-        id: sport.id, key: sport.key, name: sport.name, description: sport.description ?? "",
-        mainTeamId: sport.mainTeamId, currentSeasonId: sport.currentSeasonId,
-      }}
-      // Only an active team of this sport may be the main team, so only those are offered.
-      teamOptions={sport.teams.filter((team) => team.isActive).map((team) => ({ id: team.id, name: team.name }))}
-      seasonOptions={sport.seasons.map((season) => ({ id: season.id, name: season.name }))}
-    />
+    <RecordCard title={sport.name} basePath={`/admin/sezonas/veids/${sport.id}`} table={sports} recordId={sport.id} tab={tab}>
+      <SportForm
+        mode="edit"
+        sport={{
+          id: sport.id, key: sport.key, name: sport.name, description: sport.description ?? "",
+          mainTeamId: sport.mainTeamId, currentSeasonId: sport.currentSeasonId,
+        }}
+        // Only an active team of this sport may be the main team, so only those are offered.
+        teamOptions={sport.teams.filter((team) => team.isActive).map((team) => ({ id: team.id, name: team.name }))}
+        seasonOptions={await Promise.all(sport.seasons.map(async (season) => ({
+          id: season.id, name: season.name, emptyTeams: await emptyTeamNames(db, sport.id, season.id),
+        })))}
+      />
+    </RecordCard>
   );
 }

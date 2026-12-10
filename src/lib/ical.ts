@@ -1,7 +1,12 @@
 // A team's schedule as an iCalendar (RFC 5545) feed that phone calendars subscribe to. Pure, so the route and the tests
 // share it. Times are written in UTC, which every calendar app shows in its own time zone.
 
-export type IcalItem = { uid: string; title: string; location: string | null; start: Date; end: Date };
+/** `isPostponed`: marked in the title and as tentative, and not as busy time. Not "cancelled": calendar apps hide or
+ *  strike those out. The UID stays, so the entry moves when the game gets its new date. */
+export type IcalItem = { uid: string; title: string; location: string | null; start: Date; end: Date; isPostponed?: boolean };
+
+const POSTPONED_PREFIX = "PĀRCELTA: ";
+const POSTPONED_NOTE = "Spēle pārcelta. Jaunais laiks parādīsies šeit, kad būs zināms.";
 
 /** Apple Calendar and Outlook honour these; Google decides on its own how often to refresh. */
 const REFRESH_INTERVAL = "PT1H";
@@ -62,7 +67,8 @@ export function buildIcal({ name, domain, items, now }: { name: string; domain: 
         `DTSTAMP:${stamp}`,
         `DTSTART:${icalTime(item.start)}`,
         `DTEND:${icalTime(item.end)}`,
-        `SUMMARY:${escapeText(item.title)}`,
+        `SUMMARY:${escapeText(item.isPostponed ? `${POSTPONED_PREFIX}${item.title}` : item.title)}`,
+        ...(item.isPostponed ? ["STATUS:TENTATIVE", "TRANSP:TRANSPARENT", `DESCRIPTION:${escapeText(POSTPONED_NOTE)}`] : []),
         ...(item.location?.trim() ? [`LOCATION:${escapeText(item.location.trim())}`] : []),
         "END:VEVENT",
       ]),

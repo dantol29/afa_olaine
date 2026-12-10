@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { before, describe, test } from "node:test";
 
 import * as schema from "@/db/schema";
-import { changeLines } from "@/lib/admin-journal-format";
-import { lastSetterOf } from "@/lib/admin-record-history";
+import { lastSetterOf, loadRecordHistory } from "@/lib/admin-record-history";
 import { JOURNAL_PAGE_SIZE, loadJournal, parseJournalFilters, type JournalFilters } from "@/lib/admin-journal";
+import { headline } from "@/lib/journal-words/describe";
+import { loadJournalEntries } from "@/lib/journal-words/lookup";
 import { withWrite } from "@/lib/write/audit-write";
 
 import { applySchema, db } from "../../test/db";
@@ -78,6 +79,18 @@ describe("filters", () => {
   });
 });
 
+describe("the history of a card in words", () => {
+  test("its rows carry their own keys, and the card's own name is not repeated in a headline", async () => {
+    await withWrite({ actor: "admin", afterCommit: () => {} }, (writer) => writer.update(schema.games, { id: data.games.homeWin }, { startTime: "11:30" }));
+    const rows = await loadRecordHistory(schema.games, data.games.homeWin);
+    assert.equal(rows[0].recordKey, String(data.games.homeWin));
+    const [own] = await loadJournalEntries(rows, { card: { table: "games", key: String(data.games.homeWin) } });
+    const [elsewhere] = await loadJournalEntries(rows);
+    assert.match(headline(elsewhere), /AFA Olaine — FK Paraugciems/);
+    assert.doesNotMatch(headline(own), /Paraugciems/);
+  });
+});
+
 describe("address and pages", () => {
   test("filters come from the address; anything unknown means all", () => {
     assert.deepEqual(parseJournalFilters({ tabula: "games", ieraksts: " 12 ", kas: "sync:3", no: "2026-05-01", lidz: "2026-05-31", pirms: "900" }), {
@@ -86,6 +99,7 @@ describe("address and pages", () => {
     assert.deepEqual(parseJournalFilters({ tabula: "games; drop", kas: "root", no: "2026-02-30", lidz: "x", pirms: "-4" }), NONE);
     assert.deepEqual(parseJournalFilters({ tabula: ["games", "venues"], kas: ["admin", "system"] }), { ...NONE, table: "games", who: { actor: "admin", sourceId: null } }, "a repeated parameter takes its first value");
     assert.deepEqual(parseJournalFilters({ kas: "sync" }).who, { actor: "sync", sourceId: null });
+    assert.equal(parseJournalFilters({ ieraksts: "12" }).recordKey, null, "a record number without a table is not a filter");
   });
 
   test("a page holds JOURNAL_PAGE_SIZE rows and 'rādīt vēl' continues after the last one", async () => {
@@ -102,11 +116,6 @@ describe("address and pages", () => {
 });
 
 describe("unchanged fields", () => {
-  test("an update line lists only fields that changed", () => {
-    const row = { actor: "admin", action: "update", before: { number: 5, player_id: 3 }, after: { number: 6, player_id: 3 } } as const;
-    assert.deepEqual(changeLines(row), ["number: 5 → 6"]);
-  });
-
   test("the last setter of a field is a row that changed it, not one that only carried it", async () => {
     await db.insert(schema.auditLog).values([
       { createdAt: 1, actor: "admin", tableName: "team_rosters", recordKey: "900", action: "create", afterJson: JSON.stringify({ team_id: 4, number: 1 }) },
@@ -118,13 +127,6 @@ describe("unchanged fields", () => {
 });
 
 describe("rows of a merge", () => {
-  test("read as \"apvienots no #N\" instead of a field line", () => {
-    const moved = { actor: "admin", action: "update", before: { venue_id: 12 }, after: { venue_id: 70, merge: 12 } } as const;
-    assert.deepEqual(changeLines(moved), ["apvienots no #12", "venue_id: 12 → 70"]);
-    const deleted = { actor: "admin", action: "delete", before: { id: 12, name: "Vieta B" }, after: { merge: 12 } } as const;
-    assert.deepEqual(changeLines(deleted), ["apvienots no #12", "name: Vieta B"]);
-  });
-
   test("are not the last setter of a field: the setter before the merge still counts", async () => {
     await db.insert(schema.auditLog).values([
       { createdAt: 1, actor: "sync", tableName: "opponents", recordKey: "901", action: "update", beforeJson: JSON.stringify({ logo_photo_id: null }), afterJson: JSON.stringify({ logo_photo_id: 5 }) },

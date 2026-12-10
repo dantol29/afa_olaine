@@ -1,7 +1,7 @@
 // Pure rules for the public lists that show games and events together (the homepage block, /speles and /kalendars),
 // shared by server pages and client components. Events are what is not a game: tournament days, trips, club
-// gatherings. An event without teams belongs to no team: it may be a town event that only takes a place. A game belongs
-// to every team of both our entries; a game of an entry without teams belongs to no team.
+// gatherings. An event without teams is for everyone: it shows under every team. A game belongs to every team of both
+// our entries; a game of an entry without teams belongs to no team.
 import { parseIdParam } from "@/lib/url-state";
 
 type ScheduleTeam = { id: number; name: string; sort: number };
@@ -49,6 +49,10 @@ export type ScheduleGameFields = {
   teams: ScheduleTeam[];
   isMainTeam: boolean;
   isPast: boolean;
+  /** Put off: shown with its mark, among the upcoming ones, until it gets a new date. */
+  isPostponed: boolean;
+  /** Postponed and the date it still carries has passed. */
+  isOverdue: boolean;
 };
 
 export type ScheduleEntry<Game extends ScheduleGameFields> =
@@ -82,19 +86,28 @@ export function buildSchedule<Game extends ScheduleGameFields>(games: readonly G
   );
 }
 
-/** Upcoming entries nearest first, past entries latest first. */
+function isOverdue(entry: ScheduleEntry<ScheduleGameFields>): boolean {
+  return entry.kind === "game" && entry.game.isOverdue;
+}
+
+/** Upcoming entries nearest first, past entries latest first. A postponed game whose old date has passed waits for a
+ *  new one at the end of the upcoming list, so it never stands before what is really next. */
 export function splitSchedule<Game extends ScheduleGameFields>(entries: readonly ScheduleEntry<Game>[]) {
+  const upcoming = entries.filter((entry) => !entryIsPast(entry));
   return {
-    upcoming: entries.filter((entry) => !entryIsPast(entry)),
+    upcoming: [...upcoming.filter((entry) => !isOverdue(entry)), ...upcoming.filter(isOverdue)],
     past: entries.filter(entryIsPast).reverse(),
   };
 }
 
-/** A team's games and events, by the team's id. An entry without teams is shown only with no team chosen (null keeps
- *  everything). */
+/** A team's games and events, by the team's id. A game of an entry without teams is shown only with no team chosen;
+ *  an event without teams concerns the whole club and is shown under every team. Null keeps everything. */
 export function filterScheduleByTeam<Game extends ScheduleGameFields>(entries: readonly ScheduleEntry<Game>[], teamId: number | null): ScheduleEntry<Game>[] {
   if (teamId === null) return [...entries];
-  return entries.filter((entry) => (entry.kind === "game" ? entry.game.teams : entry.event.teams).some((team) => team.id === teamId));
+  return entries.filter((entry) => {
+    if (entry.kind === "event" && entry.event.teams.length === 0) return true;
+    return (entry.kind === "game" ? entry.game.teams : entry.event.teams).some((team) => team.id === teamId);
+  });
 }
 
 /** The filter's list: active teams that have a game or an event, in the order of `teams` (by sport, then the admin
@@ -110,9 +123,12 @@ export function parseScheduleTeamParam(value: string | null | undefined, teams: 
   return parseIdParam(value, teams);
 }
 
-/** The homepage block: the main team's next game always comes first, then the nearest other games and events. */
-export function pickHomeEntries<Game extends ScheduleGameFields>(upcoming: readonly ScheduleEntry<Game>[], count: number): ScheduleEntry<Game>[] {
-  const mainGame = upcoming.find((entry) => entry.kind === "game" && entry.game.isMainTeam);
+/** The homepage block: the main team's next game always comes first, then the nearest other games and events. A
+ *  postponed game stays in its place while its date is ahead, but is not "the next game" and, once the date has
+ *  passed, takes no slot. */
+export function pickHomeEntries<Game extends ScheduleGameFields>(all: readonly ScheduleEntry<Game>[], count: number): ScheduleEntry<Game>[] {
+  const upcoming = all.filter((entry) => !isOverdue(entry));
+  const mainGame = upcoming.find((entry) => entry.kind === "game" && entry.game.isMainTeam && !entry.game.isPostponed);
   if (!mainGame) return upcoming.slice(0, count);
   return [mainGame, ...upcoming.filter((entry) => entry !== mainGame).slice(0, count - 1)];
 }

@@ -30,7 +30,8 @@ export const ATTENTION_GROUP_LIMIT = 20;
 
 export type AttentionLink = { label: string; href: string };
 export type AttentionItem = { key: string; text: string; links: AttentionLink[] };
-export type AttentionGroup = { key: string; title: string; items: AttentionItem[]; hiddenCount: number };
+export type AttentionGroupKey = keyof typeof GROUP_TITLES;
+export type AttentionGroup = { key: AttentionGroupKey; title: string; items: AttentionItem[]; hiddenCount: number };
 export type ScorelessGame = { id: number; title: string; when: string; championship: string };
 
 /** Played games without a score listed on the home; the rest is summed up. */
@@ -57,7 +58,7 @@ const GROUP_TITLES = {
   draftSeason: "Ir melnraksta sezona ar sastāviem",
 } as const;
 
-function group(key: keyof typeof GROUP_TITLES, items: AttentionItem[]): AttentionGroup[] {
+function group(key: AttentionGroupKey, items: AttentionItem[]): AttentionGroup[] {
   return items.length === 0 ? [] : [{ key, title: GROUP_TITLES[key], items: items.slice(0, ATTENTION_GROUP_LIMIT), hiddenCount: Math.max(0, items.length - ATTENTION_GROUP_LIMIT) }];
 }
 
@@ -71,10 +72,12 @@ async function inChunks<T, Id>(ids: readonly Id[], read: (chunk: Id[]) => Promis
   return rows;
 }
 
-export async function loadAttention(now: number = Date.now()): Promise<Attention> {
+/** The warnings and the games without a score: what the admin is expected to clear, with the rows they came from. */
+async function loadUrgent(now: number) {
   const current = await db.select({
     id: championships.id, name: championships.name, isCurrent: championships.isCurrent, seasonId: championships.seasonId,
     periods: championships.periods, periodMinutes: championships.periodMinutes,
+    isScoreless: championships.isScoreless,
   }).from(championships).where(eq(championships.isCurrent, true));
   const championshipIds = current.map((championship) => championship.id);
   const entryRows = championshipIds.length === 0 ? [] : await db.select({ id: entries.id, name: entries.name, championshipId: entries.championshipId })
@@ -129,14 +132,33 @@ export async function loadAttention(now: number = Date.now()): Promise<Attention
     ...group("sport", await sportMismatchItems(entryIds, entryRows)),
   ];
 
-  const allScoreless = gamesWithoutScore(gameRows, now);
+  const championshipIdOf = (game: GameRow) => championshipOfEntry.get(game.homeEntryId ?? game.awayEntryId ?? -1) ?? -1;
+  // A championship that keeps no score (small children) has nothing to wait for. This also keeps its games out of the
+  // «Sākums» count in the menu, which is made from the same list.
+  const scorelessChampionships = new Set(current.filter((championship) => championship.isScoreless).map((championship) => championship.id));
+  const allScoreless = gamesWithoutScore(gameRows.filter((game) => !scorelessChampionships.has(championshipIdOf(game))), now);
   const scoreless = allScoreless.slice(0, SCORELESS_LIST_LIMIT).map((game): ScorelessGame => ({
     id: game.id,
     title: gameTitle(game),
     when: `${formatFullDate(game.date)} ${game.startTime}`,
-    championship: championshipName.get(championshipOfEntry.get(game.homeEntryId ?? game.awayEntryId ?? -1) ?? -1) ?? "",
+    championship: championshipName.get(championshipIdOf(game)) ?? "",
   }));
 
+  return { warnings, gamesWithoutScore: scoreless, hiddenScorelessCount: allScoreless.length - scoreless.length, current, entryRows, gameRows };
+}
+
+/**
+ * The number at «Sākums» in the menu: every warning and every game without a score, listed or summed up as "un vēl N".
+ * The hints are not counted: some of them (namesakes) cannot be cleared.
+ */
+export async function countUrgentAttention(now: number = Date.now()): Promise<number> {
+  const urgent = await loadUrgent(now);
+  return urgent.warnings.reduce((sum, row) => sum + row.items.length + row.hiddenCount, 0)
+    + urgent.gamesWithoutScore.length + urgent.hiddenScorelessCount;
+}
+
+export async function loadAttention(now: number = Date.now()): Promise<Attention> {
+  const { current, entryRows, gameRows, ...urgent } = await loadUrgent(now);
   const hints = [
     ...group("withoutTeam", await withoutTeamItems()),
     ...group("namesakes", await namesakeItems()),
@@ -149,7 +171,7 @@ export async function loadAttention(now: number = Date.now()): Promise<Attention
     }))),
   ];
 
-  return { warnings, hints, gamesWithoutScore: scoreless, hiddenScorelessCount: allScoreless.length - scoreless.length };
+  return { ...urgent, hints };
 }
 
 /** A season fresher than its sport's current one that already has roster rows: made but not yet switched to. */

@@ -82,10 +82,10 @@ describe("who each row is", () => {
     assert.deepEqual(row.candidates.map((candidate) => candidate.id), [OLDER.id, YOUNGER.id]);
   });
 
-  test("a name nobody has starts as a new player with status 'nav no kluba'", () => {
+  test("a name nobody has starts as a new player with status 'aktīvs': the roster is our team's", () => {
     const built = plan("Ieva Jaunā 01.02.2015");
     assert.deepEqual(initialAnswers(built), {
-      [built.rows[0].key]: { kind: "new", name: "Ieva Jaunā", birthdate: "01.02.2015.", status: "external", approximateDate: false },
+      [built.rows[0].key]: { kind: "new", name: "Ieva Jaunā", birthdate: "01.02.2015.", status: "active", approximateDate: false },
     });
   });
 
@@ -143,5 +143,34 @@ describe("answers", () => {
     assert.equal(noteWithApproximateDate(null, true), APPROXIMATE_DATE_NOTE);
     assert.equal(noteWithApproximateDate(`x; ${APPROXIMATE_DATE_NOTE}`, true), `x; ${APPROXIMATE_DATE_NOTE}`);
     assert.equal(noteWithApproximateDate(null, false), null);
+  });
+});
+
+describe("pasted lines that cannot be saved as they are", () => {
+  const built = plan("Jānis Izdomājums 02.03.2011. Nr 7\nOskars Paraudziņš Nr 8\nblablabla\nTrešais Bezdatuma\nIzdomātais Nr 1\nViesis 05.05.2012.");
+  const [dated, undated, junk, third, surname, oneWordDated] = built.rows;
+
+  test("one word, no date and nobody it could be: not recognised, not made a new player by itself", () => {
+    const answers = initialAnswers(built);
+    assert.equal(answers[junk.key], undefined);
+    assert.equal(rowStatus(built, junk, answers), "unrecognized");
+    // A surname somebody on file has stays a question about that player; a date makes one word a person.
+    assert.deepEqual([surname.unrecognized, rowStatus(built, surname, answers)], [false, "waiting"]);
+    assert.equal(oneWordDated.unrecognized, false);
+    // What the admin types in «Pievienot manuāli» is a name, however short.
+    const manual = buildRosterPlan(SCOPE, previewLines("Viesis"), { players: PLAYERS, rosterRows: ROSTER }, { kind: "manual" });
+    assert.equal(manual.rows[0].unrecognized, false);
+  });
+
+  test("a new player without a date is not said to be saved, and every such line is named", () => {
+    const answers = initialAnswers(built);
+    assert.equal(rowStatus(built, dated, answers), "save");
+    assert.equal(rowStatus(built, undated, answers), "incomplete");
+    assert.equal(rowStatus(built, third, answers), "incomplete");
+    const { error } = resolvePlan(built, answers) as { error: string };
+    assert.deepEqual(error.split("\n").map((line) => line.split(":")[0]), [
+      "2. rinda (Oskars Paraudziņš)", "3. rinda (blablabla)", "4. rinda (Trešais Bezdatuma)", "5. rinda (Izdomātais)",
+    ]);
+    assert.match(error, /3\. rinda \(blablabla\): nav atpazīts/);
   });
 });

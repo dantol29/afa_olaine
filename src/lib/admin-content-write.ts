@@ -34,7 +34,15 @@ export class AdminInputError extends Error {
   }
 }
 
-export type SaveResult<T> = { ok: T } | { error: string };
+/** The refusal of a table tab's save: errors by row key, and nothing of the tab is written. */
+export class BatchRefusedError extends AdminInputError {
+  constructor(readonly rowErrors: Record<string, string>, message: string) {
+    super(message);
+    this.name = "BatchRefusedError";
+  }
+}
+
+export type SaveResult<T> = { ok: T } | { error: string; rowErrors?: Record<string, string> };
 
 /** The non-empty files of one file input. */
 export function uploadedFiles(formData: FormData, name: string): File[] {
@@ -97,6 +105,7 @@ export async function saveAsAdmin<T>(
     return { ok: await withWrite({ actor: "admin", afterCommit }, work) };
   } catch (error) {
     await discardUploads(uploads);
+    if (error instanceof BatchRefusedError) return { error: error.message, rowErrors: error.rowErrors };
     if (error instanceof AdminInputError) return { error: error.message };
     throw error;
   }

@@ -1,14 +1,17 @@
-import { Pencil } from "lucide-react";
-
 import { AdminLink } from "@/components/admin/admin-link";
-import { RefusableDeleteButton } from "@/components/admin/refusable-delete-button";
+import { TableScroll } from "@/components/admin/table-scroll";
+import { DeleteAction } from "@/components/admin/delete-action";
+import { CountLabel } from "@/components/admin/count-label";
+import { TextLink } from "@/components/admin/text-link";
+import { HelpTip } from "@/components/admin/help-tip";
 import { GAME_LIST_LIMIT, loadGameFilterChoices, loadGameList, parseGameListFilters } from "@/lib/admin-games-data";
+import { teamWithSport } from "@/lib/club-labels";
 import { formatFullDate } from "@/lib/date-display";
 import { sourceTypeLabel } from "@/lib/source-types";
 import { cn } from "@/lib/utils";
 
 import { deleteGame } from "./actions";
-import { deleteConfirmText } from "./delete-texts";
+import { deleteConsequence } from "./delete-texts";
 import { PeriodFilter } from "./period-filter";
 
 // Spēles: games newest first. The filters are plain form fields sent by "Rādīt" (GET), so a filtered list has its own
@@ -25,7 +28,7 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold text-club-navy">Spēles</h1>
+        <h1 className="text-2xl font-extrabold text-club-navy"><CountLabel label="Spēles" count={rows.length} isCapped={isTruncated} /></h1>
         <AdminLink href="/admin/speles/new" className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark">
           + Jauna spēle
         </AdminLink>
@@ -33,12 +36,12 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
 
       <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-semibold text-club-navy">
-          Komanda
+          Komanda <HelpTip topic="games.filterTeam" label="Komanda" />
           <select name="komanda" defaultValue={filters.teamId ?? ""} className={cn(FIELD_CLASS, "block")}>
             <option value="">visas</option>
             {sports.map((sport) => (
               <optgroup key={sport} label={sport}>
-                {choices.teams.filter((team) => team.sportName === sport).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+                {choices.teams.filter((team) => team.sportName === sport).map((team) => <option key={team.id} value={team.id}>{teamWithSport(team.name, sport)}</option>)}
               </optgroup>
             ))}
           </select>
@@ -62,56 +65,57 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
         </label>
         <label className="flex items-center gap-2 pb-2 text-sm text-club-navy">
           <input type="checkbox" name="visi" value="1" defaultChecked={filters.showAll} />
-          Rādīt visus
+          Rādīt visus <HelpTip topic="games.showAll" label="Rādīt visus" />
         </label>
         <button type="submit" className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark">Rādīt</button>
       </form>
 
-      <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
-        <thead>
-          <tr className="border-b border-slate-200 text-slate-400">
-            <th className="p-4 font-semibold">Datums</th>
-            <th className="p-4 font-semibold">Spēle</th>
-            <th className="p-4 font-semibold">Rezultāts</th>
-            <th className="p-4 font-semibold">Čempionāts</th>
-            <th className="p-4 font-semibold">Avots</th>
-            <th className="p-4" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((game) => (
-            <tr key={game.id} className="border-b border-slate-100 last:border-0">
-              <td className="whitespace-nowrap p-4 text-slate-500">{formatFullDate(game.date)} {game.startTime}</td>
-              <td className="p-4 font-semibold text-club-navy">
-                <AdminLink href={`/admin/speles/${game.id}`} className="hover:underline">{game.home} — {game.away}</AdminLink>
-                {game.status !== "normal" && <span className="ml-2 text-xs font-normal text-club-red">{STATUS_LABELS[game.status]?.toLowerCase()}</span>}
-              </td>
-              <td className="p-4 text-slate-500">{game.score ?? "—"}</td>
-              <td className="p-4 text-slate-500">{game.championship}</td>
-              <td className="p-4 text-xs text-slate-500">
-                {game.sourceTypes.map(sourceTypeLabel).join(", ") || "ar roku"}
-                {game.isEditedByAdmin && game.sourceTypes.length > 0 && <span className="ml-2 rounded bg-club-gray-light px-1.5 py-0.5 text-club-navy">labota ar roku</span>}
-              </td>
-              <td className="p-4 text-right">
-                <div className="flex items-center justify-end gap-2">
-                  <AdminLink href={`/admin/speles/${game.id}`} aria-label={`Atvērt spēli "${game.home} — ${game.away}"`} title="Atvērt" className="flex h-8 w-8 items-center justify-center rounded-lg text-club-navy transition hover:bg-club-gray-light">
-                    <Pencil className="h-4 w-4" />
-                  </AdminLink>
-                  <RefusableDeleteButton
-                    action={deleteGame.bind(null, game.id)}
-                    confirmMessage={deleteConfirmText(`${game.home} — ${game.away}`, { numbered: game.hasNumberedSource, numberless: game.hasNumberlessSource })}
-                  />
-                </div>
-              </td>
+      <TableScroll size="wide">
+        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-slate-400">
+              <th className="p-4 font-semibold">Datums</th>
+              <th className="p-4 font-semibold">Spēle</th>
+              <th className="p-4 font-semibold">Rezultāts</th>
+              <th className="p-4 font-semibold">Čempionāts</th>
+              <th className="p-4 font-semibold">Avots <HelpTip topic="games.sourceColumn" label="Avots" /></th>
+              <th className="p-4" />
             </tr>
-          ))}
-          {rows.length === 0 && (
-            <tr>
-              <td colSpan={6} className="p-8 text-center text-slate-400">Spēļu nav. Izmēģiniet „Rādīt visus” vai citus filtrus.</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((game) => (
+              <tr key={game.id} className="border-b border-slate-100 last:border-0">
+                <td className="whitespace-nowrap p-4 text-slate-500">{formatFullDate(game.date)} {game.startTime}</td>
+                <td className="p-4 font-semibold text-club-navy">
+                  <TextLink href={`/admin/speles/${game.id}`}>{game.home} — {game.away}</TextLink>
+                  {game.status !== "normal" && <span className="ml-2 text-xs font-normal text-club-red">{STATUS_LABELS[game.status]?.toLowerCase()}</span>}
+                </td>
+                <td className="p-4 text-slate-500">{game.score ?? "—"}</td>
+                <td className="p-4 text-slate-500">{game.championship}</td>
+                <td className="p-4 text-xs text-slate-500">
+                  {game.sourceTypes.map(sourceTypeLabel).join(", ") || "ar roku"}
+                  {game.isEditedByAdmin && game.sourceTypes.length > 0 && <span className="ml-2 rounded bg-club-gray-light px-1.5 py-0.5 text-club-navy">labota ar roku</span>}
+                </td>
+                <td className="p-4 text-right">
+                  <div className="flex items-center justify-end gap-2">
+                    <DeleteAction
+                      compact
+                      action={deleteGame.bind(null, game.id)}
+                      title={`Dzēst spēli „${game.home} — ${game.away}”?`}
+                      what={deleteConsequence({ numbered: game.hasNumberedSource, numberless: game.hasNumberlessSource })}
+                    />
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="p-8 text-center text-slate-400">Spēļu nav. Izmēģiniet „Rādīt visus” vai citus filtrus.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </TableScroll>
       {isTruncated && <p className="mt-3 text-xs text-slate-400">Parādītas jaunākās {GAME_LIST_LIMIT} spēles; sašauriniet filtrus.</p>}
     </div>
   );

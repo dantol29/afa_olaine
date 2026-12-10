@@ -16,6 +16,7 @@ const article: ArticlePage = {
   date: "23. nov. 2026",
   dateKey: "2026-11-23",
   category: "Klubs",
+  teams: [],
   image: "/hero-team.png",
   body: "<p>Raksta teksts</p>",
   gallery: [],

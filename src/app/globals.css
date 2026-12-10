@@ -274,6 +274,11 @@
 .admin-theme .rounded-xl,
 .admin-theme .rounded-2xl { border-radius: 0; }
 .admin-theme .bg-club-red { color: #050505; }
+/* Hover backgrounds are light in the base palette and would hide the light admin text. */
+.admin-theme .hover\:bg-slate-50:hover,
+.admin-theme .hover\:bg-slate-100:hover,
+.admin-theme .text-club-navy.hover\:bg-white:hover { background-color: #2c2c2c; }
+.admin-theme .hover\:file\:bg-slate-200:hover::file-selector-button { background-color: #383838; }
 
 .admin-theme .admin-main input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),
 .admin-theme .admin-main .admin-field,
@@ -292,6 +297,18 @@
 .admin-theme .admin-main .admin-field[data-popup-open],
 .admin-theme .admin-main select:focus,
 .admin-theme .admin-main textarea:focus { border-color: #fbb040; outline: none; }
+/* Drop-down lists, here and nowhere else: one arrow, set in from the edge like the calendar icon of a date field, and
+ * the height of a text field. The browser's own arrow sits against the border and cannot be moved. */
+.admin-theme select:not([multiple]):not([size]) {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem;
+}
+/* A fixed height, so a list beside a taller neighbour in a row is not stretched. */
+.admin-theme .admin-main select:not([multiple]):not([size]) { height: 2.75rem; }
 .admin-theme input[type="checkbox"],
 .admin-theme input[type="radio"] { accent-color: #fbb040; }
 .admin-theme select option { background: #171717; color: #fff; }
@@ -317,6 +334,9 @@
   text-transform: uppercase;
 }
 .admin-theme button[aria-label="Dzēst"] { color: #fb7185; }
+/* A roster is one low row per player: its fields are lower than a form's, so twenty players fit one screen. */
+.admin-theme .admin-main .roster-list input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),
+.admin-theme .admin-main .roster-list select:not([multiple]):not([size]) { height: 2.375rem; min-height: 2.375rem; }
 .admin-theme :is(a, button, input, textarea, select):focus-visible {
   outline: 2px solid #fbb040;
   outline-offset: 2px;

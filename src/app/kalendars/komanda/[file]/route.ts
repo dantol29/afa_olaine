@@ -7,6 +7,7 @@ import { getScheduleForRange } from "@/lib/calendar";
 import { buildIcal } from "@/lib/ical";
 import { getSiteUrl } from "@/lib/site-url";
 import { TEAM_CALENDAR_FILE } from "@/lib/team-calendar";
+import { venueLocationText } from "@/lib/venue";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,8 +22,9 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /** `/kalendars/komanda/<team id>.ics`: the team's games and events as a calendar feed. Only what the public site
  *  already shows: no notes, scores or players. A game is the team's when either side is an entry linked to it (a game
- *  between two of our entries is in each of their teams' feeds, once); an event, when it lists the team. Cancelled games
- *  and games postponed without a date are not in it. An inactive team keeps its feed: subscriptions go on working. */
+ *  between two of our entries is in each of their teams' feeds, once); an event, when it lists the team or no team at
+ *  all. Cancelled games are not in it; a postponed one is, marked. An inactive team keeps its feed: subscriptions go on
+ *  working. */
 export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
   const match = TEAM_CALENDAR_FILE.exec((await params).file);
   const teamId = match ? Number(match[1]) : NaN;
@@ -41,10 +43,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
       domain: new URL(siteUrl).hostname,
       now,
       items: schedule
-        // By the team's id, not its name: the football and the futsal U15 are two teams. An event without teams (a town
-        // event that takes a place, say) is in no team's feed.
-        .filter((item) => item.teamIds.includes(teamId))
-        .map((item) => ({ uid: item.uid, title: item.title, location: item.location, start: item.start, end: item.end })),
+        // By the team's id, not its name: the football and the futsal U15 are two teams. An event without teams is for
+        // everyone, so it is in every team's feed.
+        .filter((item) => item.teamIds.includes(teamId) || (item.eventType === "other" && item.teamIds.length === 0))
+        .map((item) => ({ uid: item.uid, title: item.title, location: venueLocationText(item.location, item.venueAddress), start: item.start, end: item.end, isPostponed: item.isPostponed })),
     });
     return new NextResponse(body, {
       headers: {

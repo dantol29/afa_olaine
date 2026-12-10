@@ -9,8 +9,11 @@
 /** The key in `after_json`; no table has a column of that name (checked by a test). */
 export const MERGE_MARK_KEY = "merge";
 
-/** Passed to the writer by a merge: the number of the record merged away. */
-export type MergeMark = { merge: number };
+/** The key of a deleted record's row that names the record that stayed, where its old address must lead there. */
+export const MERGE_INTO_KEY = "merge_into";
+
+/** Passed to the writer by a merge: the number of the record merged away, and `into` of the one that stays. */
+export type MergeMark = { merge: number; into?: number };
 
 /** The record a journal row's "became" snapshot says it was merged from; null for any other row. */
 export function mergedFromOf(after: Record<string, unknown> | null | undefined): number | null {

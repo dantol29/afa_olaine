@@ -1,12 +1,12 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
 import {
   championships, entries, entryAliases, entryRosters, entryTeams, events, games, gameSources, opponentAliases, opponents, photos,
-  players, seasons, sourceLinks, sources, sports, syncRuns, teamRosters, teams, venueAliases, venues,
+  players, seasons, sourceLinks, sources, sports, syncProposals, syncRuns, teamRosters, teams, venueAliases, venues,
 } from "@/db/schema";
 import { lastSetterOf } from "@/lib/admin-record-history";
 import { compareLatvian, sortByName } from "@/lib/ordering";
@@ -125,6 +125,11 @@ export async function loadSportTabs() {
   return db.select({ id: sports.id, name: sports.name }).from(sports).orderBy(asc(sports.id));
 }
 
+export async function countOpponentsBySport(): Promise<Map<number, number>> {
+  const rows = await db.select({ sportId: opponents.sportId, value: count() }).from(opponents).groupBy(opponents.sportId);
+  return new Map(rows.map((row) => [row.sportId, row.value]));
+}
+
 export async function loadOpponentList(sportId: number) {
   const [rows, homeCounts, awayCounts] = await Promise.all([
     db.select({ id: opponents.id, name: opponents.name, logoUrl: photos.url })
@@ -213,7 +218,8 @@ export async function loadChampionshipCard(championshipId: number) {
   const [championship] = await db.select({
     id: championships.id, name: championships.name, seasonId: championships.seasonId, logoUrl: photos.url,
     playersPerSide: championships.playersPerSide, periods: championships.periods, periodMinutes: championships.periodMinutes,
-    isCurrent: championships.isCurrent, isFriendly: championships.isFriendly, sortOrder: championships.sortOrder,
+    isCurrent: championships.isCurrent, isFriendly: championships.isFriendly, isScoreless: championships.isScoreless,
+    sortOrder: championships.sortOrder,
     seasonName: seasons.name, sportId: seasons.sportId, sportName: sports.name,
   })
     .from(championships)
@@ -227,7 +233,7 @@ export async function loadChampionshipCard(championshipId: number) {
   const [links, sourceRows, rosterCounts] = entryIds.length === 0 ? [[], [], []] : await Promise.all([
     db.select({ entryId: entryTeams.entryId, teamName: teams.name }).from(entryTeams)
       .innerJoin(teams, eq(teams.id, entryTeams.teamId)).where(inArray(entryTeams.entryId, entryIds)),
-    db.select({ entryId: sources.entryId, type: sources.type, isEnabled: sources.isEnabled }).from(sources).where(inArray(sources.entryId, entryIds)),
+    db.select({ entryId: sources.entryId, type: sources.type, isScheduled: sources.isScheduled }).from(sources).where(inArray(sources.entryId, entryIds)),
     db.select({ entryId: entryRosters.entryId, value: count() }).from(entryRosters).where(inArray(entryRosters.entryId, entryIds)).groupBy(entryRosters.entryId),
   ]);
   return {
@@ -261,8 +267,8 @@ export async function loadEntryCard(entryId: number) {
   return { ...entry, teamIds: links.map((link) => link.teamId), aliases, gameCount };
 }
 
-/** Championships an entry may move to: every other one, with season and sport, freshest season first. */
-export async function loadMoveChoices(currentChampionshipId: number) {
+/** Championships an entry may move to: every other one of the same sport, with season and sport, freshest season first. */
+export async function loadMoveChoices(currentChampionshipId: number, sportId: number) {
   const rows = await db.select({
     id: championships.id, name: championships.name, seasonName: seasons.name, sortOrder: seasons.sortOrder, seasonId: seasons.id,
     sportId: sports.id, sportName: sports.name,
@@ -271,8 +277,8 @@ export async function loadMoveChoices(currentChampionshipId: number) {
     .innerJoin(seasons, eq(seasons.id, championships.seasonId))
     .innerJoin(sports, eq(sports.id, seasons.sportId));
   return rows
-    .filter((row) => row.id !== currentChampionshipId)
-    .sort((a, b) => a.sportId - b.sportId || compareSeasonsFreshestFirst({ id: a.seasonId, name: a.seasonName, sortOrder: a.sortOrder }, { id: b.seasonId, name: b.seasonName, sortOrder: b.sortOrder }) || compareLatvian(a.name, b.name))
+    .filter((row) => row.id !== currentChampionshipId && row.sportId === sportId)
+    .sort((a, b) => compareSeasonsFreshestFirst({ id: a.seasonId, name: a.seasonName, sortOrder: a.sortOrder }, { id: b.seasonId, name: b.seasonName, sortOrder: b.sortOrder }) || compareLatvian(a.name, b.name))
     .map((row) => ({ id: row.id, label: `${row.sportName} · ${row.seasonName} · ${row.name}` }));
 }
 
@@ -302,16 +308,21 @@ export async function loadEntrySources(entryId: number) {
   const sourceRows = await db.select().from(sources).where(eq(sources.entryId, entryId)).orderBy(asc(sources.id));
   const sourceIds = sourceRows.map((source) => source.id);
   if (sourceIds.length === 0) return [];
-  const [links, runs, gameLinks] = await Promise.all([
+  const [links, runs, gameLinks, open] = await Promise.all([
     db.select().from(sourceLinks).where(inArray(sourceLinks.sourceId, sourceIds)).orderBy(asc(sourceLinks.id)),
     db.select().from(syncRuns).where(inArray(syncRuns.sourceId, sourceIds)).orderBy(desc(syncRuns.startedAt), desc(syncRuns.id)),
     db.select({ sourceId: gameSources.sourceId, value: count() }).from(gameSources).where(inArray(gameSources.sourceId, sourceIds)).groupBy(gameSources.sourceId),
+    db.select({ sourceId: syncProposals.sourceId, value: count() }).from(syncProposals)
+      // What taking the connection off the schedule would close (source-writes.ts): not the "read again" marks.
+      .where(and(inArray(syncProposals.sourceId, sourceIds), eq(syncProposals.status, "open"), ne(syncProposals.kind, "reread")))
+      .groupBy(syncProposals.sourceId),
   ]);
   return sourceRows.map((source) => ({
     ...source,
     links: links.filter((link) => link.sourceId === source.id),
     lastRun: runs.find((run) => run.sourceId === source.id) ?? null,
     games: gameLinks.find((row) => row.sourceId === source.id)?.value ?? 0,
+    openProposals: open.find((row) => row.sourceId === source.id)?.value ?? 0,
   }));
 }
 

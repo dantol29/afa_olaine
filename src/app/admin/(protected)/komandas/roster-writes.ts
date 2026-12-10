@@ -3,12 +3,15 @@ import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { players, seasons, teamRosters, teams } from "@/db/schema";
+import { parseBatch, saveBatch, type BatchSaveResult } from "@/lib/admin-batch";
+import { MAX_BATCH_UPLOAD_BYTES, UPLOAD_LIMIT_TEXT } from "@/lib/admin-batch-fields";
 import { requirePlayer } from "@/lib/admin-club-write";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
 import { parseNewRosterPlayerInput, parseRequiredId, parseRosterRowInput, parseRowIds } from "@/lib/admin-input/players";
 import { isAllowedPosition } from "@/lib/player-positions";
+import { versionOf } from "@/lib/preview/version";
 import type { AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
@@ -43,12 +46,6 @@ export async function requireTeamSeason(executor: Executor, teamId: number, seas
   return { team, season };
 }
 
-async function requireRow(writer: AuditWriter, rowId: number): Promise<RosterRow> {
-  const [row] = await writer.tx.select().from(teamRosters).where(eq(teamRosters.id, rowId));
-  if (!row) throw new AdminInputError("Sastāva rinda nav atrasta.");
-  return row;
-}
-
 async function findRow(writer: AuditWriter, playerId: number, teamId: number, seasonId: number): Promise<RosterRow | undefined> {
   const [row] = await writer.tx.select().from(teamRosters)
     .where(and(eq(teamRosters.playerId, playerId), eq(teamRosters.teamId, teamId), eq(teamRosters.seasonId, seasonId)));
@@ -78,76 +75,90 @@ export async function placeInRoster(
   return "returned";
 }
 
-/** "Pievienot spēlētāju" with an existing player. A player already in this roster is refused, one who left is back. */
-export async function addRosterPlayer(
-  teamId: number, seasonId: number, playerId: number, afterCommit: AfterCommit,
-): Promise<SaveResult<{ placement: Placement }>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    await requireTeamSeason(writer.tx, teamId, seasonId);
-    await requirePlayer(writer, playerId);
-    const placement = await placeInRoster(writer, playerId, teamId, seasonId);
-    if (placement === "already") throw new AdminInputError("Šis spēlētājs jau ir šīs komandas sastāvā šajā sezonā.");
-    return { placement };
-  });
+type NewRowTarget = { teamId: number; seasonId: number };
+
+/**
+ * A new row of the tab: an existing player (one already in this roster is refused, one who left is back) or a new one
+ * typed in (the player record and the roster row). Gives the player's number.
+ */
+async function addToRoster(writer: AuditWriter, { teamId, seasonId }: NewRowTarget, data: FormData): Promise<number> {
+  if (data.has("playerId")) {
+    const target = parseRequiredId(data.get("playerId"), "Jāizvēlas spēlētājs.");
+    if (target.error !== undefined) throw new AdminInputError(target.error);
+    await requirePlayer(writer, target.id);
+    if (await placeInRoster(writer, target.id, teamId, seasonId) === "already") {
+      throw new AdminInputError("Šis spēlētājs jau ir šīs komandas sastāvā šajā sezonā.");
+    }
+    return target.id;
+  }
+  const parsed = parseNewRosterPlayerInput(data);
+  if (parsed.error !== undefined) throw new AdminInputError(parsed.error);
+  const player = await writer.insert(players, { ...parsed, createdAt: Date.now() });
+  await writer.insert(teamRosters, { playerId: player.id, teamId, seasonId, createdAt: Date.now() });
+  return player.id;
 }
 
-/** "Pievienot spēlētāju" → "jauns spēlētājs": the player record (name and birthdate required) and the roster row. */
-export async function addNewRosterPlayer(
+/** What the tab shows of a row and may change. */
+export const rosterVersion = (row: Pick<RosterRow, "number" | "position" | "photoId" | "hasLeft">) =>
+  versionOf([row.number, row.position, row.photoId, row.hasLeft]);
+
+/**
+ * "Saglabāt izmaiņas" of the tab (row kind "r"): each row's number, position, photo in this team's kit and "aizgājis",
+ * new players and rows typed by mistake taken out (the player stays, possibly without a team; the file stays). The
+ * photos are stored before the transaction and deleted again if the save is refused.
+ */
+export async function saveRosterChanges(
   teamId: number, seasonId: number, formData: FormData, afterCommit: AfterCommit,
-): Promise<SaveResult<{ playerId: number }>> {
-  const parsed = parseNewRosterPlayerInput(formData);
-  if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    await requireTeamSeason(writer.tx, teamId, seasonId);
-    const player = await writer.insert(players, { ...parsed, createdAt: Date.now() });
-    await writer.insert(teamRosters, { playerId: player.id, teamId, seasonId, createdAt: Date.now() });
-    return { playerId: player.id };
+): Promise<BatchSaveResult> {
+  const photos = (parseBatch(formData, ["r"])?.updated ?? []).flatMap((row) => {
+    const [file] = uploadedFiles(row.data, "photo");
+    return file ? [{ id: row.id, file }] : [];
   });
-}
-
-/** One row's number, position, photo in this team's kit and "aizgājis". */
-export async function saveRosterRow(rowId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  const parsed = parseRosterRowInput(formData);
-  if (parsed.error !== undefined) return { error: parsed.error };
-  const [photoFile] = uploadedFiles(formData, "photo");
+  // The browser refuses this first; the server does too, since the request limit is not far above it.
+  if (photos.reduce((total, { file }) => total + file.size, 0) > MAX_BATCH_UPLOAD_BYTES) return { error: UPLOAD_LIMIT_TEXT };
 
   let uploads: StoredUpload[];
   try {
-    uploads = await storeUploads(photoFile ? [photoFile] : [], UPLOAD_FOLDER);
+    uploads = await storeUploads(photos.map(({ file }) => file), UPLOAD_FOLDER);
   } catch (error) {
     return { error: (error as Error).message };
   }
+  const uploadOf = new Map(photos.map(({ id }, index) => [id, uploads[index]]));
 
-  const { removePhoto, ...fields } = parsed;
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
-    const row = await requireRow(writer, rowId);
-    if (!isAllowedPosition(fields.position, row.position)) throw new AdminInputError("Jāizvēlas pozīcija no saraksta.");
-    const photoId = uploads[0] ? await photoIdFor(writer, uploads[0]) : removePhoto ? null : undefined;
-    await writer.update(teamRosters, { id: rowId }, { ...fields, photoId });
-    return null;
-  });
-}
-
-/** "ņemt no profila": the player's main number and position fill the row's empty ones; filled values stay. */
-export async function takeFromProfile(rowId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    const row = await requireRow(writer, rowId);
-    const player = await requirePlayer(writer, row.playerId);
-    await writer.update(teamRosters, { id: rowId }, {
-      number: row.number ?? player.number,
-      position: row.position ?? player.position,
-    });
-    return null;
-  });
-}
-
-/** Removes a row typed by mistake. The player stays (possibly without a team); the photo and its file stay. */
-export async function removeRosterRow(rowId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
-    const [row] = await writer.tx.select({ id: teamRosters.id }).from(teamRosters).where(eq(teamRosters.id, rowId));
-    if (row) await writer.remove(teamRosters, { id: rowId });
-    return null;
-  });
+  return saveBatch(formData, ["r"], afterCommit, async (writer) => {
+    await requireTeamSeason(writer.tx, teamId, seasonId);
+    const find = async (id: number) => {
+      const [row] = await writer.tx.select().from(teamRosters)
+        .where(and(eq(teamRosters.id, id), eq(teamRosters.teamId, teamId), eq(teamRosters.seasonId, seasonId)));
+      return row;
+    };
+    return {
+      rows: {
+        r: {
+          readVersion: async (id) => {
+            const row = await find(id);
+            return row ? rosterVersion(row) : null;
+          },
+          remove: (id) => writer.remove(teamRosters, { id }),
+          update: async (id, data) => {
+            const parsed = parseRosterRowInput(data);
+            if (parsed.error !== undefined) throw new AdminInputError(parsed.error);
+            const { removePhoto, ...fields } = parsed;
+            const row = (await find(id))!;
+            // "Ņemt no profila" may bring the profile's position even when it is not one of the list.
+            const player = await requirePlayer(writer, row.playerId);
+            if (!isAllowedPosition(fields.position, row.position) && fields.position !== player.position) {
+              throw new AdminInputError("Jāizvēlas pozīcija no saraksta.");
+            }
+            const upload = uploadOf.get(id);
+            const photoId = upload ? await photoIdFor(writer, upload) : removePhoto ? null : undefined;
+            await writer.update(teamRosters, { id }, { ...fields, photoId });
+          },
+          add: (data) => addToRoster(writer, { teamId, seasonId }, data),
+        },
+      },
+    };
+  }, uploads);
 }
 
 /**

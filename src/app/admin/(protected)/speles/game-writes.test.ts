@@ -20,7 +20,7 @@ import { formData } from "../../../../../test/form";
 import { GET as teamFeed } from "../../../kalendars/komanda/[file]/route";
 import { saveChampionship } from "../cempionati/championship-writes";
 import { createFriendlyEntry, deleteGame, saveGame } from "./game-writes";
-import { saveGameEvent, saveLineupRow } from "./protocol-writes";
+import { saveGameEvent, saveLineupRow } from "../../../../../test/admin-rows";
 
 // The game's header on made-up data: what a manual game needs, what the form refuses, the date kept as ISO, an entry
 // made on the spot for a friendly, the actual end in the calendar feed and the venue's load, a game and an event at

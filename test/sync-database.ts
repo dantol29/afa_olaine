@@ -33,7 +33,7 @@ export async function insertSyncData(db: Database, data: Dataset, options: { ora
   const championship = await one(db.insert(schema.championships).values({ seasonId: data.seasons.football, name: "Parauga līga 2026 1. posms", ...at }).returning());
   const black = await one(db.insert(schema.entries).values({ championshipId: championship.id, name: CLUBS.black.name, ...at }).returning());
   const orange = await one(db.insert(schema.entries).values({ championshipId: championship.id, name: CLUBS.orange.name, ...at }).returning());
-  const source = (entryId: number) => one(db.insert(schema.sources).values({ entryId, type: "lff", isEnabled: true, ...at }).returning());
+  const source = (entryId: number) => one(db.insert(schema.sources).values({ entryId, type: "lff", isEnabled: true, isScheduled: true, ...at }).returning());
   const [blackSource, orangeSource] = options.orangeFirst
     ? await (async () => { const first = await source(orange.id); return [await source(black.id), first]; })()
     : [await source(black.id), await source(orange.id)];

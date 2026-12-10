@@ -5,12 +5,13 @@ import { eventPath } from "@/lib/event-path";
 import { CLUB_CREST, getClubSchedule, type ClubEvent, type ClubGame } from "@/lib/games-server";
 import { clubDisplay, MONTHS } from "@/lib/games";
 import { getLogoBorderStripe } from "@/lib/logo-color";
-import { hasEventEnded, hasGameStarted } from "@/lib/rules/time";
+import { hasEventEnded, hasGameStarted, isGamePlayed } from "@/lib/rules/time";
 import { buildSchedule, type ScheduleEvent, type ScheduleFilterTeam } from "@/lib/schedule";
 
 // The cards of /speles, /kalendars and the homepage block, built from the shown games and the events. "Upcoming or
 // past" is decided here for the moment of the request, by Riga time (plan §6, required change 11): a game is a result
-// from the minute it starts; an event is past once its end has come, not from the morning of its day.
+// from the minute it starts (a postponed one never: it has not been played); an event is past once its end has come,
+// not from the morning of its day.
 
 /** A friendly game's card names no championship (plan §7). */
 export const FRIENDLY_LEAGUE = "Draudzības spēle";
@@ -63,10 +64,13 @@ async function gameCard(game: ClubGame, now: Date): Promise<ScheduleCardGame> {
     home: clubDisplay(game.home.name, game.home.logo),
     away: clubDisplay(game.away.name, game.away.logo),
     venue: game.venue.name,
+    venueAddress: game.venue.address,
     teams: game.teams,
     isMainTeam: game.isMainTeam,
     rawDate: game.date,
-    isPast: hasGameStarted(game, now),
+    isPast: isGamePlayed(game, now),
+    isPostponed: game.status === "postponed",
+    isOverdue: game.status === "postponed" && hasGameStarted(game, now),
     homeScore: game.homeScore,
     awayScore: game.awayScore,
     isTechnical: game.status === "technical",

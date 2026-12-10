@@ -1,9 +1,10 @@
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 
+import { RecordCard } from "@/components/admin/record-card";
 import { db } from "@/db/client";
-import { articles, photos } from "@/db/schema";
-import { getAuthorOptions, getTeamOptions } from "@/lib/admin-form-hints";
+import { articles, articleTeams, photos } from "@/db/schema";
+import { getAuthorOptions, getTeamGroups } from "@/lib/admin-form-hints";
 import { loadArticleGallery } from "@/lib/gallery-server";
 
 import { ArticleForm } from "./article-form";
@@ -16,7 +17,6 @@ async function findArticle(articleId: number) {
       excerpt: articles.excerpt,
       date: articles.date,
       category: articles.category,
-      teamId: articles.teamId,
       authorStaffId: articles.authorStaffId,
       body: articles.body,
       image: photos.url,
@@ -25,20 +25,25 @@ async function findArticle(articleId: number) {
     .innerJoin(photos, eq(photos.id, articles.photoId))
     .where(eq(articles.id, articleId));
   if (!article) return null;
-  const gallery = await loadArticleGallery(article.id);
-  return { ...article, gallery: gallery.map((photo) => photo.src) };
+  const [teamRows, gallery] = await Promise.all([
+    db.select({ teamId: articleTeams.teamId }).from(articleTeams).where(eq(articleTeams.articleId, article.id)),
+    loadArticleGallery(article.id),
+  ]);
+  return { ...article, teamIds: teamRows.map((row) => row.teamId), gallery: gallery.map((photo) => photo.src) };
 }
 
 export default async function AdminArticleFormPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
-  const { id } = await params;
-  const [teamOptions, authorOptions] = await Promise.all([getTeamOptions(), getAuthorOptions()]);
+  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
+  const [teamGroups, authorOptions] = await Promise.all([getTeamGroups(), getAuthorOptions()]);
 
   if (id === "new") {
-    return <ArticleForm mode="create" teamOptions={teamOptions} authorOptions={authorOptions} />;
+    return <ArticleForm mode="create" teamGroups={teamGroups} authorOptions={authorOptions} />;
   }
 
   const articleId = Number(id);
@@ -47,11 +52,13 @@ export default async function AdminArticleFormPage({
   if (!article) notFound();
 
   return (
-    <ArticleForm
-      mode="edit"
-      article={article}
-      teamOptions={teamOptions}
-      authorOptions={authorOptions}
-    />
+    <RecordCard title={article.title} basePath={`/admin/jaunumi/${article.id}`} table={articles} recordId={article.id} tab={tab}>
+      <ArticleForm
+        mode="edit"
+        article={article}
+        teamGroups={teamGroups}
+        authorOptions={authorOptions}
+      />
+    </RecordCard>
   );
 }

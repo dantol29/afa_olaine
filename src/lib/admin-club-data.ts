@@ -4,6 +4,7 @@ import { asc, count, eq } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { photos, players, seasons, sports, staff, staffAliases, staffPositions, staffRoles, teams } from "@/db/schema";
+import { teamWithSport } from "@/lib/club-labels";
 import { compareLatvian, sortByName, sortTeams } from "@/lib/ordering";
 import { compareSeasonsFreshestFirst } from "@/lib/rules/player-display";
 import { compareRoles, sortPositions } from "@/lib/rules/staff-role";
@@ -96,6 +97,12 @@ export async function loadRoles() {
   return roles.sort(compareRoles).map((role) => ({ ...role, positions: usage.find((row) => row.roleId === role.id)?.value ?? 0 }));
 }
 
+/** The two tabs of Vadība, also the one not open. */
+export async function countStaffTabs(): Promise<{ cilveki: number; lomas: number }> {
+  const [cilveki, lomas] = await Promise.all([db.$count(staff), db.$count(staffRoles)]);
+  return { cilveki, lomas };
+}
+
 /** Staff by name, each with photo and positions ("U15 — Galvenais treneris", "Klubs — …") in role order. */
 export async function loadStaffList() {
   const [people, positions] = await Promise.all([
@@ -110,17 +117,12 @@ export async function loadStaffList() {
   }));
 }
 
-/**
- * Team names as the club screens show them: football and futsal may both have a "U15", so a name used in two sports
- * gets its sport ("U15 (Futzāls)").
- */
+/** Team names as the admin's club screens show them, always with the sport ("1. līga (Futzāls)"). */
 export async function loadTeamLabels(): Promise<Map<number, string>> {
   const rows = await db.select({ id: teams.id, name: teams.name, sportName: sports.name })
     .from(teams)
     .innerJoin(sports, eq(sports.id, teams.sportId));
-  const counts = new Map<string, number>();
-  for (const row of rows) counts.set(row.name, (counts.get(row.name) ?? 0) + 1);
-  return new Map(rows.map((row) => [row.id, (counts.get(row.name) ?? 0) > 1 ? `${row.name} (${row.sportName})` : row.name]));
+  return new Map(rows.map((row) => [row.id, teamWithSport(row.name, row.sportName)]));
 }
 
 /** Positions with the team's label; a position without a team ("Klubs") has none. */

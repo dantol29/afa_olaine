@@ -106,6 +106,19 @@ describe("deleteSport", () => {
 });
 
 describe("saveSeason and deleteSeason", () => {
+  test("a new season without an order gets the next one of its sport; editing may still empty it", async () => {
+    const orders = async () => (await db.select().from(schema.seasons).where(eq(schema.seasons.sportId, data.sports.football)))
+      .flatMap((season) => (season.sortOrder === null ? [] : [season.sortOrder]));
+    const highest = Math.max(...await orders());
+    const created = await saveSeason(null, data.sports.football, formData({ name: "Bez secības" }), afterCommit);
+    assert.ok("ok" in created, JSON.stringify(created));
+    const read = async () => (await db.select().from(schema.seasons).where(eq(schema.seasons.id, created.ok.id)))[0].sortOrder;
+    assert.equal(await read(), highest + 1);
+    assert.ok("ok" in await saveSeason(created.ok.id, null, formData({ name: "Bez secības", sortOrder: "" }), afterCommit));
+    assert.equal(await read(), null);
+    assert.ok("ok" in await deleteSeason(created.ok.id, afterCommit));
+  });
+
   test("a season is created in its sport; its name is unique within the sport only; an edit keeps the sport", async () => {
     const created = await saveSeason(null, data.sports.football, formData({ name: "2027", sortOrder: "2027" }), afterCommit);
     assert.ok("ok" in created);

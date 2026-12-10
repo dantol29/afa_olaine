@@ -1,30 +1,42 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
-import { RefusableDeleteButton } from "@/components/admin/refusable-delete-button";
-import { SOURCE_TYPES, sourceType, sourceTypeLabel } from "@/lib/source-types";
+import { AdminLink } from "@/components/admin/admin-link";
+import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { DeleteAction } from "@/components/admin/delete-action";
+import { SaveButton } from "@/components/admin/save-button";
+import { HelpTip } from "@/components/admin/help-tip";
+import type { HelpKey } from "@/lib/admin-help-texts";
+import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
+import { STANDINGS_LINK_NAME } from "@/lib/rules/home-championship";
+import { hasUnsavedLinks, SOURCE_TYPES, sourceType, sourceTypeLabel, TEAM_LINK_NAME, TOURNAMENT_LINK_NAME } from "@/lib/source-types";
 
-import { startSourceCheck } from "@/app/admin/(protected)/ielade/actions";
-import { RunButton } from "@/components/admin/sync/run-button";
 import { countsText, formatRunTime, statusLabel } from "@/lib/admin-sync/run-format";
 
 import { createSource, deleteSource, updateSource } from "../../actions";
 
-// Avoti of an entry: each connection is a type (LFF, Viola) with the named links of that type and "ieslēgts". The
-// type is chosen once; another stage or type is a new connection. "Pārbaudīt tagad" runs a check of this connection
-// only (the same lock and run rows as the whole run).
+// Avoti of an entry: each connection is a type (LFF, Viola) with the named links of that type and «Ielādēt
+// automātiski». The type is chosen once; another stage or type is a new connection. «Pārbaudīt tagad» opens the check
+// of this connection: it reads the saved links and writes nothing until «Saglabāt» there.
 
 type Source = {
   id: number;
   type: string;
-  isEnabled: boolean;
+  isScheduled: boolean;
+  openProposals: number;
   links: { name: string; url: string }[];
   lastRun: { status: string; startedAt: number; addedCount: number; autoChangedCount: number; proposalsCount: number; errorText: string | null } | null;
   games: number;
+  /** Why this connection cannot be deleted. */
+  deleteBlocked: string | null;
 };
 
 const FIELD_CLASS = "mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+
+const LINK_HELP: Readonly<Record<string, HelpKey>> = {
+  [TEAM_LINK_NAME]: "source.linkTeam", [STANDINGS_LINK_NAME]: "source.linkTable", [TOURNAMENT_LINK_NAME]: "source.linkTournament",
+};
 
 function LinkFields({ typeKey, links }: { typeKey: string; links: Source["links"] }) {
   const type = sourceType(typeKey);
@@ -33,7 +45,7 @@ function LinkFields({ typeKey, links }: { typeKey: string; links: Source["links"
     <>
       {type.links.map((link) => (
         <label key={link.name} className="mt-3 block text-sm font-semibold text-club-navy">
-          {link.label}{link.required ? "" : " (nav obligāta)"}
+          {link.label}{link.required ? "" : " (nav obligāta)"} {LINK_HELP[link.name] && <HelpTip topic={LINK_HELP[link.name]} label={link.label} />}
           <input
             type="url"
             name={`link:${link.name}`}
@@ -49,54 +61,92 @@ function LinkFields({ typeKey, links }: { typeKey: string; links: Source["links"
 }
 
 function lastRunText(run: NonNullable<Source["lastRun"]>): string {
-  return `${formatRunTime(run.startedAt)} — ${statusLabel(run.status)}; ${countsText(run)}${run.errorText ? `; ${run.errorText}` : ""}`;
+  return `${formatRunTime(run.startedAt)} — ${statusLabel(run)}; ${countsText(run)}${run.errorText ? `; ${run.errorText}` : ""}`;
 }
 
+const CHECK_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy transition hover:border-club-red disabled:opacity-50";
+const SCHEDULE_LABEL = "Ielādēt automātiski";
+const SCHEDULE_HINT = "Ar atzīmi avotu lasa grafiks un «Palaist ielādi tagad»; bez tās — tikai ar roku, caur «Pārbaudīt tagad».";
+
 function SourceCard({ source }: { source: Source }) {
-  const [state, formAction, pending] = useActionState(updateSource.bind(null, source.id), undefined);
+  // The addresses as typed, once the admin touched one; compared with the saved ones. Forgotten after a save.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [isScheduled, setScheduled] = useState(source.isScheduled);
+  // Taking a source off the schedule closes its open questions and suggestions: said before, asked on save.
+  const closes = source.isScheduled && !isScheduled ? source.openProposals : 0;
+  const { formRef, onSubmit, saveButton, state, dialog } = useConfirmedForm(updateSource.bind(null, source.id), {
+    mode: "edit",
+    title: `Saglabāt ${sourceTypeLabel(source.type)} avotu?`,
+    effects: (changes) => siteEffectLines("source", changes),
+    extra: () => closes > 0 && <p>Atvērtie jautājumi un ieteikumi ({closes}) tiks aizvērti kā novecojuši.</p>,
+    onSaved: () => setTyped({}),
+  });
+  const unsavedLinks = hasUnsavedLinks(typed, source.links);
   return (
     <div className="rounded-xl bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-bold text-club-navy">
           {sourceTypeLabel(source.type)}
-          <span className={source.isEnabled ? "ml-2 text-xs font-semibold text-club-red" : "ml-2 text-xs font-normal text-slate-400"}>
-            {source.isEnabled ? "ieslēgts" : "izslēgts"}
+          <span className={source.isScheduled ? "ml-2 text-xs font-semibold text-club-red" : "ml-2 text-xs font-normal text-slate-400"}>
+            {source.isScheduled ? "automātiski" : "tikai ar roku"}
           </span>
         </h3>
-        <RefusableDeleteButton action={deleteSource.bind(null, source.id)} confirmMessage={`Dzēst ${sourceTypeLabel(source.type)} avotu?`} />
+        <DeleteAction
+          action={deleteSource.bind(null, source.id)}
+          title={`Dzēst ${sourceTypeLabel(source.type)} avotu?`}
+          what="Kopā tiek dzēstas tā saites."
+          blocked={source.deleteBlocked}
+        />
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        Pēdējā ielāde: {source.lastRun ? lastRunText(source.lastRun) : "vēl nav bijusi"} · Spēles no šī avota: {source.games}
+        Pēdējā ielāde: {source.lastRun ? lastRunText(source.lastRun) : "vēl nav bijusi"} · Spēles no šī avota: {source.games} <HelpTip topic="source.status" label="Avota stāvoklis" />
       </p>
-      <form action={formAction}>
+      <form
+        ref={formRef}
+        onSubmit={onSubmit}
+        onInput={(event) => {
+          const field = event.target as HTMLInputElement;
+          if (field.name.startsWith("link:")) setTyped((current) => ({ ...current, [field.name.slice("link:".length)]: field.value }));
+        }}
+      >
         <LinkFields typeKey={source.type} links={source.links} />
         <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-club-navy">
-          <input type="checkbox" name="isEnabled" defaultChecked={source.isEnabled} />
-          Ieslēgts (ielāde to lasa)
+          <input type="checkbox" name="isScheduled" checked={isScheduled} onChange={(event) => setScheduled(event.target.checked)} />
+          {SCHEDULE_LABEL} <HelpTip topic="source.scheduled" label={SCHEDULE_LABEL} />
         </label>
+        <p className="mt-1 text-xs text-slate-400">{SCHEDULE_HINT}</p>
+        {closes > 0 && <p className="mt-1 text-xs font-semibold text-amber-700">Saglabājot, atvērtie jautājumi un ieteikumi ({closes}) tiks aizvērti.</p>}
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button
-            type="submit"
-            disabled={pending}
-            className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
-          >
-            {pending ? "Saglabā..." : "Saglabāt"}
-          </button>
-          <RunButton label="Pārbaudīt tagad" quiet action={startSourceCheck.bind(null, source.id)} />
+          <SaveButton label="Saglabāt" {...saveButton} />
+          <span className="inline-flex items-center gap-1">
+            {unsavedLinks ? (
+              <button type="button" disabled className={CHECK_CLASS}>Pārbaudīt tagad</button>
+            ) : (
+              <AdminLink href={`/admin/ielade/parbaude/avots/${source.id}`} className={CHECK_CLASS}>Pārbaudīt tagad</AdminLink>
+            )}
+            <HelpTip topic="source.checkNow" label="Pārbaudīt tagad" />
+          </span>
         </div>
+        {unsavedLinks && <p className="mt-2 text-xs font-semibold text-amber-700">Vispirms saglabājiet: pārbaude lasa saglabāto adresi.</p>}
         {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{state.error}</p>}
-        {state?.message && <p role="status" className="mt-2 text-sm font-semibold text-club-navy">{state.message}</p>}
+        {dialog}
       </form>
     </div>
   );
 }
 
 function NewSourceForm({ entryId }: { entryId: number }) {
-  const [state, formAction, pending] = useActionState(createSource.bind(null, entryId), undefined);
+  const { formRef, onSubmit, saveButton, state, dialog } = useConfirmedForm(createSource.bind(null, entryId), {
+    mode: "create",
+    title: (data) => `Pievienot ${sourceTypeLabel(String(data.get("type")))} avotu?`,
+    confirmLabel: "Pievienot",
+    effects: NEW_RECORD_EFFECTS.source,
+    clear: true,
+  });
   const [typeKey, setTypeKey] = useState<string>(SOURCE_TYPES[0].key);
   return (
-    <form action={formAction} className="max-w-xl rounded-xl bg-white p-4 shadow-sm">
-      <h3 className="text-sm font-bold text-club-navy">Jauns avots</h3>
+    <form ref={formRef} onSubmit={onSubmit} className="max-w-xl rounded-xl bg-white p-4 shadow-sm">
+      <h3 className="text-sm font-bold text-club-navy">Jauns avots <HelpTip topic="source.type" label="Jauns avots" /></h3>
       <label className="mt-3 block text-sm font-semibold text-club-navy">
         Veids
         <select name="type" value={typeKey} onChange={(event) => setTypeKey(event.target.value)} className={FIELD_CLASS}>
@@ -106,18 +156,13 @@ function NewSourceForm({ entryId }: { entryId: number }) {
       </label>
       <LinkFields key={typeKey} typeKey={typeKey} links={[]} />
       <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-club-navy">
-        <input type="checkbox" name="isEnabled" />
-        Ieslēgts (ielāde to lasa)
+        <input type="checkbox" name="isScheduled" />
+        {SCHEDULE_LABEL} <HelpTip topic="source.scheduled" label={SCHEDULE_LABEL} />
       </label>
-      <button
-        type="submit"
-        disabled={pending}
-        className="mt-3 rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
-      >
-        + Pievienot
-      </button>
+      <p className="mt-1 text-xs text-slate-400">Jaunu avotu vispirms pārbaudiet ar «Pārbaudīt tagad», tad atzīmējiet.</p>
+      <SaveButton label="+ Pievienot" {...saveButton} className="mt-3" />
+      {dialog}
       {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{state.error}</p>}
-      {state?.message && <p role="status" className="mt-2 text-sm font-semibold text-club-navy">{state.message}</p>}
     </form>
   );
 }

@@ -17,6 +17,8 @@ const LABEL_CLASS = "block text-xs font-semibold text-club-navy";
 const STATUS_CLASSES: Record<RowStatus, string> = {
   save: "bg-club-gray-light text-club-navy",
   waiting: "bg-club-red/10 text-club-red",
+  incomplete: "bg-club-red/10 text-club-red",
+  unrecognized: "bg-club-red/10 text-club-red",
   unchanged: "bg-slate-100 text-slate-500",
   skipped: "bg-slate-100 text-slate-500",
   stale: "bg-club-red text-white",

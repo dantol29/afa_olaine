@@ -4,7 +4,9 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { db } from "@/db/client";
+import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
 import type { PlayerMergePlan } from "@/lib/admin-merge/player-merge-plan";
+import { savedHref } from "@/lib/admin-saved";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
@@ -31,14 +33,14 @@ export async function createPlayer(_prevState: FormState, formData: FormData) {
   await requireAdminSession();
   const result = await savePlayer(null, formData, resetPlayerPages);
   if ("error" in result) return result;
-  redirect(`/admin/speletaji/${result.ok.id}`);
+  redirect(savedHref(`/admin/speletaji/${result.ok.id}`));
 }
 
 export async function updatePlayer(id: number, _prevState: FormState, formData: FormData) {
   await requireAdminSession();
   const result = await savePlayer(id, formData, resetPlayerPages);
   if ("error" in result) return result;
-  redirect("/admin/speletaji");
+  redirect(savedHref("/admin/speletaji"));
 }
 
 export async function deletePlayer(id: number): Promise<FormState> {
@@ -60,7 +62,7 @@ export async function deleteAlias(aliasId: number): Promise<FormState> {
 }
 
 /**
- * After a player merge: everything resetPlayerPages resets, both profiles (the merged one now answers "not found"),
+ * After a player merge: everything resetPlayerPages resets, both profiles (the merged one now leads to the kept one),
  * and the admin screens whose rosters and protocols the merge moved.
  */
 function resetMergedPlayerPages(keptId: number, mergedId: number) {
@@ -86,5 +88,11 @@ export async function mergePlayers(
   const mergedId = Number(formData.get("mergedId"));
   const result = await mergePlayerRows(keptId, formData, () => resetMergedPlayerPages(keptId, mergedId));
   if ("error" in result) return result;
-  redirect(`/admin/speletaji/${keptId}`);
+  redirect(savedHref(`/admin/speletaji/${keptId}`));
+}
+
+/** Asked before the delete is confirmed; reads only. */
+export async function checkPlayerDelete(id: number): Promise<string | null> {
+  await requireAdminSession();
+  return currentDeleteBlocker("player", id);
 }

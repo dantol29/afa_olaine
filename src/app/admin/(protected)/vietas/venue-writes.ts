@@ -3,10 +3,10 @@ import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 
 import { events, games, venueAliases, venues } from "@/db/schema";
-import { requireUnreferenced } from "@/lib/admin-club-write";
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
+import { requireDeletable } from "@/lib/admin-delete-blockers";
 import {
-  deleteOwnerAlias, insertOwnerAlias, MERGE_STALE_MESSAGE, mergeVersion, type MergePlan, moveAliasesOnMerge,
+  deleteOwnerAlias, insertOwnerAlias, keepOldNameAsAlias, MERGE_STALE_MESSAGE, mergeVersion, type MergePlan, moveAliasesOnMerge,
 } from "@/lib/admin-directory-write";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
@@ -56,8 +56,9 @@ export async function saveVenue(venueId: number | null, formData: FormData, afte
       const { id } = await writer.insert(venues, { ...parsed, createdAt: Date.now() });
       return { id };
     }
-    await requireVenue(writer.tx, venueId);
+    const existing = await requireVenue(writer.tx, venueId);
     await writer.update(venues, { id: venueId }, parsed);
+    await keepOldNameAsAlias(writer, venueAliases, venueId, existing.name, parsed.name, isSameVenue);
     return { id: venueId };
   });
 }
@@ -67,7 +68,7 @@ export async function deleteVenue(venueId: number, afterCommit: AfterCommit): Pr
   return saveAsAdmin([], afterCommit, async (writer) => {
     const [existing] = await writer.tx.select({ id: venues.id }).from(venues).where(eq(venues.id, venueId));
     if (!existing) return null;
-    await requireUnreferenced(writer, venues, venueId, "Vietu", "Ja tā ir tā pati vieta, kas cita, apvienojiet tās ar „Apvienot ar…”.");
+    await requireDeletable(writer, "venue", venueId);
     await writer.remove(venues, { id: venueId });
     return null;
   });

@@ -3,6 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { savedHref } from "@/lib/admin-saved";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
@@ -23,17 +24,18 @@ export async function createEvent(_prevState: { error?: string } | undefined, fo
   await requireAdminSession();
   const result = await saveEvent(null, formData, resetEventPages);
   if ("error" in result) return result;
-  redirect("/admin/events");
+  redirect(savedHref("/admin/events"));
 }
 
 export async function updateEvent(id: number, _prevState: { error?: string } | undefined, formData: FormData) {
   await requireAdminSession();
   const result = await saveEvent(id, formData, resetEventPages);
   if ("error" in result) return result;
-  redirect("/admin/events");
+  redirect(savedHref("/admin/events"));
 }
 
-export async function deleteEvent(id: number) {
+export async function deleteEvent(id: number): Promise<{ error?: string }> {
   await requireAdminSession();
-  await deleteEventRow(id, resetEventPages);
+  const result = await deleteEventRow(id, resetEventPages);
+  return "error" in result ? result : {};
 }

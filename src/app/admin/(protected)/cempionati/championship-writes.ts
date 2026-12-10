@@ -3,10 +3,10 @@ import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 
 import { championships, seasons } from "@/db/schema";
-import { requireUnreferenced } from "@/lib/admin-club-write";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
+import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseChampionshipInput } from "@/lib/admin-input/championships";
 import { championshipHasGames } from "@/lib/admin-sports-data";
 import { foldForSearch } from "@/lib/admin-suggestions";
@@ -64,7 +64,7 @@ export async function deleteChampionship(championshipId: number, afterCommit: Af
   return saveAsAdmin([], afterCommit, async (writer) => {
     const [existing] = await writer.tx.select({ id: championships.id }).from(championships).where(eq(championships.id, championshipId));
     if (!existing) return null;
-    await requireUnreferenced(writer, championships, championshipId, "Čempionātu", "Čempionātu ar vēsturi atzīmējiet kā neaktuālu.");
+    await requireDeletable(writer, "championship", championshipId);
     await writer.remove(championships, { id: championshipId });
     return null;
   });

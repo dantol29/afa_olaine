@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { AliasesEditor } from "@/components/admin/aliases-editor";
 import { RecordHistory } from "@/components/admin/record-history";
+import { HelpTip } from "@/components/admin/help-tip";
 import { staff } from "@/db/schema";
 import { loadPlayerChoices, loadRoles, loadStaffCard, loadTeamOptions } from "@/lib/admin-club-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
@@ -10,6 +11,7 @@ import { formatIsoBirthdate } from "@/lib/birthdate";
 import { nameKey } from "@/lib/player-import";
 
 import { addAlias, deleteAlias } from "../actions";
+import { positionVersion } from "../staff-writes";
 import { PositionsEditor } from "./positions-editor";
 import { StaffForm } from "./staff-form";
 
@@ -55,7 +57,11 @@ export default async function AdminStaffCardPage({
       <h1 className="mb-4 text-2xl font-extrabold text-club-navy">{person.name}</h1>
       <AdminTabs
         active={active}
-        tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/vadiba/${person.id}?tab=${candidate.key}` }))}
+        tabs={TABS.map((candidate) => ({
+          ...candidate,
+          href: `/admin/vadiba/${person.id}?tab=${candidate.key}`,
+          count: candidate.key === "amati" ? person.positions.length : candidate.key === "varianti" ? person.aliases.length : undefined,
+        }))}
       />
       {active === "pamati" && (
         <StaffForm
@@ -73,16 +79,18 @@ export default async function AdminStaffCardPage({
         <PositionsEditor
           staffId={person.id}
           positions={person.positions.map((position) => ({
-            id: position.id, roleName: position.role.name, teamName: position.teamLabel, teamIsActive: position.teamIsActive,
+            id: position.id, roleId: position.role.id, roleName: position.role.name,
+            teamId: position.teamId, teamName: position.teamLabel, teamIsActive: position.teamIsActive,
+            version: positionVersion({ roleId: position.role.id, teamId: position.teamId }),
           }))}
           roles={(await loadRoles()).map((role) => ({ id: role.id, name: role.name }))}
           teams={await loadTeamOptions()}
         />
       )}
       {active === "varianti" && (
-        <AliasesEditor aliases={person.aliases} addAction={addAlias.bind(null, person.id)} deleteAction={deleteAlias} />
+        <AliasesEditor help={<HelpTip topic="staff.aliases" label="Varianti" />} aliases={person.aliases} addAction={addAlias.bind(null, person.id)} deleteAction={deleteAlias} />
       )}
-      {active === "vesture" && <RecordHistory rows={await loadRecordHistory(staff, person.id)} />}
+      {active === "vesture" && <RecordHistory card={{ table: "staff", key: String(person.id) }} rows={await loadRecordHistory(staff, person.id)} />}
     </div>
   );
 }

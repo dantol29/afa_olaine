@@ -92,7 +92,7 @@ describe("runs and connections", () => {
   test("the connections list: type, entry, last run and open questions", async () => {
     const rows = await loadConnectionRows();
     const black = rows.find((row) => row.id === sync.sources.black)!;
-    assert.deepEqual([black.type, black.entryName, black.isEnabled], ["lff", CLUBS.black.name, true]);
+    assert.deepEqual([black.type, black.entryName, black.isScheduled], ["lff", CLUBS.black.name, true]);
     assert.ok(black.lastRun && black.lastRun.sourceId === black.id);
     assert.ok(black.openQuestions > 0);
     assert.equal(rows.find((row) => row.id === sync.sources.orange)!.openQuestions, 0);

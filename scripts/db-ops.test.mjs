@@ -339,6 +339,10 @@ describe("install", () => {
     assert.equal(JSON.parse(readFileSync(path.join(home, "afa_olaine_test-backups", "install-state.json"), "utf8")).status, "complete");
     assert.equal(treeHash(path.join(home, "afa_olaine-backups")), prodCopies, "prod's snapshot is only read");
     assert.equal(run(siteEnv(home, TEST_APP), ["check-install", "--role", "test"]).status, 0);
+    // The snapshot is read-only; what is installed from it must be writable, or the site cannot save anything.
+    const installed = new DatabaseSync(path.join(testData(home), "app.db"));
+    installed.exec("CREATE TABLE written_after_install (id INTEGER); DROP TABLE written_after_install;");
+    installed.close();
   });
 
   test("refusals change nothing on the target", async () => {

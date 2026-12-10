@@ -24,3 +24,8 @@ export const MIN_SHIRT_NUMBER = 1;
 
 /** Players on one side in a championship: the formats the admin picks from with buttons. */
 export const PLAYERS_PER_SIDE = [5, 7, 9, 11] as const;
+
+/** "1. līga (Futzāls)": a team's name alone does not say which sport it plays. */
+export function teamWithSport(name: string, sportName: string): string {
+  return `${name} (${sportName})`;
+}

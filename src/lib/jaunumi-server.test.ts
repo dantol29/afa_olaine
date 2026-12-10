@@ -4,6 +4,8 @@ import { before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
+import { articleTeamNames } from "@/lib/article-teams";
+import { newsTeamOptions } from "@/lib/news-filters";
 import { loadArticleByAddress, loadArticles, loadRelatedArticles } from "@/lib/jaunumi-server";
 import { insertDataset, type Dataset } from "../../test/dataset";
 import { applySchema, db } from "../../test/db";
@@ -108,20 +110,36 @@ describe("an article's page", () => {
   test("an article without an author or team is the club's", async () => {
     const found = await loadArticleByAddress(`jauna-sezona-telpas-${DEBUT_ID}`);
     assert.equal(found?.article.authorName, undefined);
-    assert.equal(found?.article.team, undefined);
-    assert.equal(found?.article.teamId, undefined);
+    assert.deepEqual(found?.article.teams, []);
   });
 });
 
 describe("article lists", () => {
-  test("newest first, with the team's sport for the grouped team filter", async () => {
+  test("newest first, with each team's sport for the grouped team filter; a limit counts articles, not teams", async () => {
     const all = await loadArticles();
     assert.deepEqual(all.map((article) => article.id), [data.articles.seasonStart, SCORE_ID, DEBUT_ID, YEAR_SLUG_ID, HIDDEN_AUTHOR_ID]);
-    assert.deepEqual(
-      [all[0].team, all[0].teamId, all[0].teamSport],
-      ["U15", data.teams.footballU15, "Futbols"],
-    );
+    const teamsOf = (article: (typeof all)[number]) => article.teams.map(({ id, name, sport }) => [id, name, sport]);
+    assert.deepEqual(teamsOf(all[0]), [[data.teams.footballU15, "U15", "Futbols"]]);
+    await db.insert(schema.articleTeams).values({ articleId: data.articles.seasonStart, teamId: data.teams.futsalU15 });
+    try {
+      assert.deepEqual(teamsOf((await loadArticles(2))[0]), [[data.teams.footballU15, "U15", "Futbols"], [data.teams.futsalU15, "U15", "Futzāls"]]);
+      assert.equal(articleTeamNames((await loadArticles(1))[0].teams), "U15 (Futbols), U15 (Futzāls)");
+      assert.equal((await loadArticles(2)).length, 2);
+    } finally {
+      await db.delete(schema.articleTeams).where(eq(schema.articleTeams.teamId, data.teams.futsalU15));
+    }
     assert.deepEqual((await loadArticles(2)).map((article) => article.id), [data.articles.seasonStart, SCORE_ID]);
+  });
+
+  test("a team's activity comes with the article, so the news filter can leave an inactive one out", async () => {
+    await db.update(schema.teams).set({ isActive: false }).where(eq(schema.teams.id, data.teams.footballU15));
+    try {
+      const all = await loadArticles();
+      assert.deepEqual(all[0].teams.map(({ id, isActive }) => [id, isActive]), [[data.teams.footballU15, false]]);
+      assert.deepEqual(newsTeamOptions(all).some((option) => option.id === data.teams.footballU15), false);
+    } finally {
+      await db.update(schema.teams).set({ isActive: true }).where(eq(schema.teams.id, data.teams.footballU15));
+    }
   });
 
   test("related articles leave out the open one", async () => {

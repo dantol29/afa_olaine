@@ -1,3 +1,4 @@
+import { MANUAL_SOURCE_HINT } from "@/lib/admin-sync/manual-source-hint";
 import { type AnswerResult, type AnswersResult, ANSWER_TEXTS } from "@/lib/sync/proposals/answer";
 import type { StartSyncRunResult } from "@/lib/sync/run/start";
 
@@ -13,6 +14,9 @@ export type ActionOutcome = {
   stale?: boolean;
   /** Which proposals are out of date («novecojis»); a batch lists every one of them. */
   staleIds?: number[];
+  /** The run that was started, and the connections it reads (the run's page shows the ones still waiting). */
+  runId?: number;
+  sourceIds?: number[];
 };
 
 const RIGA_TIME = new Intl.DateTimeFormat("lv-LV", { timeZone: "Europe/Riga", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -33,17 +37,21 @@ export function formatClock(timestamp: number): string {
 export const OUTCOME_TEXTS = {
   answered: "Atbilde saglabāta.",
   rejected: "Noraidīts.",
+  reopened: "Atvērts no jauna: tas atkal ir atvērto sarakstā.",
+  reopenDisabled: "Pieslēgums ir izslēgts: atvērt no jauna nevar.",
   batch: (applied: number) => `Saglabātas atbildes: ${applied}.`,
-  createdAll: (applied: number) => `Izveidoti jaunie: ${applied}. Lai spēles tiktu izveidotas, nospiediet «Pārbaudīt tagad».`,
+  createdAll: (applied: number) => `Izveidoti jaunie: ${applied}. Lai spēles tiktu izveidotas, pie avota nospiediet «Pārbaudīt tagad» un «Saglabāt» vai palaidiet ielādi.`,
   nothingToCreate: "Nav neviena jauna pretinieka vai vietas, uz ko atbildēt.",
   started: "Ielāde sākta. Rezultāts būs redzams vēsturē.",
-  startedSource: "Pārbaude sākta. Rezultāts būs redzams vēsturē.",
+  saving: "Saglabāšana sākta.",
   busy: "Datubāze ir aizņemta ar citu darbu. Mēģiniet pēc brīža.",
-  disabled: "Šis pieslēgums ir izslēgts: nav ko pārbaudīt. Ieslēdziet to pieteikuma cilnē «Avoti».",
+  disabled: "Šis avots vairs nav atrodams: nav ko saglabāt.",
+  stalePreview: "Avots vai dati ir mainījušies kopš pārbaudes. Nekas nav saglabāts: zemāk ir jaunais stāvoklis.",
+  unreadSource: (error: string) => `Avots nav nolasīts: ${error}. Nekas nav saglabāts.`,
   running: (since: number, now: number) => `Ielāde jau notiek kopš ${formatSince(since, now)}.`,
   invalidSource: "Pieslēgums nav norādīts.",
   withProposal: (proposalId: number, text: string) => `Jautājums ${proposalId}: ${text}`,
-  restored: "Atgriezta: nākamā ielāde spēli izveidos no jauna.",
+  restored: `Atgriezta: nākamā ielāde spēli izveidos no jauna; ${MANUAL_SOURCE_HINT}.`,
   alreadyRestored: "Šī spēle jau ir atgriezta.",
   invalidIgnoredGame: "Spēle nav norādīta.",
 } as const;
@@ -70,9 +78,9 @@ export function answersOutcome(result: AnswersResult, mode: "saved" | "created" 
   return { ok: false, proposalId: result.proposalId, message: `${OUTCOME_TEXTS.withProposal(result.proposalId, text)} Nekas nav saglabāts.` };
 }
 
-/** The result of starting a run («Palaist ielādi tagad» or «Pārbaudīt tagad»). */
+/** The result of starting a run («Palaist ielādi tagad» or «Saglabāt» after a check). */
 export function startOutcome(result: StartSyncRunResult, scope: "all" | "source", now: number = Date.now()): ActionOutcome {
-  if ("runId" in result) return { ok: true, message: scope === "all" ? OUTCOME_TEXTS.started : OUTCOME_TEXTS.startedSource };
+  if ("runId" in result) return { ok: true, message: scope === "all" ? OUTCOME_TEXTS.started : OUTCOME_TEXTS.saving, runId: result.runId };
   if (result.refused === "running") return { ok: false, message: OUTCOME_TEXTS.running(result.since, now) };
   if (result.refused === "busy") return { ok: false, message: OUTCOME_TEXTS.busy };
   return { ok: false, message: OUTCOME_TEXTS.disabled };

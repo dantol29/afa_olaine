@@ -4,9 +4,11 @@ import { before, describe, test } from "node:test";
 import { eq, inArray } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
-import { type AttentionGroup, ATTENTION_GROUP_LIMIT, loadAttention, SCORELESS_LIST_LIMIT } from "@/lib/admin-attention";
+import { type AttentionGroup, ATTENTION_GROUP_LIMIT, countUrgentAttention, loadAttention, SCORELESS_LIST_LIMIT } from "@/lib/admin-attention";
 
+import { saveChampionship } from "../app/admin/(protected)/cempionati/championship-writes";
 import { applySchema, db } from "../../test/db";
+import { formData } from "../../test/form";
 import { type Dataset, insertDataset } from "../../test/dataset";
 
 // The home's warnings and hints on the invented dataset: each rule shows what it should and leaves out what its
@@ -202,6 +204,36 @@ describe("played games without a score", () => {
     assert.equal(list[0].championship, "Parauga līga U15");
     assert.ok(!(await loadAttention(BEFORE_DERBY)).gamesWithoutScore.some((game) => game.id === data.games.derby), "the second game is still to come");
     assert.ok((await loadAttention(AFTER_ALL)).gamesWithoutScore.some((game) => game.id === data.games.derby));
+    await removeAddedGames();
+  });
+
+  test("a postponed game waits for no score and takes no venue time", async () => {
+    const postponed = await addGame({ status: "postponed" });
+    await addGame({ homeScore: 1, awayScore: 0 });
+    const attention = await loadAttention(BEFORE_DERBY);
+    assert.ok(!attention.gamesWithoutScore.some((game) => game.id === postponed.id));
+    const future = await loadAttention(Date.UTC(2026, 4, 1));
+    assert.equal(group(future.warnings, "venue"), undefined);
+    await removeAddedGames();
+  });
+
+  test("a championship that keeps no score is neither listed nor counted in the menu", async () => {
+    const waiting = await addGame({ date: "2026-05-15" });
+    const before = await countUrgentAttention(BEFORE_DERBY);
+    assert.ok((await loadAttention(BEFORE_DERBY)).gamesWithoutScore.some((game) => game.id === waiting.id));
+    const [championship] = await db.select().from(schema.championships).where(eq(schema.championships.id, data.championships.league));
+    const save = (isScoreless: boolean) => saveChampionship(championship.id, formData({
+      name: championship.name, seasonId: String(championship.seasonId), playersPerSide: "11", periods: "2", periodMinutes: "35", sortOrder: "1",
+      isCurrent: "on", ...(isScoreless ? { isScoreless: "on" } : {}),
+    }), () => {});
+    const saved = await save(true);
+    assert.ok("ok" in saved, JSON.stringify(saved));
+    const attention = await loadAttention(BEFORE_DERBY);
+    assert.deepEqual(attention.gamesWithoutScore, []);
+    assert.equal(attention.hiddenScorelessCount, 0);
+    assert.equal(await countUrgentAttention(BEFORE_DERBY), before - 1);
+    assert.ok("ok" in await save(false));
+    assert.equal(await countUrgentAttention(BEFORE_DERBY), before);
     await removeAddedGames();
   });
 

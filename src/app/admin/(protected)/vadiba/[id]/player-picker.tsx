@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+
+import { useAnnounceInput } from "@/components/admin/form-changes";
+import { HelpTip } from "@/components/admin/help-tip";
 
 import { foldForSearch } from "@/lib/admin-suggestions";
 
@@ -17,14 +20,16 @@ export function PlayerPicker({ players, initialId }: { players: PlayerChoice[]; 
   const [selectedId, setSelectedId] = useState<number | null>(initialId);
   const [query, setQuery] = useState("");
   const selected = players.find((player) => player.id === selectedId) ?? null;
+  const input = useRef<HTMLInputElement>(null);
+  useAnnounceInput(input, selectedId);
   const folded = foldForSearch(query.trim());
   const matches = (folded ? players.filter((player) => foldForSearch(player.name).includes(folded)) : players.filter((player) => player.sameName))
     .slice(0, MAX_SHOWN);
 
   return (
     <div className="mt-4">
-      <span className="block text-sm font-semibold text-club-navy">Tas pats spēlētājs (nav obligāts)</span>
-      <input type="hidden" name="playerId" value={selectedId ?? ""} />
+      <span className="block text-sm font-semibold text-club-navy">Tas pats spēlētājs (nav obligāts) <HelpTip topic="staff.samePlayer" label="Tas pats spēlētājs" /></span>
+      <input ref={input} type="hidden" name="playerId" value={selectedId ?? ""} data-change-label="Tas pats spēlētājs" data-change-text={selected?.name} />
       {selected ? (
         <div className="mt-1.5 flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy">
           <span>{selected.name} <span className="text-slate-400">({selected.birthdate})</span></span>

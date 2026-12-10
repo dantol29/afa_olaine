@@ -3,6 +3,8 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
+import { savedHref } from "@/lib/admin-saved";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
@@ -35,14 +37,14 @@ export async function createSport(_prevState: FormState, formData: FormData) {
   await requireAdminSession();
   const result = await saveSport(null, formData, resetSportPages);
   if ("error" in result) return result;
-  redirect("/admin/sezonas");
+  redirect(savedHref("/admin/sezonas"));
 }
 
 export async function updateSport(id: number, _prevState: FormState, formData: FormData) {
   await requireAdminSession();
   const result = await saveSport(id, formData, resetSportPages);
   if ("error" in result) return result;
-  redirect("/admin/sezonas");
+  redirect(savedHref("/admin/sezonas"));
 }
 
 export async function deleteSport(id: number): Promise<FormState> {
@@ -55,14 +57,14 @@ export async function createSeason(sportId: number, _prevState: FormState, formD
   await requireAdminSession();
   const result = await saveSeason(null, sportId, formData, resetSportPages);
   if ("error" in result) return result;
-  redirect("/admin/sezonas");
+  redirect(savedHref("/admin/sezonas"));
 }
 
 export async function updateSeason(id: number, _prevState: FormState, formData: FormData) {
   await requireAdminSession();
   const result = await saveSeason(id, null, formData, resetSportPages);
   if ("error" in result) return result;
-  redirect("/admin/sezonas");
+  redirect(savedHref("/admin/sezonas"));
 }
 
 export async function deleteSeason(id: number): Promise<FormState> {
@@ -88,4 +90,16 @@ export async function makeSeasonCurrentAction(sportId: number, seasonId: number)
   await requireAdminSession();
   const result = await makeSeasonCurrent(sportId, seasonId, resetSeasonWizardPages);
   return "error" in result ? result : { emptyTeams: result.ok.emptyTeams };
+}
+
+/** Asked before the delete is confirmed; reads only. */
+export async function checkSportDelete(id: number): Promise<string | null> {
+  await requireAdminSession();
+  return currentDeleteBlocker("sport", id);
+}
+
+/** Asked before the delete is confirmed; reads only. */
+export async function checkSeasonDelete(id: number): Promise<string | null> {
+  await requireAdminSession();
+  return currentDeleteBlocker("season", id);
 }

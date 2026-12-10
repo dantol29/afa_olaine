@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { CHOICE_TEXTS } from "@/lib/sync/proposals/answer";
-import { choiceFromDraft, INPUT_TEXTS, parseAnswer, parseBatch, parseCreateAll, parseRejectGroup, parseSourceId } from "./sync-answers";
+import { choiceFromDraft, INPUT_TEXTS, parseAnswer, parseBatch, parseCreateAll, parseRejectGroup, parseSaveCheck } from "./sync-answers";
 
 // Input of the answers: what the browser sends becomes a checked Choice, or a message. All names are invented.
 
@@ -141,8 +141,9 @@ describe("«Noraidīt» of a card", () => {
   });
 });
 
-test("a connection number", () => {
-  assert.equal(parseSourceId(4), 4);
-  assert.equal(parseSourceId("4"), null);
-  assert.equal(parseSourceId(0), null);
+test("a save after a check: the connection and the fingerprint", () => {
+  assert.deepEqual(parseSaveCheck({ sourceId: 4, fingerprint: "abc" }), { sourceId: 4, fingerprint: "abc" });
+  for (const input of [null, "4", { sourceId: "4", fingerprint: "abc" }, { sourceId: 0, fingerprint: "abc" }, { sourceId: 4, fingerprint: "" }, { sourceId: 4 }]) {
+    assert.equal(parseSaveCheck(input), null);
+  }
 });

@@ -2,9 +2,9 @@ import "server-only";
 
 import { eq, inArray } from "drizzle-orm";
 
-import { championships, entries, entryAliases, entryTeams, sources, teams } from "@/db/schema";
-import { requireUnreferenced } from "@/lib/admin-club-write";
+import { championships, entries, entryAliases, entryTeams, seasons, teams } from "@/db/schema";
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
+import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { deleteOwnerAlias, insertOwnerAlias } from "@/lib/admin-directory-write";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { parseEntryInput, parseEntryMoveInput } from "@/lib/admin-input/championships";
@@ -25,6 +25,12 @@ async function requireEntry(executor: Executor, entryId: number) {
   const [entry] = await executor.select().from(entries).where(eq(entries.id, entryId));
   if (!entry) throw new AdminInputError("Pieteikums nav atrasts.");
   return entry;
+}
+
+async function readChampionshipSport(executor: Executor, championshipId: number) {
+  const [championship] = await executor.select({ id: championships.id, sportId: seasons.sportId })
+    .from(championships).innerJoin(seasons, eq(seasons.id, championships.seasonId)).where(eq(championships.id, championshipId));
+  return championship;
 }
 
 function nameTakenMessage(otherName: string): string {
@@ -57,7 +63,7 @@ export async function createEntry(
 }
 
 /** Makes the entry's linked teams exactly `teamIds`; each link added or removed is its own journal row. */
-async function writeTeamLinks(writer: AuditWriter, entryId: number, teamIds: readonly number[]): Promise<void> {
+export async function writeTeamLinks(writer: AuditWriter, entryId: number, teamIds: readonly number[]): Promise<void> {
   if (teamIds.length > 0) {
     const found = await writer.tx.select({ id: teams.id }).from(teams).where(inArray(teams.id, [...teamIds]));
     if (found.length !== teamIds.length) throw new AdminInputError("Komanda nav atrasta.");
@@ -98,8 +104,11 @@ export async function moveEntry(entryId: number, formData: FormData, afterCommit
     if (await entryHasGames(writer.tx, entryId)) {
       throw new AdminInputError("Pieteikumam ir spēles, tāpēc to pārcelt nevar. Citam čempionātam izveidojiet jaunu pieteikumu.");
     }
-    const [target] = await writer.tx.select({ id: championships.id }).from(championships).where(eq(championships.id, parsed.championshipId));
+    const target = await readChampionshipSport(writer.tx, parsed.championshipId);
     if (!target) throw new AdminInputError("Čempionāts nav atrasts.");
+    if (target.sportId !== (await readChampionshipSport(writer.tx, entry.championshipId))?.sportId) {
+      throw new AdminInputError("Mērķa čempionāts ir cita sporta veida.");
+    }
     const ownAliases = await writer.tx.select().from(entryAliases).where(eq(entryAliases.ownerId, entryId));
     for (const alias of [{ kind: "name" as const, sourceType: null, value: entry.name }, ...ownAliases]) {
       const taken = await entryUsingAlias(writer.tx, target.id, alias, null);
@@ -119,11 +128,7 @@ export async function deleteEntry(entryId: number, afterCommit: AfterCommit): Pr
   return saveAsAdmin([], afterCommit, async (writer) => {
     const [existing] = await writer.tx.select().from(entries).where(eq(entries.id, entryId));
     if (!existing) return null;
-    await requireUnreferenced(writer, entries, entryId, "Pieteikumu", "Pieteikumu ar spēlēm atstājiet vēsturei.");
-    const sourceRows = await writer.tx.select({ id: sources.id }).from(sources).where(eq(sources.entryId, entryId));
-    for (const source of sourceRows) {
-      await requireUnreferenced(writer, sources, source.id, "Pieteikumu", "Tā avots jau ir strādājis — izslēdziet avotu, pieteikums paliek vēsturei.");
-    }
+    await requireDeletable(writer, "entry", entryId);
     await writer.remove(entries, { id: entryId });
     return { championshipId: existing.championshipId };
   });

@@ -21,6 +21,7 @@ const TABLE_LABELS: Record<string, string> = {
   championships: "čempionāti",
   entry_teams: "pieteikumi",
   event_teams: "notikumi",
+  article_teams: "raksti",
   articles: "raksti",
   game_staff: "spēļu protokoli",
   entry_rosters: "pieteikumu sastāvi",

@@ -1,4 +1,5 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { CountLabel } from "@/components/admin/count-label";
+import { TextLink } from "@/components/admin/text-link";
 import type { ReactNode } from "react";
 
 import { RECENT_PAST_DAYS, SHOW_ALL_PAST_PARAM, SHOW_ALL_PAST_VALUE } from "@/lib/admin-schedule-list";
@@ -38,7 +39,7 @@ export function AdminScheduleRows<Row extends { id: number }>({
         <tbody data-admin-search-group>
           <tr className="border-y border-slate-200 bg-club-gray-light">
             <th colSpan={columnCount} scope="rowgroup" className="px-4 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Aizvadītās
+              <CountLabel label="Aizvadītās" count={past.length + hiddenPastCount} />
             </th>
           </tr>
           {past.map(renderRow)}
@@ -48,9 +49,10 @@ export function AdminScheduleRows<Row extends { id: number }>({
         <tbody>
           <tr>
             <td colSpan={columnCount} className="p-4 text-center">
-              <AdminLink href={`${basePath}?${SHOW_ALL_PAST_PARAM}=${SHOW_ALL_PAST_VALUE}`} className="text-sm font-semibold text-club-red hover:underline">
-                Rādīt visas aizvadītās ({hiddenPastCount} vecākas par {RECENT_PAST_DAYS} dienām)
-              </AdminLink>
+              <TextLink href={`${basePath}?${SHOW_ALL_PAST_PARAM}=${SHOW_ALL_PAST_VALUE}`} className="text-sm font-semibold text-club-red">
+                <CountLabel label="Rādīt visas aizvadītās" count={hiddenPastCount} />
+              </TextLink>
+              <span className="ml-2 text-xs text-slate-400">vecākas par {RECENT_PAST_DAYS} dienām</span>
             </td>
           </tr>
         </tbody>

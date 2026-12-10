@@ -16,10 +16,9 @@ export function deleteNote(origin: GameOrigin): string | null {
   return origin.numberless ? RETURNING_DELETE_TEXT : null;
 }
 
-/** The question of the browser's confirm. */
-export function deleteConfirmText(title: string, origin: GameOrigin): string {
+/** What the delete window says goes and what comes back. */
+export function deleteConsequence(origin: GameOrigin): string {
   const note = deleteNote(origin);
-  if (origin.numbered) return `Spēli "${title}" ielādējis avots. ${note} Dzēst tomēr?`;
-  if (origin.numberless) return `Spēli "${title}" ielādējis avots, un tā atgriezīsies nākamajā pārbaudē. Labāk to atzīmēt kā „Atcelta”. Dzēst tomēr?`;
-  return `Dzēst spēli "${title}" ar tās protokolu?`;
+  const gone = "Spēle tiks dzēsta kopā ar tās protokolu.";
+  return note === null ? gone : `${gone} Spēli ielādējis avots. ${note}`;
 }

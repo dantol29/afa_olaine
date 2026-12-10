@@ -37,3 +37,13 @@ export function orderTeamStaff<T extends { name: string; role: OrderedRole; hasP
     (a, b) => compareRoles(a.role, b.role) || Number(b.hasPhoto) - Number(a.hasPhoto) || compareLatvian(a.name, b.name),
   );
 }
+
+export const FORMER_COACH_NOTE = "Bijušais treneris";
+/** For a former person whose positions do not say they coached: calling a manager "treneris" would be wrong. */
+export const FORMER_STAFF_NOTE = "Vairs nav klubā";
+
+/** The mark on the profile of a former staff member. Roles are the admin's own words, so a coach is told by the word
+ *  itself ("Treneris", "Galvenais treneris", "Trenera palīgs", "Trenere"). */
+export function formerStaffNote(roleNames: readonly string[]): string {
+  return roleNames.some((name) => name.toLocaleLowerCase("lv").includes("trene")) ? FORMER_COACH_NOTE : FORMER_STAFF_NOTE;
+}

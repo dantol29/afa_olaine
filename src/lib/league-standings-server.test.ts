@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { before, describe, test, type TestContext } from "node:test";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
 import { loadLeagueStandingsForDisplay } from "@/lib/league-standings-server";
@@ -20,7 +20,7 @@ before(async () => {
   // LFF source with the group's table page.
   await db.insert(schema.entryTeams).values({ entryId: data.entries.first, teamId: data.teams.main });
   for (const entryId of [data.entries.first, data.entries.second]) {
-    const [source] = await db.insert(schema.sources).values({ entryId, type: "lff", isEnabled: true, ...at }).returning();
+    const [source] = await db.insert(schema.sources).values({ entryId, type: "lff", isEnabled: true, isScheduled: true, ...at }).returning();
     await db.insert(schema.sourceLinks).values([
       { sourceId: source.id, name: "team", url: OTRA_LIGA_FIXTURES_URL, ...at },
       { sourceId: source.id, name: "standings", url: OTRA_LIGA_STANDINGS_URL, ...at },
@@ -108,6 +108,17 @@ describe("our table and row (required change 4)", () => {
     mockFetch(t, page.replaceAll('href="/klubi/fk-iecava-36432/', `href="/klubi/afa-olaine-${OUR_NUMBER}/`).replaceAll(">FK Iecava<", ">AFA Olaine-2<"));
     const [league] = await loadLeagueStandingsForDisplay();
     assert.deepEqual(marked(league.standings), [[7, "AFA Olaine"]]);
+  });
+
+  test("the number in the entry's «Komandas lapa» link is enough, as for the load", async (t) => {
+    const [source] = await db.select().from(schema.sources).where(eq(schema.sources.entryId, data.entries.first));
+    const where = and(eq(schema.sourceLinks.sourceId, source.id), eq(schema.sourceLinks.name, "team"));
+    const [link] = await db.select().from(schema.sourceLinks).where(where);
+    await db.update(schema.sourceLinks).set({ url: `https://lff.lv/klubi/afa-olaine-${OUR_NUMBER}/?cid=1` }).where(where);
+    t.after(() => db.update(schema.sourceLinks).set({ url: link.url }).where(where));
+    mockFetch(t, respelled(twoOlaines));
+    const [league] = await loadLeagueStandingsForDisplay();
+    assert.deepEqual(marked(league.standings), [[7, "AFA Olaine / Parauga"]]);
   });
 
   test("no row of ours (neither the number nor a name): no table, not another group's", async (t) => {

@@ -1,5 +1,8 @@
-import { AdminLink } from "@/components/admin/admin-link";
-import { loadConnectionNames } from "@/lib/admin-journal";
+import { ConnectionLink } from "@/components/admin/connection-link";
+import { TableScroll } from "@/components/admin/table-scroll";
+import { TextLink } from "@/components/admin/text-link";
+import { HelpTip } from "@/components/admin/help-tip";
+import { loadConnectionEntries, loadConnectionNames } from "@/lib/admin-journal";
 import { loadRequestStats } from "@/lib/admin-sync-requests";
 import {
   answerText, CONNECTION_PARAM, formatBytes, formatCount, formatSeconds, isFailed, LATEST_REQUESTS_LIMIT, parseRequestFilters,
@@ -32,7 +35,7 @@ function Metric({ label, value, alert = false }: { label: string; value: string;
 
 export default async function RequestsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
-  const names = await loadConnectionNames();
+  const [names, entryIds] = await Promise.all([loadConnectionNames(), loadConnectionEntries()]);
   const filters = parseRequestFilters(params, [...names.keys()]);
   const stats = await loadRequestStats(filters);
   const nameOf = (sourceId: number | null) => (sourceId === null ? "bez pieslēguma" : names.get(sourceId) ?? `avots ${sourceId}`);
@@ -46,13 +49,13 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
 
       <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-semibold text-club-navy">
-          Periods
+          Periods <HelpTip topic="requests.filters" label="Periods" />
           <select name={PERIOD_PARAM} defaultValue={String(filters.days)} className={FIELD_CLASS}>
             {REQUEST_PERIODS.map((days) => <option key={days} value={days}>{days} dienas</option>)}
           </select>
         </label>
         <label className="block text-sm font-semibold text-club-navy">
-          Pieslēgums
+          Pieslēgums <HelpTip topic="requests.filters" label="Pieslēgums" />
           <select name={CONNECTION_PARAM} defaultValue={filters.sourceId === null ? "" : String(filters.sourceId)} className={FIELD_CLASS}>
             <option value="">Visi</option>
             {[...names].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -65,6 +68,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">Šajā periodā pieprasījumu nav.</p>
       ) : (
         <>
+          <p className="mb-1 flex items-center justify-end gap-1 text-xs text-slate-500">Ko nozīmē skaitļi <HelpTip topic="requests.figures" label="Ko nozīmē skaitļi" /></p>
           <div className="mb-2 grid grid-cols-2 gap-3 md:grid-cols-4">
             <Metric label="Pieprasījumi" value={formatCount(stats.totals.requests)} />
             <Metric label="Ar kļūdu" value={formatCount(stats.totals.failed)} alert={stats.totals.failed > 0} />
@@ -111,75 +115,81 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
 
           <section aria-labelledby="requests-connections" className="mb-8">
             <h2 id="requests-connections" className="mb-3 text-lg font-extrabold text-club-navy">Pa pieslēgumiem</h2>
-            <table className={TABLE_CLASS}>
-              <thead>
-                <tr className={HEAD_ROW_CLASS}>
-                  <th className="p-3 font-semibold">Pieslēgums</th><th className="p-3 font-semibold">Pieprasījumi</th>
-                  <th className="p-3 font-semibold">Kļūdas</th><th className="p-3 font-semibold">Vid. laiks</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.connections.map((row) => (
-                  <tr key={row.sourceId ?? "none"} className={ROW_CLASS}>
-                    <td className="p-3 text-club-navy">{nameOf(row.sourceId)}</td>
-                    <td className="p-3">{formatCount(row.requests)}</td>
-                    <td className={cn("p-3", row.failed > 0 && "font-semibold text-club-red")}>{formatCount(row.failed)}</td>
-                    <td className="p-3">{formatSeconds(row.averageMs)}</td>
+            <TableScroll>
+              <table className={TABLE_CLASS}>
+                <thead>
+                  <tr className={HEAD_ROW_CLASS}>
+                    <th className="p-3 font-semibold">Pieslēgums</th><th className="p-3 font-semibold">Pieprasījumi</th>
+                    <th className="p-3 font-semibold">Kļūdas</th><th className="p-3 font-semibold">Vid. laiks</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {stats.connections.map((row) => (
+                    <tr key={row.sourceId ?? "none"} className={ROW_CLASS}>
+                      <td className="p-3 text-club-navy"><ConnectionLink entryId={row.sourceId === null ? undefined : entryIds.get(row.sourceId)}>{nameOf(row.sourceId)}</ConnectionLink></td>
+                      <td className="p-3">{formatCount(row.requests)}</td>
+                      <td className={cn("p-3", row.failed > 0 && "font-semibold text-club-red")}>{formatCount(row.failed)}</td>
+                      <td className="p-3">{formatSeconds(row.averageMs)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </section>
 
           <section aria-labelledby="requests-slowest" className="mb-8">
             <h2 id="requests-slowest" className="mb-3 text-lg font-extrabold text-club-navy">Visu lēnākās lapas</h2>
             <p className="mb-2 text-xs text-slate-400">{SLOWEST_PAGES_LIMIT} lapas ar lielāko vidējo laiku; adrese bez parametriem.</p>
-            <table className={TABLE_CLASS}>
-              <thead>
-                <tr className={HEAD_ROW_CLASS}>
-                  <th className="p-3 font-semibold">Lapa</th><th className="p-3 font-semibold">Mērķis</th>
-                  <th className="p-3 font-semibold">Pieprasījumi</th><th className="p-3 font-semibold">Vid. laiks</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.slowest.map((row) => (
-                  <tr key={`${row.host}${row.path}|${row.purpose}`} className={ROW_CLASS}>
-                    <td className="break-all p-3 text-club-navy">{row.host}{row.path}</td>
-                    <td className="p-3 text-slate-500">{purposeLabel(row.purpose)}</td>
-                    <td className="p-3">{formatCount(row.requests)}</td>
-                    <td className="p-3">{formatSeconds(row.averageMs)}</td>
+            <TableScroll>
+              <table className={TABLE_CLASS}>
+                <thead>
+                  <tr className={HEAD_ROW_CLASS}>
+                    <th className="p-3 font-semibold">Lapa</th><th className="p-3 font-semibold">Mērķis</th>
+                    <th className="p-3 font-semibold">Pieprasījumi</th><th className="p-3 font-semibold">Vid. laiks</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {stats.slowest.map((row) => (
+                    <tr key={`${row.host}${row.path}|${row.purpose}`} className={ROW_CLASS}>
+                      <td className="break-all p-3 text-club-navy">{row.host}{row.path}</td>
+                      <td className="p-3 text-slate-500">{purposeLabel(row.purpose)}</td>
+                      <td className="p-3">{formatCount(row.requests)}</td>
+                      <td className="p-3">{formatSeconds(row.averageMs)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </section>
 
           <section aria-labelledby="requests-latest" className="mb-8">
             <h2 id="requests-latest" className="mb-3 text-lg font-extrabold text-club-navy">Pēdējie pieprasījumi</h2>
             <p className="mb-2 text-xs text-slate-400">Jaunākie {LATEST_REQUESTS_LIMIT}.</p>
-            <table className={TABLE_CLASS}>
-              <thead>
-                <tr className={HEAD_ROW_CLASS}>
-                  <th className="p-3 font-semibold">Laiks</th><th className="p-3 font-semibold">Ielāde</th>
-                  <th className="p-3 font-semibold">Pieslēgums</th><th className="p-3 font-semibold">Mērķis</th>
-                  <th className="p-3 font-semibold">Atbilde</th><th className="p-3 text-right font-semibold">ms</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.latest.map((row) => (
-                  <tr key={row.id} className={ROW_CLASS}>
-                    <td className="whitespace-nowrap p-3 text-slate-500">{formatRunTime(row.startedAt)}</td>
-                    <td className="p-3">
-                      <AdminLink href={`/admin/ielade/parbaude?run=${row.runId}`} className="font-semibold text-club-red hover:underline">№ {row.runId}</AdminLink>
-                    </td>
-                    <td className="p-3 text-slate-500">{nameOf(row.sourceId)}</td>
-                    <td className="p-3 text-slate-500">{purposeLabel(row.purpose)}</td>
-                    <td className={cn("p-3", isFailed(row.outcome) && "font-semibold text-club-red")}>{answerText(row)}</td>
-                    <td className="p-3 text-right">{formatCount(row.durationMs)}</td>
+            <TableScroll>
+              <table className={TABLE_CLASS}>
+                <thead>
+                  <tr className={HEAD_ROW_CLASS}>
+                    <th className="p-3 font-semibold">Laiks</th><th className="p-3 font-semibold">Ielāde</th>
+                    <th className="p-3 font-semibold">Pieslēgums</th><th className="p-3 font-semibold">Mērķis</th>
+                    <th className="p-3 font-semibold">Atbilde</th><th className="p-3 text-right font-semibold">ms</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {stats.latest.map((row) => (
+                    <tr key={row.id} className={ROW_CLASS}>
+                      <td className="whitespace-nowrap p-3 text-slate-500">{formatRunTime(row.startedAt)}</td>
+                      <td className="p-3">
+                        <TextLink href={`/admin/ielade/parbaude?run=${row.runId}`} className="font-semibold text-club-red">№ {row.runId}</TextLink>
+                      </td>
+                      <td className="p-3 text-slate-500">{nameOf(row.sourceId)}</td>
+                      <td className="p-3 text-slate-500">{purposeLabel(row.purpose)}</td>
+                      <td className={cn("p-3", isFailed(row.outcome) && "font-semibold text-club-red")}>{answerText(row)}</td>
+                      <td className="p-3 text-right">{formatCount(row.durationMs)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </section>
         </>
       )}

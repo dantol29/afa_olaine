@@ -46,6 +46,7 @@ describe("sync statistics", () => {
     const harness = createHarness(db);
     harness.deps.now = Date.now;
     harness.deps.fetcher = createMapFetcher(pages);
+    const gamesBefore = (await db.select().from(schema.games)).length;
     let later: (() => Promise<void>) | undefined;
     await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
       later = callback;
@@ -56,7 +57,9 @@ describe("sync statistics", () => {
     const stats = await loadSyncStats();
     assert.equal(stats.week.runs, 1);
     assert.equal(stats.week.added, whole.addedCount);
-    assert.ok(stats.week.added > 0, "the run added a game");
+    assert.equal((await db.select().from(schema.games)).length - gamesBefore, 1);
+    assert.ok((await db.select().from(schema.gameSources)).length > 0);
+    assert.equal(stats.week.added, 1, "one new game counts once, whatever links come with it");
     assert.equal(stats.week.changed, whole.autoChangedCount);
     assert.equal(stats.week.errorRuns, whole.status === "error" ? 1 : 0);
     assert.ok(stats.week.longestMs !== null && stats.week.longestMs >= 0);

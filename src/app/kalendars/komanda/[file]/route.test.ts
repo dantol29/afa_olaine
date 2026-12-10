@@ -6,12 +6,13 @@ import { toDateKey } from "@/lib/calendar";
 import { icalTime } from "@/lib/ical";
 import { rigaWallClockToUtc } from "@/lib/riga-time";
 import { insertDataset, type Dataset } from "../../../../../test/dataset";
-import { applySchema, db, insertEvent } from "../../../../../test/db";
+import { applySchema, db, insertEvent, insertVenue } from "../../../../../test/db";
 import { GET } from "./route";
 
 // Requirement 3 (.ics) on the invented dataset: concrete UIDs of a game and an event; another team's game absent; a
 // game between two of our entries once; a game past midnight; a known end instead of the calculated one; a game
-// postponed without a date and a cancelled one absent; no trainings; an inactive team's feed still works.
+// postponed one present and marked, a cancelled one absent; no trainings; an event of no team in every feed; an inactive
+// team's feed still works.
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const at = { createdAt: Date.UTC(2026, 0, 1) };
@@ -92,16 +93,23 @@ before(async () => {
 });
 
 describe("team calendar feed (requirement 3)", () => {
-  test("has the team's game and event under their concrete UIDs, with the venue as the location", async () => {
-    const feed = await feedOf(data.teams.footballU15);
+  test("has the team's game and event under their concrete UIDs, with the venue and its address as the location", async () => {
+    // Unfolded: a long LOCATION line continues on the next one.
+    const feed = (await feedOf(data.teams.footballU15)).replaceAll("\r\n ", "");
     const game = eventBlock(feed, `game-${ids.known}`);
     assert.ok(game, "the game is in the feed");
     assert.match(game, /SUMMARY:AFA Olaine – FK Paraugciems\r\n/);
-    assert.match(game, /LOCATION:Olaines pilsētas stadions\r\n/);
+    assert.ok(game.includes("LOCATION:Olaines pilsētas stadions\\, Parauga iela 1\\, Olaine\r\n"), game);
     const event = eventBlock(feed, `event-${ids.event}`);
     assert.ok(event, "the event is in the feed");
     assert.match(event, /SUMMARY:U15 turnīrs\r\n/);
     assert.match(event, new RegExp(`DTSTART:${utc(days[2], "09:00")}\r\nDTEND:${utc(days[2], "15:00")}\r\n`));
+  });
+
+  test("names a venue without an address by its name alone", async () => {
+    const venue = await insertVenue({ name: "Parauga zāle" });
+    const id = (await insertEvent({ title: "Sapulce zālē", date: days[6], venueId: venue.id }, [data.teams.footballU15])).id;
+    assert.match(eventBlock(await feedOf(data.teams.footballU15), `event-${id}`) ?? "", /LOCATION:Parauga zāle\r\n/);
   });
 
   test("leaves out another team's game and event, even of a team with the same name", async () => {
@@ -112,6 +120,13 @@ describe("team calendar feed (requirement 3)", () => {
     const futsalFeed = await feedOf(data.teams.futsalU15);
     assert.ok(eventBlock(futsalFeed, `game-${ids.futsal}`));
     assert.equal(eventBlock(futsalFeed, `game-${ids.known}`), undefined);
+  });
+
+  test("has an event of no team in every team's feed", async () => {
+    const own = (await insertEvent({ title: "Kluba svētki", date: days[6] })).id;
+    for (const teamId of [data.teams.footballU15, data.teams.main, data.teams.futsalU15, ids.inactiveTeam]) {
+      assert.ok(eventBlock(await feedOf(teamId), `event-${own}`), String(teamId));
+    }
   });
 
   test("has a game between two of our entries once", async () => {
@@ -145,9 +160,12 @@ describe("team calendar feed (requirement 3)", () => {
     assert.match(eventBlock(await feedOf(data.teams.futsalU15), `game-${ids.futsal}`) ?? "", new RegExp(`DTEND:${utc(days[1], "19:30")}\r\n`));
   });
 
-  test("leaves out a game postponed without a date and a cancelled game; keeps a technical result", async () => {
+  test("marks a postponed game and does not book its time; leaves out a cancelled game; keeps a technical result", async () => {
     const feed = await feedOf(data.teams.footballU15);
-    assert.equal(eventBlock(feed, `game-${ids.postponed}`), undefined);
+    const postponed = eventBlock(feed, `game-${ids.postponed}`) ?? "";
+    assert.match(postponed, /SUMMARY:PĀRCELTA: AFA Olaine – FK Paraugciems\r\nSTATUS:TENTATIVE\r\nTRANSP:TRANSPARENT\r\n/);
+    assert.match(postponed, new RegExp(`DTSTART:${utc(days[3], "11:00")}\r\n`));
+    assert.doesNotMatch(eventBlock(feed, `game-${ids.technical}`) ?? "", /STATUS:|TRANSP:/);
     assert.equal(eventBlock(feed, `game-${ids.cancelled}`), undefined);
     assert.ok(eventBlock(feed, `game-${ids.technical}`));
   });

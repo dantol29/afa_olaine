@@ -152,7 +152,7 @@ export function reconcile(database, { reference, answersFile, pairs, losses }) {
     if (!article) continue;
     expect(`article ${old.id}`, {
       id: article.id, slug: article.slug, title: article.title, date: article.date, category: article.category, excerpt: article.excerpt,
-      team: article.team_id === null ? null : teamName.get(article.team_id), author: article.author_staff_id === null ? null : staffName.get(article.author_staff_id),
+      teams: namesOf(all("SELECT team_id FROM article_teams WHERE article_id = ?", old.id).map((row) => row.team_id)), author: article.author_staff_id === null ? null : staffName.get(article.author_staff_id),
       cover: url(article.photo_id), gallery: galleryOf("article_photos", "article_id", old.id), body: textHash(article.body),
     }, old);
   }

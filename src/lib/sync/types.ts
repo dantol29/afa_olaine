@@ -16,6 +16,8 @@ export type GameRow = typeof games.$inferSelect;
 export type Connection = {
   sourceId: number; type: SourceType; entryId: number; championshipId: number;
   sportId: number; sportKey: string; enabled: boolean;
+  /** Read by the schedule and «Palaist ielādi tagad»; otherwise only by hand. */
+  scheduled: boolean;
   /** source_links: name → url. */
   links: Record<string, string>;
 };

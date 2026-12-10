@@ -3,13 +3,16 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
+import type { BatchResult } from "@/lib/admin-batch-fields";
+import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
+import { savedHref } from "@/lib/admin-saved";
 import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
 import {
-  addAlias as addAliasRow, addPosition as addPositionRow, deleteAlias as deleteAliasRow, deletePosition as deletePositionRow,
-  deleteRole as deleteRoleRow, deleteStaff as deleteStaffRow, moveRole as moveRoleRow, saveRole, saveStaff,
+  addAlias as addAliasRow, deleteAlias as deleteAliasRow, deleteStaff as deleteStaffRow, savePositionChanges as savePositionRows,
+  saveRoleChanges as saveRoleRows, saveStaff,
 } from "./staff-writes";
 
 /**
@@ -30,14 +33,14 @@ export async function createStaff(_prevState: FormState, formData: FormData) {
   await requireAdminSession();
   const result = await saveStaff(null, formData, resetStaffPages);
   if ("error" in result) return result;
-  redirect(`/admin/vadiba/${result.ok.id}`);
+  redirect(savedHref(`/admin/vadiba/${result.ok.id}`));
 }
 
 export async function updateStaff(id: number, _prevState: FormState, formData: FormData) {
   await requireAdminSession();
   const result = await saveStaff(id, formData, resetStaffPages);
   if ("error" in result) return result;
-  redirect("/admin/vadiba");
+  redirect(savedHref("/admin/vadiba"));
 }
 
 export async function deleteStaff(id: number): Promise<FormState> {
@@ -46,15 +49,10 @@ export async function deleteStaff(id: number): Promise<FormState> {
   return "error" in result ? result : {};
 }
 
-export async function addPosition(staffId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
+/** "Saglabāt izmaiņas" of a person's Amati tab. */
+export async function savePositionChanges(staffId: number, formData: FormData): Promise<BatchResult> {
   await requireAdminSession();
-  const result = await addPositionRow(staffId, formData, resetStaffPages);
-  return "error" in result ? result : {};
-}
-
-export async function deletePosition(positionId: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await deletePositionRow(positionId, resetStaffPages);
+  const result = await savePositionRows(staffId, formData, resetStaffPages);
   return "error" in result ? result : {};
 }
 
@@ -70,25 +68,15 @@ export async function deleteAlias(aliasId: number): Promise<FormState> {
   return "error" in result ? result : {};
 }
 
-export async function createRole(_prevState: FormState, formData: FormData): Promise<FormState> {
+/** "Saglabāt izmaiņas" of Vadība → Lomas. */
+export async function saveRoleChanges(formData: FormData): Promise<BatchResult> {
   await requireAdminSession();
-  const result = await saveRole(null, formData, resetStaffPages);
+  const result = await saveRoleRows(formData, resetStaffPages);
   return "error" in result ? result : {};
 }
 
-export async function updateRole(id: number, _prevState: FormState, formData: FormData): Promise<FormState> {
+/** Asked before the delete is confirmed; reads only. */
+export async function checkStaffDelete(id: number): Promise<string | null> {
   await requireAdminSession();
-  const result = await saveRole(id, formData, resetStaffPages);
-  return "error" in result ? result : {};
-}
-
-export async function deleteRole(id: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await deleteRoleRow(id, resetStaffPages);
-  return "error" in result ? result : {};
-}
-
-export async function moveRole(id: number, direction: "up" | "down") {
-  await requireAdminSession();
-  await moveRoleRow(id, direction, resetStaffPages);
+  return currentDeleteBlocker("staff", id);
 }

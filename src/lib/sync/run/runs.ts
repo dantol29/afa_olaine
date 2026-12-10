@@ -4,6 +4,7 @@ import { and, asc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 
 import { syncRuns } from "@/db/schema";
 import type { RunClock } from "@/lib/sync/run/deps";
+import { WRITE_RIGHT_MS } from "@/lib/sync/run/limits";
 import { withServiceWrite } from "@/lib/write/service-write";
 import type { Executor } from "@/lib/write/table-keys";
 import { isBusyError } from "@/lib/write/write-queue";
@@ -13,7 +14,7 @@ import { isBusyError } from "@/lib/write/write-queue";
 // transaction of the background work begins with assertRunAlive, so a process that slept past the hour (or was
 // replaced by a newer run) cannot write any more.
 
-export const WRITE_RIGHT_MS = 60 * 60 * 1000;
+export { WRITE_RIGHT_MS };
 export const STUCK_RUN_TEXT = "pārtraukts: nepabeidza stundas laikā";
 export const UNFINISHED_SOURCE_TEXT = "pārtraukts: lasīšana nav pabeigta";
 
@@ -40,6 +41,12 @@ export class RunExpiredError extends Error {
 
 function alive(now: number) {
   return and(eq(syncRuns.status, "running"), gt(syncRuns.startedAt, now - WRITE_RIGHT_MS));
+}
+
+/** Since when a run holds the lock, or null. */
+export async function readRunningSince(executor: Executor, now: number): Promise<number | null> {
+  const [run] = await executor.select({ startedAt: syncRuns.startedAt }).from(syncRuns).where(and(isNull(syncRuns.sourceId), alive(now))).limit(1);
+  return run?.startedAt ?? null;
 }
 
 /** The same condition for the rows that carry the run's mail status, so the lock and the letter agree on "alive". */

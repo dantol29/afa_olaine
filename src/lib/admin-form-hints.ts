@@ -4,7 +4,8 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { events, games, sports, staff, teams, venueAliases, venues } from "@/db/schema";
 import { rankByFrequency, rankByRecency } from "@/lib/admin-suggestions";
-import { sortByName, sortTeams } from "@/lib/ordering";
+import { groupTeamOptionsBySport } from "@/lib/news-filters";
+import { compareLatvian, sortByName, sortTeams } from "@/lib/ordering";
 
 // What the admin forms offer and suggest. The lists are small (tens of values), so each form gets them whole.
 
@@ -21,6 +22,15 @@ export async function getTeamOptions(): Promise<TeamOption[]> {
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(row.name, (counts.get(row.name) ?? 0) + 1);
   return sortTeams(rows).map((row) => ({ id: row.id, name: (counts.get(row.name) ?? 0) > 1 ? `${row.name} (${row.sportName})` : row.name }));
+}
+
+/** Teams under their sport's name, in the club's team order, for the checkboxes of an article. */
+export async function getTeamGroups(): Promise<{ sport: string; options: TeamOption[] }[]> {
+  const rows = await db.select({ id: teams.id, name: teams.name, sort: teams.sort, sport: sports.name })
+    .from(teams)
+    .innerJoin(sports, eq(sports.id, teams.sportId));
+  const ordered = sortTeams(rows).sort((a, b) => compareLatvian(a.sport, b.sport));
+  return groupTeamOptionsBySport(ordered.map(({ id, name, sport }) => ({ id, name, sport })));
 }
 
 /** Article authors: everyone in Vadība, hidden people too (the form shows them greyed). */

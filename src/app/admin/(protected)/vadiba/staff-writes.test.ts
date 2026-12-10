@@ -11,9 +11,8 @@ import { filesIn, journalMark, journalSince, journalSummary, placeFile, pngFile,
 import { applySchema, db } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
-import {
-  addAlias, addPosition, deleteAlias, deletePosition, deleteRole, deleteStaff, moveRole, saveRole, saveStaff,
-} from "./staff-writes";
+import { addAlias, deleteAlias, deleteStaff, saveStaff } from "./staff-writes";
+import { addPosition, deletePosition, deleteRole, moveRole, saveRole, updatePositionRole } from "../../../../../test/admin-rows";
 
 // The Vadība screen: a person's card, positions, name variants and roles, all through the write layer as the admin.
 // The photo is a shared `photos` row (replacing or unlinking it never touches the player's photo or the file);
@@ -155,6 +154,47 @@ describe("positions and name variants", () => {
   });
 });
 
+describe("one role per person per team", () => {
+  const TAKEN = "Šim cilvēkam šajā komandā jau ir loma: vienā komandā ir viena loma. Mainiet to tabulas rindā.";
+
+  test("a second role in the same team is refused; club posts may be several", async () => {
+    const id = await newPerson("Vienas Lomas Cilvēks");
+    const other = await saveRole(null, formData({ name: "Fizioterapeits" }), afterCommit);
+    assert.ok("ok" in other);
+    const position = (roleId: number, teamId: number | null) => formData({ roleId: String(roleId), teamId: teamId === null ? "" : String(teamId) });
+
+    assert.ok("ok" in await addPosition(id, position(data.roles.headCoach, data.teams.footballU15), afterCommit));
+    assert.deepEqual(await addPosition(id, position(other.ok.id, data.teams.footballU15), afterCommit), { error: TAKEN });
+    assert.ok("ok" in await addPosition(id, position(data.roles.headCoach, null), afterCommit));
+    assert.ok("ok" in await addPosition(id, position(other.ok.id, null), afterCommit), "two posts in the club");
+    assert.equal((await loadStaffCard(id))?.positions.length, 3);
+    // The roles tests below expect the dataset's own roles only.
+    await deleteStaff(id, afterCommit);
+    await deleteRole(other.ok.id, afterCommit);
+  });
+
+  test("the role of a position is changed in place; a club role the person already holds is refused", async () => {
+    const id = await newPerson("Lomu Maiņas Cilvēks");
+    const role = await saveRole(null, formData({ name: "Masieris" }), afterCommit);
+    assert.ok("ok" in role);
+    const inTeam = await addPosition(id, formData({ roleId: String(data.roles.headCoach), teamId: String(data.teams.footballU15) }), afterCommit);
+    const first = await addPosition(id, formData({ roleId: String(data.roles.headCoach), teamId: "" }), afterCommit);
+    const second = await addPosition(id, formData({ roleId: String(role.ok.id), teamId: "" }), afterCommit);
+    assert.ok("ok" in inTeam && "ok" in first && "ok" in second);
+
+    const mark = await journalMark();
+    assert.deepEqual(await updatePositionRole(inTeam.ok.id, formData({ roleId: String(role.ok.id) }), afterCommit), { ok: { id: inTeam.ok.id } });
+    assert.deepEqual(journalSummary(await journalSince(mark)), ["staff_positions update"]);
+    const changed = (await loadStaffCard(id))?.positions.find((position) => position.id === inTeam.ok.id);
+    assert.deepEqual([changed?.role.id, changed?.teamId], [role.ok.id, data.teams.footballU15], "the team stays");
+
+    assert.deepEqual(await updatePositionRole(second.ok.id, formData({ roleId: String(data.roles.headCoach) }), afterCommit), { error: "Šāds amats šim cilvēkam jau ir." });
+    assert.deepEqual(await updatePositionRole(second.ok.id, formData({ roleId: "9999" }), afterCommit), { error: "Izvēlētā loma vairs nav atrodama." });
+    await deleteStaff(id, afterCommit);
+    await deleteRole(role.ok.id, afterCommit);
+  });
+});
+
 describe("deleteStaff", () => {
   test("an article author is refused with what refers to him; nothing is deleted", async () => {
     const refused = await deleteStaff(data.staff.coach, afterCommit);
@@ -184,7 +224,7 @@ describe("roles", () => {
   }
 
   test("a role name is unique; a role in use is refused; an unused one is deleted", async () => {
-    assert.deepEqual(await saveRole(null, formData({ name: "Galvenais treneris" }), afterCommit), { error: "Loma ar šādu nosaukumu jau ir." });
+    assert.deepEqual(await saveRole(null, formData({ name: "Galvenais treneris" }), afterCommit), { error: "Loma ar šādu nosaukumu jau ir. Ja divas lomas mainās nosaukumiem, saglabājiet to divās reizēs." });
     const refused = await deleteRole(data.roles.headCoach, afterCommit);
     assert.ok("error" in refused);
     assert.match(refused.error, /^Lomu nevar dzēst: uz to atsaucas citi ieraksti \(amati: \d+\)\. Vispirms noņemiet amatus ar šo lomu\.$/);

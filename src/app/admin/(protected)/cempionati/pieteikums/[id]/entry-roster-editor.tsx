@@ -1,15 +1,24 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
-import { AdminLink } from "@/components/admin/admin-link";
+import {
+  BULK_BLOCKED_TEXT, CHANGED_ROW_CLASS, type CollectedEditor, RemovedNote, RowError, RowIconActions, RowMarks, useCollectedEditor, useEditorKey,
+  useReportChanges,
+} from "@/components/admin/collected-editor";
+import { TextLink } from "@/components/admin/text-link";
 import { PREVIEW_SECONDARY_BUTTON_CLASS, RosterPreview, savedMessage } from "@/components/admin/preview/roster-preview";
-import { RefusableDeleteButton } from "@/components/admin/refusable-delete-button";
+import { DisabledReason } from "@/components/admin/disabled-reason";
+import { announceSaved } from "@/components/admin/saved-notice";
+import { HelpTip } from "@/components/admin/help-tip";
+import { rowField, rowNames } from "@/lib/admin-batch-fields";
+import { TABLE_EFFECTS } from "@/lib/admin-site-effects";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { PLAYER_POSITIONS, positionOptions } from "@/lib/player-positions";
 import type { ManualRow } from "@/lib/preview/roster-plan";
+import { versionOf } from "@/lib/preview/version";
 
-import { previewEntryRoster, removeEntryRosterRow, saveEntryRoster, saveEntryRosterRow } from "../../actions";
+import { previewEntryRoster, saveEntryRoster, saveEntryRosterChanges } from "../../actions";
 
 // Pieteikums of an entry: the roster with number and position (one of the four), the marks "viesis" (not in the
 // season roster of a linked team) and "bijušais", and three ways to add players. "Ielīmēt tekstu" and "Pievienot
@@ -23,6 +32,7 @@ type RosterRow = {
   isGuest: boolean;
   isFormer: boolean;
   player: { id: number; name: string; birthdate: string; isVisible: boolean };
+  version: string;
 };
 
 type Mode = "closed" | "paste" | "manual";
@@ -32,35 +42,80 @@ const TEXT_ROWS = 8;
 const EMPTY_ROW: ManualRow = { name: "", birthdate: "", number: null, position: null };
 const INITIAL_MANUAL_ROWS = 3;
 
-function RowEditor({ row }: { row: RosterRow }) {
-  const [state, formAction, pending] = useActionState(saveEntryRosterRow.bind(null, row.id), undefined);
+const keyOf = (row: { id: number }) => `r${row.id}`;
+// One player is one <tr>: a table row where there is room, else two lines (number, name, actions; then the position).
+const ROW_CLASS = "grid grid-cols-[3.5rem_minmax(0,1fr)_5.25rem] items-center gap-x-2 gap-y-1.5 border-b border-slate-100 px-3 py-2 last:border-0 @xl:table-row";
+const CELL_CLASS = "@xl:table-cell @xl:px-2 @xl:py-1.5 @xl:align-middle";
+
+/** The roster itself: numbers, positions and removals, collected and saved together. */
+function RosterTable({ entryId, rows, reload, onDirty }: { entryId: number; rows: RosterRow[]; reload: () => void; onDirty: (dirty: boolean) => void }) {
+  const editor = useCollectedEditor({
+    formId: "entry-roster-save",
+    action: saveEntryRosterChanges.bind(null, entryId),
+    title: "Saglabāt izmaiņas pieteikuma sastāvā?",
+    siteEffects: [TABLE_EFFECTS.entryRoster],
+    reload,
+  });
+  useReportChanges(editor.hasChanges, onDirty);
+  const names = rowNames(rows.map((row) => ({ id: row.id, name: row.player.name, hint: formatIsoBirthdate(row.player.birthdate) })));
   return (
-    <tr className="border-b border-slate-100 last:border-0">
-      <td className="p-3 font-semibold text-club-navy">
-        <AdminLink href={`/admin/speletaji/${row.player.id}`} className={row.player.isVisible ? "hover:underline" : "text-slate-400 hover:underline"}>
+    <div className="@container flex flex-col gap-3">
+      <p className="-mb-1 flex items-center justify-end gap-1 text-xs text-slate-500 @xl:hidden">Pieteikuma saraksts <HelpTip topic="entry.rosterTable" label="Pieteikuma saraksts" /></p>
+      <table className="roster-list block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @xl:table">
+        <thead className="hidden @xl:table-header-group">
+          <tr className="border-b border-slate-200 text-slate-400">
+            <th className="w-24 py-2 pr-2 pl-3 font-semibold">Nr.</th>
+            <th className="p-2 font-semibold">Spēlētājs <HelpTip topic="entry.rosterTable" label="Pieteikuma saraksts" /></th>
+            <th className="w-48 p-2 font-semibold">Pozīcija</th>
+            <th className="w-24 p-2"><span className="sr-only">Darbības</span></th>
+          </tr>
+        </thead>
+        <tbody className="block @xl:table-row-group">
+          {rows.map((row) => <Row key={row.id} row={row} name={names.get(row.id)!} editor={editor} />)}
+          {rows.length === 0 && (
+            <tr className="block @xl:table-row">
+              <td colSpan={4} className="block p-8 text-center text-slate-400 @xl:table-cell">Pieteikumā vēl nav neviena spēlētāja.</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <p className="text-xs text-slate-400">„Viesis” — spēlētājs nav nevienas saistītās komandas šīs sezonas sastāvā.</p>
+      {rows.length > 0 && editor.saveBar}
+      {editor.dialog}
+    </div>
+  );
+}
+
+function Row({ row, name, editor }: { row: RosterRow; name: string; editor: CollectedEditor }) {
+  const key = keyOf(row);
+  const isRemoved = editor.isRemoved(key);
+  const badge = "ml-2 rounded bg-club-gray-light px-1.5 py-0.5 text-xs font-normal text-club-navy";
+  return (
+    // Keyed by the row's generation: "Atsaukt" draws its fields anew with their saved values.
+    <tr key={editor.fieldsKey(key)} data-row-label={name} className={`${ROW_CLASS} ${editor.isChanged(key) ? CHANGED_ROW_CLASS : ""}`}>
+      <td className={`col-start-1 row-start-1 ${CELL_CLASS} @xl:!pl-3`}>
+        <input form={editor.formId} disabled={isRemoved} type="number" name={rowField(key, "number")} min={1} step={1} defaultValue={row.number ?? ""} aria-label={`Numurs: ${row.player.name}`} data-change-label="Numurs" className={`${FIELD_CLASS} text-center @xl:!w-16`} />
+      </td>
+      <td className={`col-start-2 row-start-1 min-w-0 font-semibold break-words text-club-navy ${CELL_CLASS}`}>
+        <TextLink href={`/admin/speletaji/${row.player.id}`} className={`${row.player.isVisible ? "" : "text-slate-400"} ${isRemoved ? "line-through" : ""}`}>
           {row.player.name}
-        </AdminLink>
-        <span className="ml-2 text-xs font-normal text-slate-400">{formatIsoBirthdate(row.player.birthdate)}</span>
-        {row.isGuest && <span className="ml-2 rounded bg-club-gray-light px-1.5 py-0.5 text-xs text-club-navy">viesis</span>}
-        {row.isFormer && <span className="ml-2 rounded bg-club-gray-light px-1.5 py-0.5 text-xs text-club-navy">bijušais</span>}
+        </TextLink>
+        <span className="block text-xs font-normal whitespace-nowrap text-slate-400 @xl:ml-2 @xl:inline">{formatIsoBirthdate(row.player.birthdate)}</span>
+        {row.isGuest && <span className={badge}>viesis</span>}
+        {row.isFormer && <span className={badge}>bijušais</span>}
         {!row.player.isVisible && <span className="ml-2 text-xs font-normal text-slate-400">(slēpts)</span>}
+        <RemovedNote editor={editor} rowKey={key} />
+        <RowMarks editor={editor} rowKey={key} version={row.version} />
+        <RowError editor={editor} rowKey={key} />
       </td>
-      <td className="p-3" colSpan={2}>
-        <form action={formAction} className="flex flex-wrap items-center gap-2">
-          <input type="number" name="number" min={1} step={1} defaultValue={row.number ?? ""} aria-label="Numurs" className={`${FIELD_CLASS} w-20`} />
-          <select name="position" defaultValue={row.position ?? ""} aria-label="Pozīcija" className={`${FIELD_CLASS} w-40`}>
-            <option value="">—</option>
-            {positionOptions(row.position).map((position) => <option key={position} value={position}>{position}</option>)}
-          </select>
-          <button type="submit" disabled={pending} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-semibold text-club-navy hover:bg-slate-50 disabled:opacity-50">
-            Saglabāt
-          </button>
-          {state?.error && <span role="alert" className="text-xs font-semibold text-club-red">{state.error}</span>}
-          {state?.message && <span role="status" className="text-xs text-slate-500">{state.message}</span>}
-        </form>
+      <td className={`col-start-2 row-start-2 ${CELL_CLASS}`}>
+        <select form={editor.formId} disabled={isRemoved} name={rowField(key, "position")} defaultValue={row.position ?? ""} aria-label={`Pozīcija: ${row.player.name}`} data-change-label="Pozīcija" className={FIELD_CLASS}>
+          <option value="">—</option>
+          {positionOptions(row.position).map((position) => <option key={position} value={position}>{position}</option>)}
+        </select>
       </td>
-      <td className="p-3">
-        <RefusableDeleteButton action={removeEntryRosterRow.bind(null, row.id)} confirmMessage={`Izņemt "${row.player.name}" no pieteikuma?`} />
+      <td className={`col-start-3 row-start-1 ${CELL_CLASS}`}>
+        <RowIconActions editor={editor} rowKey={key} label={name} />
       </td>
     </tr>
   );
@@ -105,7 +160,10 @@ export function EntryRosterEditor({ entryId, rows }: { entryId: number; rows: Ro
   const [jelgava, setJelgava] = useState(false);
   const [letters, setLetters] = useState(true);
   const [manualRows, setManualRows] = useState<ManualRow[]>(Array.from({ length: INITIAL_MANUAL_ROWS }, () => EMPTY_ROW));
-  const [message, setMessage] = useState<string | null>(null);
+  // Saving a pasted or typed list reloads the roster, which would lose edits not yet saved in the table.
+  const [dirty, setDirty] = useState(false);
+  const blockedReason = dirty ? BULK_BLOCKED_TEXT : null;
+  const table = useEditorKey(versionOf(rows.map((row) => [row.id, row.version])));
 
   const input = mode === "paste"
     ? { kind: "paste" as const, text, options: { positionLetters: letters, firstNumberIsRow: jelgava } }
@@ -113,37 +171,21 @@ export function EntryRosterEditor({ entryId, rows }: { entryId: number; rows: Ro
   const canCheck = mode === "paste" ? text.trim() !== "" : manualRows.some((row) => row.name.trim() !== "");
   const close = () => setMode("closed");
   const open = (next: Mode) => {
-    setMessage(null);
     setMode(next);
   };
 
   return (
     <div className="flex flex-col gap-6">
-      <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
-        <thead>
-          <tr className="border-b border-slate-200 text-slate-400">
-            <th className="p-3 font-semibold">Spēlētājs</th>
-            <th className="p-3 font-semibold" colSpan={2}>Numurs un pozīcija</th>
-            <th className="p-3" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => <RowEditor key={row.id} row={row} />)}
-          {rows.length === 0 && (
-            <tr>
-              <td colSpan={4} className="p-8 text-center text-slate-400">Pieteikumā vēl nav neviena spēlētāja.</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-      <p className="-mt-4 text-xs text-slate-400">„Viesis” — spēlētājs nav nevienas saistītās komandas šīs sezonas sastāvā.</p>
+      <RosterTable key={table.key} entryId={entryId} rows={rows} reload={table.reload} onDirty={setDirty} />
 
       {mode === "closed" && (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" disabled title="Būs pieejams kopā ar ielādi no avotiem" className={PREVIEW_SECONDARY_BUTTON_CLASS}>Pievienot no avota</button>
-          <button type="button" onClick={() => open("paste")} className={PREVIEW_SECONDARY_BUTTON_CLASS}>Ielīmēt tekstu</button>
-          <button type="button" onClick={() => open("manual")} className={PREVIEW_SECONDARY_BUTTON_CLASS}>Pievienot manuāli</button>
-          {message && <p role="status" className="w-full text-sm font-semibold text-club-navy">{message}</p>}
+          <button type="button" onClick={() => open("paste")} disabled={dirty} className={PREVIEW_SECONDARY_BUTTON_CLASS}>Ielīmēt tekstu</button>
+          <span className="inline-flex items-center gap-1">
+            <button type="button" onClick={() => open("manual")} disabled={dirty} className={PREVIEW_SECONDARY_BUTTON_CLASS}>Pievienot manuāli</button>
+            <HelpTip topic="entry.rosterAdd" label="Pievienot spēlētājus" />
+          </span>
+          <DisabledReason text={blockedReason} />
         </div>
       )}
 
@@ -174,12 +216,13 @@ export function EntryRosterEditor({ entryId, rows }: { entryId: number; rows: Ro
             check={() => previewEntryRoster(entryId, input)}
             save={(answers, versions) => saveEntryRoster(entryId, { input, answers, versions })}
             onSaved={(counts) => {
-              setMessage(savedMessage(counts));
+              announceSaved(savedMessage(counts));
               setText("");
               setManualRows(Array.from({ length: INITIAL_MANUAL_ROWS }, () => EMPTY_ROW));
               close();
             }}
             onCancel={close}
+            blockedReason={blockedReason}
           />
         </section>
       )}

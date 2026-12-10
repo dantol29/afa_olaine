@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
+import { eq } from "drizzle-orm";
+
+import { sources } from "@/db/schema";
+
 import { handleApply, handleCreateAll, handleRejectGroup, handleSaveAnswers, handleStartRun, type HandlerEnv } from "@/lib/admin-sync/handlers";
 import { INPUT_TEXTS } from "@/lib/admin-input/sync-answers";
 import { OUTCOME_TEXTS } from "@/lib/admin-sync/outcome";
@@ -8,7 +12,7 @@ import { readOpenProposals } from "@/lib/sync/proposals/answer";
 import { START } from "@/lib/sync/run/run-test-support";
 import { BLACK_TEAM_URL, ORANGE_TEAM_URL } from "../../../test/sync-database";
 import type { PageGame } from "../../../test/sync-pages";
-import { CLUBS, createSyncWorld, setTeamPage, type SyncWorld } from "../../../test/sync-run";
+import { CLUBS, createSyncWorld, runRows, setTeamPage, type SyncWorld } from "../../../test/sync-run";
 
 // The thin layer under the Server Actions: parse, call the sync with fake dependencies, turn into a message.
 
@@ -30,25 +34,27 @@ beforeEach(async () => {
 
 describe("starting a run", () => {
   test("a run starts, answers at once, and does its work after; a second start while it runs is refused", async () => {
-    const started = await handleStartRun(undefined, env);
+    const started = await handleStartRun(env);
     assert.deepEqual([started.ok, started.message], [true, OUTCOME_TEXTS.started]);
-    const second = await handleStartRun(undefined, env);
+    const second = await handleStartRun(env);
     assert.equal(second.ok, false);
     assert.match(second.message, /Ielāde jau notiek/);
     await scheduled[0]();
     assert.equal((await readOpenProposals(world.main)).some((view) => view.kind === "unknown_opponent"), true);
   });
 
-  test("one connection: a bad number is refused, a good one runs", async () => {
-    assert.deepEqual(await handleStartRun("abc", env), { ok: false, message: OUTCOME_TEXTS.invalidSource });
-    const started = await handleStartRun(world.sync.sources.black, env);
-    assert.deepEqual([started.ok, started.message], [true, OUTCOME_TEXTS.startedSource]);
+  test("the answer names the run and the connections it reads: the automatic ones only", async () => {
+    await world.main.update(sources).set({ isScheduled: false }).where(eq(sources.id, world.sync.sources.black));
+    const started = await handleStartRun(env);
+    assert.deepEqual([started.ok, typeof started.runId, started.sourceIds], [true, "number", [world.sync.sources.orange]]);
+    await scheduled[0]();
+    assert.deepEqual((await runRows(world.main)).map((row) => row.sourceId), [null, world.sync.sources.orange]);
   });
 });
 
 describe("answers", () => {
   beforeEach(async () => {
-    await handleStartRun(undefined, env);
+    await handleStartRun(env);
     await scheduled[0]();
   });
   const opponent = async () => (await readOpenProposals(world.main)).find((view) => view.kind === "unknown_opponent")!;

@@ -4,7 +4,7 @@ import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
-import { auditLog, entries, players, sourceLinks, sources, teamRosters, teams } from "@/db/schema";
+import { auditLog, entries, homePhotos, players, siteSettings, sourceLinks, sources, teamRosters, teams } from "@/db/schema";
 import { MERGE_MARK_KEY } from "@/lib/write/merge-mark";
 import { partsOf, tableName } from "@/lib/write/table-keys";
 
@@ -21,6 +21,7 @@ export type HistoryRow = {
   createdAt: number;
   actor: "admin" | "sync" | "system";
   table: string;
+  recordKey: string;
   action: "create" | "update" | "delete";
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
@@ -36,6 +37,8 @@ function namedNumber(column: string): SQL {
 function linkedConditions(table: SQLiteTable, id: number): SQL[] {
   if (table === players) return [and(eq(auditLog.tableName, tableName(teamRosters)), sql`${namedNumber("player_id")} = ${id}`)!];
   if (table === teams) return [and(eq(auditLog.tableName, tableName(teamRosters)), sql`${namedNumber("team_id")} = ${id}`)!];
+  // The homepage photo is saved on the settings screen but has no column naming the settings row.
+  if (table === siteSettings) return [eq(auditLog.tableName, tableName(homePhotos))];
   if (table === entries) {
     // A link names its source only; the sources of the entry are the ones whose own rows name the entry.
     const entrySources = sql`SELECT cast(record_key AS integer) FROM audit_log WHERE table_name = ${tableName(sources)}
@@ -62,6 +65,7 @@ export async function loadRecordHistory(table: SQLiteTable, id: number): Promise
     createdAt: row.createdAt,
     actor: row.actor as HistoryRow["actor"],
     table: row.tableName,
+    recordKey: row.recordKey,
     action: row.action as HistoryRow["action"],
     before: row.beforeJson ? JSON.parse(row.beforeJson) as Record<string, unknown> : null,
     after: row.afterJson ? JSON.parse(row.afterJson) as Record<string, unknown> : null,

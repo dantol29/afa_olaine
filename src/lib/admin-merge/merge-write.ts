@@ -16,11 +16,11 @@ export const mergeMarkOf = (mergedId: number): MergeMark => ({ merge: mergedId }
  * which the database would delete without a word — means the merge missed a reference: a code error, the whole write
  * rolls back.
  */
-export async function removeMergedRecord(writer: AuditWriter, table: MergedTable, mergedId: number): Promise<void> {
+export async function removeMergedRecord(writer: AuditWriter, table: MergedTable, mergedId: number, intoId?: number): Promise<void> {
   const target = MERGED_TABLES[table];
   for (const { table: child, column } of schemaReferencesTo(target)) {
     const [row] = await writer.tx.select({ value: count() }).from(child).where(eq(column, mergedId));
     if (row.value > 0) throw new Error(`The merge left ${row.value} row(s) of ${referenceName(child, column)} pointing at ${table} ${mergedId}.`);
   }
-  await writer.remove(target, { id: mergedId }, { mark: mergeMarkOf(mergedId) });
+  await writer.remove(target, { id: mergedId }, { mark: { ...mergeMarkOf(mergedId), into: intoId } });
 }

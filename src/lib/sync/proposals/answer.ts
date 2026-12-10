@@ -1030,6 +1030,38 @@ export function rejectProposals(input: { items: readonly { proposalId: number; v
   return runBatch(items.map((item) => ({ id: item.proposalId, version: item.version, action: { mode: "reject" as const } })), options);
 }
 
+/**
+ * "Open again" ("Atvērt no jauna") of a rejected proposal: it is open as it was, and so are the same questions of
+ * other connections rejected by the same click (a disagreement's values are rejected one at a time). Nothing else
+ * changes; the next run refreshes it or closes it as out of date.
+ */
+export async function reopenProposal(input: { proposalId: number; version: string }, options: AnswerOptions): Promise<AnswerResult> {
+  return inTransaction(options, async (writer, now): Promise<AnswerResult> => {
+    const row = await readRow(writer.tx, input.proposalId);
+    if (!row) return { stale: { current: null } };
+    if (row.status !== "rejected" || proposalVersion(row) !== input.version) return { stale: { current: viewOf(row) } };
+    const together = row.kind === "sources_disagree" || row.resolvedAt === null ? [row] : await writer.tx.select().from(syncProposals).where(and(
+      eq(syncProposals.kind, row.kind), eq(syncProposals.subjectKey, row.subjectKey), eq(syncProposals.status, "rejected"),
+      eq(syncProposals.resolvedAt, row.resolvedAt),
+    ));
+    const enabled = new Set((await readConnections(writer.tx, together.map((item) => item.sourceId)))
+      .filter((conn) => conn.enabled).map((conn) => conn.sourceId));
+    // A turned-off connection's questions are not listed, so opening one would only hide it.
+    if (!enabled.has(row.sourceId)) return { refused: "disabled" };
+    for (const item of together) {
+      if (!enabled.has(item.sourceId)) continue;
+      const [open] = await writer.tx.select({ id: syncProposals.id }).from(syncProposals).where(and(
+        eq(syncProposals.sourceId, item.sourceId), eq(syncProposals.subjectKey, item.subjectKey), eq(syncProposals.kind, item.kind),
+        eq(syncProposals.status, "open"),
+      )).limit(1);
+      // The question was asked again meanwhile (the source's content changed): that one stands.
+      if (open) continue;
+      await writer.service.update(syncProposals).set({ status: "open", resolvedAt: null, lastSeenAt: now }).where(eq(syncProposals.id, item.id));
+    }
+    return { ok: true };
+  });
+}
+
 class RollBack extends Error {}
 
 /**

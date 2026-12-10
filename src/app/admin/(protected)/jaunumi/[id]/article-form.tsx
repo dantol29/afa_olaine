@@ -1,15 +1,18 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
+import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { SaveButton } from "@/components/admin/save-button";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { articleBodyToEditorHtml } from "@/lib/article-body";
 import { handleImageInputChange } from "@/lib/client-image-resize";
 import { MAX_BODY_LENGTH } from "@/lib/content-limits";
-import { useUnsavedChangesGuard } from "@/components/admin/unsaved-changes";
+import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
 import { createArticle, updateArticle } from "../actions";
 import { DateField } from "@/components/admin/date-field";
+import { HelpTip } from "@/components/admin/help-tip";
 
 const CATEGORIES = ["Klubs", "Komandas", "Spēles", "Treniņi", "Pasākumi"] as const;
 
@@ -19,7 +22,8 @@ type Article = {
   excerpt: string;
   date: string;
   category: (typeof CATEGORIES)[number];
-  teamId: number | null;
+  /** Empty for a club-wide article. */
+  teamIds: number[];
   authorStaffId: number | null;
   /** Cover photo address. */
   image: string;
@@ -27,31 +31,33 @@ type Article = {
   /** Gallery photo addresses, in order. */
   gallery: string[];
 };
-type TeamOption = { id: number; name: string };
+type TeamGroup = { sport: string; options: { id: number; name: string }[] };
 type AuthorOption = { id: number; name: string; isVisible: boolean };
 
 export function ArticleForm(
   props:
-    | { mode: "create"; teamOptions: TeamOption[]; authorOptions: AuthorOption[] }
-    | { mode: "edit"; article: Article; teamOptions: TeamOption[]; authorOptions: AuthorOption[] },
+    | { mode: "create"; teamGroups: TeamGroup[]; authorOptions: AuthorOption[] }
+    | { mode: "edit"; article: Article; teamGroups: TeamGroup[]; authorOptions: AuthorOption[] },
 ) {
   const action =
     props.mode === "create" ? createArticle : updateArticle.bind(null, props.article.id);
-  const [state, formAction, pending] = useActionState(action, undefined);
-  const unsavedFormRef = useUnsavedChangesGuard(pending, state);
   const article = props.mode === "edit" ? props.article : null;
+  const { formRef, onSubmit, saveButton, state, dialog } = useConfirmedForm(action, {
+    mode: article ? "edit" : "create",
+    title: article ? `Saglabāt rakstu „${article.title}”?` : "Izveidot rakstu?",
+    effects: article ? (changes) => siteEffectLines("article", changes) : NEW_RECORD_EFFECTS.article,
+  });
   const [date, setDate] = useState(article?.date ?? "");
+  const [teamIds, setTeamIds] = useState<number[]>(article?.teamIds ?? []);
 
   const highlightUrls = article?.gallery ?? [];
 
   return (
-    <form ref={unsavedFormRef} action={formAction} className="max-w-2xl">
-      <h1 className="mb-6 text-2xl font-extrabold text-club-navy">
-        {props.mode === "create" ? "Jauns raksts" : "Rediģēt rakstu"}
-      </h1>
+    <form ref={formRef} onSubmit={onSubmit} className="max-w-2xl">
+      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauns raksts</h1>}
 
       <label className="block text-sm font-semibold text-club-navy">
-        Virsraksts
+        Virsraksts <HelpTip topic="article.address" label="Virsraksts" />
         <input
           type="text"
           name="title"
@@ -62,7 +68,7 @@ export function ArticleForm(
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Ievads
+        Ievads <HelpTip topic="article.excerpt" label="Ievads" />
         <textarea
           name="excerpt"
           required
@@ -73,10 +79,10 @@ export function ArticleForm(
       </label>
 
       <div className="mt-4 flex gap-4">
-        <DateField name="date" label="Datums" required value={date} onChange={setDate} className="flex-1" />
+        <DateField name="date" label="Datums" help={<HelpTip topic="article.date" label="Datums" />} required value={date} onChange={setDate} className="flex-1" />
 
         <label className="block flex-1 text-sm font-semibold text-club-navy">
-          Kategorija
+          Kategorija <HelpTip topic="article.category" label="Kategorija" />
           <select
             name="category"
             required
@@ -95,24 +101,34 @@ export function ArticleForm(
         </label>
       </div>
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Komanda (nav obligāts)
-        <select
-          name="teamId"
-          defaultValue={article?.teamId ?? ""}
-          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red"
-        >
-          <option value="">—</option>
-          {props.teamOptions.map((team) => (
-            <option key={team.id} value={team.id}>
-              {team.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <fieldset className="mt-4">
+        <legend className="text-sm font-semibold text-club-navy">Komandas <HelpTip topic="article.teams" label="Komandas" /></legend>
+        <p className="text-xs text-slate-500">Nav obligātas. Raksts bez komandām attiecas uz visu klubu un komandu filtrā netiek rādīts.</p>
+        {props.teamGroups.map((group) => (
+          <div key={group.sport} role="group" aria-label={group.sport} className="mt-2">
+            <span className="text-xs font-bold uppercase tracking-wide text-slate-400">{group.sport}</span>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5">
+              {group.options.map((team) => (
+                <label key={team.id} className="flex items-center gap-2 text-sm text-club-navy">
+                  <input
+                    type="checkbox"
+                    name="teamIds"
+                    value={team.id}
+                    checked={teamIds.includes(team.id)}
+                    onChange={(changeEvent) =>
+                      setTeamIds((current) => (changeEvent.target.checked ? [...current, team.id] : current.filter((id) => id !== team.id)))
+                    }
+                  />
+                  {team.name}
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+      </fieldset>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Autors (nav obligāts)
+        Autors (nav obligāts) <HelpTip topic="article.author" label="Autors" />
         <select
           name="authorStaffId"
           defaultValue={article?.authorStaffId ?? ""}
@@ -127,12 +143,12 @@ export function ArticleForm(
           ))}
         </select>
         <p className="mt-1.5 text-xs text-slate-400">
-          Autora vārds un foto rakstā tiek ņemti no izvēlētā cilvēka profila sadaļā Vadība.
+          Rakstā rāda autora vārdu un galveno lomu no cilvēka kartītes sadaļā Vadība; foto nerāda.
         </p>
       </label>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Attēls</span>
+        <span className="block text-sm font-semibold text-club-navy">Attēls <HelpTip topic="article.image" label="Attēls" /></span>
         {article?.image && (
           <Image
             src={article.image}
@@ -146,6 +162,7 @@ export function ArticleForm(
           type="file"
           onChange={handleImageInputChange}
           name="image"
+          data-change-label="Attēls"
           accept="image/*"
           required={props.mode === "create"}
           className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
@@ -167,7 +184,7 @@ export function ArticleForm(
 
       <div className="mt-4">
         <span className="block text-sm font-semibold text-club-navy">
-          Galerija (nav obligāts)
+          Galerija (nav obligāts) <HelpTip topic="content.gallery" label="Galerija" />
         </span>
         {highlightUrls.length > 0 && (
           <div className="mt-1.5 flex gap-2">
@@ -187,6 +204,7 @@ export function ArticleForm(
           type="file"
           onChange={handleImageInputChange}
           name="highlights"
+          data-change-label="Galerija"
           accept="image/*"
           multiple
           className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
@@ -202,13 +220,8 @@ export function ArticleForm(
 
       {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="mt-6 rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
-      >
-        {pending ? "Saglabā..." : "Saglabāt"}
-      </button>
+      <SaveButton label={article ? "Saglabāt" : "Izveidot rakstu"} {...saveButton} className="mt-6" />
+      {dialog}
     </form>
   );
 }

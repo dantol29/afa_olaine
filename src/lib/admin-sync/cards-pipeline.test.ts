@@ -90,7 +90,7 @@ describe("an unknown opponent seen by two connections", () => {
     assert.deepEqual(await Promise.all(views.map((view) => statusOf(view.id))), ["applied", "outdated"]);
     const gamesBefore = await world.main.select().from(games);
     let later: (() => Promise<void>) | undefined;
-    const started = await handleStartRun(undefined, { ...env, schedule: (callback) => { later = callback; } });
+    const started = await handleStartRun({ ...env, schedule: (callback) => { later = callback; } });
     await later?.();
     assert.equal(started.ok, true, started.message);
     const gamesAfter = await world.main.select().from(games);

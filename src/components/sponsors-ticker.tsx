@@ -2,6 +2,7 @@ import Image from "next/image";
 
 import { getPartners } from "@/lib/partners-server";
 import { getHomeChampionship } from "@/lib/home-championship-server";
+import { partnerLogoToneClass } from "@/lib/partner-logo-tone";
 import { loopSponsorTickerItems, splitSponsorTickerItems, sponsorTickerItems } from "@/lib/sponsor-ticker";
 
 export async function SponsorsTicker() {
@@ -32,7 +33,7 @@ export async function SponsorsTicker() {
                 alt={item.name}
                 width={180}
                 height={52}
-                className={`w-auto object-contain grayscale invert mix-blend-screen opacity-65 ${item.size === "sm" ? "h-7" : "h-10"}`}
+                className={`w-auto object-contain opacity-65 ${partnerLogoToneClass(item.needsWhite)} ${item.size === "sm" ? "h-7" : "h-10"}`}
               />
             );
 

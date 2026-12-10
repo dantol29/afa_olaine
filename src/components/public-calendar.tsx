@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ScheduleCard, type ScheduleCardEntry } from "./games-tabs";
 import { CALENDAR_DATE_PARAM, filterScheduleByTeam, parseDateKeyParam, parseScheduleTeamParam, scheduleTeamOptions, type ScheduleFilterTeam } from "@/lib/schedule";
 import { TEAM_FILTER_PARAM, replaceSearchParam } from "@/lib/url-state";
+import { TeamCalendarSubscribe } from "@/components/team-calendar-subscribe";
 import { TeamFilterSelect } from "@/components/team-filter-select";
 import { yearUnlessCurrent } from "@/lib/date-display";
 import { useUrlParam } from "@/lib/use-url-param";
@@ -58,17 +59,20 @@ function overlaps(entry: ScheduleCardEntry, from: string, to: string) {
 }
 
 /** `teams` are all of the club's teams: an inactive one is not offered in the list, but its link still filters. */
-export function PublicCalendar({ entries, teams, todayKey, initialTeam, initialDate, eventBorderStripe }: {
+export function PublicCalendar({ entries, teams, todayKey, initialTeam, initialDate, eventBorderStripe, siteUrl }: {
   entries: ScheduleCardEntry[];
   teams: ScheduleFilterTeam[];
   todayKey: string;
   initialTeam: string | null;
   initialDate: string | null;
   eventBorderStripe: string;
+  siteUrl: string;
 }) {
   const teamOptions = scheduleTeamOptions(entries, teams);
   const teamId = parseScheduleTeamParam(useUrlParam(TEAM_FILTER_PARAM, initialTeam), teams);
   const teamName = teams.find((team) => team.id === teamId)?.name;
+  // The calendar subscription is offered only for a team of the list: an inactive team opened from its link has none.
+  const offeredTeam = teamOptions.find((team) => team.id === teamId);
   const selectedDate = parseDateKeyParam(useUrlParam(CALENDAR_DATE_PARAM, initialDate));
   const [browsedMonth, setBrowsedMonth] = useState<Date | null>(null);
   const filtered = filterScheduleByTeam(entries, teamId);
@@ -149,6 +153,7 @@ export function PublicCalendar({ entries, teams, todayKey, initialTeam, initialD
           </div>
           <div className="mt-5 flex items-center gap-2 border-t border-white/15 pt-4 font-sans text-xs text-white/60"><span className="size-1.5 rounded-full bg-[#fbb040]" /> Dienas ar spēlēm vai pasākumiem</div>
         </div>
+        {offeredTeam && <TeamCalendarSubscribe teamId={offeredTeam.id} teamName={offeredTeam.name} siteUrl={siteUrl} />}
         </div>
       </div>
     </section>
