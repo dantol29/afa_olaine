@@ -196,7 +196,15 @@ export const HOW_TO_READ = `
 - A field set by hand: the last audit_log row that changed the field has actor 'admin'. The sync does not overwrite it; it raises a 'manual_differs' proposal when the source says another value. A protocol replaced as a whole is an audit_log row whose after_json has "protocol": "replaced".
 - Connection rows of sync_runs (source_id set) are not linked to their whole-run row: they belong to the run whose row number is the greatest lower than theirs (the "runs" list of the manifest already groups them this way).
 - sync_requests.run_id points at the whole-run row. Its purpose/outcome/http_status/error_code tell how each page read went; the page text is never stored.
-- A game shared by two connections (two rows in game_sources) is changed only by a run in which both connections were read; if one is in error, the game waits and no audit_log row appears. Open questions: sync_proposals WHERE status = 'open', by kind.
+- A game shared by two connections (two rows in game_sources): the sync changes its date, start time, venue, score, penalties and status only in a run where every enabled connection of the game was "read" AND listed that game. Otherwise these fields wait and no audit_log row appears for them (round, attendance and extra time do not need both). "Read" means the games list was fetched and understood at least in part: a connection with status partial counts if the game is in what was read; a connection with status error does not.
+- game_sources.last_seen_at is set by every run for each connection that listed the game, also when the game's fields wait; it is not journaled. So an old value on one link and a recent one on the other shows which connection did not give the game.
+- "Full read" (needed for a game_missing proposal): the connection's whole games list was read and understood: every page, no row left unread (a known result mark does not count as unread), and for Viola at least one row of our team. It is about the games list only: a connection row can be partial for another reason (squad read in part) with a full list. A cancelled game is never reported missing.
+- Open questions: sync_proposals WHERE status = 'open', by kind.
+- How often the sync runs: set by the host's cron, not recorded in the database. The site's hosting notes record every 6 hours (at :15); the admin can also start a run by hand, and in admin-only mode (SITE_ADMIN_ONLY=1) the scheduled runs are refused.
+- How long history is kept: sync_requests 90 days (older rows are deleted at the end of a run); sync_runs and audit_log are not deleted by the site.
+- audit_log holds changes made through the site (admin and sync). Data loaded by the migration to schema 1.0.0 (one 'system' row with table_name 'database' for all of it) or by seeding has no creation rows: no history does not mean the record is new or untouched before that.
+- "Statements hash" (manifest): a SHA-256 of the SQL statements that define the schema the running site expects. It is not computed from app.db: it only tells whether two bundles come from sites with the same schema definition.
+- "Clean-schema check": run on app.db: exactly the tables of schema 1.0.0, nothing left of the old schema, no photo addresses stored as text outside photos.url. Tables unknown to the schema are removed from the copy first and listed as dropped.
 - Freshness window: the sync changes a game's fields itself before the game starts and up to 48 hours after its start (Europe/Riga); later, or when the field was set by hand, a source's different value is only a proposal. A protocol changed by hand is not replaced by the sync even inside the window.
 - "Check one connection" and "a whole run with one connection" look the same in sync_runs.
 
@@ -214,7 +222,7 @@ export function renderMarkdown(manifest: Manifest): string {
   };
 
   add("# AFA Olaine diagnostics bundle", "",
-    "Files: `app.db` (masked copy of the database), `manifest.json` (this file for programs), `MANIFEST.md` (this file).",
+    "Files in the bundle: `app.db` (masked copy of the database), `MANIFEST.md` (the description you are reading) and `manifest.json` (the same facts for programs).",
     "Personal data of children (names, birthdates) is in `app.db`: do not pass the bundle on.", "");
   add("## Export", "",
     `- Exported at: ${manifest.exportedAt}`,

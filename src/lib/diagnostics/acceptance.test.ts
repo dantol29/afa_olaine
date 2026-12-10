@@ -50,7 +50,7 @@ test(`1. ${SCENARIO_QUESTIONS[0]} Orange's list answered 503, so a shared game w
   const black = run.connections.find((connection) => connection.sourceId === fixture.sync.sources.black)!;
   const orange = run.connections.find((connection) => connection.sourceId === fixture.sync.sources.orange)!;
   assert.deepEqual([run.status, black.status, orange.status], ["partial", "success", "error"]);
-  assert.equal(orange.errorText, "HTTP 503");
+  assert.equal(orange.errorText, "lapa 1 nav nolasīta: HTTP 503");
   const [request] = await rows("SELECT outcome, http_status FROM sync_requests WHERE run_id = ? AND source_id = ?", [ids.blackRun, fixture.sync.sources.orange]);
   assert.deepEqual([request.outcome, request.http_status], ["http_error", 503]);
   const [{ n: connections }] = await rows("SELECT count(*) AS n FROM game_sources WHERE game_id = ?", [ids.movedGame]);
@@ -66,19 +66,20 @@ test(`2. ${SCENARIO_QUESTIONS[1]} The admin did; the old time is only a question
   );
   assert.equal(change.actor, "admin");
   assert.deepEqual([JSON.parse(String(change.before_json)).start_time, JSON.parse(String(change.after_json)).start_time], ["12:00", "14:00"]);
-  assert.ok(Number(change.created_at) > 0, "the time of the change is in the row");
+  const [{ created_at: asked }] = await rows("SELECT created_at FROM sync_proposals WHERE game_id = ?", [ids.timeGame]);
+  assert.ok(Number(change.created_at) < Number(asked), "the hand change is dated before the question that sees it");
   const [question] = await rows("SELECT kind, status, after_json FROM sync_proposals WHERE game_id = ?", [ids.timeGame]);
   assert.deepEqual([question.kind, question.status], ["manual_differs", "open"]);
   assert.equal(JSON.parse(String(question.after_json)).start_time, "12:00", "the source's value is kept in the question");
   assert.ok(manifest.openProposals.some((entry) => entry.kind === "manual_differs" && entry.sourceId === fixture.sync.sources.black && entry.count === 1));
 });
 
-test(`3. ${SCENARIO_QUESTIONS[2]} A result mark of the Black list is unknown; Orange read fine and no game went missing`, async () => {
+test(`3. ${SCENARIO_QUESTIONS[2]} One row of the Black list was not understood (an unknown result mark); Orange read fine and no game went missing`, async () => {
   const run = manifest.runs.find((candidate) => candidate.id === ids.partialRun)!;
   assert.equal(run.status, "partial");
   const byConnection = Object.fromEntries(run.connections.map((connection) => [connection.sourceId, connection]));
   assert.equal(byConnection[fixture.sync.sources.black].status, "partial");
-  assert.match(byConnection[fixture.sync.sources.black].errorText ?? "", /unknownResultMark/);
+  assert.equal(byConnection[fixture.sync.sources.black].errorText, "lapa 1: 1 nenolasīti ieraksti (unknownResultMark)");
   assert.equal(byConnection[fixture.sync.sources.orange].status, "success");
   const [{ n }] = await rows("SELECT count(*) AS n FROM sync_proposals WHERE kind = 'game_missing' AND source_id = ?", [fixture.sync.sources.black]);
   assert.equal(n, 0, "no 'game missing' for the partial connection");

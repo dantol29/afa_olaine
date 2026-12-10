@@ -1,6 +1,6 @@
 // Viola parser results → the sync's observations. Viola has no roster page, no lineups, coaches or referees, and no
 // result marks: a game is "normal" or not seen at all. Pure.
-import type { ListParseResult, ParseResult } from "@/lib/sync/parsers/result";
+import { unreadSummary, type ListParseResult, type ParseResult } from "@/lib/sync/parsers/result";
 import type { ViolaCalendar, ViolaCalendarRow } from "@/lib/sync/parsers/viola/calendar";
 import type { ViolaEventKind, ViolaGame } from "@/lib/sync/parsers/viola/game";
 import type { GameEventKind, ObservedGame, ObservedProtocol, ObservedSide, ProtocolRead } from "@/lib/sync/types";
@@ -59,7 +59,7 @@ export function readViolaList(result: ListParseResult<ViolaCalendar>): ViolaList
   if (result.kind === "notThisPage") return { kind: "error", error: `notThisPage season ${result.found.seasonId ?? "?"}≠${result.expected.seasonId ?? "?"}` };
   // An empty season answer is taken for a failed read: it would make every linked game "missing".
   if (result.kind === "noGames") return { kind: "error", error: "saraksts tukšs" };
-  const problems: string[] = result.kind === "partial" ? [`${result.unread.length} nenolasīti ieraksti`] : [];
+  const problems: string[] = result.kind === "partial" ? [unreadSummary(result.unread)] : [];
   const seen = new Set<string>();
   const rows = result.data.rows.filter((row) => {
     if (row.externalId === null) return true;

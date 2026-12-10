@@ -5,7 +5,7 @@ import { POSITION_GROUPS } from "@/lib/player-positions";
 import type { LffEvent, LffEventKind, LffProtocol } from "@/lib/sync/parsers/lff/protocol";
 import type { LffFixture, LffFixturesPage } from "@/lib/sync/parsers/lff/fixtures";
 import type { LffRoster } from "@/lib/sync/parsers/lff/roster";
-import type { ListParseResult, ParseResult, Unread } from "@/lib/sync/parsers/result";
+import { unreadSummary, type ListParseResult, type ParseResult, type Unread } from "@/lib/sync/parsers/result";
 import type {
   GameEventKind, ObservedEvent, ObservedGame, ObservedProtocol, ObservedRosterRow, ObservedSide, ProtocolRead,
 } from "@/lib/sync/types";
@@ -94,7 +94,7 @@ export function readLffList(
     }
     if (other.length > 0) {
       full = false;
-      problems.push(`lapa ${index + 1}: ${other.length} nenolasīti ieraksti`);
+      problems.push(`lapa ${index + 1}: ${unreadSummary(other)}`);
     }
     for (const fixture of page.data.fixtures) {
       if (fixture.externalId !== null) {

@@ -180,8 +180,11 @@ export type RunContext = {
   states: ReadonlyMap<number, ReadState>;
   /** Roster rows read in this run, by entry. */
   rosterRows: ReadonlyMap<number, RunRosterRow[]>;
-  /** Entries whose roster page was read whole in this run. */
-  rosterWhole: ReadonlySet<number>;
+  /**
+   * Entries whose roster page was read whole in this run → the players that page lists (rows picked in this run). Only
+   * they may be picked in a protocol by the name alone; a player of the entry the page does not list may be a guest.
+   */
+  rosterListed: ReadonlyMap<number, ReadonlySet<number>>;
   /** Every game number in each connection's raw list, recognised as ours or not: a game with one of them is not "missing". */
   rawNumbers: ReadonlyMap<number, ReadonlySet<string>>;
 };

@@ -15,7 +15,7 @@ const players = [player(11, "Jānis Ozoliņš", "2011-01-01", { externalIds: [{ 
 function ctx(over: Partial<ProtocolPeopleContext> = {}): ProtocolPeopleContext {
   return {
     sourceType: "lff", snapshot: { players, staff: [], entryRosters: new Map() },
-    context: { rosterRows: new Map(), rosterWhole: new Set() }, answers: NO_ANSWERS, ...over,
+    context: { rosterRows: new Map(), rosterListed: new Map() }, answers: NO_ANSWERS, ...over,
   };
 }
 const event = (sequence: number, over: Partial<ObservedEvent> = {}): ObservedEvent => ({

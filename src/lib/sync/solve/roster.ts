@@ -24,7 +24,7 @@ export function matchRunRoster(
   const stored: CandidateRosterRow[] = (snapshot.entryRosters.get(entryId) ?? []).map((row) => ({ kind: "player", playerId: row.playerId }));
   const base = { sourceType, players: snapshot.players, takenIds: new Set<number>() };
   const first = rows.map((row) => {
-    const match = matchSourcePlayer({ name: row.name, personId: row.personId, birthDate: row.birthDate }, { ...base, candidatesRoster: stored, rosterReadWhole: false });
+    const match = matchSourcePlayer({ name: row.name, personId: row.personId, birthDate: row.birthDate }, { ...base, candidatesRoster: stored, rosterListed: new Set() });
     return match.sign === "number" || match.sign === "nameDate" ? match.playerId : null;
   });
   const reliable = first.map((id) => (pickedOnce(first, id) ? id : null));
@@ -37,8 +37,11 @@ export function matchRunRoster(
         ? [{ kind: "player" as const, playerId: reliable[at]! }]
         : [{ kind: "pending" as const, sourceId, sequence: other.sequence, name: other.name, birthDate: other.birthDate }];
     });
+    const candidatesRoster = [...stored, ...others];
+    // The row itself is on the page: when the page was read whole, any one player of the entry may be it.
+    const rosterListed = new Set(complete ? candidatesRoster.flatMap((candidate) => (candidate.kind === "player" ? [candidate.playerId] : [])) : []);
     const match = matchSourcePlayer({ name: row.name, personId: row.personId, birthDate: row.birthDate }, {
-      ...base, takenIds: taken, candidatesRoster: [...stored, ...others], rosterReadWhole: complete,
+      ...base, takenIds: taken, candidatesRoster, rosterListed,
     });
     return match.sign === "roster" ? match.playerId : null;
   });
@@ -61,7 +64,7 @@ export function planRoster(
   for (const { row, playerId } of ordered) {
     if (playerId === null) {
       const candidates = matchSourcePlayer({ name: row.name, personId: row.personId, birthDate: row.birthDate }, {
-        sourceType, players: snapshot.players, candidatesRoster: [], rosterReadWhole: false, takenIds: new Set(),
+        sourceType, players: snapshot.players, candidatesRoster: [], rosterListed: new Set(), takenIds: new Set(),
       }).candidates.map((candidate) => ({ id: candidate.id, name: candidate.name, birthdate: candidate.birthdate }));
       proposals.push(draft("unknown_person", {
         sourceId, gameId: null, subjectKey: whoEntryKey(entryId, row), before: null, after: { content: row, candidates },

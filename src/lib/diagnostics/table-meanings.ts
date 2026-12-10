@@ -38,7 +38,7 @@ export const TABLE_MEANINGS: Readonly<Record<string, string>> = {
   sync_runs: "Sync run history: a whole-run row (source_id empty) followed by one row per connection read.",
   sync_requests: "Log of every HTTP request a run made to a source page: only how it went, never the page text.",
   sync_ignored_games: "Games the admin deleted that the sync must not create again (source type + game number).",
-  audit_log: "Journal of every change of club data: who (admin / sync / system), table, record, before and after.",
+  audit_log: "Journal of changes of club data made through the site (admin and sync): who, table, record, before and after. Migrated or seeded data has no creation rows.",
   articles: "News articles.",
   events: "Club events (not games).",
   event_teams: "Which teams an event is for.",

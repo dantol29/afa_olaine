@@ -1,9 +1,10 @@
 // Players and staff of our side in what a source shows. A player is picked by the sync itself only on a reliable sign:
 //   1. the person's number in this source type (player_aliases external_id);
 //   2. the full name with the exact birthdate, held by exactly one player whose date is not approximate;
-//   3. exactly one player of that name (or name variant) among the candidates of this roster, only when the roster
-//      page of this entry was read whole in this run, the row's date does not say otherwise and the player's date is
-//      not approximate.
+//   3. exactly one player of that name (or name variant) among the candidates of this roster, only when that player is
+//      listed by a roster page of this entry read whole in this run, the row's date does not say otherwise and the
+//      player's date is not approximate. A roster row the admin typed in or pasted, and not on the page, is still a
+//      namesake (two of them make a question) but is never picked by the name alone: an unlisted guest is possible.
 // Signs 1 and 2 pointing at two people, a person already given to another row of the same roster, and a roster row of
 // this run still waiting for its answer (a new namesake) all make a question. Opponents are not matched: their names
 // stay text. Pure; candidates come from findCandidates of the shared preview.
@@ -21,7 +22,8 @@ export type PlayerMatchContext = {
   players: SyncSnapshot["players"];
   /** entry_rosters of the side's entry ∪ roster rows read in this run (unanswered ones included). */
   candidatesRoster: readonly CandidateRosterRow[];
-  rosterReadWhole: boolean;
+  /** Players a roster page of this entry read whole in this run lists: the only ones the name sign may pick. */
+  rosterListed: ReadonlySet<number>;
   /** Players already given to another row of the same roster or lineup. */
   takenIds: ReadonlySet<number>;
 };
@@ -68,8 +70,9 @@ function playerByRoster(row: SourceRow, ctx: PlayerMatchContext): RosterSign {
     const player = players.get(candidate.playerId);
     if (player && (nameKey(player.name) === key || player.nameVariants.some((variant) => nameKey(variant) === key))) ids.add(player.id);
   }
-  if (pending !== null || ids.size !== 1 || !ctx.rosterReadWhole) return { playerId: null, pending };
+  if (pending !== null || ids.size !== 1) return { playerId: null, pending };
   const [id] = ids;
+  if (!ctx.rosterListed.has(id)) return { playerId: null, pending: null };
   const player = players.get(id)!;
   const fits = !ctx.takenIds.has(id) && !hasApproximateDate(player.adminNote) && (row.birthDate === null || row.birthDate === player.birthdate);
   return { playerId: fits ? id : null, pending: null };

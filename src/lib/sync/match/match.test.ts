@@ -105,7 +105,7 @@ describe("matchSourcePlayer", () => {
     player(4, "Roberts Liepa", "2011-03-03", { adminNote: "datums aptuvens" }),
   ];
   const ctx = (over: Partial<PlayerMatchContext> = {}): PlayerMatchContext => ({
-    sourceType: "lff", players, candidatesRoster: [], rosterReadWhole: true, takenIds: new Set(), ...over,
+    sourceType: "lff", players, candidatesRoster: [], rosterListed: new Set([1, 2, 3, 4]), takenIds: new Set(), ...over,
   });
   const roster = (...ids: number[]): CandidateRosterRow[] => ids.map((playerId) => ({ kind: "player", playerId }));
 
@@ -125,11 +125,28 @@ describe("matchSourcePlayer", () => {
     assert.deepEqual(match.candidates.map((candidate) => candidate.id).sort(), [1, 2]);
   });
 
-  test("one name match in the roster: only when the roster was read whole, the date agrees and is not approximate", () => {
+  test("one name match in the roster: only when a page read whole lists him, the date agrees and is not approximate", () => {
     assert.equal(matchSourcePlayer({ name: "Rūds Kalnbērziņš", personId: null, birthDate: null }, ctx({ candidatesRoster: roster(3) })).playerId, 3);
-    assert.equal(matchSourcePlayer({ name: "Rūdis Kalnbērziņš", personId: null, birthDate: null }, ctx({ candidatesRoster: roster(3), rosterReadWhole: false })).playerId, null);
+    assert.equal(matchSourcePlayer({ name: "Rūdis Kalnbērziņš", personId: null, birthDate: null }, ctx({ candidatesRoster: roster(3), rosterListed: new Set() })).playerId, null);
     assert.equal(matchSourcePlayer({ name: "Rūdis Kalnbērziņš", personId: null, birthDate: "2011-09-09" }, ctx({ candidatesRoster: roster(3) })).playerId, null);
     assert.equal(matchSourcePlayer({ name: "Roberts Liepa", personId: null, birthDate: null }, ctx({ candidatesRoster: roster(4) })).playerId, null);
+  });
+
+  test("a roster player the page read whole does not list (typed in by hand): a question that suggests him", () => {
+    const match = matchSourcePlayer({ name: "Rūdis Kalnbērziņš", personId: null, birthDate: null }, ctx({ candidatesRoster: roster(3), rosterListed: new Set([1]) }));
+    assert.equal(match.playerId, null);
+    assert.equal(match.sign, "question");
+    assert.equal(match.suggestedId, 3);
+  });
+
+  test("an unlisted namesake in the roster still counts: with a listed one of the same name, a question", () => {
+    const match = matchSourcePlayer({ name: "Pēteris Kalns", personId: null, birthDate: null }, ctx({ candidatesRoster: roster(1, 2), rosterListed: new Set([1]) }));
+    assert.equal(match.playerId, null);
+    assert.deepEqual(match.candidates.map((candidate) => candidate.id).sort(), [1, 2]);
+  });
+
+  test("the number picks the player whether or not a page lists him", () => {
+    assert.equal(matchSourcePlayer({ name: "P. Kalns", personId: "77", birthDate: null }, ctx({ candidatesRoster: roster(1), rosterListed: new Set() })).playerId, 1);
   });
 
   test("a person already given to another row is a question", () => {

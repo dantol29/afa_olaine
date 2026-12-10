@@ -5,7 +5,7 @@ import { readSyncFixture, TEAM, TEAM_PAGE_URL } from "../../../../test/sync-fixt
 import { parseLffFixtures, type LffFixturesPage } from "../parsers/lff/fixtures";
 import { parseLffProtocol } from "../parsers/lff/protocol";
 import { parseLffRoster } from "../parsers/lff/roster";
-import type { ListParseResult } from "../parsers/result";
+import { MAX_NAMED_UNREAD_CODES, unreadSummary, type ListParseResult, type Unread, type UnreadCode } from "../parsers/result";
 import { lffProtocolRead, lffRosterRead, normalizeLffFixture, readLffList, statusFromMarks } from "./lff";
 
 const read = (name: string) => parseLffFixtures(readSyncFixture(`lff/${name}`), TEAM, TEAM_PAGE_URL);
@@ -40,6 +40,28 @@ describe("known result marks", () => {
     assert.ok(page.kind === "partial");
     const marksOnly = { ...page, unread: page.unread.filter((entry) => entry.code === "unknownResultMark") };
     assert.equal((readLffList(marksOnly, []) as { list: string }).list, "full");
+  });
+});
+
+describe("the run's text for unread entries", () => {
+  const unread = (code: UnreadCode, detail = "invented page text"): Unread => ({ code, at: { part: "fixtures", index: 0 }, detail });
+
+  test("the count and each code once, never anything of the page", () => {
+    const text = unreadSummary([unread("unknownRow"), unread("unknownResultMark"), unread("unknownRow")]);
+    assert.equal(text, "3 nenolasīti ieraksti (unknownResultMark, unknownRow)");
+  });
+
+  test("the list of codes is capped", () => {
+    const codes: UnreadCode[] = ["rowWithoutDate", "rowWithoutClubs", "unknownEventClass", "unreadableMinute", "unreadableScore", "unknownResultMark", "unknownRow"];
+    const text = unreadSummary(codes.map((code) => unread(code)));
+    assert.equal(text.split(", ").length, MAX_NAMED_UNREAD_CODES + 1);
+    assert.ok(text.endsWith(", …)"));
+  });
+
+  test("a page with lost entries names their codes in the connection's problems", () => {
+    const reading = readLffList(read("team-result-marks.html"), []);
+    assert.ok(reading.kind === "read");
+    assert.ok(reading.problems.some((problem) => /^lapa 1: \d+ nenolasīti ieraksti \([A-Za-z, ]+\)$/.test(problem)), reading.problems.join("; "));
   });
 });
 

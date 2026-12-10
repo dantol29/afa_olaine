@@ -92,7 +92,7 @@ export type BuiltProtocol = { rows: ProtocolRows; deferred: DeferredRow[]; quest
 export type ProtocolPeopleContext = {
   sourceType: SourceType;
   snapshot: Pick<SyncSnapshot, "players" | "staff" | "entryRosters">;
-  context: Pick<RunContext, "rosterRows" | "rosterWhole">;
+  context: Pick<RunContext, "rosterRows" | "rosterListed">;
   /** Applied answers of this game by occurrence (keys with the game id left out). */
   answers: GameAnswers;
 };
@@ -182,7 +182,7 @@ export function buildProtocol(observed: ObservedProtocol, sides: [SideMatch, Sid
     const entryId = ourEntry(sides, side)!;
     return {
       sourceType: ctx.sourceType, players: ctx.snapshot.players, candidatesRoster: candidatesRosterOf(entryId, ctx),
-      rosterReadWhole: ctx.context.rosterWhole.has(entryId), takenIds,
+      rosterListed: ctx.context.rosterListed.get(entryId) ?? new Set(), takenIds,
     };
   };
   const pendingOf = (side: Side, name: string) =>

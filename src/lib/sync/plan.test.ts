@@ -86,6 +86,21 @@ describe("planRun: namesakes in one run", () => {
     }
   });
 
+  // The stored roster row of «Pēteris Kalns» stands for one the admin typed in: only the page can vouch for him.
+  test("a whole roster page that lists nobody or only someone else: the protocol row is a question, not the stored player", () => {
+    const { data, reads } = world({ black: 101, orange: 102 });
+    for (const rows of [[], [rosterRow(0, "Cits Cilvēks", "2011-08-08")]]) {
+      assert.deepEqual(lineupOutcome(planRun(reads(rows), data, IN_WINDOW)), { stored: [], candidates: 1 }, JSON.stringify(rows));
+    }
+  });
+
+  test("a roster page read only partly vouches for nobody, even when it lists the player", () => {
+    const { data, reads } = world({ black: 101, orange: 102 });
+    const [black, orange] = reads([rosterRow(0, "Pēteris Kalns", "2011-05-05")]);
+    const partial = { ...black, roster: { complete: false, rows: [rosterRow(0, "Pēteris Kalns", "2011-05-05")] } } as ConnectionRead;
+    assert.deepEqual(lineupOutcome(planRun([partial, orange], data, IN_WINDOW)), { stored: [], candidates: 1 });
+  });
+
   test("the plan is the same whatever the order of reads and rows, and whichever connection has the smaller id", () => {
     const base = world({ black: 101, orange: 102 });
     const expected = shape(planRun(base.reads(namesakeRoster), base.data, IN_WINDOW));

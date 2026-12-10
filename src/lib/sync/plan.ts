@@ -35,7 +35,7 @@ function ourTeamMissing(read: ReadOk, snapshot: SyncSnapshot): boolean {
   return conn?.type === "viola" && observationsOf(read, conn, snapshot).length === 0;
 }
 
-/** Read states, the run's roster rows matched (all connections first), and the entries whose roster was read whole. */
+/** Read states, the run's roster rows matched (all connections first), and who the roster pages read whole list. */
 export function buildRunContext(reads: readonly ConnectionRead[], snapshot: SyncSnapshot): RunContext {
   const ordered = uniqueReads(reads);
   const states = new Map<number, ReadState>();
@@ -48,21 +48,28 @@ export function buildRunContext(reads: readonly ConnectionRead[], snapshot: Sync
     states.set(read.sourceId, { state: "read", list: read.list === "full" && !ourTeamMissing(read, snapshot) ? "full" : "partial" });
   }
   const rosterRows = new Map<number, RunRosterRow[]>();
-  const rosterWhole = new Set<number>();
+  const rosterListed = new Map<number, Set<number>>();
   for (const read of ordered) {
     if (read.state !== "read" || read.roster === null) continue;
     const conn = snapshot.connections.find((candidate) => candidate.sourceId === read.sourceId);
     if (!conn) continue;
     const rows = [...read.roster.rows].sort((a, b) => a.sequence - b.sequence);
-    rosterRows.set(conn.entryId, [...(rosterRows.get(conn.entryId) ?? []), ...matchRunRoster(conn.entryId, conn.sourceId, rows, read.roster.complete, snapshot, conn.type)]);
-    if (read.roster.complete) rosterWhole.add(conn.entryId);
+    const matched = matchRunRoster(conn.entryId, conn.sourceId, rows, read.roster.complete, snapshot, conn.type);
+    rosterRows.set(conn.entryId, [...(rosterRows.get(conn.entryId) ?? []), ...matched]);
+    // Per player, not per entry: a page read whole that does not list a player says nothing about him (an empty page
+    // lists nobody). Rows of a partly read page vouch for no one.
+    if (read.roster.complete) {
+      const listed = rosterListed.get(conn.entryId) ?? new Set<number>();
+      for (const run of matched) if (run.playerId !== null) listed.add(run.playerId);
+      rosterListed.set(conn.entryId, listed);
+    }
   }
   const rawNumbers = new Map<number, Set<string>>();
   for (const read of ordered) {
     if (read.state !== "read") continue;
     rawNumbers.set(read.sourceId, new Set(read.games.flatMap((game) => (game.externalId === null ? [] : [game.externalId]))));
   }
-  return { states, rosterRows, rosterWhole, rawNumbers };
+  return { states, rosterRows, rosterListed, rawNumbers };
 }
 
 export function planRun(reads: readonly ConnectionRead[], snapshot: SyncSnapshot, now: number): RunPlan {

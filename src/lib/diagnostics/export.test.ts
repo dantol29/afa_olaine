@@ -412,7 +412,7 @@ describe("vocabulary", () => {
   test("every proposal kind of the code is explained, and nothing else", () => {
     assert.deepEqual(Object.keys(PROPOSAL_KIND_MEANINGS).sort(), [...PROPOSAL_KINDS].sort());
     for (const kind of PROPOSAL_KINDS) assert.ok(VOCABULARY_MARKDOWN.includes(`- ${kind}: `), kind);
-    for (const word of ["partial", "BUSY_TEXT", "WRITE_FAILED_TEXT", "unknownResultMark", "outside_source"]) assert.ok(VOCABULARY_MARKDOWN.includes(word), word);
+    for (const word of ["partial", "BUSY_TEXT", "WRITE_FAILED_TEXT", "unknownResultMark", "outside_source", "HTTP <status>", "nenolasīti ieraksti"]) assert.ok(VOCABULARY_MARKDOWN.includes(word), word);
   });
 
   test("the vocabulary, the raw-error-text warning, NODE_ENV and the npm-copy label are in the bundle", async () => {

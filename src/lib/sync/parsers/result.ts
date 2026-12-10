@@ -29,6 +29,19 @@ export type NoteCode =
   | "noTime" | "noVenue" | "noExternalId" | "duplicateExternalId" | "rowWithoutOurClub"
   | "scoreGoalsMismatch" | "missedPenaltySideUnknown" | "ownGoalScoreConflict"
   | "lineupEventsDisagree" | "protocolDateDiffers" | "roundTextUnsplit" | "noLineups" | "goalWithoutPlayer";
+/** More different codes than this are not listed in a run's error text. */
+export const MAX_NAMED_UNREAD_CODES = 5;
+
+/**
+ * "2 nenolasīti ieraksti (unknownResultMark, unknownRow)", for the run's error text: how many entries were lost and
+ * which kinds. Only the parser's fixed codes go in, each once; never `detail` or anything read from the page.
+ */
+export function unreadSummary(unread: readonly Unread[]): string {
+  const codes = [...new Set(unread.map((entry) => entry.code))].sort();
+  const named = codes.slice(0, MAX_NAMED_UNREAD_CODES);
+  return `${unread.length} nenolasīti ieraksti (${named.join(", ")}${codes.length > named.length ? ", …" : ""})`;
+}
+
 /** Understood, but worth a look. Does not change the result kind. */
 export type Note = { code: NoteCode; at?: RowRef; detail?: string };
 
