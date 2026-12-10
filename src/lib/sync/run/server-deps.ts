@@ -16,6 +16,7 @@ export function createRunDeps(resetCache: () => void): RunDeps {
     now: Date.now,
     fetcher: createHttpFetcher(),
     sendMail: (message) => sendNotificationEmail(message),
+    mailTo: process.env.NOTIFY_EMAIL?.trim() || null,
     checkpoint: noCheckpoint,
     resetCache,
   };

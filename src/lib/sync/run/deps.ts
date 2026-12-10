@@ -36,6 +36,8 @@ export type RunDeps = {
   now: () => number;
   fetcher: Fetcher;
   sendMail: (message: MailMessage) => Promise<MailResult>;
+  /** Where the run's letter goes (NOTIFY_EMAIL); null when it is not set. */
+  mailTo: string | null;
   /**
    * Never called inside an open transaction: `write:<group>` comes before the write and `mailAccepted` between the
    * two transactions of the letter. A test that changes data from a second session at a checkpoint would otherwise

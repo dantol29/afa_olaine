@@ -117,6 +117,7 @@ async function main() {
     db: database as RunDeps["db"],
     now: Date.now,
     fetcher,
+    mailTo: "tech@example.test",
     sendMail: async () => {
       letters += 1;
       return { sent: true };

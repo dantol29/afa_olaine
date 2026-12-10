@@ -2,21 +2,19 @@ import "server-only";
 
 import { and, eq, isNull } from "drizzle-orm";
 
-import { siteSettings, syncRuns } from "@/db/schema";
-import { normalizePublicContactEmail } from "@/lib/public-contact-email";
+import { syncRuns } from "@/db/schema";
 import type { RunDeps } from "@/lib/sync/run/deps";
 import type { RunMailFact } from "@/lib/sync/run/history";
 import { assertRunAlive, type RunHandle, wholeRunAlive } from "@/lib/sync/run/runs";
 import { withServiceWrite } from "@/lib/write/service-write";
-import type { Executor } from "@/lib/write/table-keys";
 
-// The letter of a run: at most one per run, sent after all writes. The status in the whole-run row goes
+// The letter of a run goes to the site's technical address (NOTIFY_EMAIL), never to the club's public contact
+// address; without it nothing is sent. At most one per run, sent after all writes. The status in the whole-run row goes
 // reserved -> sent | failed; a run that is cut off between the two steps stays `reserved`, and the next lock turns it
 // into `unknown`. Nothing sends a second letter after that, so a run never mails twice.
 
-const SETTINGS_ID = 1;
 const RIGA_TIME_ZONE = "Europe/Riga";
-export const NO_ADDRESS_TEXT = "Nav kluba e-pasta adreses.";
+export const NO_ADDRESS_TEXT = "Nav paziņojumu adreses (NOTIFY_EMAIL).";
 
 export type RunMailInput = {
   startedAt: number;
@@ -66,13 +64,6 @@ export function buildRunMail(input: RunMailInput): RunMail | null {
   };
 }
 
-/** The club's address from the settings row of the given database; empty when the row is missing. */
-export async function readNotificationAddress(executor: Executor): Promise<string | null> {
-  const [row] = await executor.select({ email: siteSettings.email }).from(siteSettings).where(eq(siteSettings.id, SETTINGS_ID));
-  const address = row ? normalizePublicContactEmail(row.email).trim() : "";
-  return address === "" ? null : address;
-}
-
 export type MailOutcome =
   | "none"        // no reason to write: `sendMail` was not called
   | "sent"
@@ -87,7 +78,7 @@ export type MailOutcome =
  */
 export async function deliverRunMail(deps: RunDeps, run: RunHandle, mail: RunMail | null): Promise<MailOutcome> {
   if (mail === null) return "none";
-  const address = await readNotificationAddress(deps.db);
+  const address = deps.mailTo;
 
   const reserved = await withServiceWrite(async (service, tx) => {
     const now = deps.now();

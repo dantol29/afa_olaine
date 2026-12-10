@@ -19,6 +19,7 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
   { name: "SMTP_PORT", kind: "secret" },
   { name: "SMTP_USER", kind: "secret" },
   { name: "SMTP_PASSWORD", kind: "secret" },
+  { name: "NOTIFY_EMAIL", kind: "secret" },
 ];
 
 export type EnvironmentReport = { name: string; kind: EnvironmentVariable["kind"]; set: boolean };

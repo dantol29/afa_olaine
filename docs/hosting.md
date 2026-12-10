@@ -55,6 +55,8 @@ Set only in **Setup Node.js App** of each site. There are no `.env` files in the
 
 - Both sites: `ADMIN_PASSWORD`, `CRON_SECRET`, `NODE_AUTH_TOKEN`, `SESSION_SECRET`, `SITE_URL`, `SMTP_HOST`,
   `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_USER`, `TURSO_DATABASE_URL`, `UPLOADS_DIR`. FK also sets `NODE_ENV=production`.
+  From database 1.0.0 AFA also needs `NOTIFY_EMAIL`: the address of the sync's technical letters (without it none
+  are sent).
 - `SHARED_CALENDAR_SECRET` (both) and `AFA_CALENDAR_URL` (FK) are left over from the calendar exchange between the
   sites, which was removed in November 2026. No code reads them; they can be deleted from the settings.
 - `SITE_ADMIN_ONLY=1` (AFA, from the new database version on): "admin only" maintenance mode. Only a signed-in admin

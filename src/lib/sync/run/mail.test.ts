@@ -3,7 +3,7 @@ import { before, beforeEach, describe, test } from "node:test";
 
 import { eq } from "drizzle-orm";
 
-import { siteSettings, sources, syncRuns } from "@/db/schema";
+import { sources, syncRuns } from "@/db/schema";
 import { readRunMailFacts, type RunMailFact } from "@/lib/sync/run/history";
 import { buildRunMail, deliverRunMail, NO_ADDRESS_TEXT } from "@/lib/sync/run/mail";
 import { createFileDatabases, createHarness, type Database, type Harness, MINUTE, START } from "@/lib/sync/run/run-test-support";
@@ -76,7 +76,7 @@ describe("one letter per run", () => {
     assert.equal(await deliverRunMail(harness.deps, run, letter), "sent");
     assert.equal(await deliverRunMail(harness.deps, run, letter), "already", "the same run never writes twice");
     assert.equal(harness.sent.length, 1);
-    assert.deepEqual([harness.sent[0].to, (await mailRow(run.runId)).emailStatus], ["info@example.com", "sent"]);
+    assert.deepEqual([harness.sent[0].to, (await mailRow(run.runId)).emailStatus], ["tech@example.com", "sent"]);
     assert.equal((await completeRun(harness.deps, run)).mail, "already", "nor does the end of the run");
     assert.equal(harness.sent.length, 1);
   });
@@ -132,17 +132,13 @@ describe("one letter per run", () => {
     assert.equal((await mailRow(run.runId)).emailStatus, null);
   });
 
-  test("no address in the settings: recorded as failed, nothing sent", async () => {
-    await main.update(siteSettings).set({ email: "  " });
-    try {
-      const run = await begin();
-      await sourceWithProposals(run, sourceIds[0], 1);
-      assert.equal((await completeRun(harness.deps, run)).mail, "failed");
-      assert.equal(harness.sent.length, 0);
-      assert.equal((await mailRow(run.runId)).emailError, NO_ADDRESS_TEXT);
-    } finally {
-      await main.update(siteSettings).set({ email: "info@example.com" });
-    }
+  test("no NOTIFY_EMAIL: recorded as failed, nothing sent, the club's contact address is not used", async () => {
+    harness.deps.mailTo = null;
+    const run = await begin();
+    await sourceWithProposals(run, sourceIds[0], 1);
+    assert.equal((await completeRun(harness.deps, run)).mail, "failed");
+    assert.equal(harness.sent.length, 0);
+    assert.equal((await mailRow(run.runId)).emailError, NO_ADDRESS_TEXT);
   });
 
   test("the mailer throwing is a failed letter, not a crash", async () => {

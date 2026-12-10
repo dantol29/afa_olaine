@@ -43,6 +43,7 @@ export function createHarness(database: Database) {
     db: database,
     now: () => harness.clock,
     fetcher: async () => ({ ok: false, error: "no network in tests" }),
+    mailTo: "tech@example.com",
     sendMail: async (message) => {
       harness.sent.push(message);
       return harness.mailResult;
