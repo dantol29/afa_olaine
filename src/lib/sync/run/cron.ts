@@ -34,15 +34,10 @@ function sameSecret(given: string, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected));
 }
 
-/**
- * The `Authorization: Bearer` secret. Deprecated: the old `?secret=` form, accepted only when no Authorization header
- * is sent, for a cron line that may still use it (a secret in an address ends up in logs). Remove it after the cron
- * line uses the Authorization header.
- */
+/** The secret of the `Authorization: Bearer` header; the address is never read, since an address ends up in logs. */
 function givenSecret(request: Request): string | null {
   const authorization = request.headers.get("authorization");
-  if (authorization !== null) return authorization.startsWith(BEARER_PREFIX) ? authorization.slice(BEARER_PREFIX.length) : null;
-  return new URL(request.url).searchParams.get("secret");
+  return authorization?.startsWith(BEARER_PREFIX) ? authorization.slice(BEARER_PREFIX.length) : null;
 }
 
 export async function handleCronSync(request: Request, env: CronEnv): Promise<Response> {

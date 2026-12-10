@@ -58,7 +58,8 @@ describe("secret", () => {
     await assertRefusedUnauthorized(await call({ authorization: SECRET }));
   });
 
-  test("a Bearer header wins over ?secret=", async () => {
+  test("the right secret in the address is not read, with or without a header", async () => {
+    await assertRefusedUnauthorized(await call({}, `?secret=${SECRET}`));
     await assertRefusedUnauthorized(await call(bearer("wrong"), `?secret=${SECRET}`));
   });
 
@@ -89,10 +90,6 @@ describe("start", () => {
     await scheduled[0]();
     const [done] = await world.main.select().from(syncRuns).where(eq(syncRuns.id, body.runId));
     assert.notEqual(done.status, "running");
-  });
-
-  test("the old ?secret= form works when no header is sent", async () => {
-    assert.equal((await call({}, `?secret=${SECRET}`)).status, CRON_STATUS.started);
   });
 
   test("a run is going: 409 with the start time, no second run row, no work scheduled", async () => {
