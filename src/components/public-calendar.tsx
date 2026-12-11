@@ -3,11 +3,11 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
 import { ScheduleCard, type ScheduleCardEntry } from "./games-tabs";
-import { CALENDAR_DATE_PARAM, CALENDAR_MONTH_PARAM, calendarMonthKey, filterScheduleByTeam, parseDateKeyParam, parseScheduleTeamParam, type ScheduleFilterTeam, type YearTeams, yearsOfTeam } from "@/lib/schedule";
+import { CALENDAR_DATE_PARAM, MONTH_PARAM, calendarMonthKey, filterScheduleByTeam, parseDateKeyParam, parseScheduleTeamParam, type ScheduleFilterTeam, type MonthTeams, monthsOfTeam } from "@/lib/schedule";
 import { TEAM_FILTER_PARAM, replaceSearchParam } from "@/lib/url-state";
 import { TeamCalendarSubscribe } from "@/components/team-calendar-subscribe";
 import { TeamFilterSelect } from "@/components/team-filter-select";
-import { YearFilterSelect } from "@/components/year-filter-select";
+import { MonthPicker, monthLabel } from "@/components/month-picker";
 import { yearUnlessCurrent } from "@/lib/date-display";
 import { useServerRefresh } from "@/lib/use-server-refresh";
 import { useUrlParam } from "@/lib/use-url-param";
@@ -52,7 +52,7 @@ function calendarDays(month: Date) {
 
 /** The shown month goes into the address: a refresh or the Back button returns to it. */
 function replaceMonth(month: Date) {
-  replaceSearchParam(CALENDAR_MONTH_PARAM, dateKey(month).slice(0, 7));
+  replaceSearchParam(MONTH_PARAM, dateKey(month).slice(0, 7));
 }
 
 function toggleSelectedDate(currentDate: string | null, clickedDate: string) {
@@ -66,12 +66,12 @@ function overlaps(entry: ScheduleCardEntry, from: string, to: string) {
 
 /** `teams` are all of the club's teams: an inactive one is not offered in the list, but its link still filters.
  *  `entries` are those of `year` only: a month of another year is loaded from the server. */
-export function PublicCalendar({ entries, teams, teamOptions, year, years, todayKey, initialTeam, initialDate, initialMonth, eventBorderStripe, siteUrl }: {
+export function PublicCalendar({ entries, teams, teamOptions, year, months, todayKey, initialTeam, initialDate, initialMonth, eventBorderStripe, siteUrl }: {
   entries: ScheduleCardEntry[];
   teams: ScheduleFilterTeam[];
   teamOptions: ScheduleFilterTeam[];
   year: number;
-  years: YearTeams[];
+  months: MonthTeams[];
   todayKey: string;
   initialTeam: string | null;
   initialDate: string | null;
@@ -85,16 +85,14 @@ export function PublicCalendar({ entries, teams, teamOptions, year, years, today
   const offeredTeam = teamOptions.find((team) => team.id === teamId);
   const selectedDate = parseDateKeyParam(useUrlParam(CALENDAR_DATE_PARAM, initialDate));
   const filtered = filterScheduleByTeam(entries, teamId);
-  const visibleMonth = dateFromKey(`${calendarMonthKey(selectedDate, useUrlParam(CALENDAR_MONTH_PARAM, initialMonth), todayKey)}-01`);
+  const visibleMonth = dateFromKey(`${calendarMonthKey(selectedDate, useUrlParam(MONTH_PARAM, initialMonth), todayKey)}-01`);
   const visibleYear = visibleMonth.getUTCFullYear();
   const isLoading = useServerRefresh(visibleYear === year ? null : visibleYear);
-  // The team's years, with this year and the browsed one: the arrows can reach a year without anything in it.
-  const offeredYears = [...new Set([...yearsOfTeam(years, teamId), Number(todayKey.slice(0, 4)), visibleYear])].sort((a, b) => b - a);
   const lastDay = new Date(Date.UTC(visibleMonth.getUTCFullYear(), visibleMonth.getUTCMonth() + 1, 0));
   const visibleItems = filtered.filter(entry => overlaps(entry, selectedDate ?? dateKey(visibleMonth), selectedDate ?? dateKey(lastDay)));
 
   function selectTeam(nextTeamId: number | null) {
-    replaceSearchParam(CALENDAR_MONTH_PARAM, null);
+    replaceSearchParam(MONTH_PARAM, null);
     replaceSearchParam(CALENDAR_DATE_PARAM, null);
     replaceSearchParam(TEAM_FILTER_PARAM, nextTeamId === null ? null : String(nextTeamId));
   }
@@ -104,9 +102,9 @@ export function PublicCalendar({ entries, teams, teamOptions, year, years, today
     replaceSearchParam(CALENDAR_DATE_PARAM, null);
   }
 
-  /** The same month of another year. */
-  function selectYear(next: number) {
-    replaceMonth(new Date(Date.UTC(next, visibleMonth.getUTCMonth(), 1, 12)));
+  /** null: back to today's month. */
+  function selectMonth(month: string | null) {
+    replaceSearchParam(MONTH_PARAM, month);
     replaceSearchParam(CALENDAR_DATE_PARAM, null);
   }
 
@@ -124,7 +122,15 @@ export function PublicCalendar({ entries, teams, teamOptions, year, years, today
           </div>
         )}
         <div>
-          <YearFilterSelect years={offeredYears} year={visibleYear} onChange={selectYear} />
+          <MonthPicker
+            label={monthLabel(dateKey(visibleMonth).slice(0, 7))}
+            isFiltered={dateKey(visibleMonth).slice(0, 7) !== todayKey.slice(0, 7)}
+            selected={dateKey(visibleMonth).slice(0, 7)}
+            months={monthsOfTeam(months, teamId)}
+            currentYear={Number(todayKey.slice(0, 4))}
+            onSelect={selectMonth}
+            extra={{ label: "Šis mēnesis", onSelect: () => selectMonth(null) }}
+          />
         </div>
       </div>
 
@@ -160,17 +166,19 @@ export function PublicCalendar({ entries, teams, teamOptions, year, years, today
               const hasEntries = filtered.some(entry => overlaps(entry, key, key));
               const isCurrentMonth = day.getUTCMonth() === visibleMonth.getUTCMonth();
               const isSelected = key === selectedDate;
+              const isToday = key === todayKey;
               return (
                 <button
                   key={key}
                   type="button"
                   aria-label={`${displayDate(day)}${hasEntries ? ", spēles vai pasākumi" : ""}`}
                   aria-pressed={isSelected}
+                  aria-current={isToday ? "date" : undefined}
                   onClick={() => selectDay(day)}
-                  className={`relative mx-auto flex size-10 flex-col items-center justify-center rounded-full font-sans text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040] sm:size-12 sm:text-base lg:size-10 xl:size-12 ${isSelected ? "bg-[#fbb040] text-[#050505]" : isCurrentMonth ? "text-white hover:bg-white/15" : "text-white/25 hover:bg-white/10"}`}
+                  className={`relative mx-auto flex size-10 flex-col items-center justify-center border-2 font-sans text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040] sm:size-12 sm:text-base lg:size-10 xl:size-12 ${isSelected ? "border-[#fbb040]" : "border-transparent"} ${isCurrentMonth ? `${isToday ? "text-[#fbb040]" : "text-white"} hover:bg-white/15` : "text-white/25 hover:bg-white/10"}`}
                 >
                   {day.getUTCDate()}
-                  {hasEntries && <span className={`absolute bottom-1 size-1 rounded-full ${isSelected ? "bg-[#050505]" : "bg-[#fbb040]"}`} aria-hidden="true" />}
+                  {hasEntries && <span className="absolute bottom-1 size-1 rounded-full bg-[#fbb040]" aria-hidden="true" />}
                 </button>
               );
             })}

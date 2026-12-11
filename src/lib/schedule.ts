@@ -9,42 +9,60 @@ type ScheduleTeam = { id: number; name: string; sort: number };
 /** The chosen day of /kalendars, `?datums=YYYY-MM-DD`. */
 export const CALENDAR_DATE_PARAM = "datums";
 
-/** The year of the past games on /speles, `?gads=YYYY`. */
-export const PAST_YEAR_PARAM = "gads";
-/** The shown month of /kalendars, `?menesis=YYYY-MM`; a chosen day names its month itself. */
-export const CALENDAR_MONTH_PARAM = "menesis";
+/** The shown month, `?menesis=YYYY-MM`: of /speles (without it, the upcoming games) and of /kalendars (a chosen day
+ *  names its month itself). */
+export const MONTH_PARAM = "menesis";
 
-/** A year of the lists, and the teams that have something in it. */
-export type YearTeams = { year: number; teamIds: number[] };
+/** A "YYYY-MM" value that is a real month, or null. */
+export function parseMonthParam(value: string | null | undefined): string | null {
+  return value && parseDateKeyParam(`${value}-01`) ? value : null;
+}
 
-/** The years of the dated items, the latest first. */
-export function yearIndex(items: readonly { date: string; teams: readonly { id: number }[] }[]): YearTeams[] {
-  const years = new Map<number, Set<number>>();
+/** A month with something in it, and the teams that have it. */
+export type MonthTeams = { month: string; teamIds: number[] };
+
+/** The months of the dated items, the earliest first; an item of several days marks every month it touches. */
+export function monthIndex(items: readonly { date: string; endDate?: string | null; teams: readonly { id: number }[] }[]): MonthTeams[] {
+  const months = new Map<string, Set<number>>();
   for (const item of items) {
-    const year = Number(item.date.slice(0, 4));
-    const teamIds = years.get(year) ?? new Set<number>();
-    for (const team of item.teams) teamIds.add(team.id);
-    years.set(year, teamIds);
+    const last = (item.endDate ?? item.date).slice(0, 7);
+    for (let month = item.date.slice(0, 7); month <= last; month = nextMonth(month)) {
+      const teamIds = months.get(month) ?? new Set<number>();
+      for (const team of item.teams) teamIds.add(team.id);
+      months.set(month, teamIds);
+    }
   }
-  return [...years].sort(([a], [b]) => b - a).map(([year, teamIds]) => ({ year, teamIds: [...teamIds] }));
+  return [...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, teamIds]) => ({ month, teamIds: [...teamIds] }));
 }
 
-/** The years offered with a team chosen (null: all games): only those the team has games in. */
-export function yearsOfTeam(index: readonly YearTeams[], teamId: number | null): number[] {
-  return index.filter((item) => teamId === null || item.teamIds.includes(teamId)).map((item) => item.year);
+function nextMonth(month: string): string {
+  const [year, number] = month.split("-").map(Number);
+  return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, "0")}`;
 }
 
-/** The shown year: the asked one when it is offered, otherwise the latest with games; null without past games.
- *  Server and browser decide it by this one rule, so they never disagree about what to load. */
-export function pickPastYear(years: readonly number[], value: string | null | undefined): number | null {
-  return years.find((year) => String(year) === value) ?? years[0] ?? null;
+/** The months offered with a team chosen (null: everything). */
+export function monthsOfTeam(index: readonly MonthTeams[], teamId: number | null): string[] {
+  return index.filter((item) => teamId === null || item.teamIds.includes(teamId)).map((item) => item.month);
+}
+
+/** What /speles shows: the asked month; without one the upcoming games (null), or, when there are none, the latest
+ *  month with games. Server and browser decide it by this one rule, so they never disagree about what to load. */
+export function gamesMonth(value: string | null | undefined, hasUpcoming: boolean, months: readonly string[]): string | null {
+  return parseMonthParam(value) ?? (hasUpcoming ? null : months.at(-1) ?? null);
+}
+
+/** The year /speles has to ask the server for to show `month`, or null when it has it already: `loaded` is the year
+ *  of past games on the page, and a month after today's holds no played game. */
+export function yearToLoad(month: string | null, loaded: number | null, todayKey: string): number | null {
+  if (!month || month > todayKey.slice(0, 7)) return null;
+  const year = Number(month.slice(0, 4));
+  return year === loaded ? null : year;
 }
 
 /** The month /kalendars shows, "YYYY-MM": the chosen day's, else the asked one, else today's. */
 export function calendarMonthKey(day: string | null | undefined, month: string | null | undefined, todayKey: string): string {
   const chosen = parseDateKeyParam(day);
-  if (chosen) return chosen.slice(0, 7);
-  return month && parseDateKeyParam(`${month}-01`) ? month : todayKey.slice(0, 7);
+  return chosen ? chosen.slice(0, 7) : parseMonthParam(month) ?? todayKey.slice(0, 7);
 }
 
 /** The days /kalendars loads for a year: the year and a week on each side, which its January and December grids show. */

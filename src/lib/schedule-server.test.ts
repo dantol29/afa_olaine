@@ -155,13 +155,14 @@ describe("the pages that load one year", () => {
   });
   const gameIds = (entries: Awaited<ReturnType<typeof cards>>) => entries.flatMap((entry) => (entry.kind === "game" ? [entry.game.id] : []));
 
-  test("/speles opens on the latest year with games and loads only the asked one", async () => {
+  test("/speles opens on the upcoming games, or the latest month without any, and loads a past year only when asked", async () => {
     const latest = await getGamesPageCards(now, null, null);
-    assert.equal(latest.year, 2026);
-    assert.deepEqual(latest.pastYears.map((item) => item.year), [2026, 2024]);
-    assert.ok(!gameIds(latest.past).includes(old) && gameIds(latest.past).includes(data.games.homeWin));
-    const asked = await getGamesPageCards(now, null, "2024");
-    assert.deepEqual([asked.year, gameIds(asked.past)], [2024, [old]]);
+    assert.ok(latest.months.some((item) => item.month === "2024-06"), "the months list offers what is not loaded");
+    assert.equal(latest.year, null);
+    assert.ok(!gameIds(latest.entries).includes(old));
+    const asked = await getGamesPageCards(now, null, "2024-06");
+    assert.equal(asked.year, 2024);
+    assert.ok(gameIds(asked.entries).includes(old) && !gameIds(asked.entries).includes(data.games.homeWin));
   });
 
   test("/kalendars loads the shown year, and its filter lists the same teams in any year", async () => {
@@ -170,7 +171,7 @@ describe("the pages that load one year", () => {
     const current = await getCalendarCards(now, 2026);
     assert.ok(!gameIds(current.entries).includes(old));
     assert.deepEqual(earlier.teamOptions, current.teamOptions);
-    assert.deepEqual(earlier.years.map((item) => item.year), current.years.map((item) => item.year));
-    assert.ok(current.years.some((item) => item.year === 2024), "the year list offers what is not loaded");
+    assert.deepEqual(earlier.months, current.months);
+    assert.ok(current.months.some((item) => item.month === "2024-06"), "the picker offers what is not loaded");
   });
 });

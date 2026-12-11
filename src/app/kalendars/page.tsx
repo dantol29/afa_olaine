@@ -5,7 +5,7 @@ import { SiteEnding } from "@/components/site-ending";
 import { SiteHeader } from "@/components/site-header";
 import { PublicCalendar } from "@/components/public-calendar";
 import { toDateKey } from "@/lib/calendar";
-import { CALENDAR_DATE_PARAM, CALENDAR_MONTH_PARAM, calendarMonthKey } from "@/lib/schedule";
+import { CALENDAR_DATE_PARAM, MONTH_PARAM, calendarMonthKey } from "@/lib/schedule";
 import { getCalendarCards, getEventBorderStripe } from "@/lib/schedule-server";
 import { getSiteUrl } from "@/lib/site-url";
 import { TEAM_FILTER_PARAM, firstSearchParam, type SearchParamValue } from "@/lib/url-state";
@@ -23,9 +23,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const now = new Date();
   const todayKey = toDateKey(now);
   const initialDate = firstSearchParam(params[CALENDAR_DATE_PARAM]) ?? null;
-  const initialMonth = firstSearchParam(params[CALENDAR_MONTH_PARAM]) ?? null;
+  const initialMonth = firstSearchParam(params[MONTH_PARAM]) ?? null;
   const year = Number(calendarMonthKey(initialDate, initialMonth, todayKey).slice(0, 4));
-  const [{ entries, teams, teamOptions, years }, eventBorderStripe] = await Promise.all([getCalendarCards(now, year), getEventBorderStripe()]);
+  const [{ entries, teams, teamOptions, months }, eventBorderStripe] = await Promise.all([getCalendarCards(now, year), getEventBorderStripe()]);
 
   return (
     <main className="min-h-screen bg-[#050505] text-white">
@@ -36,7 +36,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         teams={teams}
         teamOptions={teamOptions}
         year={year}
-        years={years}
+        months={months}
         eventBorderStripe={eventBorderStripe}
         todayKey={todayKey}
         initialTeam={firstSearchParam(params[TEAM_FILTER_PARAM]) ?? null}

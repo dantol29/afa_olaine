@@ -5,9 +5,10 @@ import {
   buildSchedule,
   calendarMonthKey,
   calendarYearRange,
-  yearIndex,
-  yearsOfTeam,
-  pickPastYear,
+  gamesMonth,
+  monthIndex,
+  monthsOfTeam,
+  yearToLoad,
   filterScheduleByTeam,
   parseScheduleTeamParam,
   pickHomeEntries,
@@ -182,24 +183,33 @@ describe("pickHomeEntries", () => {
   });
 });
 
-describe("years of past games", () => {
-  const index = yearIndex([
-    { date: "2024-05-01", teams: [MAIN] },
+describe("months with something in them", () => {
+  const index = monthIndex([
     { date: "2026-03-01", teams: [U10, MAIN] },
+    { date: "2025-12-30", endDate: "2026-01-02", teams: [U10] },
     { date: "2026-09-01", teams: [] },
-    { date: "2025-12-31", teams: [U10] },
+    { date: "2026-03-09", teams: [MAIN] },
   ]);
 
-  test("lists the years with games, the latest first, and only a team's own with a team chosen", () => {
-    assert.deepEqual(yearsOfTeam(index, null), [2026, 2025, 2024]);
-    assert.deepEqual(yearsOfTeam(index, MAIN.id), [2026, 2024]);
-    assert.deepEqual(yearsOfTeam(index, WU8.id), []);
+  test("lists each month once in order, every month of a several-day item, and only a team's own with a team chosen", () => {
+    assert.deepEqual(monthsOfTeam(index, null), ["2025-12", "2026-01", "2026-03", "2026-09"]);
+    assert.deepEqual(monthsOfTeam(index, MAIN.id), ["2026-03"]);
+    assert.deepEqual(monthsOfTeam(index, WU8.id), []);
   });
 
-  test("shows the asked year when it is offered, otherwise the latest with games", () => {
-    assert.equal(pickPastYear([2026, 2024], "2024"), 2024);
-    for (const value of [null, "2025", "2030", "abc", ""]) assert.equal(pickPastYear([2026, 2024], value), 2026, String(value));
-    assert.equal(pickPastYear([], "2026"), null);
+  test("shows the asked month, else the upcoming games, else the latest month", () => {
+    assert.equal(gamesMonth("2024-05", true, ["2026-09"]), "2024-05");
+    for (const value of [null, "2024-13", "x", ""]) assert.equal(gamesMonth(value, true, ["2026-09"]), null, String(value));
+    assert.equal(gamesMonth(null, false, ["2026-03", "2026-09"]), "2026-09");
+    assert.equal(gamesMonth(null, false, []), null);
+  });
+
+  test("asks the server only for a past year the page does not hold", () => {
+    assert.equal(yearToLoad("2024-06", null, "2026-12-11"), 2024);
+    assert.equal(yearToLoad("2026-12", null, "2026-12-11"), 2026, "this month has played games");
+    assert.equal(yearToLoad("2026-04", 2026, "2026-12-11"), null);
+    assert.equal(yearToLoad("2027-01", null, "2026-12-11"), null, "a later month is all upcoming");
+    assert.equal(yearToLoad(null, null, "2026-12-11"), null);
   });
 });
 

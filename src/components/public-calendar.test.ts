@@ -24,7 +24,7 @@ function page(initialTeam: string | null) {
     teams: [active, inactive],
     teamOptions: [active],
     year: 2026,
-    years: [{ year: 2026, teamIds: [active.id] }],
+    months: [{ month: "2026-12", teamIds: [active.id] }],
     initialMonth: null,
     todayKey: "2026-12-10",
     initialTeam,
