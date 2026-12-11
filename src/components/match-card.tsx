@@ -53,7 +53,7 @@ export function MatchCard({
         )}
         <div className="flex items-center justify-between gap-4 text-sm font-semibold">
           <span>{game.day}. {game.month}</span>
-          {game.leagueLogoUrl ? <Image src={game.leagueLogoUrl} alt={game.league} width={138} height={72} className="h-12 w-auto object-contain brightness-0 invert" /> : <span className="font-heading text-sm font-semibold uppercase text-white/65">{game.league}</span>}
+          {game.leagueLogoUrl ? <Image src={game.leagueLogoUrl} alt={game.league} width={138} height={72} className="h-12 w-auto object-contain brightness-0 invert" /> : <span className="text-right font-heading text-sm font-semibold uppercase text-white/65">{game.league}</span>}
         </div>
 
         <div className={`mt-auto pb-4 sm:pb-5 ${compact ? "pt-12" : "pt-20"}`}>
