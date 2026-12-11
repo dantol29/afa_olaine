@@ -9,6 +9,7 @@ import {
 } from "@/lib/admin-credentials.mjs";
 import { HashQueueFull, runHash } from "@/lib/hash-queue";
 import { clearLoginAttempts, reserveLoginAttempt } from "@/lib/rate-limit";
+import { withoutQueryValues } from "@/lib/without-query-values";
 import { withServiceWrite } from "@/lib/write/service-write";
 import type { Executor } from "@/lib/write/table-keys";
 
@@ -46,7 +47,7 @@ export async function signIn(
   }
   if (!account || !matches) return { ok: false, reason: "invalid" };
 
-  return withServiceWrite(async (service): Promise<SignInResult> => {
+  return withoutQueryValues(() => withServiceWrite(async (service): Promise<SignInResult> => {
     const [user] = await service.update(adminUsers)
       .set({ lastLoginAt: Date.now() })
       .where(and(
@@ -60,7 +61,7 @@ export async function signIn(
     if (!user) return { ok: false, reason: "invalid" };
     await clearLoginAttempts(service, { address, login });
     return { ok: true, user };
-  }, database);
+  }, database));
 }
 
 export type PasswordChange = {
@@ -106,7 +107,7 @@ export async function changeOwnPassword(
     throw error;
   }
 
-  return withServiceWrite(async (service): Promise<PasswordChangeResult> => {
+  return withoutQueryValues(() => withServiceWrite(async (service): Promise<PasswordChangeResult> => {
     // The new hash and the end of every other session are one statement.
     const [changed] = await service.update(adminUsers)
       .set({ passwordHash, mustChangePassword: false, sessionVersion: sql`${adminUsers.sessionVersion} + 1` })
@@ -120,5 +121,5 @@ export async function changeOwnPassword(
     if (!changed) return { ok: false, reason: "stale" };
     await clearLoginAttempts(service, source);
     return { ok: true, sessionVersion: changed.sessionVersion };
-  }, database);
+  }, database));
 }

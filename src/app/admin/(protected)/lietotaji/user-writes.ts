@@ -14,6 +14,7 @@ import {
 import { HashQueueFull, runHash } from "@/lib/hash-queue";
 import { clearLoginLockout } from "@/lib/rate-limit";
 import { withServiceWrite } from "@/lib/write/service-write";
+import { withoutQueryValues } from "@/lib/without-query-values";
 import type { Executor } from "@/lib/write/table-keys";
 
 // Saves of «Lietotāji», kept apart from the Server Actions so tests can run them. admin_users is a service table:
@@ -66,15 +67,6 @@ async function findUser(executor: Executor, userId: number) {
 async function findByLogin(executor: Executor, login: string) {
   const [user] = await executor.select({ id: adminUsers.id }).from(adminUsers).where(eq(adminUsers.login, login));
   return user;
-}
-
-/** A failed query's message lists its values, here a password hash, and the host logs it: only the cause goes on. */
-async function withoutQueryValues<Result>(write: () => Promise<Result>): Promise<Result> {
-  try {
-    return await write();
-  } catch (error) {
-    throw new Error("A write to admin_users failed.", { cause: error instanceof Error ? error.cause : undefined });
-  }
 }
 
 /** An ordinary admin with a temporary password. The owner is only ever made by the server command. */

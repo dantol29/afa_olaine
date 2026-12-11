@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { before, beforeEach, describe, test } from "node:test";
+import { inspect } from "node:util";
 
 import { eq, sql } from "drizzle-orm";
 
@@ -172,4 +173,29 @@ describe("changing one's own password", () => {
     assert.equal(both.filter((result) => result.ok).length, 1);
     assert.equal((await row(again.id)).sessionVersion, 2);
   });
+});
+
+test("a failed write at sign-in or password change does not carry a password hash into the error the host logs", async () => {
+  const user = await addUser();
+  await db.run(sql`CREATE TRIGGER refuse_update BEFORE UPDATE ON admin_users BEGIN SELECT RAISE(ABORT, 'refused'); END`);
+  try {
+    for (const write of [
+      () => enter("janis", PASSWORD),
+      () => changeOwnPassword(
+        db,
+        { userId: user.id, sessionVersion: user.sessionVersion, currentPassword: PASSWORD, newPassword: NEXT_PASSWORD, address: "10.0.0.1" },
+        { hash: async () => "marker-password-hash" },
+      ),
+    ]) {
+      await assert.rejects(write, (error) => {
+        const logged = inspect(error, { depth: null });
+        assert.match(logged, /refused/, "the cause is still there");
+        assert.ok(!logged.includes(hash), "the stored hash is not there");
+        assert.doesNotMatch(logged, /marker-password-hash/);
+        return true;
+      });
+    }
+  } finally {
+    await db.run(sql`DROP TRIGGER refuse_update`);
+  }
 });
