@@ -53,7 +53,7 @@ export function ChampionshipForm(
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Sezona <HelpTip topic="championship.season" label="Sezona" />
+        <span className="whitespace-nowrap">Sezona <HelpTip topic="championship.season" label="Sezona" /></span>
         <select name="seasonId" required defaultValue={seasonId ?? ""} className={FIELD_CLASS}>
           <option value="" disabled>Izvēlies...</option>
           {props.seasons.map((season) => <option key={season.id} value={season.id}>{season.sportName} · {season.name}</option>)}
@@ -64,7 +64,7 @@ export function ChampionshipForm(
       </label>
 
       <fieldset className="mt-4">
-        <legend className="text-sm font-semibold text-club-navy">Spēlētāju skaits laukumā (vienai komandai) <HelpTip topic="championship.playersPerSide" label="Spēlētāju skaits laukumā" /></legend>
+        <legend className="text-sm font-semibold text-club-navy">Spēlētāju skaits laukumā (vienai <span className="whitespace-nowrap">komandai) <HelpTip topic="championship.playersPerSide" label="Spēlētāju skaits laukumā" /></span></legend>
         <div className="mt-1.5 flex flex-wrap gap-4">
           {[null, ...PLAYERS_PER_SIDE].map((value) => (
             <label key={value ?? "none"} className="flex items-center gap-2 text-sm text-club-navy">
@@ -78,7 +78,7 @@ export function ChampionshipForm(
 
       <div className="mt-4 flex gap-3">
         <label className="block flex-1 text-sm font-semibold text-club-navy">
-          Puslaiki <HelpTip topic="championship.regulation" label="Puslaiki" />
+          <span className="whitespace-nowrap">Puslaiki <HelpTip topic="championship.regulation" label="Puslaiki" /></span>
           <input type="number" name="periods" min={1} step={1} defaultValue={championship?.periods ?? ""} className={FIELD_CLASS} />
         </label>
         <label className="block flex-1 text-sm font-semibold text-club-navy">
@@ -89,7 +89,7 @@ export function ChampionshipForm(
       <p className="mt-1 text-xs text-slate-400">Pēc tiem aprēķina spēles beigas; spēlē var norādīt citu reglamentu.</p>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Secība (galvenais čempionāts sākumlapā) <HelpTip topic="championship.sortOrder" label="Secība" />
+        Secība (galvenais čempionāts <span className="whitespace-nowrap">sākumlapā) <HelpTip topic="championship.sortOrder" label="Secība" /></span>
         <input type="number" name="sortOrder" step={1} defaultValue={championship?.sortOrder ?? ""} className={FIELD_CLASS} />
         <span className="mt-1 block text-xs font-normal text-slate-400">
           Sākumlapā rāda vienu galveno čempionātu: to, kuram skaitlis mazāks. Tādā pašā secībā tie ir čempionātu sarakstā; tukšs — aiz aizpildītajiem.
@@ -98,20 +98,20 @@ export function ChampionshipForm(
 
       <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="isCurrent" data-change-label="Aktuāls" defaultChecked={championship?.isCurrent ?? true} />
-        Aktuāls (rādīt izvēlēs; vēsture paliek redzama) <HelpTip topic="championship.current" label="Aktuāls" />
+        <span>Aktuāls (rādīt izvēlēs; vēsture paliek <span className="whitespace-nowrap">redzama) <HelpTip topic="championship.current" label="Aktuāls" /></span></span>
       </label>
       <p className="mt-1 text-xs text-slate-400">Ielādi šī atzīme neaptur — tam avotā ir «Ielādēt automātiski».</p>
       <label className="mt-2 flex items-center gap-2 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="isFriendly" data-change-label="Draudzības spēles" defaultChecked={championship?.isFriendly ?? false} />
-        Draudzības spēles (vārti neieskaitās kopējā statistikā) <HelpTip topic="championship.friendly" label="Draudzības spēles" />
+        <span>Draudzības spēles (vārti neieskaitās kopējā <span className="whitespace-nowrap">statistikā) <HelpTip topic="championship.friendly" label="Draudzības spēles" /></span></span>
       </label>
       <label className="mt-2 flex items-center gap-2 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="isScoreless" data-change-label="Rezultātu neuzskaita" defaultChecked={championship?.isScoreless ?? false} />
-        Rezultātu neuzskaita (spēles bez rezultāta to negaida) <HelpTip topic="championship.scoreless" label="Rezultātu neuzskaita" />
+        <span>Rezultātu neuzskaita (spēles bez rezultāta to <span className="whitespace-nowrap">negaida) <HelpTip topic="championship.scoreless" label="Rezultātu neuzskaita" /></span></span>
       </label>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Logo (nav obligāts) <HelpTip topic="championship.logo" label="Logo" /></span>
+        <span className="block text-sm font-semibold text-club-navy">Logo (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="championship.logo" label="Logo" /></span></span>
         {championship?.logoUrl && (
           <Image src={championship.logoUrl} alt={championship.name} width={LOGO_SIZE} height={LOGO_SIZE} className="mt-1.5 size-24 object-contain" />
         )}

@@ -26,7 +26,7 @@ export function VenueForm(props: { mode: "create" } | { mode: "edit"; venue: Ven
       {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauna vieta</h1>}
 
       <label className="block text-sm font-semibold text-club-navy">
-        Nosaukums <HelpTip topic="venue.name" label="Nosaukums" />
+        <span className="whitespace-nowrap">Nosaukums <HelpTip topic="venue.name" label="Nosaukums" /></span>
         <input type="text" name="name" required placeholder="Olaines pilsētas stadions" defaultValue={venue?.name ?? ""} className={FIELD_CLASS} />
         <span className="mt-1 block text-xs font-normal text-slate-400">
           Pamatlaukums un rezerves laukums ir dažādas vietas. Citas rakstības pievieno kā variantus.
@@ -34,7 +34,7 @@ export function VenueForm(props: { mode: "create" } | { mode: "edit"; venue: Ven
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Adrese (nav obligāta) <HelpTip topic="venue.address" label="Adrese" />
+        Adrese (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="venue.address" label="Adrese" /></span>
         <input type="text" name="address" defaultValue={venue?.address ?? ""} className={FIELD_CLASS} />
       </label>
 

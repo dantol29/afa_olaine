@@ -65,7 +65,7 @@ function RosterTable({ entryId, rows, reload, onDirty }: { entryId: number; rows
         <thead className="hidden @xl:table-header-group">
           <tr className="border-b border-slate-200 text-slate-400">
             <th className="w-24 py-2 pr-2 pl-3 font-semibold">Nr.</th>
-            <th className="p-2 font-semibold">Spēlētājs <HelpTip topic="entry.rosterTable" label="Pieteikuma saraksts" /></th>
+            <th className="p-2 font-semibold"><span className="whitespace-nowrap">Spēlētājs <HelpTip topic="entry.rosterTable" label="Pieteikuma saraksts" /></span></th>
             <th className="w-48 p-2 font-semibold">Pozīcija</th>
             <th className="w-24 p-2"><span className="sr-only">Darbības</span></th>
           </tr>

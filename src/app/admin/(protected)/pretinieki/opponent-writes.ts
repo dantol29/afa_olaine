@@ -13,7 +13,7 @@ import {
 } from "@/lib/admin-directory-write";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
-import { openProposalsReferring, outdateProposalsReferring } from "@/lib/admin-merge/proposals";
+import { countOpenRows, openProposalsReferring, outdateProposalsReferring } from "@/lib/admin-merge/proposals";
 import { parseMergeInput, parseOpponentInput } from "@/lib/admin-input/directory";
 import { foldForSearch } from "@/lib/admin-suggestions";
 import { isLogoManual } from "@/lib/sync/solve/history";
@@ -127,6 +127,7 @@ type OpponentMergeRows = {
   games: { id: number; homeOpponentId: number | null; awayOpponentId: number | null }[];
   aliasIds: number[];
   proposalIds: number[];
+  proposalRows: number;
 };
 
 async function readMergeRows(executor: Executor, opponentId: number, targetId: number): Promise<OpponentMergeRows> {
@@ -138,7 +139,7 @@ async function readMergeRows(executor: Executor, opponentId: number, targetId: n
     .from(games).where(or(eq(games.homeOpponentId, opponentId), eq(games.awayOpponentId, opponentId)));
   const aliasRows = await executor.select({ id: opponentAliases.id }).from(opponentAliases).where(eq(opponentAliases.ownerId, opponentId));
   const proposalIds = await openProposalsReferring(executor, { table: "opponents", id: opponentId });
-  return { merged, target, games: gameRows, aliasIds: aliasRows.map((row) => row.id), proposalIds };
+  return { merged, target, games: gameRows, aliasIds: aliasRows.map((row) => row.id), proposalIds, proposalRows: await countOpenRows(executor, proposalIds) };
 }
 
 function planOf(rows: OpponentMergeRows): MergePlan {
@@ -147,7 +148,7 @@ function planOf(rows: OpponentMergeRows): MergePlan {
     games: gameIds.length,
     events: 0,
     aliases: rows.aliasIds.length,
-    proposals: rows.proposalIds.length,
+    proposals: rows.proposalRows,
     version: mergeVersion({ mergedId: rows.merged.id, targetId: rows.target.id, mergedName: rows.merged.name, gameIds, eventIds: [], aliasIds: rows.aliasIds }),
   };
 }

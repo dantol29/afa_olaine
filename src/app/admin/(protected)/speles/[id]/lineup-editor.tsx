@@ -91,7 +91,7 @@ function Editor({ gameId, sides, clubPlayers, reload }: Props & { reload: () => 
               <thead className="hidden @xl:table-header-group">
                 <tr className="border-b border-slate-200 text-slate-400">
                   <th className="w-24 py-2 pr-2 pl-3 font-semibold">Nr.</th>
-                  <th className="p-2 font-semibold">Spēlētājs <HelpTip topic="game.lineupColumns" label="Sastāva lauki" /></th>
+                  <th className="p-2 font-semibold"><span className="whitespace-nowrap">Spēlētājs <HelpTip topic="game.lineupColumns" label="Sastāva lauki" /></span></th>
                   <th className="w-48 p-2 font-semibold">Sastāvā</th>
                   <th className="w-12 p-2 text-center font-semibold"><abbr title="Kapteinis" className="no-underline">K</abbr></th>
                   <th className="w-12 p-2 text-center font-semibold"><abbr title="Vārtsargs" className="no-underline">V</abbr></th>
@@ -232,7 +232,7 @@ function AddPlayer({ editor, side, roster, inSide, kept, clubPlayers }: {
 
   return (
     <form onSubmit={add} className="mt-4 rounded-xl bg-white p-4 shadow-sm">
-      <h3 className="mb-2 text-sm font-bold text-club-navy">Pievienot spēlētāju <HelpTip topic="game.lineupAdd" label="Pievienot spēlētāju" /></h3>
+      <h3 className="mb-2 text-sm font-bold text-club-navy">Pievienot <span className="whitespace-nowrap">spēlētāju <HelpTip topic="game.lineupAdd" label="Pievienot spēlētāju" /></span></h3>
       <div className="mb-3 flex flex-wrap gap-4">
         {(Object.keys(MODE_LABELS) as Mode[]).map((option) => (
           <label key={option} className="flex items-center gap-2 text-sm text-club-navy">

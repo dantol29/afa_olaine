@@ -52,6 +52,11 @@ export function isAllowedLogoUrl(conn: Pick<Connection, "type" | "links">, url: 
   return url.startsWith("https://") && isAllowedUrl(conn, url);
 }
 
+/** Whether a stored picture, if it is an external address at all, is on the same host as `url`. */
+export function sameOrigin(stored: string | null, url: string): boolean {
+  return stored !== null && stored.startsWith("https://") && new URL(stored).origin === new URL(url).origin;
+}
+
 /** The link the sync reads for a connection, checked; null when it is missing or not of the expected form. */
 export function readableLink(conn: Pick<Connection, "type" | "links">): string | null {
   const url = conn.links[SOURCE_LINK_NAMES[conn.type][0]];

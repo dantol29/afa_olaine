@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 
 import { compareGoalsWithLff } from "@/app/admin/(protected)/ielade/actions";
 import { AdminDialog } from "@/components/admin/admin-dialog";
+import { Busy } from "@/components/admin/spinner";
 import type { GoalsComparison } from "@/lib/admin-sync-data";
 
 // «Salīdzināt vārtus ar LFF»: the whole comparison lives in a window. The team page is read when it opens; nothing is
@@ -55,7 +56,7 @@ export function GoalsCompareButton({ sourceId, name }: { sourceId: number; name:
     <>
       <button type="button" onClick={compare} className="text-xs font-semibold text-club-red hover:underline">Salīdzināt vārtus ar LFF</button>
       <AdminDialog open={open} title={`Salīdzināt vārtus ar LFF: ${name}`} onClose={() => setOpen(false)}>
-        {pending || result === null ? <p role="status" className="text-slate-500">Lasa LFF lapu…</p> : <Table result={result} />}
+        {pending || result === null ? <p role="status" className="text-slate-500"><Busy>Lasa LFF lapu…</Busy></p> : <Table result={result} />}
       </AdminDialog>
     </>
   );

@@ -37,8 +37,8 @@ describe("parseViolaCalendar on a full answer", () => {
       date: "2026-11-22",
       time: "10:00",
       leagueText: null,
-      home: { name: "FK Paraugs", teamId: "7" },
-      away: { name: "SK Izdomājums", teamId: "8" },
+      home: { name: "FK Paraugs", teamId: "7", logoPath: "/img/seasonsteams/61/titlepic/logo_a.jpg" },
+      away: { name: "SK Izdomājums", teamId: "8", logoPath: "/img/seasonsteams/62/titlepic/logo_b.jpg" },
       venueText: "Parauga halle",
       ended: true,
       score: { home: 3, away: 1 },
@@ -53,6 +53,10 @@ describe("parseViolaCalendar on a full answer", () => {
 
   test("a 0:0 result of an ended game is a score, not a missing one", () => {
     assert.deepEqual(dataOf(result).rows[1].score, { home: 0, away: 0 });
+  });
+
+  test("a team without a file name has no logo", () => {
+    assert.equal(dataOf(result).rows[1].home.logoPath, null);
   });
 
   test("keeps the season it was asked for", () => {

@@ -81,7 +81,7 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
             <tr className="border-b border-slate-200 text-slate-400">
               <th className="p-4 font-semibold">Kad</th>
               <th className="p-4 font-semibold">Kas</th>
-              <th className="p-4 font-semibold">Ko <HelpTip topic="journal.table" label="Žurnāla tabula" /></th>
+              <th className="p-4 font-semibold"><span className="whitespace-nowrap">Ko <HelpTip topic="journal.table" label="Žurnāla tabula" /></span></th>
               <th className="p-4 font-semibold">Izmaiņas</th>
             </tr>
           </thead>

@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { NO_ANSWER_TEXT } from "@/components/admin/confirmed-action";
 import { DisabledReason } from "@/components/admin/disabled-reason";
 import { announceSaved } from "@/components/admin/saved-notice";
+import { Busy } from "@/components/admin/spinner";
 import { cn } from "@/lib/utils";
 
 // Every delete of the admin. It is known before "yes" whether the record can be deleted: a card computes the reason
@@ -96,7 +97,7 @@ export function DeleteAction({ action, title, what, siteEffects, irreversible = 
         onConfirm={remove}
         onClose={() => setOpen(false)}
       >
-        {found === undefined && !error && <p role="status" className="text-slate-500">Pārbauda…</p>}
+        {found === undefined && !error && <p role="status" className="text-slate-500"><Busy>Pārbauda…</Busy></p>}
         {what && <div>{what}</div>}
       </ConfirmDialog>
     </div>

@@ -5,6 +5,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { syncProposals } from "@/db/schema";
 import { answerPersonTableOf, refersTo, type RecordRef } from "@/lib/admin-merge/proposal-references";
 import { canonicalJson } from "@/lib/sync/keys";
+import { countCards } from "@/lib/admin-sync/cards";
+import { readOpenProposals } from "@/lib/sync/proposals/answer";
 import type { ProposalKind } from "@/lib/sync/types";
 import type { AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
@@ -30,6 +32,13 @@ const contentOf = (row: ProposalRow) => ({ kind: row.kind as ProposalKind, subje
 export async function openProposalsReferring(executor: Executor, ref: RecordRef): Promise<number[]> {
   const open = await executor.select().from(syncProposals).where(eq(syncProposals.status, "open"));
   return open.filter((row) => refersTo(contentOf(row), ref)).map((row) => row.id);
+}
+
+/** What these proposals are on the screens (one person's questions are one row): the number a plan tells. */
+export async function countOpenRows(executor: Executor, ids: readonly number[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const wanted = new Set(ids);
+  return countCards((await readOpenProposals(executor)).filter((view) => wanted.has(view.id)));
 }
 
 /** Closes as outdated every open proposal that names `ref`; returns how many. Inside the merge's write. */

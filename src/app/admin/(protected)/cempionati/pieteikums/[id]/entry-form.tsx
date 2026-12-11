@@ -31,7 +31,7 @@ export function EntryForm({
   return (
     <form ref={formRef} onSubmit={onSubmit} className="max-w-md">
       <label className="block text-sm font-semibold text-club-navy">
-        Nosaukums <HelpTip topic="entry.name" label="Nosaukums" />
+        <span className="whitespace-nowrap">Nosaukums <HelpTip topic="entry.name" label="Nosaukums" /></span>
         <input type="text" name="name" required defaultValue={entry.name} className={FIELD_CLASS} />
         <span className="mt-1 block text-xs font-normal text-slate-400">Kā organizators raksta mūsu komandu; citas rakstības — variantos.</span>
       </label>

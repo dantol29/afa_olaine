@@ -1,4 +1,5 @@
 import { AdminLink } from "@/components/admin/admin-link";
+import { AdminSearch } from "@/components/admin/admin-search";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { DeleteAction } from "@/components/admin/delete-action";
 import { CountLabel } from "@/components/admin/count-label";
@@ -37,11 +38,13 @@ export default async function AdminTeamsPage({ searchParams }: { searchParams: P
         {showAll ? "Rādīt tikai aktīvās" : <CountLabel label="Rādīt visus (arī neaktīvās)" count={groups.flatMap((group) => group.teams).filter((team) => !team.isActive).length} hideZero />}
       </AdminLink>
 
+      <AdminSearch key={showAll ? "all" : "active"} placeholder="Meklēt komandas…" help={<HelpTip topic="teams.search" label="Meklēt komandas" />} />
+
       <div className="flex flex-col gap-8">
         {groups.map(({ sport, teams }) => {
           const shown = showAll ? teams : teams.filter((team) => team.isActive);
           return (
-            <section key={sport.id} aria-labelledby={`teams-sport-${sport.id}`}>
+            <section key={sport.id} aria-labelledby={`teams-sport-${sport.id}`} data-admin-search-group>
               <h2 id={`teams-sport-${sport.id}`} className="mb-3 text-lg font-bold text-club-navy"><CountLabel label={sport.name} count={shown.length} /></h2>
               <TableScroll>
                 <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
@@ -56,11 +59,11 @@ export default async function AdminTeamsPage({ searchParams }: { searchParams: P
                   </thead>
                   <tbody>
                     {shown.map((team) => (
-                      <tr key={team.id} className="border-b border-slate-100 last:border-0">
+                      <tr key={team.id} data-admin-search-item={`${team.name} ${sport.name} ${GENDER_LABELS[team.gender]}`} className="border-b border-slate-100 last:border-0">
                         <td className="p-4 font-semibold text-club-navy">
                           <TextLink href={`/admin/komandas/${team.id}`}>{team.name}</TextLink>
                           {team.isMain && (
-                            <span className="mt-1 block text-xs font-semibold text-club-red">Pamatkomanda {team.id === firstMainId && <HelpTip topic="team.main" label="Pamatkomanda" />}</span>
+                            <span className="mt-1 block text-xs font-semibold text-club-red"><span className="whitespace-nowrap">Pamatkomanda {team.id === firstMainId && <HelpTip topic="team.main" label="Pamatkomanda" />}</span></span>
                           )}
                         </td>
                         <td className="p-4 text-slate-500">{GENDER_LABELS[team.gender]}</td>

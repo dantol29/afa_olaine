@@ -41,11 +41,11 @@ export function SportForm(
 
       {sport ? (
         <p className="text-sm text-slate-500">
-          Atslēga: <span className="font-semibold text-club-navy">{sport.key}</span> (pēc izveides nemainās; pēc tās lapas atrod savu sporta veidu) <HelpTip topic="sport.key" label="Atslēga" />
+          Atslēga: <span className="font-semibold text-club-navy">{sport.key}</span> (pēc izveides nemainās; pēc tās lapas atrod savu sporta <span className="whitespace-nowrap">veidu) <HelpTip topic="sport.key" label="Atslēga" /></span>
         </p>
       ) : (
         <label className="block text-sm font-semibold text-club-navy">
-          Atslēga <HelpTip topic="sport.key" label="Atslēga" />
+          <span className="whitespace-nowrap">Atslēga <HelpTip topic="sport.key" label="Atslēga" /></span>
           <input type="text" name="key" required placeholder="futsal" className={FIELD_CLASS} />
           <span className="mt-1 block text-xs font-normal text-slate-400">Mazie latīņu burti; pēc izveides mainīt nevar.</span>
         </label>
@@ -57,7 +57,7 @@ export function SportForm(
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Pamatkomanda (nav obligāta) <HelpTip topic="sport.mainTeam" label="Pamatkomanda" />
+        Pamatkomanda (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="sport.mainTeam" label="Pamatkomanda" /></span>
         <select name="mainTeamId" defaultValue={sport?.mainTeamId ?? ""} className={FIELD_CLASS}>
           <option value="">—</option>
           {props.teamOptions.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
@@ -66,7 +66,7 @@ export function SportForm(
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Pašreizējā sezona (nav obligāta) <HelpTip topic="sport.currentSeason" label="Pašreizējā sezona" />
+        Pašreizējā sezona (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="sport.currentSeason" label="Pašreizējā sezona" /></span>
         <select name="currentSeasonId" defaultValue={sport?.currentSeasonId ?? ""} className={FIELD_CLASS}>
           <option value="">—</option>
           {props.seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}
@@ -75,7 +75,7 @@ export function SportForm(
       </label>
 
       <div className="mt-4 text-sm font-semibold text-club-navy">
-        Sadaļas apraksts (nav obligāts) <HelpTip topic="sport.description" label="Sadaļas apraksts" />
+        Sadaļas apraksts (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="sport.description" label="Sadaļas apraksts" /></span>
         <RichTextEditor name="description" label="Sadaļas apraksts" defaultValue={sport?.description ?? ""} enableTables maxLength={MAX_BODY_LENGTH} />
         <span className="mt-1 block text-xs font-normal text-slate-400">Tukšs apraksts — lapā apraksta bloka nav.</span>
       </div>

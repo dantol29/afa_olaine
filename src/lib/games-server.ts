@@ -46,7 +46,7 @@ export type ClubGame = Pick<Game, "id" | "date" | "startTime" | "endTime" | "sta
   home: GameSide;
   away: GameSide;
   venue: ClubVenue;
-  championship: (Pick<Championship, "name" | "isFriendly" | "periods" | "periodMinutes"> & { logoUrl: string | null }) | null;
+  championship: (Pick<Championship, "id" | "name" | "isFriendly" | "periods" | "periodMinutes"> & { logoUrl: string | null }) | null;
   /** Teams of both our entries, each once, in the club's team order. */
   teams: ClubTeam[];
   /** A game of the main football team: the homepage shows its next one first. */
@@ -176,6 +176,7 @@ export async function loadClubSchedule(): Promise<ClubSchedule> {
       venue: venueOf(game.venueId),
       championship: championship
         ? {
+            id: championship.id,
             name: championship.name,
             isFriendly: championship.isFriendly,
             periods: championship.periods,

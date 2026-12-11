@@ -4,6 +4,8 @@ import { beforeEach, describe, test } from "node:test";
 import { and, eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
+import { handleCreateAll } from "@/lib/admin-sync/handlers";
+import { OUTCOME_TEXTS } from "@/lib/admin-sync/outcome";
 import { violaCalendarPath } from "@/lib/sync/parsers/viola/calendar";
 import { toStoredProposal } from "@/lib/sync/proposals/store";
 import { START } from "@/lib/sync/run/run-test-support";
@@ -410,6 +412,38 @@ describe("names the sync does not know", () => {
     const [opponent] = await world.main.select().from(schema.opponents).where(eq(schema.opponents.name, "Svešie"));
     assert.equal(game.awayOpponentId, opponent.id);
     await assertSettled();
+  });
+
+  for (const mode of ["«new» on the question", "«Izveidot visus jaunos»"] as const) {
+    test(`${mode}: the new opponent has the question's logo at once, as the source's; the next load changes nothing and asks nothing`, async () => {
+      const logo = "https://lff.lv/files/images_comet/xx/0/_resized/svesie_110_110_wg.png";
+      blackPage([played, shared, { ...stranger, away: { ...stranger.away, logo } }]);
+      await runOnce(world);
+      const question = await onlyOpen("unknown_opponent");
+      const mark = await journalMark();
+      if (mode === "«new» on the question") assert.deepEqual(await apply(question, { kind: "newOpponent" }), { ok: true });
+      else assert.deepEqual(await handleCreateAll({ items: [{ proposalId: question.id, version: proposalVersion(question) }] }, { ...options(), createDeps: () => { throw new Error("no run here"); } }), { ok: true, message: OUTCOME_TEXTS.createdAll(1) });
+      assert.deepEqual(await journalSince(mark), [["photos", "create", "sync", world.sync.sources.black], ["opponents", "create", "sync", world.sync.sources.black]]);
+      const logoOf = async () => (await world.main.select({ url: schema.photos.url }).from(schema.opponents)
+        .innerJoin(schema.photos, eq(schema.photos.id, schema.opponents.logoPhotoId)).where(eq(schema.opponents.name, "Svešie")))[0]?.url;
+      assert.equal(await logoOf(), logo);
+      await nextRun();
+      assert.equal((await gamesOn(stranger.date)).length, 1);
+      assert.equal(await logoOf(), logo);
+      assert.deepEqual(await openProposals(), []);
+      await assertSettled();
+    });
+  }
+
+  test("a question without a logo address makes an opponent without a logo", async () => {
+    blackPage([played, shared, stranger]);
+    await runOnce(world);
+    const question = await onlyOpen("unknown_opponent");
+    const [bare] = await world.main.update(schema.syncProposals).set({ afterJson: JSON.stringify({ ...JSON.parse(question.afterJson!), logoUrl: null }) })
+      .where(eq(schema.syncProposals.id, question.id)).returning();
+    assert.deepEqual(await apply(bare, { kind: "newOpponent" }), { ok: true });
+    const [opponent] = await world.main.select().from(schema.opponents).where(eq(schema.opponents.name, "Svešie"));
+    assert.equal(opponent.logoPhotoId, null);
   });
 
   test("an opponent on file: the name variant; the next run plays against that opponent", async () => {

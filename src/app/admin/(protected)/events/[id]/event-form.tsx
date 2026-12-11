@@ -111,7 +111,7 @@ export function EventForm(
 
       <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
         <input type="checkbox" checked={isMultiDay} onChange={(changeEvent) => setIsMultiDay(changeEvent.target.checked)} />
-        Vairākas dienas <HelpTip topic="event.dates" label="Vairākas dienas" />
+        <span>Vairākas <span className="whitespace-nowrap">dienas <HelpTip topic="event.dates" label="Vairākas dienas" /></span></span>
       </label>
       {isMultiDay && (
         <DateField
@@ -142,7 +142,7 @@ export function EventForm(
       />
 
       <fieldset className="mt-4">
-        <legend className="text-sm font-semibold text-club-navy">Komandas <HelpTip topic="event.teams" label="Komandas" /></legend>
+        <legend className="text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Komandas <HelpTip topic="event.teams" label="Komandas" /></span></legend>
         <p className="text-xs text-slate-500">Nav obligātas. Notikumu bez komandām rāda visu komandu filtros un kalendāros; ar atzīmētām — tikai to.</p>
         {props.teamGroups.map((group) => (
           <div key={group.sport} role="group" aria-label={group.sport} className="mt-2">
@@ -168,7 +168,7 @@ export function EventForm(
       </fieldset>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Piezīmes (nav obligāts) <HelpTip topic="event.notes" label="Piezīmes" />
+        Piezīmes (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="event.notes" label="Piezīmes" /></span>
         <textarea
           name="notes"
           rows={3}
@@ -178,7 +178,7 @@ export function EventForm(
       </label>
 
       <div className="mt-4 text-sm font-semibold text-club-navy">
-        Apraksts (nav obligāts) <HelpTip topic="event.description" label="Apraksts" />
+        Apraksts (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="event.description" label="Apraksts" /></span>
         <RichTextEditor
           name="description"
           label="Apraksts"
@@ -190,7 +190,7 @@ export function EventForm(
       </div>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Galvenais attēls (nav obligāts) <HelpTip topic="event.image" label="Galvenais attēls" /></span>
+        <span className="block text-sm font-semibold text-club-navy">Galvenais attēls (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="event.image" label="Galvenais attēls" /></span></span>
         {/* A copy starts without photos: files are not copied. */}
         {savedImage && <Image src={savedImage} alt="" width={120} height={80} className="mt-1.5 h-20 w-32 rounded-lg bg-club-gray-light object-contain" />}
         <input type="file" onChange={handleImageInputChange} name="image" data-change-label="Galvenais attēls" accept="image/*" className={FILE_INPUT_CLASS} />
@@ -203,7 +203,7 @@ export function EventForm(
       </div>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Galerija (nav obligāta) <HelpTip topic="content.gallery" label="Galerija" /></span>
+        <span className="block text-sm font-semibold text-club-navy">Galerija (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="content.gallery" label="Galerija" /></span></span>
         {savedGallery.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-2">
             {savedGallery.map((url) => <Image key={url} src={url} alt="" width={60} height={60} className="h-14 w-14 rounded-lg object-cover" />)}

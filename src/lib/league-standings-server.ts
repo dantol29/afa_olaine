@@ -1,12 +1,12 @@
 import "server-only";
 import { cache } from "react";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { entries, entryAliases, entryTeams, sourceLinks, sources, sports } from "@/db/schema";
 import { loadHomeChampionship } from "@/lib/home-championship-server";
-import { HOME_SPORT_KEY, homeStandingsLink } from "@/lib/rules/home-championship";
-import { homeStandingsTable, type StandingsRead } from "@/lib/rules/standings-row";
+import { HOME_SPORT_KEY, homeStandingsLink, STANDINGS_LINK_NAME } from "@/lib/rules/home-championship";
+import { homeStandingsTable } from "@/lib/rules/standings-row";
 import { getStandings, type StandingRow } from "@/lib/standings";
 import { parseLffTeamLink } from "@/lib/sync/parsers/lff/link";
 
@@ -38,20 +38,20 @@ function withDevelopmentTestLeagues(leagues: LeagueStandings[]): LeagueStandings
   ];
 }
 
-/** The homepage's main championship with its table page, live-fetched; empty when there is no main championship or
- *  its entries of the main team have no table link. */
-export async function loadLeagueStandingsForDisplay(): Promise<LeagueStandings[]> {
+/** The table page the homepage shows: of which championship, entry and connection. Null when there is no main
+ *  championship or its entries of the main team have no table link. */
+export async function loadHomeStandingsLink() {
   const home = await loadHomeChampionship();
-  if (!home) return [];
+  if (!home) return null;
   const [[football], championshipEntries] = await Promise.all([
     db.select({ mainTeamId: sports.mainTeamId }).from(sports).where(eq(sports.key, HOME_SPORT_KEY)),
     db.select({ id: entries.id, championshipId: entries.championshipId }).from(entries).where(eq(entries.championshipId, home.id)),
   ]);
   const entryIds = championshipEntries.map((entry) => entry.id);
-  if (!football?.mainTeamId || entryIds.length === 0) return [];
+  if (!football?.mainTeamId || entryIds.length === 0) return null;
   const [links, entrySources] = await Promise.all([
     db.select().from(entryTeams).where(inArray(entryTeams.entryId, entryIds)),
-    db.select({ id: sources.id, entryId: sources.entryId, type: sources.type }).from(sources).where(inArray(sources.entryId, entryIds)),
+    db.select({ id: sources.id, entryId: sources.entryId }).from(sources).where(inArray(sources.entryId, entryIds)),
   ]);
   const sourceIds = entrySources.map((source) => source.id);
   const entrySourceLinks = sourceIds.length === 0
@@ -65,34 +65,64 @@ export async function loadLeagueStandingsForDisplay(): Promise<LeagueStandings[]
     sources: entrySources,
     sourceLinks: entrySourceLinks,
   });
-  if (!link) return [];
+  if (!link) return null;
+  // The first connection of that entry with this address, as the rule picks it.
+  const sourceId = entrySourceLinks
+    .filter((row) => row.name === STANDINGS_LINK_NAME && row.url === link.url
+      && entrySources.some((source) => source.id === row.sourceId && source.entryId === link.entryId))
+    .map((row) => row.sourceId)
+    .sort((a, b) => a - b)[0];
+  return { ...link, sourceId, championship: home };
+}
 
+/** How reading a table page for one entry went. */
+export type EntryStandingsRead =
+  | { status: "ok"; tables: StandingRow[][]; ours: { tableIndex: number; rowIndex: number } }
+  | { status: "noOurRow"; tables: StandingRow[][] }
+  | { status: "readFailed"; error: string };
+
+/**
+ * Reads the table page and finds the entry's row in it. One reading for the homepage, for «Testēt tabulu» and for the
+ * warning of Sākums, so all three say the same. Only reads.
+ */
+export async function readEntryStandings(entryId: number, url: string, load: typeof getStandings = getStandings): Promise<EntryStandingsRead> {
+  const [[entry], aliases, entrySources] = await Promise.all([
+    db.select({ name: entries.name }).from(entries).where(eq(entries.id, entryId)),
+    db.select({ kind: entryAliases.kind, sourceType: entryAliases.sourceType, value: entryAliases.value }).from(entryAliases).where(eq(entryAliases.ownerId, entryId)),
+    db.select({ url: sourceLinks.url }).from(sourceLinks).innerJoin(sources, eq(sources.id, sourceLinks.sourceId))
+      .where(and(eq(sources.entryId, entryId), eq(sources.type, LFF_SOURCE_TYPE), eq(sourceLinks.name, TEAM_LINK_NAME))),
+  ]);
   // The load also knows our club by the number in the entry's «Komandas lapa» link (sync/match/sides.ts): without it
   // the games would load while the table silently disappears.
-  const teamLinkSources = new Set(entrySources.filter((source) => source.entryId === link.entryId && source.type === LFF_SOURCE_TYPE).map((source) => source.id));
-  const teamLinkNumbers = entrySourceLinks
-    .filter((sourceLink) => sourceLink.name === TEAM_LINK_NAME && teamLinkSources.has(sourceLink.sourceId))
-    .flatMap((sourceLink) => parseLffTeamLink(sourceLink.url)?.clubId ?? [])
+  const teamLinkNumbers = entrySources
+    .flatMap((link) => parseLffTeamLink(link.url)?.clubId ?? [])
     .map((value) => ({ kind: "external_id" as const, sourceType: LFF_SOURCE_TYPE, value }));
-
-  const [[entry], aliases] = await Promise.all([
-    db.select({ name: entries.name }).from(entries).where(eq(entries.id, link.entryId)),
-    db.select({ kind: entryAliases.kind, sourceType: entryAliases.sourceType, value: entryAliases.value }).from(entryAliases).where(eq(entryAliases.ownerId, link.entryId)),
-  ]);
-  let tables: StandingRow[][] = [];
-  let read: StandingsRead<{ name: string; clubNumber: string | null }> = { ok: false };
+  let tables: StandingRow[][];
   try {
-    tables = await getStandings(link.url);
-    // The rule compares a row's `name`; the parsed row calls it `team`, as the cards do.
-    read = { ok: true, tables: tables.map((table) => table.map((row) => ({ name: row.team, clubNumber: row.clubNumber }))) };
-  } catch {
-    // A failed read: no table, the homepage block then hides itself.
+    tables = await load(url);
+  } catch (error) {
+    return { status: "readFailed", error: error instanceof Error ? error.message : String(error) };
   }
-  const ours = entry ? homeStandingsTable(link, read, { name: entry.name, aliases: [...aliases, ...teamLinkNumbers] }, LFF_SOURCE_TYPE) : null;
-  const standings: LeagueStandingRow[] = ours
-    ? tables[ours.tableIndex].map((row, rowIndex) => ({ ...row, isOurs: rowIndex === ours.rowIndex }))
+  // The rule compares a row's `name`; the parsed row calls it `team`, as the cards do.
+  const named = tables.map((table) => table.map((row) => ({ name: row.team, clubNumber: row.clubNumber })));
+  const ours = entry
+    ? homeStandingsTable({ url }, { ok: true, tables: named }, { name: entry.name, aliases: [...aliases, ...teamLinkNumbers] }, LFF_SOURCE_TYPE)
+    : null;
+  return ours ? { status: "ok", tables, ours: { tableIndex: ours.tableIndex, rowIndex: ours.rowIndex } } : { status: "noOurRow", tables };
+}
+
+/** The homepage's main championship with its table page, live-fetched; empty when there is no main championship or
+ *  its entries of the main team have no table link. */
+export async function loadLeagueStandingsForDisplay(): Promise<LeagueStandings[]> {
+  const link = await loadHomeStandingsLink();
+  if (!link) return [];
+  // A failed read or no row of ours: no rows, and the homepage block then hides itself.
+  const read = await readEntryStandings(link.entryId, link.url);
+  const standings: LeagueStandingRow[] = read.status === "ok"
+    ? read.tables[read.ours.tableIndex].map((row, rowIndex) => ({ ...row, isOurs: rowIndex === read.ours.rowIndex }))
     : [];
-  return withDevelopmentTestLeagues([{ label: home.name, standings, url: link.url, logoUrl: home.logoUrl, isMainLeague: true }]);
+  const { championship } = link;
+  return withDevelopmentTestLeagues([{ label: championship.name, standings, url: link.url, logoUrl: championship.logoUrl, isMainLeague: true }]);
 }
 
 export const getLeagueStandingsForDisplay = cache(loadLeagueStandingsForDisplay);

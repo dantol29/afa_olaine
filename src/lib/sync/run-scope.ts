@@ -10,14 +10,14 @@ export const isInScheduledRun = (conn: Pick<Connection, "enabled" | "scheduled">
 
 /**
  * The snapshot as one run sees it: only the connections it can count on give consent to a change, are asked about a
- * game gone from their list, and so on. Those are the scheduled ones and, in a run by hand, the connection it is for.
+ * game gone from their list, and so on. Those are the scheduled ones and, in a run by hand, the connections it is for.
  * A connection read only by hand would otherwise hold back every game it shares: no scheduled run ever reads it.
  */
-export function forRun(snapshot: SyncSnapshot, byHandSourceId: number | null): SyncSnapshot {
+export function forRun(snapshot: SyncSnapshot, byHandSourceIds: readonly number[]): SyncSnapshot {
   return {
     ...snapshot,
     connections: snapshot.connections.map((conn) => ({
-      ...conn, enabled: conn.enabled && (conn.scheduled || conn.sourceId === byHandSourceId),
+      ...conn, enabled: conn.enabled && (conn.scheduled || byHandSourceIds.includes(conn.sourceId)),
     })),
   };
 }

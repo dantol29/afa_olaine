@@ -8,7 +8,7 @@ import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { teams } from "@/db/schema";
 import { loadSportOptions, loadTeamCard, loadTeamLabels, loadTeamOptions, loadTeamPositions } from "@/lib/admin-club-data";
-import { loadCopySeasonChoices, loadRosterPlayerChoices, loadTeamRoster } from "@/lib/admin-player-data";
+import { loadCopySeasonChoices, loadRosterMemberships, loadRosterPlayerChoices, loadTeamRoster } from "@/lib/admin-player-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { countTeamTabs } from "@/lib/admin-tab-counts";
 
@@ -47,7 +47,7 @@ export default async function AdminTeamCardPage({
       <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{team.name}</h1>
       <p className="mb-4 text-sm text-slate-500">
         {team.sportName}
-        {team.isMain && <> · Pamatkomanda <HelpTip topic="team.main" label="Pamatkomanda" /></>}
+        {team.isMain && <> · <span className="whitespace-nowrap">Pamatkomanda <HelpTip topic="team.main" label="Pamatkomanda" /></span></>}
         {!team.isActive && " · neaktīva"}
       </p>
       <AdminTabs
@@ -82,6 +82,7 @@ async function TeamRoster({ teamId, sportId, requestedSeasonId, counts }: { team
       </p>
     );
   }
+  const memberships = await loadRosterMemberships([...new Set([season.id, ...seasons.filter((choice) => choice.isCurrent).map((choice) => choice.id)])]);
   return (
     <div>
       <p className="mb-1 flex items-center gap-1 text-xs text-slate-500">Sezonas <HelpTip topic="teamRoster.seasons" label="Sezonas" /></p>
@@ -115,6 +116,7 @@ async function TeamRoster({ teamId, sportId, requestedSeasonId, counts }: { team
         players={players}
         teams={teamOptions.map((team) => ({ id: team.id, label: labels.get(team.id) ?? team.name, sportId: team.sportId, isActive: team.isActive }))}
         seasons={seasons}
+        memberships={memberships}
       />
     </div>
   );
@@ -129,7 +131,7 @@ async function TeamStaff({ teamId }: { teamId: number }) {
         <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
           <thead>
             <tr className="border-b border-slate-200 text-slate-400">
-              <th className="p-4 font-semibold">Cilvēks <HelpTip topic="teamStaff.tab" label="Vadība" /></th>
+              <th className="p-4 font-semibold"><span className="whitespace-nowrap">Cilvēks <HelpTip topic="teamStaff.tab" label="Vadība" /></span></th>
               <th className="p-4 font-semibold">Loma</th>
             </tr>
           </thead>

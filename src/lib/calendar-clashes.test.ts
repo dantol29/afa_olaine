@@ -41,3 +41,11 @@ test("a three-day camp is marked only on the day of the game it clashes with, an
   assert.deepEqual([...(days.get("event-4") ?? [])], ["2026-12-06"]);
   assert.deepEqual([...(days.get("game-21") ?? [])], ["2026-12-06"]);
 });
+
+test("a postponed game takes no venue time, so it clashes with nothing", () => {
+  const days = venueClashDays([
+    { ...entry("game-1", "game", "2026-12-06T14:00", "2026-12-06T16:00"), isPostponed: true },
+    entry("game-2", "game", "2026-12-06T14:00", "2026-12-06T16:00"),
+  ]);
+  assert.deepEqual([...days.keys()], []);
+});

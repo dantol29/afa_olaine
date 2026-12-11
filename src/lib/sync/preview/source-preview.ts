@@ -12,14 +12,14 @@ import { wouldCreate } from "@/lib/sync/proposals/would-create";
 import { observationKey, wantedProtocols } from "@/lib/sync/run-scope";
 import { currentValue } from "@/lib/sync/solve/game";
 import type {
-  Connection, ConnectionRead, GameDecision, GameField, GameGroup, GameRow, Observation, ProposalDraft, SideMatch, SyncSnapshot,
+  Connection, ConnectionRead, GameDecision, GameField, GameGroup, GameRow, KnownGame, Observation, ProposalDraft, ProposalKind, SideMatch, SyncSnapshot,
 } from "@/lib/sync/types";
 
-export const PREVIEW_STATES = ["new", "differs", "waiting", "duplicate", "suggestion", "missing", "ignored", "same"] as const;
+export const PREVIEW_STATES = ["new", "differs", "linked", "waiting", "duplicate", "suggestion", "missing", "ignored", "same"] as const;
 export type PreviewState = (typeof PREVIEW_STATES)[number];
 
 export const PREVIEW_STATE_LABELS: Readonly<Record<PreviewState, string>> = {
-  new: "Jauna", differs: "Atšķiras", waiting: "Gaida atbildi", duplicate: "Varbūt dublikāts", suggestion: "Tikai ieteikums",
+  new: "Jauna", differs: "Atšķiras", linked: "Jau ir", waiting: "Gaida atbildi", duplicate: "Varbūt dublikāts", suggestion: "Tikai ieteikums",
   missing: "Nav avotā", ignored: "Dzēsta — netiks izveidota", same: "Jau ir datubāzē",
 };
 
@@ -39,6 +39,8 @@ export type SourcePreview = {
   rows: PreviewRow[];
   /** New questions and suggestions the save would store, in plain words. */
   asks: string[];
+  /** The kinds of the questions among them (no suggestions), for the count by kind. */
+  questionKinds: ProposalKind[];
   counts: PreviewCounts;
   /** The list was not read whole: games may be missing from it. */
   partial: boolean;
@@ -53,6 +55,19 @@ type ReadOk = Extract<ConnectionRead, { state: "read" }>;
 const GAME_FIELDS = Object.keys(GAME_FIELD_LABELS) as GameField[];
 /** Writes that change a game already in the database; `linkSeen` only notes that the source still shows it. */
 const CHANGING_WRITES: ReadonlySet<string> = new Set(["update", "linkAdd", "linkNumber", "replaceProtocol"]);
+
+/** Writes that change what a game says. Tying it to one more source does not, so such a game is not «changed». */
+const changesGame = (decision: GameDecision, row: GameRow, names: Names) => decision.writes.some((write) =>
+  write.kind === "replaceProtocol" || (write.kind === "update" && updateNotes(row, write.fields, names).length > 0));
+
+/** Where a game that is only being tied to this source came from: the entry of the source that has it, or by hand. */
+function linkNote(known: KnownGame, sourceId: number, snapshot: SyncSnapshot, names: Names): string {
+  if (known.links.length === 0) return "ievadīta ar roku; tiks piesaistīta šim avotam";
+  const other = known.links.find((link) => link.sourceId !== sourceId);
+  const connection = snapshot.connections.find((candidate) => candidate.sourceId === other?.sourceId);
+  if (!connection) return "tiks piesaistīta šim avotam";
+  return `izveidota no „${names.side(connection.entryId, null)}”; tiks piesaistīta arī šim avotam`;
+}
 
 const scoreText = (score: { home: number; away: number } | null) => (score === null ? null : `${score.home}:${score.away}`);
 
@@ -157,11 +172,13 @@ function judge(
   const shared = group.connections.some((id) => id !== sourceId) ? sharedNote(observation, known.row, snapshot) : [];
   const changes = decision.writes.flatMap((write) => {
     if (write.kind === "update") return updateNotes(known.row, write.fields, names);
-    if (write.kind === "linkAdd") return ["tiks piesaistīta šim avotam"];
+    if (write.kind === "linkAdd") return [linkNote(known, sourceId, snapshot, names)];
     if (write.kind === "linkNumber") return ["tiks pierakstīts spēles numurs avotā"];
     return [];
   });
-  if (decision.writes.some((write) => CHANGING_WRITES.has(write.kind))) return { state: "differs", notes: [...changes, ...asked, ...shared] };
+  if (decision.writes.some((write) => CHANGING_WRITES.has(write.kind))) {
+    return { state: changesGame(decision, known.row, names) ? "differs" : "linked", notes: [...changes, ...asked, ...shared] };
+  }
   if (decision.proposals.some((draft) => QUESTION_KINDS.includes(draft.kind))) {
     return { state: "waiting", notes: decision.proposals.map((draft) => draftText(draft, names)) };
   }
@@ -214,7 +231,10 @@ export function buildSourcePreview(conn: Connection, read: ReadOk, snapshot: Syn
   const rosterWrites = plan.rosters.flatMap((roster) => roster.writes);
   const counts: PreviewCounts = {
     newGames: plan.games.filter((decision) => decision.writes.some((write) => write.kind === "create")).length,
-    changedGames: plan.games.filter((decision) => decision.gameId !== null && decision.writes.some((write) => CHANGING_WRITES.has(write.kind))).length,
+    changedGames: plan.games.filter((decision) => {
+      const known = snapshot.games.find((game) => game.id === decision.gameId);
+      return known !== undefined && changesGame(decision, known.row, names);
+    }).length,
     questions: asks.filter((draft) => QUESTION_KINDS.includes(draft.kind)).length,
     suggestions: asks.filter((draft) => SUGGESTION_KINDS.includes(draft.kind)).length,
     rosterAdded: rosterWrites.filter((write) => write.kind === "rosterAdd").length,
@@ -237,6 +257,7 @@ export function buildSourcePreview(conn: Connection, read: ReadOk, snapshot: Syn
   const readState = plan.states.get(conn.sourceId);
   return {
     rows, asks: asks.map((draft) => askText(draft, snapshot, names)), counts,
+    questionKinds: asks.filter((draft) => QUESTION_KINDS.includes(draft.kind)).map((draft) => draft.kind),
     partial: readState?.state === "read" && readState.list === "partial", problems: read.problems, listed: read.games.length, fingerprint,
   };
 }

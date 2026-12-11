@@ -2,12 +2,14 @@ import "server-only";
 
 import { eq, inArray } from "drizzle-orm";
 
-import { championships, entries, gameEvents, gameLineups, games, gameStaff, opponents, seasons } from "@/db/schema";
+import { championships, entries, gameEvents, gameLineups, games, gameStaff, opponents, seasons, syncProposals } from "@/db/schema";
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
 import { describeClash, findGameClashes, type GameClash } from "@/lib/admin-game-clashes";
 import { oppositeSide, parseGameInput, parseQuickScore, type Side } from "@/lib/admin-input/games";
+import { versionOf } from "@/lib/preview/version";
 import { isGamePlayed } from "@/lib/rules/time";
 import { rememberDeletedGame } from "@/lib/sync/ignored-games";
+import { turnedProposal } from "@/lib/sync/proposals/swap-sides";
 import type { AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
@@ -95,7 +97,7 @@ async function requireProtocolFitsSides(executor: Executor, gameId: number, colu
   ]);
   const used = [...lineups.map((row) => row.side), ...staffRows.map((row) => row.side), ...eventPeopleSides];
   if (used.some((side) => !ours(side))) {
-    throw new AdminInputError("Šajā pusē protokolā ir mūsu spēlētāji vai vadība. Vispirms izņemiet tos no sastāva, vadības un notikumiem, tad nomainiet pusi uz pretinieku.");
+    throw new AdminInputError("Šajā pusē protokolā ir mūsu spēlētāji vai vadība. Vispirms izņemiet tos no sastāva, vadības un notikumiem, tad nomainiet pusi uz pretinieku. Ja saimnieki un viesi vienkārši ierakstīti otrādi, izmantojiet «Samainīt saimniekus un viesus».");
   }
 }
 
@@ -147,6 +149,59 @@ export async function saveQuickScore(gameId: number, formData: FormData, afterCo
     await writer.update(games, { id: gameId }, { homeScore: parsed.homeScore, awayScore: parsed.awayScore });
     return null;
   });
+}
+
+/** What «Samainīt saimniekus un viesus» turns round in the header; a screen showing something else is refused. */
+export function sidesVersion(game: Pick<Game, "homeEntryId" | "homeOpponentId" | "awayEntryId" | "awayOpponentId" | "homeScore" | "awayScore" | "homePenalties" | "awayPenalties">): string {
+  return versionOf([
+    game.homeEntryId, game.homeOpponentId, game.awayEntryId, game.awayOpponentId,
+    game.homeScore, game.awayScore, game.homePenalties, game.awayPenalties,
+  ]);
+}
+
+/**
+ * Turns the game round in one write: the sides, the score, the shootout and the side of every protocol row (referees
+ * have none). The changes are the admin's in the journal, so the load keeps them; the sync's stored questions and
+ * answers about the game are turned with it (sync/proposals/swap-sides.ts).
+ */
+export async function swapGameSides(gameId: number, expectedVersion: string, afterCommit: AfterCommit): Promise<SaveResult<null>> {
+  return saveAsAdmin([], afterCommit, async (writer) => {
+    const game = await requireGame(writer.tx, gameId);
+    if (sidesVersion(game) !== expectedVersion) throw new AdminInputError("Spēle pa šo laiku ir mainīta. Pārlādējiet lapu un mēģiniet vēlreiz.");
+    await writer.update(games, { id: gameId }, {
+      homeEntryId: game.awayEntryId, homeOpponentId: game.awayOpponentId, awayEntryId: game.homeEntryId, awayOpponentId: game.homeOpponentId,
+      homeScore: game.awayScore, awayScore: game.homeScore, homePenalties: game.awayPenalties, awayPenalties: game.homePenalties,
+    });
+    for (const row of await writer.tx.select().from(gameEvents).where(eq(gameEvents.gameId, gameId))) {
+      await writer.update(gameEvents, { id: row.id }, { side: oppositeSide(row.side) });
+    }
+    for (const row of await writer.tx.select().from(gameLineups).where(eq(gameLineups.gameId, gameId))) {
+      await writer.update(gameLineups, { id: row.id }, { side: oppositeSide(row.side) });
+    }
+    await swapStaffSides(writer, gameId);
+    await swapProposalSides(writer, gameId);
+    return null;
+  });
+}
+
+async function swapStaffSides(writer: AuditWriter, gameId: number) {
+  const rows = await writer.tx.select().from(gameStaff).where(eq(gameStaff.gameId, gameId));
+  for (const row of rows) {
+    // One person may stand on both sides (two of our entries), and is unique per side: the two rows then trade roles.
+    const twin = rows.find((candidate) => candidate.staffId === row.staffId && candidate.side !== row.side);
+    await writer.update(gameStaff, { id: row.id }, twin ? { roleText: twin.roleText } : { side: oppositeSide(row.side) });
+  }
+}
+
+async function swapProposalSides(writer: AuditWriter, gameId: number) {
+  const rows = await writer.tx.select().from(syncProposals).where(eq(syncProposals.gameId, gameId));
+  const turned = rows.flatMap((row) => {
+    const values = turnedProposal(row);
+    return values ? [{ id: row.id, ...values }] : [];
+  });
+  // Two open questions may trade keys, and an open key is unique: they step aside first.
+  for (const { id } of turned) await writer.service.update(syncProposals).set({ subjectKey: `swap:${id}` }).where(eq(syncProposals.id, id));
+  for (const { id, ...values } of turned) await writer.service.update(syncProposals).set(values).where(eq(syncProposals.id, id));
 }
 
 /**

@@ -10,11 +10,20 @@ export const PROPOSAL_STATUS_LABELS: Readonly<Record<string, string>> = { open: 
 const RIGA_DATE_TIME = new Intl.DateTimeFormat("lv-LV", {
   timeZone: "Europe/Riga", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
+const RIGA_SHORT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Riga", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 
 export function formatRunTime(timestamp: number): string {
   return RIGA_DATE_TIME.format(new Date(timestamp));
+}
+
+/** «10.12. 21:40» in Riga: how a load is named where a short mention is enough. */
+export function formatRunShort(timestamp: number): string {
+  const parts = Object.fromEntries(RIGA_SHORT.formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
+  return `${parts.day}.${parts.month}. ${parts.hour}:${parts.minute}`;
 }
 
 export const INTERRUPTED_RUN_LABEL = "pārtraukta";

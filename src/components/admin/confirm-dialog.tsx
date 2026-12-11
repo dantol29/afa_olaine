@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 
 import { AdminDialog, PRIMARY_BUTTON, QUIET_BUTTON } from "@/components/admin/admin-dialog";
 import { NO_ANSWER_TEXT } from "@/components/admin/confirmed-action";
+import { Busy } from "@/components/admin/spinner";
 import { confirmFocus } from "@/lib/admin-dialog-focus";
 
 // "Are you sure?" in the admin's window: what changes, what the site shows, what cannot be undone; then the action's
@@ -100,7 +101,7 @@ export function ConfirmDialog({
               ref={confirmRef} type="button" onClick={confirm} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }}
               disabled={pending || confirmDisabled} data-autofocus={focus === "confirm" || undefined} className={danger ? DANGER_BUTTON : PRIMARY_BUTTON}
             >
-              {pending ? pendingLabel : confirmLabel}
+              {pending ? <Busy>{pendingLabel}</Busy> : confirmLabel}
             </button>
           </div>
         </>

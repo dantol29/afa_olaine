@@ -5,7 +5,7 @@ import { APPLY_EFFECTS } from "@/lib/admin-site-effects";
 import type { Option, ProposalCard } from "@/lib/admin-sync/cards";
 import type { AnswerDraft } from "@/lib/admin-sync/drafts";
 
-type Names = { opponents: Record<number, Option[]>; entries: Record<number, Option[]>; venues: Option[] };
+type Names = { opponents: Record<number, Option[]>; entries: Record<number, Option[]>; venues: Option[]; players?: Option[] };
 
 const nameOf = (lists: readonly Option[][], id: number) => lists.flat().find((option) => option.id === id)?.name ?? `№ ${id}`;
 
@@ -15,7 +15,9 @@ export function answerText(card: ProposalCard, draft: AnswerDraft | null, names:
   if (draft === null) return null;
   const candidate = (id: number) => (input.type === "person" ? input.candidates.find((person) => person.id === id)?.name : undefined) ?? `№ ${id}`;
   switch (draft.kind) {
-    case "player": return candidate(draft.playerId);
+    case "player":
+      return (input.type === "person" && input.candidates.some((person) => person.id === draft.playerId))
+        ? candidate(draft.playerId) : nameOf([names.players ?? []], draft.playerId);
     case "staff": return candidate(draft.staffId);
     case "newPlayer": return `jauns spēlētājs: ${draft.name} (${draft.birthdate || "bez datuma"})`;
     case "newStaff": return `jauns cilvēks: ${draft.name}`;

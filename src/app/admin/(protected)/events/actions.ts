@@ -10,11 +10,10 @@ import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
 import { deleteEvent as deleteEventRow, saveEvent } from "./event-writes";
 
-/** Runs after a committed write. Events show on the homepage block, /speles, /kalendars and their own page. */
+/** Runs after a committed write. Events show in /kalendars and on their own page. */
 function resetEventPages() {
   updateTag(PUBLIC_CONTENT_CACHE_TAG);
   for (const path of PAGES_AFTER_WRITE) revalidatePath(path);
-  revalidatePath("/speles");
   revalidatePath("/kalendars");
   revalidatePath("/notikumi/[slug]", "page");
   revalidatePath("/admin/events");

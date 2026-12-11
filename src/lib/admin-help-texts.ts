@@ -44,9 +44,7 @@ export const HELP_TEXTS = {
   "home.warnVenue":
     "Brīdina, ka vienā vietā laiks ir aizņemts divreiz.\n" +
     "\n" +
-    "Vēl nesāktas spēles un notikumi **vienā vietā**, kas pārklājas vai starp kuriem ir mazāk par 30 min; vismaz vienam jābūt spēlei. Atceltas un pārceltas spēles vietu neaizņem. Vietas ar līdzīgu nosaukumu ir **dažādas** vietas. Skatās visus čempionātus.",
-  "home.warnSport":
-    "Brīdina par iespējami kļūdainu piesaisti: aktuāla čempionāta pieteikumam atzīmēta cita sporta veida komanda (piem., futzāla U15 futbola čempionātā). Šīs komandas filtrā un kalendārā parādīsies arī šī pieteikuma spēles.",
+    "Vēl nesāktas spēles un notikumi **vienā vietā**, kas pārklājas vai starp kuriem ir mazāk par 30 min; vismaz vienam jābūt spēlei. **Viena čempionāta** spēlēm pārtraukums nav vajadzīgs — brīdina tikai par pārklāšanos. Atceltas un pārceltas spēles vietu neaizņem. Vietas ar līdzīgu nosaukumu ir **dažādas** vietas. Skatās visus čempionātus.",
   "player.withoutTeam":
     "Palīdz atrast mūsu spēlētājus, kas aizmirsti ārpus sastāviem.\n" +
     "\n" +
@@ -57,10 +55,63 @@ export const HELP_TEXTS = {
     "Vēl kādam spēlētājam ir tāds pats vārds (vārdu secība, lielie burti un garumzīmes neskaitās).\n" +
     "\n" +
     "Ja tas ir viens cilvēks — apvienojiet. Ja dažādi — piezīmē ierakstiet, kā viņus atšķirt. Kamēr vārdi vienādi, ielāde un imports pēc vārda vien neizvēlas, bet jautā.",
+  "home.warnTeamClash":
+    "Brīdina, ka mūsu komanda ierakstīta divās spēlēs vienā laikā.\n" +
+    "\n" +
+    "- **viens pieteikums** divās spēlēs, kas pārklājas;\n" +
+    "- vai **dažādu čempionātu** pieteikumi ar kopīgu komandu (piemēram, U17 līga un kauss).\n" +
+    "\n" +
+    "Divi dažādi pieteikumi **vienā čempionātā** drīkst spēlēt vienlaikus — par tiem nebrīdina. Atceltas un pārceltas spēles neskaitās. Spēles vienā vietā rāda blokā «Vietu pārklāšanās». Saglabāt netraucē.",
+  "home.warnStale":
+    "Automātiskai ielādei atzīmēts avots **48 stundas** nav nolasīts pilnībā (vai vēl nekad). Tā var būt kļūda avotā, mainīta lapas adrese vai neieslēgts grafiks.\n" +
+    "\n" +
+    "Atveriet pieteikuma avotus, apskatiet pēdējās ielādes kļūdu un nospiediet «Pārbaudīt tagad». Avotus «tikai ar roku» un jaunākus par 48 stundām nerāda.",
+  "home.warnStandings":
+    "Sākumlapā jābūt galvenā čempionāta tabulai, bet to nevar parādīt: LFF lapu neizdevās nolasīt vai tajā nav mūsu komandas. Apmeklētāji redz sākumlapu **bez tabulas**.\n" +
+    "\n" +
+    "«Testēt tabulu» parāda, kas tieši nolasīts. Šis brīdinājums izvēlnes skaitlī pie «Sākums» neietilpst.",
+  "home.tooOld":
+    "Pašreizējās sezonas sastāvā ir spēlētājs, kurš ir par vecu komandas vecumam. Vecumu ņem no komandas nosaukuma sākuma («U12», «WU12», «U15 A»), gadu — no sezonas nosaukuma: U12 sezonā 2026 — 2014. gadā dzimušie un jaunāki. Izņēmums — **U17**: tajā atļauts vēl viens gads (sezonā 2027 — no 2009. gada).\n" +
+    "\n" +
+    "Jaunākus par komandas vecumu nerāda: viņi drīkst spēlēt vecākā komandā. Tas ir tikai ieteikums, saglabāt tas netraucē.",
+  "home.unlinkedTeam":
+    "Aktuāla čempionāta pieteikuma sastāvā ir spēlētāji no komandas, kas nav atzīmēta pieteikuma komandās: šīs spēles nav tās filtrā un kalendārā. Atzīmējiet komandu pieteikuma cilnē **Pamati**.\n" +
+    "\n" +
+    "Pamatkomandas pieteikumus nerāda: jaunieši tajos spēlē kā viesi. Tas ir tikai ieteikums.",
+  "home.noLogo":
+    "Pretinieki, ar kuriem spēlēsim tuvākajās **30 dienās** un kuriem nav logo: spēles kartītē mājaslapā būs tikai aplis ar burtiem. Katru pretinieku rāda vienreiz, ar viņa pirmo spēli. Ja spēle ir no ielādes, saite uz tās lapu avotā atveras jaunā cilnē: tur redzami komandu logo.",
   "home.draftSeason":
     "Atgādina, ka jaunā sezona sagatavota, bet nav ieslēgta: sastāvi jau aizpildīti, mājaslapa vēl rāda veco. Pārslēdziet vednī «Jauna sezona» → «Padarīt par pašreizējo».",
   "home.finishedChampionship":
     "Atgādina, ka čempionāts varbūt jau beidzies: tas atzīmēts kā aktuāls, bet spēļu priekšā vairs nav (atceltās neskaitās, pārceltās skaitās kā vēl priekšā). Tādā gadījumā čempionāta kartītē noņemiet «Aktuāls».",
+  "teams.search":
+    "Atlasa sarakstā redzamās komandas pēc nosaukuma, sporta veida vai dzimuma. Neaktīvās meklē tikai tad, kad tās parādītas ar «Rādīt visus».",
+  "opponents.search":
+    "Atlasa pretiniekus **atvērtajā sporta veida cilnē** pēc nosaukuma un visiem nosaukuma variantiem — tā var atrast arī pēc tā, kā raksta LFF.",
+  "championships.search":
+    "Atlasa čempionātus pēc nosaukuma, sezonas, sporta veida vai pieteikuma nosaukuma.",
+  "games.search":
+    "Atlasa **sarakstā redzamās** spēles pēc pusēm, čempionāta, vietas vai datuma (DD.MM.GGGG). Sarakstu nosaka filtri augstāk un tajā ir ne vairāk par 300 spēlēm; vecākas vispirms atrodiet ar filtriem.",
+  "source.testTable":
+    "Nolasa **saglabāto** tabulas adresi un parāda, kas tajā atrasts un kura rinda ir mūsu — tāpat, kā to dara sākumlapa. Neko nemaina un nesaglabā.\n" +
+    "\n" +
+    "Sākumlapā rāda tikai viena pieteikuma tabulu: galvenā čempionāta, kur spēlē pamatkomanda.",
+  "game.copy":
+    "Pārvērš šo formu par **jaunu spēli**: paliek čempionāts, puses, datums, laiks, vieta, kārta, formāts un piezīme. Rezultāts, pēcspēles sitieni, skatītāji, faktiskās beigas un stāvoklis sākas no nulles; protokols, sastāvi un avoti netiek kopēti. Oriģināls nemainās.",
+  "game.newOpponent":
+    "Izveido pretinieku šī čempionāta sporta veidā, neizejot no spēles formas, un uzreiz izvēlas to šajā pusē. Pretinieks saglabājas **uzreiz**, arī ja spēli nesaglabāsiet.\n" +
+    "\n" +
+    "Ja šāds nosaukums (vai tā variants) jau ir, jaunu neveido — piedāvā izvēlēties esošo.",
+  "game.preview":
+    "Spēles kartīte, kādu to rādīs mājaslapa, no tā, kas pašlaik ierakstīts formā. Nesaglabātais mājaslapā vēl nav redzams.",
+  "game.weekSchedule":
+    "Kluba spēles un notikumi pa nedēļām, lai redzētu, kas jau aizņemts. Izvēloties datumu formā, kalendārs pāriet uz to un rāda šo spēli ar **raustītu apmali** — tā vēl nav saglabāta.\n" +
+    "\n" +
+    "Atceltās spēles kalendārā nav. Sarkana zīme — pārklāšanās vienā vietā.",
+  "game.swapSides":
+    "Ja saimnieki un viesi ierakstīti otrādi: apmaina puses, rezultātu, pēcspēles sitienus un visu protokola rindu puses vienā reizē. Tiesneši paliek.\n" +
+    "\n" +
+    "Spēlei no avota šīs izmaiņas skaitās labotas ar roku: ielāde tās pati neatgriezīs.",
   "games.filterTeam":
     "Atlasa vienas kluba komandas spēles: tās, kurās vismaz viena puse ir pieteikums ar šo komandu. Ja pieteikumam komanda nav atzīmēta, filtrs spēli neatradīs.",
   "games.showAll":
@@ -83,7 +134,7 @@ export const HELP_TEXTS = {
     "- Spēli ar **numuru avotā** (LFF) ielāde vairs neveidos; atgriezt var: Ielāde → Ieteikumi → «Dzēstās spēles».\n" +
     "- Spēli, ko avots rāda **bez numura**, nākamā ielāde **izveidos atkal**.",
   "game.warnings":
-    "Šīs spēles pārbaudes: vārti protokolā nesakrīt ar rezultātu, notikuma spēlētājs nav sastāvā, puse nesakrīt, vieta tajā laikā aizņemta. Tie ir atgādinājumi pārbaudīt datus; saglabāt tie netraucē.",
+    "Šīs spēles pārbaudes: vārti protokolā nesakrīt ar rezultātu, notikuma spēlētājs nav sastāvā, puse nesakrīt, vieta tajā laikā aizņemta, komandai tajā pašā laikā ir cita spēle. Tie ir atgādinājumi pārbaudīt datus; saglabāt tie netraucē.",
   "game.championship":
     "Turnīrs, kurā spēle notiek. Tas nosaka, kurus pieteikumus un pretiniekus var izvēlēties.\n" +
     "\n" +
@@ -114,7 +165,7 @@ export const HELP_TEXTS = {
     "\n" +
     "Līdz sākumam ielāde vietu maina pati; pēc jūsu labojuma tikai iesaka.",
   "game.venueLoad":
-    "Visas šīs vietas spēles un notikumi tajā dienā, lai redzētu, vai laiks brīvs. Sarkans — pārklājas vai starpa mazāka par 30 min. Atceltas un pārceltas spēles neskaitās.\n" +
+    "Visas šīs vietas spēles un notikumi tajā dienā, lai redzētu, vai laiks brīvs. Sarkans — pārklājas vai starpa mazāka par 30 min (viena čempionāta spēlēm — tikai pārklājas). Atceltas un pārceltas spēles neskaitās.\n" +
     "\n" +
     "Ja laiks aizņemts, saglabāšana apstājas, un logā var izvēlēties **«Saglabāt tik un tā»**.",
   "game.endTime":
@@ -192,11 +243,12 @@ export const HELP_TEXTS = {
     "- **Protokols** — saite uz protokolu avota lapā;\n" +
     "- **Pēdējoreiz redzēta** — kad ielāde spēli pēdējo reizi redzēja avotā.",
   "championships.table":
-    "Visi turnīri pa sporta veidiem un sezonām.\n" +
+    "Visi turnīri pa sporta veidiem un sezonām, zem katra — mūsu pieteikumi. Iepriekšējās sezonas ir sakļautas.\n" +
     "\n" +
-    "- **Aktuāls**, **Draudzības** — atzīmes čempionāta kartītē. Pelēks nosaukums — nav aktuāls.\n" +
-    "- **Secība** — lauks «Secība (galvenais čempionāts sākumlapā)».\n" +
-    "- **Pieteikumi** — cik mūsu pieteikumu čempionātā; spēles piesaista pieteikumam.\n" +
+    "- Pie čempionāta: **aktuāls**, **draudzības**, **secība** (galvenais čempionāts sākumlapā). Pelēks nosaukums — nav aktuāls.\n" +
+    "- Pieteikuma rindā katra vērtība atver savu cilni: komandas, spēlētāji, avots, spēles.\n" +
+    "- **Avots**: «automātiski» — ielāde lasa pati; «ar roku» — tikai pēc pogas; «izslēgts» — neraksta.\n" +
+    "- Dzeltens — trūkst: nav komandas, pieteikumā neviena spēlētāja vai nav avota.\n" +
     "\n" +
     "Zīme **«Pašreizējā sezona»** nosaka, kuras sezonas komandu sastāvus rāda mājaslapā (izvēlas sadaļā Sezonas). Čempionātiem tā neko nemaina.",
   "championship.season":
@@ -256,7 +308,7 @@ export const HELP_TEXTS = {
     "- spēle ir komandas **.ics kalendārā**;\n" +
     "- ja atzīmēta **pamatkomanda**, tās tuvākā spēle sākumlapā ir pirmā, un tikai šāds pieteikums dod sākumlapas tabulu.\n" +
     "\n" +
-    "**Divas komandas** — spēle ir abu filtros. **Neviena** — spēles redzamas tikai kopējā sarakstā. **Cita sporta veida komanda** — saglabāt var, bet Sākumā būs brīdinājums.\n" +
+    "**Divas komandas** — spēle ir abu filtros. **Neviena** — spēles redzamas tikai kopējā sarakstā. **Cita sporta veida komanda** (piem., futbola U15 futzāla čempionātā) — saglabāt var; pie izvēles par to atgādina.\n" +
     "\n" +
     "Komandu lapās spēles nerāda; ielādei šī izvēle nav svarīga.",
   "entry.aliases":
@@ -394,7 +446,12 @@ export const HELP_TEXTS = {
     "- **Foto šajā komandā** — lapā «Komanda» un sākumlapā; ja tā nav, rāda galveno foto. Akadēmijā un Futzālā spēlētāju foto sarakstā nav.\n" +
     "- **Aizgājis** — spēlētājs pazūd no komandas lapas (pašreizējā sezonā) un komandas meklēšanā; profils un vēsture paliek. Kļūdaini pievienotu rindu labāk dzēsiet.",
   "teamRoster.move":
-    "Pārceļ spēlētājus uz citu tā paša sporta veida komandu šajā sezonā. Šeit rindas kļūst «aizgājis», jaunajā komandā rinda sākas **bez numura, pozīcijas un foto**, līdz tos aizpilda.",
+    "Atzīmējiet spēlētājus tabulā un izvēlieties:\n" +
+    "\n" +
+    "- **Pārcelt** — uz citu tā paša sporta veida komandu šajā sezonā; šeit rindas kļūst «aizgājis»;\n" +
+    "- **Pievienot** — spēlētāji paliek arī šeit. Var pievienot arī cita sporta veida komandai (piemēram, futzālam) — tā sporta veida **pašreizējā** sezonā.\n" +
+    "\n" +
+    "Jaunā rinda sākas **bez numura, pozīcijas un foto**, līdz tos aizpilda.",
   "teamRoster.copy":
     "Pievieno citas komandas spēlētājus bez numura, pozīcijas un foto. Avota komanda nemainās: spēlētājs mājaslapā būs **abās** komandās. Savas komandas sastāvu nākamajai sezonai pārnes vednis «Jauna sezona».",
   "teamRoster.import":
@@ -513,9 +570,21 @@ export const HELP_TEXTS = {
   "wizard.targets":
     "Izvēlaties, kurā komandā katrs spēlētājs spēlēs jaunajā sezonā.\n" +
     "\n" +
-    "Ņem **aktīvo** komandu sastāvus bez «aizgājis». «tā pati komanda» pārnes numuru, pozīciju un foto; cita komanda — tukša rinda; «nekur» — nepārnes. Bijušo vai slēpto pārnest var, bet mājaslapa viņu nerādīs. Līdz 5. solim mājaslapā nekas nemainās.",
+    "Ņem **aktīvo** komandu sastāvus bez «aizgājis». «tā pati komanda» pārnes numuru, pozīciju un foto; cita komanda — tukša rinda; «nekur» — nepārnes. Bijušo vai slēpto pārnest var, bet mājaslapa viņu nerādīs. Pie vārda ir dzimšanas gads; **«par vecu»** — izvēlētajā komandā (piem., U15) šajā sezonā spēlētājs būtu par vecu. Tas ir tikai brīdinājums. Līdz 5. solim mājaslapā nekas nemainās.",
   "wizard.makeCurrent":
     "Pēdējais solis: mājaslapa sāk rādīt šīs sezonas sastāvus visām sporta veida komandām. Komandām ar tukšu sastāvu spēlētāju nebūs; ja futbola pamatkomandas sastāvs tukšs, sākumlapas bloks pazūd. Vecās rindas paliek vēsturē.",
+  "connect.steps":
+    "Jauna avota pieslēgšana pa soļiem:\n" +
+    "- **Saite** — pārbaude un «Saglabāt»;\n" +
+    "- **Pretinieki** un **Vietas** — nepazīstamie nosaukumi, bez kuriem spēles neizveidojas;\n" +
+    "- **Spēles** — ielāde, kas izveido gaidošās spēles;\n" +
+    "- **Cilvēki** — jautājumi, kas spēles neaiztur.\n" +
+    "\n" +
+    "Josla rāda pašreizējo soli un piecus punktus: zaļš — gatavs, dzeltens — tagad, tukšs — vēl slēgts. Pārējo soļu nosaukumus rāda, uzvedot peli uz punkta.\n" +
+    "\n" +
+    "Solis, kurā jautājumu nav, ir uzreiz gatavs. Tālākie ir slēgti, kamēr nav pabeigts iepriekšējais. Lapu var aizvērt un atvērt vēlāk.",
+  "connect.createGames":
+    "Nolasa tikai šo avotu un izveido spēles, kas gaidīja jūsu atbildes. Ielāde ieraksta datubāzē; ja kas neizdodas, to var palaist vēlreiz.",
   "check.save":
     "Ieraksta to, ko pārbaude parādīja; logā redzams, cik.\n" +
     "\n" +
@@ -524,7 +593,8 @@ export const HELP_TEXTS = {
     "Kas notiks ar katru spēli, ja nospiedīsiet «Saglabāt».\n" +
     "\n" +
     "- **Jauna** — tiks izveidota;\n" +
-    "- **Atšķiras** — esošā tiks mainīta vai piesaistīta avotam;\n" +
+    "- **Atšķiras** — esošā tiks mainīta;\n" +
+    "- **Jau ir** — tā ir datubāzē; to tikai piesaistīs šim avotam;\n" +
     "- **Gaida atbildi** — vispirms jautājums;\n" +
     "- **Varbūt dublikāts** — jautās «Tā ir šī spēle?»;\n" +
     "- **Tikai ieteikums** — pati nemainīsies;\n" +
@@ -556,21 +626,35 @@ export const HELP_TEXTS = {
   "run.progress":
     "Ielādes gaita: vispirms nolasa visus avotus, tad raksta.\n" +
     "\n" +
-    "**gaida**, **lasa**, **nolasīts, gaida ierakstīšanu**, **gatavs / gatavs daļēji / kļūda** — iznākums, **netika lasīts** — bija paredzēts, bet netika sākts. «Ielāde pārtraukta» — tā vairs neko neieraksta.",
+    "Trīs soļi: **saraksti** (spēļu saraksts katram avotam), **protokoli** (pa vienai lapai spēlei; tikai šajā solī rāda procentus, jo tikai tad zināms, cik lapu būs) un **ierakstīšana**. «Atlicis vismaz» — lapa, kas neatbild, aizņem ilgāk.\n" +
+    "\n" +
+    "Pie avota: **gaida**, **lasa sarakstu**, **lasa protokolus**, **nolasīts, gaida ierakstīšanu**, **gatavs / gatavs daļēji / kļūda** — iznākums, **netika lasīts** — bija paredzēts, bet netika sākts. «Gaita nav zināma» — serveris, iespējams, pārstartēts. «Ielāde pārtraukta» — tā vairs neko neieraksta.",
   "proposals.saveAnswers":
-    "Atbild uz vairākiem jautājumiem uzreiz: saglabā visas kartītes, kurās izvēle pabeigta; logā redzams to saraksts. **Viss vai nekas**: ja kaut viena nav derīga vai dati mainījušies, nesaglabā nevienu.",
+    "Atbild uz vairākiem jautājumiem uzreiz: saglabā visus, kuros izvēle pabeigta, **arī citās cilnēs**; logā redzams, kas tiks izveidots un kādas ir pārējās atbildes. **Viss vai nekas**: ja kaut viena nav derīga vai dati mainījušies, nesaglabā nevienu.",
   "proposals.createAll":
     "Ātra atbilde uz daudziem jautājumiem par nezināmiem pretiniekiem un vietām.\n" +
     "\n" +
-    "Visiem neatbildētajiem «Nezināms pretinieks» un «Nezināma vieta» izveido jaunu pretinieku vai vietu ar nosaukumu **tieši kā avotā**. Logā redzams saraksts.\n" +
+    "Visiem neatbildētajiem **atvērtās cilnes** «Nezināms pretinieks» vai «Nezināma vieta» izveido jaunu pretinieku vai vietu ar nosaukumu **tieši kā avotā**. Logā redzams saraksts.\n" +
     "\n" +
     "**Pārskatiet to:** ja kāds no tiem jau ir datubāzē ar citu rakstību, radīsies dublikāts, un mājaslapā būs divi. Cilvēkus šādi neveido. Spēles izveido nākamā ielāde.",
-  "proposals.answering":
-    "Kā atbildēt uz kartīti. Abas pogas vispirms parāda logu.\n" +
+  "proposals.markAllNew":
+    "Atzīmē «jauns» visiem cilvēkiem, **kuriem datubāzē nav līdzīga ieraksta**. Nekas vēl netiek saglabāts: noņemiet atzīmi izņēmumiem un spiediet «Saglabāt atbildes».\n" +
     "\n" +
-    "- **Piemērot** — izpilda izvēlēto atbildi un aizver kartīti. Jūsu lēmumi (jauns cilvēks, atcelšana, ierakstīts laiks vai vieta) skaitās jūsu labojums; avota dati — ielādes darbs.\n" +
+    "Neatzīmē:\n" +
+    "\n" +
+    "- cilvēkus ar līdzīgiem ierakstiem — izvēlieties paši;\n" +
+    "- cilvēkus, kuru vārds no mūsu spēlētāja atšķiras tikai ar vienu burtu — rinda parāda, ar ko salīdzināt;\n" +
+    "- spēlētājus bez dzimšanas datuma avotā;\n" +
+    "- otru rindu ar to pašu vārdu, lai cilvēks netiktu izveidots divreiz.\n" +
+    "\n" +
+    "«Vadībā jau ir» ir tikai ziņa: treneris var būt arī spēlētāju sarakstā.",
+  "proposals.answering":
+    "Kā atbildēt. «Piemērot» un «Noraidīt» vispirms parāda logu.\n" +
+    "\n" +
+    "- **Piemērot** — izpilda izvēlēto atbildi un jautājumu aizver. Jūsu lēmumi (jauns cilvēks, atcelšana, ierakstīts laiks vai vieta) skaitās jūsu labojums; avota dati — ielādes darbs.\n" +
     "- **Noraidīt** — aizver, **neko nemainot**; to pašu ar tādu pašu saturu vairs nejautās. Ja uz atbildi gaida jaunas spēles, **tās netiks izveidotas**; logā tās ir nosauktas. Atvērt no jauna var Ieteikumi → «Slēgtie».\n" +
-    "- **novecojis** — kamēr skatījāties, kartīte mainījās; nekas nav saglabāts, atbildiet vēlreiz.",
+    "- **novecojis** — kamēr skatījāties, jautājums mainījās; nekas nav saglabāts, atbildiet vēlreiz.\n" +
+    "- **arī N spēlēs** — viens cilvēks, par kuru jautāts vairākās vietās: atbilde vai noraidījums attiecas **uz visām**, jaunu ierakstu izveido **vienu reizi**.",
   "question.person":
     "Avotā ir vārds, ko nevar droši sasaistīt ar cilvēku.\n" +
     "\n" +
@@ -650,7 +734,7 @@ export const HELP_TEXTS = {
     "Kad notikums notiek.\n" +
     "\n" +
     "- Vairāku dienu notikumam sākuma laiks ir pirmajā dienā, beigu laiks — pēdējā; kalendārā tas redzams **katru** dienu.\n" +
-    "- Pēc beigu laika notikums ir aizvadīts: pazūd no sākumlapas bloka un pāriet uz pagājušajiem lapā Spēles.",
+    "- Pēc beigu laika notikums ir aizvadīts: paliek lapā Kalendārs. Sākumlapā un lapā Spēles notikumus nerāda.",
   "event.venue":
     "Kur notiek; rāda kartītē, notikuma lapā un .ics. Cits vietas nosaukuma variants piesaista **to pašu vietu**, un mājaslapā rāda tās galveno nosaukumu. Nezināms nosaukums saglabājot izveido **jaunu vietu**.",
   "event.teams":

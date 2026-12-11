@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { loadHtml, trailingIdFromPath } from "@/lib/sync/parsers/html";
 import { readLffPageCid } from "@/lib/sync/parsers/lff/team-page";
+import { POLITE_DELAY_SECONDS } from "@/lib/sync/run/limits";
 import type { Fetcher, FetchRequest, FetchResult, RequestErrorCode, RequestMeasure } from "@/lib/sync/run/deps";
 
 export type { Fetcher, FetchRequest, FetchResult };
@@ -13,7 +14,7 @@ export type { Fetcher, FetchRequest, FetchResult };
 /** A source page that does not answer in this time counts as not read. */
 export const FETCH_TIMEOUT_MS = 12_000;
 /** Pause between two requests of one run, so the source is not loaded by the sync. */
-export const POLITE_DELAY_MS = 1_000;
+export const POLITE_DELAY_MS = POLITE_DELAY_SECONDS * 1_000;
 /** A page larger than this is not a games list or a protocol: it is not read (and not kept in memory). */
 export const MAX_PAGE_BYTES = 5 * 1024 * 1024;
 export const TOO_LARGE_TEXT = "lapa par lielu";

@@ -22,7 +22,7 @@ const lookups: CardLookups = {
 
 let nextId = 1;
 const view = (kind: ProposalKind, patch: Partial<ProposalView> = {}): ProposalView => ({
-  id: nextId++, sourceId: 1, gameId: null, kind, subjectKey: `${kind}-key`, message: "teksts", status: "open", before: null, after: null, version: `v${nextId}`, ...patch,
+  id: nextId++, sourceId: 1, gameId: null, kind, subjectKey: `${kind}-key`, message: "teksts", status: "open", before: null, after: null, version: `v${nextId}`, entryId: 1, ...patch,
 });
 const only = (proposal: ProposalView, kinds: readonly ProposalKind[] = PROPOSAL_KINDS) => buildCards([proposal], kinds, lookups)[0];
 

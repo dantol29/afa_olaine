@@ -7,6 +7,7 @@ import { NO_ANSWER_TEXT, useConfirmStep } from "@/components/admin/confirmed-act
 import { DisabledReason } from "@/components/admin/disabled-reason";
 import { PersonQuestion, RowStatusBadge } from "@/components/admin/preview/person-question";
 import { HelpTip } from "@/components/admin/help-tip";
+import { Busy } from "@/components/admin/spinner";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import {
   type Answers, changeFor, confirmSuggested, effectiveAnswer, initialAnswers, type PlanRow, type PreviewSaveCounts,
@@ -152,7 +153,7 @@ export function RosterPreview({
 
       {preview && (
         <div className="mt-5 flex flex-col gap-3">
-          <h3 className="text-sm font-bold text-club-navy">Pārbaude <HelpTip topic="preview.roster" label="Pārbaude" /></h3>
+          <h3 className="text-sm font-bold text-club-navy"><span className="whitespace-nowrap">Pārbaude <HelpTip topic="preview.roster" label="Pārbaude" /></span></h3>
           {preview.plan.rows.map((row) => {
             // An outdated row shows only an explicit answer: its fresh automatic pick stays unchecked (marked), so
             // one click confirms it.
@@ -181,7 +182,7 @@ export function RosterPreview({
               </button>
             )}
             <button type="button" onClick={askSave} disabled={pending || blocker !== null} className={PREVIEW_BUTTON_CLASS}>
-              {pending ? "Saglabā..." : "Saglabāt"}
+              {pending ? <Busy>Saglabā...</Busy> : "Saglabāt"}
             </button>
             {blocker && <span className="whitespace-pre-line text-xs text-slate-500">{blocker}</span>}
           </div>

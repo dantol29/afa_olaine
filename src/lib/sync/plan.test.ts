@@ -189,6 +189,22 @@ describe("planRun: names it does not know", () => {
 });
 
 describe("planRun: opponent logos on their own", () => {
+  test("a Viola logo fills an empty one or renews its own, and never takes the place of another site's", () => {
+    const viola = { ...connection({ sourceId: 201, entryId: BLACK.entryId }), type: "viola" as const, links: { tournament: "https://turnirs.example/kalendars/?season=9" } };
+    const logo = "https://turnirs.example/img/new.jpg";
+    const reads = [readOk(201, [observed({ sourceId: 201, sourceType: "viola", away: side(OPPONENT.name, OPPONENT.clubId, logo) })])];
+    const logosFor = (stored: { logoUrl: string; logoPhotoId: number } | null) => {
+      const data = snapshot({ connections: [viola] });
+      if (stored) data.opponents[0] = { ...data.opponents[0], ...stored };
+      return planRun(reads, data, IN_WINDOW).logos.map((write) => write.url);
+    };
+    assert.deepEqual(logosFor(null), [logo]);
+    assert.deepEqual(logosFor({ logoUrl: "https://turnirs.example/img/old.jpg", logoPhotoId: 5 }), [logo]);
+    assert.deepEqual(logosFor({ logoUrl: "https://lff.lv/files/logo.png", logoPhotoId: 5 }), []);
+    assert.deepEqual(logosFor({ logoUrl: "/uploads/own.png", logoPhotoId: 5 }), []);
+  });
+
+
   test("a logo is written even when no game of the run has writes", () => {
     const logo = "https://lff.lv/files/logo-2001.png";
     // A manual game of that date and sides: the run only asks «is it this game?» and writes nothing about games.

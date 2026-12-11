@@ -30,11 +30,20 @@ export type VenueBooking = {
   /** The day it ends, when that is not `date`. */
   endDate?: string;
   endTime: string;
+  /** A game's championship; absent or null for an event or when unknown. */
+  championshipId?: number | null;
 };
+
+/** The free time two bookings need between them. Games of one championship need none: their organiser lays them out,
+ *  and a futsal gathering or a children's festival plays one game straight after another. */
+export function gameGap(first: { championshipId?: number | null }, second: { championshipId?: number | null }): number {
+  return first.championshipId != null && first.championshipId === second.championshipId ? 0 : GAME_BUFFER_MINUTES;
+}
 
 /** What is being planned, from a form or a list row. Without a venue record it clashes with nothing. */
 export type PlannedBooking = Pick<VenueBooking, "kind" | "location" | "date" | "startTime" | "endDate" | "endTime"> & {
   venueId?: number | null;
+  championshipId?: number | null;
 };
 
 export type VenueClash = { booking: VenueBooking; level: ClashLevel };
@@ -58,7 +67,7 @@ export function clashLevel(first: PlannedBooking, second: PlannedBooking): Clash
   const b = span(second);
   if (!a || !b) return null;
   const hasGame = first.kind === "game" || second.kind === "game";
-  const gap = hasGame ? GAME_BUFFER_MINUTES : 0;
+  const gap = hasGame ? gameGap(first, second) : 0;
   if (!(a.start < b.end + gap && b.start < a.end + gap)) return null;
   return hasGame ? "red" : "orange";
 }

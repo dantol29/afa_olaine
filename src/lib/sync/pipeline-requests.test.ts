@@ -155,4 +155,15 @@ describe("the request log of a run", () => {
     await assert.rejects(log.prune(), RunExpiredError);
     assert.deepEqual((await requestRows()).map((row) => row.path), ["/old/"], "no new row, the old one not deleted");
   });
+
+  test("a request of the check keeps its own time when the save writes it later", async () => {
+    const run = await startRun(world.harness.deps);
+    assert.ok("runId" in run);
+    const log = createRequestLog(world.harness.deps, run);
+    log.observerFor(world.sync.sources.black)({
+      url: BLACK_TEAM_URL, purpose: "list", outcome: "ok", httpStatus: 200, durationMs: 5, responseBytes: 10, errorCode: null, startedAt: START - 90_000,
+    });
+    await log.flush();
+    assert.deepEqual((await requestRows()).map((row) => row.startedAt), [START - 90_000]);
+  });
 });

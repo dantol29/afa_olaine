@@ -1,0 +1,133 @@
+"use client";
+
+import { Fragment, useState } from "react";
+
+import { HelpTip } from "@/components/admin/help-tip";
+import { KIND_HELP } from "@/components/admin/sync/kind-help";
+import { isRowInput, NewPersonFields, ProposalInput, RowInput } from "@/components/admin/sync/proposal-inputs";
+import { TextLink } from "@/components/admin/text-link";
+import type { AnswerOptions } from "@/lib/admin-sync-data";
+import { canApply, cardReady, draftReady, type ProposalCard } from "@/lib/admin-sync/cards";
+import type { AnswerDraft } from "@/lib/admin-sync/drafts";
+import { alsoText, newPersonDraft, rowName } from "@/lib/admin-sync/questions";
+import { STATUS_LABELS } from "@/lib/club-labels";
+import type { ProposalKind } from "@/lib/sync/types";
+
+// One question of «Pārbaude» as one row: whom or what it is about with the key facts, the answer and the buttons (two
+// lines on a phone). Questions that need more room, and the fields of a new person, open under the row.
+
+const APPLY_CLASS = "rounded-lg bg-club-red px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
+const REJECT_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-club-navy disabled:opacity-50";
+
+/** The usual kind of each tab: its rows do not repeat the title. */
+const PLAIN_KINDS: ReadonlySet<ProposalKind> = new Set(["unknown_opponent", "unknown_venue", "unknown_person"]);
+
+/** Facts of the source that only say something is missing: in a row they cost a line and do not help to answer. */
+const EMPTY_FACTS: ReadonlySet<string> = new Set(["pozīcijas avotā nav", "dzimšanas datuma protokolā nav"]);
+
+/** "date time" of a game's text "date time, home – away". */
+const whenOf = (game: string) => game.split(",")[0];
+
+/** What helps to answer, in one line: what the source says of a person, or the games that wait for a name. */
+function factsOf(card: ProposalCard): string[] {
+  const facts = [...(card.origin ? [card.origin] : []), ...(card.subject?.facts ?? []).filter((fact) => !EMPTY_FACTS.has(fact))];
+  const games = isRowInput(card.input.type) ? card.notCreated?.games : undefined;
+  // The day and time only: the row's name already says who waits.
+  if (games?.length) facts.push(games.length === 1 ? `gaida spēle ${whenOf(games[0])}` : `gaida spēles (${games.length}), pirmā ${whenOf(games[0])}`);
+  return facts;
+}
+
+export function QuestionRow({ card, showConnection, options, draft, note, stale, pending, message, onChange, onApply, onReject }: {
+  card: ProposalCard;
+  /** The questions come from more than one connection, so a row says which it is from. */
+  showConnection: boolean;
+  options: AnswerOptions;
+  draft: AnswerDraft | null;
+  /** Why the row was left out of a bulk tick, or what its tick would do twice. */
+  note: string | undefined;
+  stale: boolean;
+  pending: boolean;
+  /** The server's refusal of this question. */
+  message: string | undefined;
+  onChange: (draft: AnswerDraft | null) => void;
+  onApply: () => void;
+  onReject: () => void;
+}) {
+  const newPerson = draft?.kind === "newPlayer" || draft?.kind === "newStaff" ? draft : null;
+  // Unfinished fields open by themselves and then stay as the admin left them, so typing does not close them.
+  const [open, setOpen] = useState<boolean | null>(() => (newPerson && !draftReady(newPerson) ? true : null));
+  if (newPerson && open === null && !draftReady(newPerson)) setOpen(true);
+  if (!newPerson && open !== null) setOpen(null);
+  const fieldsOpen = newPerson !== null && open === true;
+
+  // What would be created is repeated under the row only when it is no longer what the source says.
+  const edited = newPerson !== null && card.input.type === "person" && JSON.stringify(newPerson) !== JSON.stringify(newPersonDraft(card.input));
+  const name = rowName(card);
+  const label = `${card.title} № ${card.proposalId}`;
+  const ready = cardReady(card, draft, null);
+  const ownRoom = !isRowInput(card.input.type) && card.input.type !== "rejectOnly";
+
+  return (
+    <li aria-label={label} className="px-3 py-2.5 sm:px-4">
+      <div className="flex flex-col gap-2 md:grid md:grid-cols-[minmax(0,1fr)_16rem_auto] md:items-center md:gap-4">
+        <div className="min-w-0">
+          <p className="break-words text-sm font-bold text-club-navy">
+            {name}
+            {card.samePerson && <span className="ml-2 text-xs font-semibold text-slate-500">{alsoText(card.samePerson)}</span>}
+            {!PLAIN_KINDS.has(card.kind) && name !== card.title && <span className="ml-2 font-normal text-slate-500">{card.title}</span>}
+            {!PLAIN_KINDS.has(card.kind) && <> <HelpTip topic={KIND_HELP[card.kind]} label={card.title} /></>}
+            {stale && <span className="ml-2 rounded-full bg-club-red px-2 py-0.5 text-xs font-semibold text-white">novecojis</span>}
+          </p>
+          <p className="line-clamp-2 break-words text-xs text-slate-500 md:line-clamp-none">
+            {factsOf(card).map((fact) => <Fragment key={fact}>{fact} · </Fragment>)}
+            {card.gameId !== null && (
+              <>
+                <TextLink href={`/admin/speles/${card.gameId}`} title={card.gameLabel ?? undefined} className="font-semibold text-club-red">
+                  {/* A person's row names the game briefly; a question about the game itself says it all. */}
+                  {card.gameLabel === null ? `Spēle ${card.gameId}` : card.input.type === "person" ? `spēle ${whenOf(card.gameLabel)}` : card.gameLabel}
+                </TextLink>{" · "}
+              </>
+            )}
+            <span className="text-slate-400">{showConnection && `${card.connections.join(", ")} · `}№ {card.proposalId}</span>
+          </p>
+          {card.message && <p className="text-xs text-slate-500">{card.message}</p>}
+          {card.inStaff?.map((line) => <p key={line} className="text-xs font-semibold text-club-navy">{line}</p>)}
+          {card.duplicates.length > 0 && <p className="text-xs text-slate-400">Šis jautājums ir arī citiem pieslēgumiem: atbilde vai noraidījums attiecas uz visiem.</p>}
+          {note && <p className="text-xs text-slate-500">{note}</p>}
+        </div>
+        <div className="flex items-center gap-2 md:contents">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {isRowInput(card.input.type) && <RowInput card={card} options={options} draft={draft} onChange={onChange} label={name} />}
+            {newPerson && (
+              <button type="button" aria-expanded={fieldsOpen} aria-label={`Labot: ${label}`} onClick={() => setOpen(!fieldsOpen)} className="shrink-0 text-xs font-semibold text-club-red underline">
+                {fieldsOpen ? "Aizvērt" : "Labot"}
+              </button>
+            )}
+            {card.input.type === "rejectOnly" && <span className="text-xs text-slate-400">Šo var tikai noraidīt: nekas netiek mainīts.</span>}
+          </div>
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            {canApply(card) && (
+              <button type="button" aria-label={`Piemērot: ${label}`} title={ready ? undefined : "Vispirms izvēlieties atbildi"} disabled={pending || !ready} onClick={onApply} className={APPLY_CLASS}>
+                Piemērot
+              </button>
+            )}
+            <button type="button" aria-label={`Noraidīt: ${label}`} disabled={pending} onClick={onReject} className={REJECT_CLASS}>Noraidīt</button>
+          </div>
+        </div>
+      </div>
+      {edited && !fieldsOpen && (
+        <p className="mt-1 text-xs text-slate-500">
+          Izveidos: {newPerson.name}{newPerson.kind === "newPlayer" && `, dz. ${newPerson.birthdate}`}, {STATUS_LABELS[newPerson.status]}
+        </p>
+      )}
+      {fieldsOpen && <div className="mt-2"><NewPersonFields draft={newPerson} onChange={onChange} /></div>}
+      {ownRoom && (
+        <div className="mt-2">
+          {card.becomes !== null && card.becomes !== name && <p className="mb-1 break-words text-sm text-club-navy">Avotā: {card.becomes}</p>}
+          <ProposalInput card={card} options={options} draft={draft} pick={null} onChange={onChange} onPick={() => {}} />
+        </div>
+      )}
+      {message && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{message}</p>}
+    </li>
+  );
+}

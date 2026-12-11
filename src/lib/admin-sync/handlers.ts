@@ -1,13 +1,20 @@
 import "server-only";
 
+import { inArray } from "drizzle-orm";
+
 import { db as siteDatabase } from "@/db/client";
+import { games } from "@/db/schema";
 import { parseAnswer, parseBatch, parseCreateAll, parseIgnoredGameId, parseRejectGroup, parseSaveCheck } from "@/lib/admin-input/sync-answers";
+import { loadGameLines } from "@/lib/admin-sports-data";
+import { loadWaitingGames } from "@/lib/admin-sync-data";
 import { type ActionOutcome, answerOutcome, answersOutcome, OUTCOME_TEXTS, startOutcome } from "@/lib/admin-sync/outcome";
 import { restoreIgnoredGame } from "@/lib/sync/ignored-games";
 import { runSync } from "@/lib/sync/pipeline";
 import { loadSourcePreview } from "@/lib/sync/preview/load";
-import { applyAnswers, applyProposal, readOpenProposals, rejectProposals, reopenProposal } from "@/lib/sync/proposals/answer";
+import { formatFullDate } from "@/lib/date-display";
+import { applyAnswers, applyProposal, type LeftOpen, readOpenProposals, rejectProposals, reopenProposal } from "@/lib/sync/proposals/answer";
 import type { RunDeps } from "@/lib/sync/run/deps";
+import { beginSave, keepSaveRefusal } from "@/lib/sync/run/live-progress";
 import { readRunningSince } from "@/lib/sync/run/runs";
 import { type Schedule, startSyncRun } from "@/lib/sync/run/start";
 import { isInScheduledRun } from "@/lib/sync/run-scope";
@@ -31,12 +38,19 @@ export type HandlerEnv = {
 
 const answerOptions = (env: HandlerEnv) => ({ afterCommit: env.afterCommit, db: env.db, now: env.now });
 
+/** "31.05.2026, AFA Olaine – FK Paraugciems" of the games whose question an answer left open. */
+async function gameNames(env: HandlerEnv, leftOpen: readonly LeftOpen[] | undefined): Promise<string[]> {
+  if (!leftOpen?.length) return [];
+  const lines = await loadGameLines(inArray(games.id, leftOpen.map((item) => item.gameId)), env.db ?? siteDatabase);
+  return lines.map((line) => `${formatFullDate(line.date)}, ${line.home} – ${line.away}`);
+}
+
 /** «Piemērot» of one proposal: `{ proposalId, version, draft? }`. */
 export async function handleApply(input: unknown, env: HandlerEnv): Promise<ActionOutcome> {
   const parsed = parseAnswer(input);
   if ("error" in parsed) return { ok: false, message: parsed.error };
-  const { proposalId, version, choice } = parsed.ok;
-  return answerOutcome(await applyProposal({ proposalId, version, choice }, answerOptions(env)));
+  const result = await applyProposal(parsed.ok, answerOptions(env));
+  return answerOutcome(result, false, await gameNames(env, "ok" in result ? result.leftOpen : undefined));
 }
 
 /** «Noraidīt»: `{ items: [{ proposalId, version }] }`, every proposal the card stands for. */
@@ -59,7 +73,8 @@ export async function handleReopen(input: unknown, env: HandlerEnv): Promise<Act
 export async function handleSaveAnswers(input: unknown, env: HandlerEnv): Promise<ActionOutcome> {
   const parsed = parseBatch(input);
   if ("error" in parsed) return { ok: false, message: parsed.error, proposalId: parsed.proposalId };
-  return answersOutcome(await applyAnswers(parsed.ok, answerOptions(env)));
+  const result = await applyAnswers(parsed.ok, answerOptions(env));
+  return answersOutcome(result, "saved", await gameNames(env, "ok" in result ? result.ok.leftOpen : undefined));
 }
 
 /** «Izveidot visus jaunos»: `{ items: [{ proposalId, version }] }`. */
@@ -80,6 +95,25 @@ export async function handleStartRun(env: HandlerEnv): Promise<ActionOutcome> {
   return outcome.ok ? { ...outcome, sourceIds } : outcome;
 }
 
+export const NOTHING_WAITS_TEXT = "Spēles vairs negaida ielādi: lapa atjaunota.";
+
+/** «Ielādēt spēles»: a run by hand of exactly the connections whose games wait; which ones is read here, not sent. */
+export async function handleLoadWaiting(env: HandlerEnv): Promise<ActionOutcome> {
+  const deps = env.createDeps();
+  const waiting = await loadWaitingGames(deps.db);
+  if (!waiting) return { ok: false, stale: true, message: NOTHING_WAITS_TEXT };
+  const scope = { kind: "sources" as const, sourceIds: waiting.sourceIds };
+  const outcome = startOutcome(await startSyncRun(scope, deps, runSync, env.schedule), "all", env.now?.());
+  return outcome.ok ? { ...outcome, sourceIds: waiting.sourceIds } : outcome;
+}
+
+/** «Izveidot spēles» and «Ielādēt vēlreiz» of the connect steps: a run by hand of that one connection. */
+export async function handleLoadSource(input: unknown, env: HandlerEnv): Promise<ActionOutcome> {
+  if (typeof input !== "number" || !Number.isSafeInteger(input)) return { ok: false, message: OUTCOME_TEXTS.invalidSource };
+  const outcome = startOutcome(await startSyncRun({ kind: "sources", sourceIds: [input] }, env.createDeps(), runSync, env.schedule), "all", env.now?.());
+  return outcome.ok ? { ...outcome, sourceIds: [input] } : outcome;
+}
+
 /**
  * «Saglabāt» under the check of one connection: `{ sourceId, fingerprint }`. Refused at once while a run is going,
  * before the source is asked anything. Otherwise the list is read again; if it no longer
@@ -88,7 +122,20 @@ export async function handleStartRun(env: HandlerEnv): Promise<ActionOutcome> {
 export async function handleSaveCheck(input: unknown, env: HandlerEnv): Promise<ActionOutcome> {
   const parsed = parseSaveCheck(input);
   if (parsed === null) return { ok: false, message: OUTCOME_TEXTS.invalidSource };
-  const { sourceId, fingerprint } = parsed;
+  const done = beginSave(parsed.sourceId);
+  try {
+    const outcome = await saveCheck(parsed, env);
+    keepSaveRefusal(parsed.sourceId, outcome.ok ? null : outcome.message);
+    return outcome;
+  } catch (error) {
+    keepSaveRefusal(parsed.sourceId, "kļūda serverī");
+    throw error;
+  } finally {
+    done();
+  }
+}
+
+async function saveCheck({ sourceId, fingerprint }: { sourceId: number; fingerprint: string }, env: HandlerEnv): Promise<ActionOutcome> {
   const deps = env.createDeps();
   const since = await readRunningSince(deps.db, deps.now());
   if (since !== null) return startOutcome({ refused: "running", since }, "source", deps.now());

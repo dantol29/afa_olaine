@@ -4,7 +4,8 @@ import { before, describe, test, type TestContext } from "node:test";
 import { and, eq, sql } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
-import { loadLeagueStandingsForDisplay } from "@/lib/league-standings-server";
+import { loadHomeStandingsLink, loadLeagueStandingsForDisplay, readEntryStandings } from "@/lib/league-standings-server";
+import { parseStandingsHtml } from "@/lib/standings";
 import { insertDataset, type Dataset } from "../../test/dataset";
 import { applySchema, db } from "../../test/db";
 import { mockFetch, OTRA_LIGA_FIXTURES_URL, OTRA_LIGA_STANDINGS_URL, readLffFixture } from "../../test/lff";
@@ -134,5 +135,44 @@ describe("our table and row (required change 4)", () => {
     const calls = mockFetch(t, page);
     assert.deepEqual(await loadLeagueStandingsForDisplay(), []);
     assert.equal(calls.length, 0);
+  });
+});
+
+// «Testēt tabulu» and the warning of Sākums read the table by the homepage's own rule, with a loader of their own.
+describe("readEntryStandings", () => {
+  const load = (html: string) => async (url: string) => parseStandingsHtml(html, url);
+
+  test("read and our row found: every table, and where we are", async () => {
+    const read = await readEntryStandings(data.entries.first, OTRA_LIGA_STANDINGS_URL, load(page));
+    assert.ok(read.status === "ok");
+    assert.equal(read.tables[read.ours.tableIndex][read.ours.rowIndex].team, "AFA Olaine");
+  });
+
+  test("two of our entries in one group are told apart by the name", async () => {
+    const both = page.replaceAll('href="/klubi/fk-iecava-36432/', 'href="/klubi/afa-olaine-13841/').replaceAll(">FK Iecava<", ">AFA Olaine-2<");
+    const rowOf = async (entryId: number) => {
+      const read = await readEntryStandings(entryId, OTRA_LIGA_STANDINGS_URL, load(both));
+      assert.ok(read.status === "ok");
+      return read.tables[read.ours.tableIndex][read.ours.rowIndex].team;
+    };
+    assert.deepEqual([await rowOf(data.entries.first), await rowOf(data.entries.second)], ["AFA Olaine", "AFA Olaine-2"]);
+  });
+
+  test("read without our row: the tables are still given", async () => {
+    const read = await readEntryStandings(data.entries.first, OTRA_LIGA_STANDINGS_URL, load(page.replaceAll(">AFA Olaine<", ">Cits klubs<")));
+    assert.ok(read.status === "noOurRow");
+    assert.ok(read.tables.length > 0);
+  });
+
+  test("not read: the reason", async () => {
+    const read = await readEntryStandings(data.entries.first, OTRA_LIGA_STANDINGS_URL, async () => { throw new Error("HTTP 404"); });
+    assert.deepEqual(read, { status: "readFailed", error: "HTTP 404" });
+  });
+
+  test("the homepage's link names its entry and connection", async () => {
+    const link = await loadHomeStandingsLink();
+    assert.ok(link);
+    const [source] = await db.select().from(schema.sources).where(eq(schema.sources.entryId, data.entries.first));
+    assert.deepEqual([link.entryId, link.sourceId, link.url], [data.entries.first, source.id, OTRA_LIGA_STANDINGS_URL]);
   });
 });

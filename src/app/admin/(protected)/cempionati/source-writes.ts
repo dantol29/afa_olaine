@@ -3,6 +3,8 @@ import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 
 import { entries, sourceLinks, sources, syncProposals } from "@/db/schema";
+import { countCards } from "@/lib/admin-sync/cards";
+import { readOpenProposals } from "@/lib/sync/proposals/answer";
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
 import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseSourceInput, type SourceLinkValue } from "@/lib/admin-input/sources";
@@ -68,10 +70,11 @@ export async function saveSource(sourceId: number, formData: FormData, afterComm
     await writer.update(sources, { id: sourceId }, { isEnabled: true, isScheduled: parsed.isScheduled });
     await writeLinks(writer, sourceId, parsed.links);
     if (!unscheduled) return { id: sourceId, closed: 0 };
-    const closed = await writer.service.update(syncProposals).set({ status: "outdated", resolvedAt: Date.now() })
-      .where(and(eq(syncProposals.sourceId, sourceId), eq(syncProposals.status, "open"), ne(syncProposals.kind, "reread")))
-      .returning({ id: syncProposals.id });
-    return { id: sourceId, closed: closed.length };
+    // Counted before they close, the way the confirm window counted them.
+    const closing = (await readOpenProposals(writer.tx, [sourceId])).filter((view) => view.kind !== "reread");
+    await writer.service.update(syncProposals).set({ status: "outdated", resolvedAt: Date.now() })
+      .where(and(eq(syncProposals.sourceId, sourceId), eq(syncProposals.status, "open"), ne(syncProposals.kind, "reread")));
+    return { id: sourceId, closed: countCards(closing) };
   });
 }
 

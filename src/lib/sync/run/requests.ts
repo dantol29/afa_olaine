@@ -9,8 +9,8 @@ import { withServiceWrite } from "@/lib/write/service-write";
 import { withBusyRetry } from "@/lib/write/write-queue";
 
 // The request log of a run (`sync_requests`): one row per HTTP request to a source, for the «Pieprasījumi» screen.
-// Rows are kept in memory while pages are read and written in one short service transaction after each connection's
-// reading and at the end of the run, so the reading itself never waits for the database. The log is not club data:
+// Rows are kept in memory while pages are read and written in one short service transaction after each list, every few
+// protocol pages and at the end of the run, so a run that is cut off still shows about where it stopped. The log is not club data:
 // no journal rows. A log that cannot be written is dropped with a short message; the run goes on.
 
 /** Rows older than this are deleted at the end of every run. */
@@ -63,7 +63,7 @@ export function createRequestLog(clock: RunClock, run: RunHandle) {
         // started its duration before the moment it was reported.
         const now = clock.now();
         pending.push({
-          runId: run.runId, sourceId, startedAt: now - measure.durationMs, purpose: measure.purpose, ...addressParts(measure.url),
+          runId: run.runId, sourceId, startedAt: measure.startedAt ?? now - measure.durationMs, purpose: measure.purpose, ...addressParts(measure.url),
           httpStatus: measure.httpStatus, outcome: measure.outcome, durationMs: measure.durationMs,
           responseBytes: measure.responseBytes, errorCode: measure.errorCode, createdAt: now,
         });

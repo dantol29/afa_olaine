@@ -257,15 +257,16 @@ describe("a game and an event at one venue", () => {
     assert.ok("ok" in free, JSON.stringify(free));
   });
 
-  test("a game less than half an hour after another game at the venue clashes; a cancelled game takes no time", async () => {
+  test("games of one championship follow each other freely but may not overlap; a cancelled game takes no time", async () => {
     const date = days[11];
     await newGame({ date, startTime: "10:00" });
-    // The first ends at 11:25; 11:40 is inside the half-hour buffer.
-    const close = await saveGame(null, formData(gameFields({ date, startTime: "11:40", awayOpponentId: String(data.opponents.paraugciems) })), afterCommit);
+    // The first ends at 11:25: 11:00 runs into it.
+    const close = await saveGame(null, formData(gameFields({ date, startTime: "11:00", awayOpponentId: String(data.opponents.paraugciems) })), afterCommit);
     assert.ok("error" in close && "clashes" in close && close.clashes.length === 1);
-    const cancelled = await saveGame(null, formData(gameFields({ date, startTime: "11:40", status: "cancelled" })), afterCommit);
+    const cancelled = await saveGame(null, formData(gameFields({ date, startTime: "11:00", status: "cancelled" })), afterCommit);
     assert.ok("ok" in cancelled);
-    const later = await saveGame(null, formData(gameFields({ date, startTime: "12:00" })), afterCommit);
+    // 11:30 needs no half-hour break after a game of the same championship.
+    const later = await saveGame(null, formData(gameFields({ date, startTime: "11:30" })), afterCommit);
     assert.ok("ok" in later, JSON.stringify(later));
   });
 

@@ -8,10 +8,15 @@ import {
   finishedCurrentChampionships,
   gameBooking,
   goalCountMismatches,
+  minBirthYear,
   namesakes,
+  opponentsWithoutLogo,
+  playersTooOld,
+  staleConnections,
+  standingsAlarm,
+  teamGameClashes,
   playersWithoutTeam,
   staffPlayerMismatches,
-  teamSportMismatches,
   venueClashes,
 } from "@/lib/rules/warnings";
 
@@ -68,15 +73,15 @@ describe("events against the game's lineup", () => {
   });
 });
 
-test("a team linked to an entry of another sport's championship", () => {
-  const result = teamSportMismatches({
-    entryTeams: [{ entryId: 1, teamId: 10 }, { entryId: 1, teamId: 20 }],
-    teams: [{ id: 10, sportId: 1 }, { id: 20, sportId: 2 }],
-    entries: [{ id: 1, championshipId: 5 }],
-    championships: [{ id: 5, seasonId: 50 }],
-    seasons: [{ id: 50, sportId: 1 }],
-  });
-  assert.deepEqual(result, [{ entryId: 1, teamId: 20 }]);
+test("games of one championship need no break between them; they still may not overlap", () => {
+  const regulation = { id: 2, periods: 2, periodMinutes: 20 };
+  const at = (id: number, startTime: string, championshipId = regulation.id) => gameBooking(
+    { id, venueId: 1, status: "normal", date: "2026-05-10", startTime, endTime: null, periods: null, periodMinutes: null },
+    { ...regulation, id: championshipId },
+  )!;
+  assert.deepEqual(venueClashes([at(1, "13:00"), at(2, "14:00")]), []);
+  assert.equal(venueClashes([at(1, "13:00"), at(2, "13:30")]).length, 1);
+  assert.equal(venueClashes([at(1, "13:00"), at(2, "14:00", 3)]).length, 1);
 });
 
 describe("venue clashes", () => {
@@ -176,4 +181,122 @@ describe("hints", () => {
     assert.deepEqual(finishedCurrentChampionships({ championships, entries, games, now }).map((item) => item.id), [1]);
     assert.deepEqual(finishedCurrentChampionships({ championships: [{ id: 1, isCurrent: false }], entries, games, now }), []);
   });
+});
+
+describe("one team in two games at once", () => {
+  // Entries 1 and 2: two squads of one league, both made of team 100. Entry 3: team 100's entry in the cup.
+  const entries = [{ id: 1, championshipId: 10 }, { id: 2, championshipId: 10 }, { id: 3, championshipId: 20 }, { id: 4, championshipId: 20 }];
+  const links = [{ entryId: 1, teamId: 100 }, { entryId: 2, teamId: 100 }, { entryId: 3, teamId: 100 }, { entryId: 4, teamId: 200 }];
+  const regulations = [{ id: 10, periods: 2, periodMinutes: 30 }, { id: 20, periods: null, periodMinutes: null }];
+  let venueId = 0;
+  const game = (id: number, homeEntryId: number | null, awayEntryId: number | null, startTime: string, values: Partial<Parameters<typeof teamGameClashes>[0][number]> = {}) => ({
+    id, homeEntryId, awayEntryId, venueId: ++venueId, status: "normal" as const, date: "2026-05-02", startTime, endTime: null, periods: null, periodMinutes: null, ...values,
+  });
+  const pairs = (games: Parameters<typeof teamGameClashes>[0]) =>
+    teamGameClashes(games, entries, links, regulations).map((clash) => [clash.first.id, clash.second.id, clash.entryId, clash.teamIds]);
+
+  test("one entry with two games that overlap", () => {
+    assert.deepEqual(pairs([game(2, 1, null, "10:30"), game(1, null, 1, "10:00")]), [[1, 2, 1, [100]]]);
+  });
+
+  test("a league and a cup entry of one team", () => {
+    assert.deepEqual(pairs([game(1, 1, null, "10:00"), game(2, 3, null, "10:30")]), [[1, 2, null, [100]]]);
+  });
+
+  test("two squads of one championship play at once: nothing to say, and their meeting is one game", () => {
+    assert.deepEqual(pairs([game(1, 1, null, "10:00"), game(2, 2, null, "10:00")]), []);
+    assert.deepEqual(pairs([game(1, 1, 2, "10:00")]), []);
+  });
+
+  test("entries of different championships without a common team do not clash", () => {
+    assert.deepEqual(pairs([game(1, 1, null, "10:00"), game(2, 4, null, "10:00")]), []);
+  });
+
+  test("a cancelled or postponed game takes no time", () => {
+    assert.deepEqual(pairs([game(1, 1, null, "10:00"), game(2, 1, null, "10:00", { status: "cancelled" })]), []);
+    assert.deepEqual(pairs([game(1, 1, null, "10:00"), game(2, 1, null, "10:00", { status: "postponed" })]), []);
+  });
+
+  test("the end is the one rule of a game's end: the championship's regulation, or the known end", () => {
+    // 2 × 30 min and a 15 min break end at 11:15; touching is not overlapping.
+    assert.deepEqual(pairs([game(1, 1, null, "10:00"), game(2, 1, null, "11:15")]), []);
+    assert.equal(pairs([game(1, 1, null, "10:00"), game(2, 1, null, "11:14")]).length, 1);
+    assert.deepEqual(pairs([game(1, 1, null, "10:00", { endTime: "10:20" }), game(2, 1, null, "10:30")]), []);
+  });
+
+  test("a pair at one venue is left to the venue clash", () => {
+    assert.deepEqual(pairs([game(1, 1, null, "10:00", { venueId: 900 }), game(2, 1, null, "10:00", { venueId: 900 })]), []);
+  });
+});
+
+describe("a connection without a successful load", () => {
+  const HOUR = 60 * 60 * 1000;
+  const now = Date.UTC(2026, 5, 10);
+  const connection = (id: number, values: { isEnabled?: boolean; isScheduled?: boolean; createdAt?: number } = {}) =>
+    ({ id, isEnabled: true, isScheduled: true, createdAt: now - 1000 * HOUR, ...values });
+  const run = (sourceId: number, status: "success" | "partial" | "error", hoursAgo: number) => ({ sourceId, status, startedAt: now - hoursAgo * HOUR });
+  const stale = (connections: ReturnType<typeof connection>[], runs: ReturnType<typeof run>[]) =>
+    staleConnections(connections, runs, now).map((row) => [row.connection.id, row.lastSuccessAt]);
+
+  test("a success within 48 hours is fine; an older one is not, whatever partial runs came after", () => {
+    assert.deepEqual(stale([connection(1)], [run(1, "success", 47)]), []);
+    assert.deepEqual(stale([connection(1)], [run(1, "success", 49), run(1, "partial", 1), run(1, "error", 2)]), [[1, now - 49 * HOUR]]);
+  });
+
+  test("never a success: an old connection is listed, a new one not yet", () => {
+    assert.deepEqual(stale([connection(1), connection(2, { createdAt: now - 47 * HOUR })], [run(1, "error", 1)]), [[1, null]]);
+  });
+
+  test("a switched-off or by-hand connection never alarms", () => {
+    assert.deepEqual(stale([connection(1, { isEnabled: false }), connection(2, { isScheduled: false })], []), []);
+  });
+});
+
+test("the homepage table alarm: only a table that has a link and cannot be shown", () => {
+  assert.equal(standingsAlarm(null), null, "no link");
+  assert.equal(standingsAlarm({ status: "ok" }), null);
+  assert.equal(standingsAlarm({ status: "noOurRow" }), "tabulā nav atrasta mūsu komanda");
+  assert.equal(standingsAlarm({ status: "readFailed", error: "HTTP 404" }), "LFF lapu neizdevās nolasīt: HTTP 404");
+});
+
+describe("players older than the team's age", () => {
+  test("the age at the start of the name, the year of the season", () => {
+    for (const [name, age] of [["U12", 12], ["WU12", 12], ["U15 A", 15], ["U8 meitenes", 8], ["u10", 10]] as const) {
+      assert.equal(minBirthYear(name, "Futbols 2026", 2030), 2026 - age, name);
+    }
+    assert.equal(minBirthYear("2. līga", "2026", 2026), null);
+    assert.equal(minBirthYear("Veterāni", "2026", 2026), null);
+    assert.equal(minBirthYear("U12", "Futzāls 2026/27", 2027), 2014, "a winter season keeps its limit after New Year");
+    assert.equal(minBirthYear("U12", "Pavasaris", 2027), 2015, "a season without a year: the current one");
+  });
+
+  test("only current rows of working teams, only the older ones", () => {
+    const players = [{ id: 1, birthdate: "2013-12-31" }, { id: 2, birthdate: "2014-01-01" }, { id: 3, birthdate: "2017-05-05" }];
+    const row = (playerId: number, teamId: number, values: { seasonId?: number; hasLeft?: boolean } = {}) => ({ playerId, teamId, seasonId: 5, hasLeft: false, ...values });
+    const found = playersTooOld({
+      teams: [{ id: 1, name: "U12", sportId: 1, isActive: true }, { id: 2, name: "U12 B", sportId: 1, isActive: false }],
+      sports: [{ id: 1, currentSeasonId: 5 }],
+      seasons: [{ id: 4, name: "2025" }, { id: 5, name: "2026" }],
+      rosters: [row(1, 1), row(2, 1), row(3, 1), row(1, 2), row(1, 1, { seasonId: 4 }), row(1, 1, { hasLeft: true })],
+      players,
+      today: "2026-05-01",
+    });
+    assert.deepEqual(found.map(({ player, team, minYear }) => [player.id, team.id, minYear]), [[1, 1, 2014]]);
+    assert.equal(minBirthYear("U15", "2027", 2027), 2012, "the club's rule: born 2012 may play U15 in 2027");
+    assert.equal(minBirthYear("U17", "2027", 2027), 2009, "U17 takes one year more");
+    assert.equal(minBirthYear("U16", "2027", 2027), 2011, "no other age does");
+  });
+});
+
+test("opponents without a logo: each once, with its first game of the coming 30 days", () => {
+  const game = (id: number, date: string, awayOpponentId: number | null, status: "normal" | "cancelled" = "normal") =>
+    ({ id, date, startTime: "10:00", status, homeOpponentId: null, awayOpponentId });
+  const opponents = [1, 2, 3, 4, 5].map((id) => ({ id, logoPhotoId: id === 2 ? 7 : null }));
+  const found = opponentsWithoutLogo([
+    game(1, "2026-05-20", 1), game(2, "2026-05-10", 1), game(3, "2026-05-10", 2), game(4, "2026-05-31", 3), game(5, "2026-06-01", 4),
+    game(6, "2026-05-02", 5, "cancelled"), game(7, "2026-04-30", 5),
+    // Our two entries against each other: no opponent at all.
+    game(8, "2026-05-03", null),
+  ], opponents, "2026-05-01");
+  assert.deepEqual(found.map(({ opponent, game: first }) => [opponent.id, first.id]), [[1, 2], [3, 4]]);
 });

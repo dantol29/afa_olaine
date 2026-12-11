@@ -5,14 +5,17 @@
 // Grouping: a proposal belongs to one connection, but several connections may ask the same thing (two connections see
 // the same unknown opponent or the same game). Open proposals with the same kind and key are one card; the answer goes
 // to the lowest id, the others close with the next whole read. Disagreeing values of one field (`sources_disagree`) are
-// one card as well, whose members are the choices.
+// one card as well, whose members are the choices, and so are the questions of one connection about one person
+// (sync/proposals/same-person.ts).
 import { type AnswerDraft, DEFAULT_NEW_PERSON_STATUS, OWN_ROSTER_NEW_STATUS } from "@/lib/admin-sync/drafts";
 import type { PersonStatus } from "@/lib/club-labels";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { formatFullDate } from "@/lib/date-display";
 import { EVENT_KIND_LABELS } from "@/lib/protocol-form";
+import { sourceTypeLabel } from "@/lib/source-types";
+import { samePersonGroups } from "@/lib/sync/proposals/same-person";
 import { GAME_FIELD_LABELS } from "@/lib/sync/field-labels";
-import type { ProposalView } from "@/lib/sync/proposals/answer";
+import type { ProposalView, SeenQuestion } from "@/lib/sync/proposals/answer";
 import type { GameField, ProposalKind } from "@/lib/sync/types";
 
 /** The start of a question key about a row of an entry's roster (sync/keys.ts whoEntryKey, which only the server has). */
@@ -95,6 +98,9 @@ export type CardInput =
 /** Whom or what a card asks about, as the source gives it. */
 export type CardSubject = { name: string | null; facts: string[] };
 
+/** A member of «Vadība» with the name a question asks about; `roles` as "role (team)". */
+export type StaffNamesake = { id: number; name: string; birthdate: string | null; roles: string[] };
+
 /** What a subject needs from the database: names behind ids. */
 export type SubjectLookups = {
   playerNames?: Readonly<Record<number, string>>;
@@ -110,6 +116,10 @@ export type ProposalCard = {
   /** The question's own text; null when it only repeats the title. */
   message: string | null;
   subject: CardSubject | null;
+  /** For a person: the list of the source the name was read from. */
+  origin?: string;
+  /** For a person: who in «Vadība» has this name already. Information only. */
+  inStaff?: string[];
   /** The proposal the answer goes to (the lowest id among the duplicates). */
   proposalId: number;
   version: string;
@@ -126,6 +136,8 @@ export type ProposalCard = {
    * window. Null — the question stops no game; `games` null — the stored question does not say which.
    */
   notCreated: { games: string[] | null } | null;
+  /** For a person asked about in several places: the other questions, which this card's answer answers too. */
+  samePerson?: { questions: SeenQuestion[]; games: number };
   /** The same question of other (enabled) connections, each with the version the admin sees: one rejection rejects them all. */
   duplicates: { proposalId: number; version: string }[];
 };
@@ -133,11 +145,13 @@ export type ProposalCard = {
 /** Everything the loader read besides the proposals themselves. */
 export type CardLookups = SubjectLookups & {
   connectionNames: Readonly<Record<number, string>>;
-  connectionInfo: Readonly<Record<number, { sportId: number; championshipId: number; enabled?: boolean }>>;
+  connectionInfo: Readonly<Record<number, { sportId: number; championshipId: number; enabled?: boolean; type?: string }>>;
   gameLabels: Readonly<Record<number, string>>;
   venueNames: Readonly<Record<number, string>>;
   /** Candidates of "Kas tas ir?" by proposal id, current at the time of showing. */
   personCandidates: Readonly<Record<number, PersonOption[]>>;
+  /** Staff with the name of a person question, by proposal id, current at the time of showing. */
+  staffNamesakes?: Readonly<Record<number, StaffNamesake[]>>;
   /** Our players of a game's sides, by game id (only the sides that are ours). */
   sidePlayers: Readonly<Record<number, { home: Option[] | null; away: Option[] | null }>>;
   /**
@@ -211,7 +225,9 @@ function personInput(view: ProposalView, lookups: CardLookups): CardInput {
   });
   // What the database says now comes first; what the question was asked with only adds the ones no longer found by
   // name, as long as they still exist.
-  const current = staff ? [] : lookups.personCandidates[view.id] ?? [];
+  const current: PersonOption[] = staff
+    ? (lookups.staffNamesakes?.[view.id] ?? []).map(({ id, name, birthdate, roles }) => ({ id, name, birthdate, marks: roles }))
+    : lookups.personCandidates[view.id] ?? [];
   const known = new Set(current.map((candidate) => candidate.id));
   const existing = lookups.existingPeople && new Set(staff ? lookups.existingPeople.staff : lookups.existingPeople.players);
   const candidates = [...current, ...own.filter((candidate) => !known.has(candidate.id) && (existing === undefined || existing.has(candidate.id)))];
@@ -223,6 +239,21 @@ function personInput(view: ProposalView, lookups: CardLookups): CardInput {
   return { type: "person", staff, name: rowName, birthdate, candidates, newStatus };
 }
 
+/**
+ * What a card says of the other questions about its person, and its input with whatever any of them resembles: a person
+ * somebody may already be is never taken for surely new.
+ */
+function samePersonDetails(view: ProposalView, input: CardInput, others: readonly ProposalView[], lookups: CardLookups): Pick<ProposalCard, "input" | "samePerson"> {
+  if (input.type !== "person" || others.length === 0) return { input };
+  const candidates = new Map(input.candidates.map((candidate) => [candidate.id, candidate]));
+  for (const other of others) {
+    const theirs = personInput(other, lookups);
+    if (theirs.type === "person") for (const candidate of theirs.candidates) if (!candidates.has(candidate.id)) candidates.set(candidate.id, candidate);
+  }
+  const games = new Set(others.flatMap((other) => (other.gameId === null || other.gameId === view.gameId ? [] : [other.gameId])));
+  return { input: { ...input, candidates: [...candidates.values()] }, samePerson: { questions: others.map((other) => ({ proposalId: other.id, version: other.version })), games: games.size } };
+}
+
 const SIDE_TEXTS: Readonly<Record<string, string>> = { home: "mājinieku pusē", away: "viesu pusē" };
 
 function minuteText(content: Record<string, unknown>): string | null {
@@ -230,6 +261,28 @@ function minuteText(content: Record<string, unknown>): string | null {
   if (minute === null) return null;
   const added = asNumber(content.addedMinutes);
   return `${minute}${added ? `+${added}` : ""}. minūtē`;
+}
+
+/** Where a person's name was read: our entry's list of players on the source, or a game's protocol. */
+function originOf(view: ProposalView, lookups: CardLookups): string {
+  const type = lookups.connectionInfo[view.sourceId]?.type;
+  const source = type === undefined ? "avota" : sourceTypeLabel(type);
+  return view.subjectKey.startsWith(WHO_ENTRY_PREFIX) ? `No ${source} komandas spēlētāju saraksta` : `No ${source} spēles protokola`;
+}
+
+function staffNotes(view: ProposalView, lookups: CardLookups): string[] {
+  // The date of the row, where the source gives one (rosters).
+  const birthdate = asText(asRecord(asRecord(view.after).content).birthDate);
+  return (lookups.staffNamesakes?.[view.id] ?? []).map((person) => {
+    const roles = person.roles.join(", ") || "amats nav norādīts";
+    const differs = birthdate !== "" && person.birthdate !== null && person.birthdate !== birthdate;
+    return `Vadībā jau ir: ${person.name} — ${roles}${differs ? ` (cits dzimšanas datums: ${formatIsoBirthdate(person.birthdate as string)})` : ""}`;
+  });
+}
+
+function personDetails(view: ProposalView, lookups: CardLookups): Pick<ProposalCard, "origin" | "inStaff"> {
+  if (view.kind !== "unknown_person" && view.kind !== "side_unknown") return {};
+  return { origin: originOf(view, lookups), inStaff: view.kind === "unknown_person" ? staffNotes(view, lookups) : [] };
 }
 
 /** The facts of a person's row: a roster row has the date and the position, a protocol row what happened. */
@@ -408,13 +461,16 @@ function textsOf(view: ProposalView, lookups: CardLookups, members: ProposalView
   }
 }
 
+/** One card to be: the proposals of one kind and key, and the other questions about the same person. */
+export type ProposalGroup = { key: string; members: ProposalView[]; samePerson: ProposalView[] };
+
 /**
  * The open proposals the screen shows, one group per card. The only rule of what counts as a card, so the numbers in
  * the menu, on the tabs and on the home never differ from the cards listed.
  */
 export function groupProposals(
   views: readonly ProposalView[], kinds: readonly ProposalKind[], connectionInfo: Readonly<Record<number, { enabled?: boolean }>>,
-): Map<string, ProposalView[]> {
+): ProposalGroup[] {
   const wanted = new Set(kinds);
   const groups = new Map<string, ProposalView[]>();
   for (const view of [...views].sort((a, b) => a.id - b.id)) {
@@ -425,7 +481,28 @@ export function groupProposals(
     const key = `${view.kind}|${view.subjectKey}`;
     groups.set(key, [...(groups.get(key) ?? []), view]);
   }
-  return groups;
+  const keyOf = new Map([...groups].map(([key, members]) => [members[0].id, key]));
+  const people = samePersonGroups([...groups.values()].map((members) => members[0]));
+  const followers = new Set(people.flatMap((ids) => ids.slice(1)));
+  const samePerson = new Map(people.map((ids) => [ids[0], ids.slice(1).map((id) => groups.get(keyOf.get(id)!)![0])]));
+  return [...groups]
+    .filter(([, members]) => !followers.has(members[0].id))
+    .map(([key, members]) => ({ key, members, samePerson: samePerson.get(members[0].id) ?? [] }));
+}
+
+/**
+ * How many rows the screens would list for these open proposals, questions and suggestions together: one person asked
+ * about in game after game is one. For a number of proposals told outside the lists (what a save or a merge closes).
+ */
+export function countCards(views: readonly ProposalView[], connectionInfo: Readonly<Record<number, { enabled?: boolean }>> = {}): number {
+  return groupProposals(views, [...QUESTION_KINDS, ...SUGGESTION_KINDS], connectionInfo).length;
+}
+
+/** One connection's open questions as its list shows them. */
+export function countQuestionsOf(
+  views: readonly ProposalView[], sourceId: number, connectionInfo: Readonly<Record<number, { enabled?: boolean }>>,
+): number {
+  return groupProposals(views.filter((view) => view.sourceId === sourceId), QUESTION_KINDS, connectionInfo).length;
 }
 
 /**
@@ -434,14 +511,14 @@ export function groupProposals(
  */
 export function buildCards(views: readonly ProposalView[], kinds: readonly ProposalKind[], lookups: CardLookups): ProposalCard[] {
   const groups = groupProposals(views, kinds, lookups.connectionInfo);
-  return [...groups.entries()].map(([key, members]): ProposalCard => {
+  return groups.map(({ key, members, samePerson }): ProposalCard => {
     const view = members[0];
     const names = members.map((member) => lookups.connectionNames[member.sourceId] ?? `avots ${member.sourceId}`);
     return {
       key, kind: view.kind, title: KIND_TITLES[view.kind], message: noteOf(view.kind, view.message), subject: subjectOf(view, lookups), proposalId: view.id, version: view.version,
       connections: [...new Set(names)], gameId: view.gameId, gameLabel: view.gameId === null ? null : lookups.gameLabels[view.gameId] ?? null,
-      ...textsOf(view, lookups, members), input: inputOf(view, lookups, members), duplicates: members.slice(1).map((member) => ({ proposalId: member.id, version: member.version })),
-      notCreated: notCreatedOf(members),
+      ...textsOf(view, lookups, members), ...samePersonDetails(view, inputOf(view, lookups, members), samePerson, lookups), duplicates: members.slice(1).map((member) => ({ proposalId: member.id, version: member.version })),
+      notCreated: notCreatedOf(members), ...personDetails(view, lookups),
     };
   });
 }

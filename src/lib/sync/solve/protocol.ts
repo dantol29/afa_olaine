@@ -124,11 +124,16 @@ type Slot = {
   content: RowContent;
 };
 
-function slotOf(sequence: number, content: RowContent): Slot {
-  const hash = rowContentHash({
+/** The hash a row of this content gets in its question's key. */
+export function questionHash(content: RowContent): string {
+  return rowContentHash({
     kind: content.rowKind === "event" ? content.kind ?? "event" : content.rowKind, side: content.side, name: content.name,
     minute: content.minute, addedMinutes: content.addedMinutes, second: content.second, number: content.number,
   });
+}
+
+function slotOf(sequence: number, content: RowContent): Slot {
+  const hash = questionHash(content);
   return { sequence, occurrence: { rowKind: content.rowKind, role: content.role, side: content.side, hash }, content };
 }
 

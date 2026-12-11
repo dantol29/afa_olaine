@@ -1,16 +1,22 @@
 import { AdminLink } from "@/components/admin/admin-link";
+import { AdminSearch } from "@/components/admin/admin-search";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { DeleteAction } from "@/components/admin/delete-action";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { loadChampionshipList } from "@/lib/admin-sports-data";
+import { sourceTypeLabel } from "@/lib/source-types";
 import { cn } from "@/lib/utils";
 
 import { checkChampionshipDelete, deleteChampionship } from "./actions";
 
-// Sport → season → championships. "Aktuāls" only keeps a championship among the choices (and able to be the homepage's
-// main one); history stays visible. The order also picks that main championship.
+// Sport → season → championships → our entries, so that an entry's roster, sources and games are one click away.
+// "Aktuāls" only keeps a championship among the choices (and able to be the homepage's main one); history stays
+// visible, past seasons folded. The order also picks that main championship.
+
+type Championship = Awaited<ReturnType<typeof loadChampionshipList>>[number]["seasons"][number]["championships"][number];
+type Entry = Championship["entries"][number];
 
 export default async function AdminChampionshipsPage() {
   const groups = await loadChampionshipList();
@@ -25,71 +31,107 @@ export default async function AdminChampionshipsPage() {
       {groups.length === 0 && (
         <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">Vēl nav neviena sporta veida.</p>
       )}
+      <AdminSearch placeholder="Meklēt čempionātus…" help={<HelpTip topic="championships.search" label="Meklēt čempionātus" />} />
       <div className="flex flex-col gap-10">
         {groups.map(({ sport, seasons }) => (
-          <section key={sport.id} aria-labelledby={`championships-sport-${sport.id}`}>
+          <section key={sport.id} aria-labelledby={`championships-sport-${sport.id}`} data-admin-search-group>
             <h2 id={`championships-sport-${sport.id}`} className="mb-3 text-lg font-bold text-club-navy">
               <CountLabel label={sport.name} count={seasons.reduce((sum, season) => sum + season.championships.length, 0)} />
             </h2>
             {seasons.length === 0 && <p className="text-sm text-slate-400">Šim sporta veidam vēl nav sezonu (tās pievieno sadaļā Sezonas).</p>}
             <div className="flex flex-col gap-6">
-              {seasons.map((season) => (
-                <div key={season.id}>
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-                    <h3 className="text-sm font-bold text-club-navy">
-                      <CountLabel label={season.name} count={season.championships.length} />
-                      {season.isCurrent && <span className="ml-2 text-xs font-semibold text-club-red">Pašreizējā sezona</span>}
-                    </h3>
-                    <AdminLink
-                      href={`/admin/cempionati/new?sezona=${season.id}`}
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-club-navy hover:bg-slate-50"
-                    >
-                      + Čempionāts
-                    </AdminLink>
-                  </div>
+              {seasons.map((season, index) => (
+                <details key={season.id} open={season.isCurrent || (index === 0 && !seasons.some((other) => other.isCurrent))} className="relative" data-admin-search-group>
+                  <summary className="mb-3 cursor-pointer py-2 text-sm font-bold text-club-navy">
+                    <CountLabel label={season.name} count={season.championships.length} />
+                    {season.isCurrent && <span className="ml-2 text-xs font-semibold text-club-red">Pašreizējā sezona</span>}
+                  </summary>
+                  {/* On the season's own line; a button may not sit inside the summary that folds it. */}
+                  <AdminLink
+                    href={`/admin/cempionati/new?sezona=${season.id}`}
+                    className="absolute top-0 right-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-club-navy hover:bg-slate-50"
+                  >
+                    + Čempionāts
+                  </AdminLink>
                   <TableScroll>
                     <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-400">
-                          <th className="p-4 font-semibold">Nosaukums</th>
-                          <th className="p-4 font-semibold">Aktuāls {season.id === firstSeasonId && <HelpTip topic="championships.table" label="Čempionātu tabula" />}</th>
-                          <th className="p-4 font-semibold">Draudzības</th>
-                          <th className="p-4 font-semibold">Secība</th>
-                          <th className="p-4 font-semibold">Pieteikumi</th>
+                          <th className="p-4 font-semibold"><span className="whitespace-nowrap">Čempionāts/pieteikums {season.id === firstSeasonId && <HelpTip topic="championships.table" label="Čempionātu tabula" />}</span></th>
+                          <th className="p-4 font-semibold">Komandas</th>
+                          <th className="p-4 font-semibold">Spēlētāji</th>
+                          <th className="p-4 font-semibold">Avots</th>
+                          <th className="p-4 font-semibold">Spēles</th>
                           <th className="p-4" />
                         </tr>
                       </thead>
-                      <tbody>
-                        {season.championships.map((championship) => (
-                          <tr key={championship.id} className="border-b border-slate-100 last:border-0">
-                            <td className={cn("p-4 font-semibold", championship.isCurrent ? "text-club-navy" : "text-slate-400")}>
-                              <TextLink href={`/admin/cempionati/${championship.id}`}>{championship.name}</TextLink>
+                      {/* One body per championship: the search keeps a championship and its entries together. */}
+                      {season.championships.map((championship) => (
+                        <tbody
+                          key={championship.id}
+                          data-admin-search-item={[championship.name, season.name, sport.name, ...championship.entries.map((entry) => entry.name)].join(" ")}
+                          className="border-b border-slate-200 last:border-0"
+                        >
+                          <tr className="bg-slate-50">
+                            <td colSpan={5} className="px-4 py-3">
+                              <TextLink href={`/admin/cempionati/${championship.id}`} className={cn("font-bold", championship.isCurrent ? "text-club-navy" : "text-slate-400")}>{championship.name}</TextLink>
+                              <span className="ml-2 text-xs text-slate-500">{tags(championship)}</span>
                             </td>
-                            <td className="p-4 text-slate-500">{championship.isCurrent ? "jā" : "nē"}</td>
-                            <td className="p-4 text-slate-500">{championship.isFriendly ? "jā" : "nē"}</td>
-                            <td className="p-4 text-slate-500">{championship.sortOrder ?? "—"}</td>
-                            <td className="p-4 text-slate-500">{championship.entries}</td>
-                            <td className="p-4 text-right">
+                            <td className="px-4 py-3 text-right">
                               <div className="flex items-center justify-end gap-2">
                                 <DeleteAction compact action={deleteChampionship.bind(null, championship.id)} check={checkChampionshipDelete.bind(null, championship.id)} title={`Dzēst čempionātu „${championship.name}”?`} />
                               </div>
                             </td>
                           </tr>
-                        ))}
-                        {season.championships.length === 0 && (
+                          {championship.entries.map((entry) => <EntryRow key={entry.id} entry={entry} friendly={championship.isFriendly} />)}
+                          {championship.entries.length === 0 && (
+                            <tr><td colSpan={6} className="py-3 pr-4 pl-8 text-slate-400">Vēl nav pieteikumu.</td></tr>
+                          )}
+                        </tbody>
+                      ))}
+                      {season.championships.length === 0 && (
+                        <tbody>
                           <tr>
                             <td colSpan={6} className="p-6 text-center text-slate-400">Šajā sezonā vēl nav čempionātu.</td>
                           </tr>
-                        )}
-                      </tbody>
+                        </tbody>
+                      )}
                     </table>
                   </TableScroll>
-                </div>
+                </details>
               ))}
             </div>
           </section>
         ))}
       </div>
     </div>
+  );
+}
+
+function tags(championship: Championship): string {
+  return [
+    championship.isCurrent ? "aktuāls" : null,
+    championship.isFriendly ? "draudzības" : null,
+    championship.sortOrder === null ? null : `secība ${championship.sortOrder}`,
+  ].filter(Boolean).join(" · ");
+}
+
+/** A gap (no team, nobody entered, no source) stands out; a friendly one needs neither source nor roster. */
+function EntryRow({ entry, friendly }: { entry: Entry; friendly: boolean }) {
+  const href = (tab: string) => `/admin/cempionati/pieteikums/${entry.id}?tab=${tab}`;
+  const gap = "font-semibold text-amber-700";
+  return (
+    <tr className="border-t border-slate-100">
+      <td className="py-3 pr-4 pl-8 font-semibold"><TextLink href={href("pamati")}>{entry.name}</TextLink></td>
+      <td className="p-4 py-3"><TextLink href={href("pamati")} className={entry.teams.length === 0 ? gap : "text-slate-500"}>{entry.teams.join(", ") || "nav"}</TextLink></td>
+      <td className="p-4 py-3"><TextLink href={href("pieteikums")} className={entry.players === 0 && !friendly ? gap : "text-slate-500"}>{entry.players}</TextLink></td>
+      <td className="p-4 py-3 whitespace-nowrap">
+        <TextLink href={href("avoti")} className={entry.sources.length === 0 && !friendly ? gap : "text-slate-500"}>
+          {entry.sources.map((source) => `${sourceTypeLabel(source.type)} · ${!source.isEnabled ? "izslēgts" : source.isScheduled ? "automātiski" : "ar roku"}`).join(", ") || "nav"}
+        </TextLink>
+      </td>
+      <td className="p-4 py-3"><TextLink href={href("speles")} className="text-slate-500">{entry.games}</TextLink></td>
+      <td />
+    </tr>
   );
 }

@@ -2,7 +2,7 @@
 // one line per changed field. No markup here, so the table of today and a later feed by days share it.
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { formatFullDate } from "@/lib/date-display";
-import { MERGE_INTO_KEY, mergedFromOf } from "@/lib/write/merge-mark";
+import { MERGE_INTO_KEY, MERGE_MARK_KEY, mergedFromOf } from "@/lib/write/merge-mark";
 import { sameValue, type Snapshot } from "@/lib/write/table-keys";
 
 import { type Field, type FieldFormat, journalTableLabel, MIGRATION_TABLE, TABLE_WORDS, type TableWords } from "./dictionary";
@@ -104,6 +104,9 @@ function wordsFor(row: RowContext, column: string, field: Field, value: unknown,
     case "html": return plainText(String(value)) || EMPTY;
     case "place": return typeof value === "number" ? String(value + 1) : String(value);
     case "side": {
+      // A side that changed is told by place: after «Samainīt saimniekus un viesus» the game's names would say that
+      // a player went over to the other team.
+      if (side !== "value") return field.options?.[String(value)] ?? String(value);
       const game = refOf(row.table, "game_id", row.data.game_id);
       return sideName(row.records, game && row.records.get(refId(game)), value) ?? field.options?.[String(value)] ?? String(value);
     }
@@ -179,6 +182,28 @@ function championshipLine(row: RowContext, snapshot: Snapshot): ChangeLine | nul
   return null;
 }
 
+/** Marks the writer puts into a row's data beside its columns; they are read apart, not as fields. */
+const WRITER_KEYS: ReadonlySet<string> = new Set([MERGE_MARK_KEY, MERGE_INTO_KEY]);
+
+const rawText = (value: unknown) => (isEmpty(value) ? EMPTY : typeof value === "object" ? JSON.stringify(value) : String(value));
+
+/** Columns the schema no longer has (an old row of the journal) have no words: they are shown as stored. */
+const goneColumns = (snapshot: Snapshot, known: TableWords["fields"]) =>
+  Object.keys(snapshot).filter((column) => !(column in known) && !WRITER_KEYS.has(column));
+
+/** A row of a table the schema no longer has, column by column. */
+function rawLines(change: JournalChange): ChangeLine[] {
+  const before = change.before ?? {};
+  const after = change.after ?? {};
+  if (change.action === "update") {
+    return goneColumns(after, {}).filter((column) => !sameValue(before[column], after[column]))
+      .map((column) => changeLine(column, rawText(before[column]), rawText(after[column])));
+  }
+  const snapshot = change.action === "create" ? after : before;
+  return goneColumns(snapshot, {}).filter((column) => !isEmpty(snapshot[column]))
+    .map((column) => ({ type: "value", label: column, value: shorten(rawText(snapshot[column])) }));
+}
+
 /** The filled fields of a created or deleted record. */
 function wholeLines(row: RowContext, words: TableWords, snapshot: Snapshot): ChangeLine[] {
   const lines: ChangeLine[] = [];
@@ -228,6 +253,11 @@ function updateLines(row: RowContext, words: TableWords, before: Snapshot, after
       field.format,
     ));
   }
+  for (const column of goneColumns(after, words.fields)) {
+    if (!isChanged(column)) continue;
+    hasChange = true;
+    lines.push(changeLine(column, rawText(before[column]), rawText(after[column])));
+  }
   if (hasChange) return lines;
 
   // The admin chose a value the row already had (recordSet): it counts as set by the admin from now on.
@@ -241,7 +271,7 @@ function updateLines(row: RowContext, words: TableWords, before: Snapshot, after
 function linesOf(row: RowContext, change: JournalChange): ChangeLine[] {
   const words = TABLE_WORDS[change.table];
   if (change.table === MIGRATION_TABLE) return [{ type: "note", text: "Dati pārnesti no iepriekšējās datubāzes" }];
-  if (!words) return [];
+  if (!words) return rawLines(change);
 
   const mergedFrom = mergedFromOf(change.after);
   const notes: ChangeLine[] = [];

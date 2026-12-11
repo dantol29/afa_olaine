@@ -1,21 +1,24 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { TEXT_LINK_CLASS } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
+import { PlayerSearchBox } from "@/components/admin/sync/player-search-box";
 import type { AnswerOptions } from "@/lib/admin-sync-data";
 import type { Option, ProposalCard } from "@/lib/admin-sync/cards";
 import type { AnswerDraft } from "@/lib/admin-sync/drafts";
+import { newPersonDraft } from "@/lib/admin-sync/questions";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { NEW_PLAYER_STATUSES } from "@/lib/preview/roster-plan";
 
-// The inputs of one question card: which of them shows depends on the card's input type (admin-sync/cards.ts). Each
-// one reports the admin's answer as a draft (null: not answered); the server checks it before anything is written. A
+// The inputs of one question or suggestion: which of them shows depends on the card's input type (admin-sync/cards.ts);
+// people, opponents and venues have a one-line control for the question's row. Each one reports the admin's answer as a draft (null: not answered); the server checks it before anything is written. A
 // group's legend is for screen readers only where it would repeat the card's title.
 
 const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 const LABEL_CLASS = "block text-xs font-semibold text-club-navy";
+const ROW_FIELD_CLASS = "w-full min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-club-navy outline-none focus:border-club-red";
 
 export type InputProps = {
   card: ProposalCard;
@@ -50,61 +53,38 @@ function OptionSelect({ value, options, placeholder, onSelect }: { value: number
   );
 }
 
-function PersonInput({ card, draft, onChange }: InputProps & { card: ProposalCard & { input: { type: "person" } } }) {
-  const { input } = card;
-  const group = `who-${card.proposalId}`;
-  const newPerson = draft?.kind === "newPlayer" || draft?.kind === "newStaff" ? draft : null;
-  const startNew = (): AnswerDraft => (input.staff
-    ? { kind: "newStaff", name: input.name, status: input.newStatus }
-    : { kind: "newPlayer", name: input.name, birthdate: input.birthdate === null ? "" : formatIsoBirthdate(input.birthdate), status: input.newStatus, approximateDate: false });
-  const change = (changes: Record<string, unknown>) => onChange({ ...(newPerson ?? startNew()), ...changes } as AnswerDraft);
+/** The fields of a «new person» answer: the name and status, for a player also the birth date. */
+export function NewPersonFields({ draft, onChange }: { draft: Extract<AnswerDraft, { kind: "newPlayer" | "newStaff" }>; onChange: (draft: AnswerDraft) => void }) {
+  const change = (changes: Record<string, unknown>) => onChange({ ...draft, ...changes } as AnswerDraft);
   return (
-    <fieldset className="flex flex-col gap-1.5">
-      <legend className="sr-only">{input.staff ? "Kurš cilvēks tas ir?" : "Kas tas ir?"}</legend>
-      {input.candidates.map((candidate) => (
-        <Radio
-          key={candidate.id}
-          name={group}
-          checked={draft?.kind === (input.staff ? "staff" : "player") && (draft.kind === "staff" ? draft.staffId : draft.kind === "player" ? draft.playerId : 0) === candidate.id}
-          onSelect={() => onChange(input.staff ? { kind: "staff", staffId: candidate.id } : { kind: "player", playerId: candidate.id })}
-        >
-          <span className="font-semibold">{candidate.name}</span>{" "}
-          {candidate.birthdate && <span className="text-slate-500">{formatIsoBirthdate(candidate.birthdate)}</span>}
-          {candidate.marks.map((mark) => <span key={mark} className="ml-1.5 rounded bg-club-gray-light px-1.5 py-0.5 text-xs text-club-navy">{mark}</span>)}
-        </Radio>
-      ))}
-      <Radio name={group} checked={newPerson !== null} onSelect={() => onChange(startNew())}>{input.staff ? "jauns cilvēks" : "jauns spēlētājs"}</Radio>
-      {newPerson && (
-        <div className="ml-6 flex flex-wrap items-end gap-3">
-          <label className={`${LABEL_CLASS} min-w-48 flex-1`}>
-            Vārds, uzvārds
-            <input type="text" value={newPerson.name} onChange={(event) => change({ name: event.target.value })} className={`mt-1 ${FIELD_CLASS}`} />
-          </label>
-          {newPerson.kind === "newPlayer" && (
-            <label className={`${LABEL_CLASS} w-36`}>
-              Dzimšanas datums <HelpTip topic="question.newPersonDate" label="Dzimšanas datums" />
-              <input
-                type="text" inputMode="numeric" placeholder="DD.MM.GGGG." value={newPerson.birthdate}
-                onChange={(event) => change({ birthdate: event.target.value })} className={`mt-1 ${FIELD_CLASS}`}
-              />
-            </label>
-          )}
-          <label className={`${LABEL_CLASS} w-36`}>
-            Statuss <HelpTip topic={newPerson.kind === "newPlayer" ? "player.status" : "staff.status"} label="Statuss" />
-            <select value={newPerson.status} onChange={(event) => change({ status: event.target.value })} className={`mt-1 ${FIELD_CLASS}`}>
-              {NEW_PLAYER_STATUSES.map(({ status, label }) => <option key={status} value={status}>{label}</option>)}
-            </select>
-          </label>
-          {newPerson.kind === "newPlayer" && (
-            <label className="flex items-center gap-2 pb-2 text-sm text-club-navy">
-              <input type="checkbox" checked={newPerson.approximateDate} onChange={(event) => change({ approximateDate: event.target.checked })} />
-              Datums aptuvens
-            </label>
-          )}
-          <span className="w-full text-xs text-slate-400">Jauns cilvēks mājaslapā netiek rādīts, kamēr to neieslēdz kartītē.</span>
-        </div>
+    <div className="flex flex-wrap items-end gap-3">
+      <label className={`${LABEL_CLASS} min-w-48 flex-1`}>
+        Vārds, uzvārds
+        <input type="text" value={draft.name} onChange={(event) => change({ name: event.target.value })} className={`mt-1 ${FIELD_CLASS}`} />
+      </label>
+      {draft.kind === "newPlayer" && (
+        <label className={`${LABEL_CLASS} w-36`}>
+          Dzimšanas <span className="whitespace-nowrap">datums <HelpTip topic="question.newPersonDate" label="Dzimšanas datums" /></span>
+          <input
+            type="text" inputMode="numeric" placeholder="DD.MM.GGGG." value={draft.birthdate}
+            onChange={(event) => change({ birthdate: event.target.value })} className={`mt-1 ${FIELD_CLASS}`}
+          />
+        </label>
       )}
-    </fieldset>
+      <label className={`${LABEL_CLASS} w-36`}>
+        <span className="whitespace-nowrap">Statuss <HelpTip topic={draft.kind === "newPlayer" ? "player.status" : "staff.status"} label="Statuss" /></span>
+        <select value={draft.status} onChange={(event) => change({ status: event.target.value })} className={`mt-1 ${FIELD_CLASS}`}>
+          {NEW_PLAYER_STATUSES.map(({ status, label }) => <option key={status} value={status}>{label}</option>)}
+        </select>
+      </label>
+      {draft.kind === "newPlayer" && (
+        <label className="flex items-center gap-2 pb-2 text-sm text-club-navy">
+          <input type="checkbox" checked={draft.approximateDate} onChange={(event) => change({ approximateDate: event.target.checked })} />
+          Datums aptuvens
+        </label>
+      )}
+      <span className="w-full text-xs text-slate-400">Jauns cilvēks mājaslapā netiek rādīts, kamēr to neieslēdz kartītē.</span>
+    </div>
   );
 }
 
@@ -138,39 +118,6 @@ function SideInput({ card, draft, onChange }: InputProps & { card: ProposalCard 
   );
 }
 
-function OpponentInput({ card, draft, onChange, options }: InputProps & { card: ProposalCard & { input: { type: "opponent" } } }) {
-  const { input } = card;
-  const group = `opponent-${card.proposalId}`;
-  return (
-    <fieldset className="flex flex-col gap-1.5">
-      <legend className="sr-only">Kas tā ir?</legend>
-      <div>
-        <Radio name={group} checked={draft?.kind === "opponent"} onSelect={() => onChange({ kind: "opponent", opponentId: 0 })}>esošs pretinieks</Radio>
-        {draft?.kind === "opponent" && (
-          <div className="ml-6">
-            <OptionSelect
-              value={draft.opponentId || null} options={options.opponents[input.sportId] ?? []} placeholder="izvēlieties pretinieku"
-              onSelect={(opponentId) => onChange({ kind: "opponent", opponentId: opponentId ?? 0 })}
-            />
-          </div>
-        )}
-      </div>
-      <Radio name={group} checked={draft?.kind === "newOpponent"} onSelect={() => onChange({ kind: "newOpponent" })}>jauns pretinieks</Radio>
-      <div>
-        <Radio name={group} checked={draft?.kind === "entry"} onSelect={() => onChange({ kind: "entry", entryId: 0 })}>mūsu pieteikums</Radio>
-        {draft?.kind === "entry" && (
-          <div className="ml-6">
-            <OptionSelect
-              value={draft.entryId || null} options={options.entries[input.championshipId] ?? []} placeholder="izvēlieties pieteikumu"
-              onSelect={(entryId) => onChange({ kind: "entry", entryId: entryId ?? 0 })}
-            />
-          </div>
-        )}
-      </div>
-    </fieldset>
-  );
-}
-
 function entryName(options: AnswerOptions, entryId: number): string {
   for (const list of Object.values(options.entries)) {
     const found = list.find((entry) => entry.id === entryId);
@@ -179,38 +126,141 @@ function entryName(options: AnswerOptions, entryId: number): string {
   return `pieteikums ${entryId}`;
 }
 
-function VenueInput({ card, draft, onChange, options }: InputProps) {
-  const group = `venue-${card.proposalId}`;
+/** Card inputs answered by one control in the question's own row. */
+export function isRowInput(type: ProposalCard["input"]["type"]): boolean {
+  return type === "person" || type === "opponent" || type === "venue";
+}
+
+const NEW_VALUE = "new";
+const OTHER_VALUE = "other";
+const OTHER_TEXT = "cits spēlētājs…";
+
+/** The id after the one-letter prefix of a select's value ("p12" → 12). */
+const idOf = (value: string) => Number(value.slice(1));
+
+function RowSelect({ label, value, onSelect, children }: { label: string; value: string; onSelect: (value: string) => void; children: ReactNode }) {
   return (
-    <fieldset className="flex flex-col gap-1.5">
-      <legend className="sr-only">Kur tas ir?</legend>
-      <div>
-        <Radio name={group} checked={draft?.kind === "venue"} onSelect={() => onChange({ kind: "venue", venueId: 0 })}>esoša vieta</Radio>
-        {draft?.kind === "venue" && (
-          <div className="ml-6">
-            <OptionSelect
-              value={draft.venueId || null} options={options.venues} placeholder="izvēlieties vietu"
-              onSelect={(venueId) => onChange({ kind: "venue", venueId: venueId ?? 0 })}
-            />
-          </div>
-        )}
-      </div>
-      <Radio name={group} checked={draft?.kind === "newVenue"} onSelect={() => onChange({ kind: "newVenue" })}>jauna vieta</Radio>
-    </fieldset>
+    <select aria-label={label} value={value} onChange={(event) => onSelect(event.target.value)} className={ROW_FIELD_CLASS}>
+      <option value="">{label}</option>
+      {children}
+    </select>
   );
 }
 
-/** The input of a card. Cards that can only be rejected have none. */
+/** Someone with similar records is chosen from a list; someone without any has «new» to tick. A player may also be
+ *  looked up among all of them: the source may spell the name unlike our card. */
+function PersonControl({ card, draft, onChange, label, options }: RowInputProps & { card: ProposalCard & { input: { type: "person" } } }) {
+  const { input } = card;
+  const [searching, setSearching] = useState(false);
+  const newText = input.staff ? "jauns cilvēks" : "jauns spēlētājs";
+  const isNew = draft?.kind === "newPlayer" || draft?.kind === "newStaff";
+  const foundByHand = draft?.kind === "player" && !input.candidates.some((candidate) => candidate.id === draft.playerId)
+    ? options.players.find((player) => player.id === draft.playerId) : undefined;
+  if (searching) {
+    return (
+      <PlayerSearchBox
+        players={options.players} rowName={label} onCancel={() => setSearching(false)}
+        onPick={(playerId) => { setSearching(false); onChange({ kind: "player", playerId }); }}
+      />
+    );
+  }
+  if (input.candidates.length === 0 && !foundByHand) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-3">
+        <label className="flex min-h-9 items-center gap-2 text-sm font-semibold text-club-navy">
+          <input type="checkbox" aria-label={`${newText}: ${label}`} checked={isNew} onChange={(event) => onChange(event.target.checked ? newPersonDraft(input) : null)} className="size-4" />
+          {newText}
+        </label>
+        {!input.staff && !isNew && (
+          <button type="button" aria-label={`${OTHER_TEXT} ${label}`} onClick={() => setSearching(true)} className="text-xs font-semibold text-club-red underline">{OTHER_TEXT}</button>
+        )}
+      </div>
+    );
+  }
+  const chosen = draft?.kind === "player" ? `p${draft.playerId}` : draft?.kind === "staff" ? `p${draft.staffId}` : isNew ? NEW_VALUE : "";
+  return (
+    <RowSelect
+      label="kas tas ir?" value={chosen}
+      onSelect={(value) => {
+        if (value === OTHER_VALUE) setSearching(true);
+        else onChange(value === "" ? null : value === NEW_VALUE ? newPersonDraft(input)
+          : input.staff ? { kind: "staff", staffId: idOf(value) } : { kind: "player", playerId: idOf(value) });
+      }}
+    >
+      {input.candidates.map((candidate) => (
+        <option key={candidate.id} value={`p${candidate.id}`}>
+          {[candidate.name, candidate.birthdate && formatIsoBirthdate(candidate.birthdate), ...candidate.marks].filter(Boolean).join(" · ")}
+        </option>
+      ))}
+      {foundByHand && (
+        <option value={`p${foundByHand.id}`}>
+          {[foundByHand.name, foundByHand.birthdate && formatIsoBirthdate(foundByHand.birthdate)].filter(Boolean).join(" · ")}
+        </option>
+      )}
+      <option value={NEW_VALUE}>+ {newText}</option>
+      {!input.staff && <option value={OTHER_VALUE}>{OTHER_TEXT}</option>}
+    </RowSelect>
+  );
+}
+
+function OpponentControl({ card, draft, onChange, options }: RowInputProps & { card: ProposalCard & { input: { type: "opponent" } } }) {
+  const { input } = card;
+  const value = draft?.kind === "opponent" ? `o${draft.opponentId}` : draft?.kind === "entry" ? `e${draft.entryId}` : draft?.kind === "newOpponent" ? NEW_VALUE : "";
+  return (
+    <RowSelect
+      label="kas tā ir?" value={value}
+      onSelect={(next) => onChange(next === "" ? null : next === NEW_VALUE ? { kind: "newOpponent" }
+        : next.startsWith("o") ? { kind: "opponent", opponentId: idOf(next) } : { kind: "entry", entryId: idOf(next) })}
+    >
+      <option value={NEW_VALUE}>+ jauns pretinieks</option>
+      <optgroup label="mūsu pieteikums">
+        {(options.entries[input.championshipId] ?? []).map((entry) => <option key={entry.id} value={`e${entry.id}`}>{entry.name}</option>)}
+      </optgroup>
+      <optgroup label="esošs pretinieks">
+        {(options.opponents[input.sportId] ?? []).map((opponent) => <option key={opponent.id} value={`o${opponent.id}`}>{opponent.name}</option>)}
+      </optgroup>
+    </RowSelect>
+  );
+}
+
+function VenueControl({ draft, onChange, options }: RowInputProps) {
+  const value = draft?.kind === "venue" ? `v${draft.venueId}` : draft?.kind === "newVenue" ? NEW_VALUE : "";
+  return (
+    <RowSelect label="kur tas ir?" value={value} onSelect={(next) => onChange(next === "" ? null : next === NEW_VALUE ? { kind: "newVenue" } : { kind: "venue", venueId: idOf(next) })}>
+      <option value={NEW_VALUE}>+ jauna vieta</option>
+      <optgroup label="esoša vieta">
+        {options.venues.map((venue) => <option key={venue.id} value={`v${venue.id}`}>{venue.name}</option>)}
+      </optgroup>
+    </RowSelect>
+  );
+}
+
+export type RowInputProps = Pick<InputProps, "card" | "options" | "draft" | "onChange"> & {
+  /** Whom the row asks about, for the control's name. */
+  label: string;
+};
+
+/** The control of a row input (see `isRowInput`). */
+export function RowInput(props: RowInputProps) {
+  const { card } = props;
+  const { input } = card;
+  switch (input.type) {
+    case "person": return <PersonControl {...props} card={{ ...card, input }} />;
+    case "opponent": return <OpponentControl {...props} card={{ ...card, input }} />;
+    case "venue": return <VenueControl {...props} />;
+    default: return null;
+  }
+}
+
+/** The input of a card that needs room of its own. Cards that can only be rejected have none. */
 export function ProposalInput(props: InputProps) {
   const { card, draft, onChange, options, pick, onPick } = props;
   const { input } = card;
   const group = `card-${card.proposalId}`;
   switch (input.type) {
-    case "plain": case "rejectOnly": return null;
-    case "person": return <PersonInput {...props} card={{ ...card, input }} />;
+    // Answered by `RowInput`.
+    case "person": case "opponent": case "venue": case "plain": case "rejectOnly": return null;
     case "side": return <SideInput {...props} card={{ ...card, input }} />;
-    case "opponent": return <OpponentInput {...props} card={{ ...card, input }} />;
-    case "venue": return <VenueInput {...props} />;
     case "entryByNumber":
       return input.entryId === null ? <p className="text-xs text-slate-500">Numurs norāda uz mūsu pieteikumu, bet to neizdevās atrast: noraidiet jautājumu.</p> : (
         <div className="flex flex-col gap-1.5">

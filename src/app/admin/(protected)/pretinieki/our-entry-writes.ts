@@ -7,7 +7,7 @@ import { championships, entries, entryAliases, games, opponentAliases, opponents
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
 import { parseOurEntryInput, type OurEntryTarget } from "@/lib/admin-input/our-entry";
 import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
-import { openProposalsReferring } from "@/lib/admin-merge/proposals";
+import { countOpenRows, openProposalsReferring } from "@/lib/admin-merge/proposals";
 import { entryUsingAlias, type EntryAlias } from "@/lib/entry-alias-owners";
 import { nameKey } from "@/lib/player-import";
 import { versionOf } from "@/lib/preview/version";
@@ -99,6 +99,7 @@ type OurEntryRows = {
   otherGameIds: number[];
   aliases: EntryAlias[];
   proposalIds: number[];
+  proposalRows: number;
   warnings: string[];
 };
 
@@ -262,7 +263,7 @@ async function readRows(executor: Executor, opponentId: number, target: OurEntry
   const names = [opponent.name, ...opponentAliasRows.filter((row) => row.kind === "name").map((row) => row.value)];
   const proposalIds = await proposalsToClose(executor, championship.id, opponentId, names, otherGameIds.length === 0);
   const warnings = await duplicateWarnings(executor, entry, moved);
-  return { opponent, opponentAliasRows, championship, entry, teams: newTeams, moved, aliases, proposalIds, otherGameIds, warnings };
+  return { opponent, opponentAliasRows, championship, entry, teams: newTeams, moved, aliases, proposalIds, proposalRows: await countOpenRows(executor, proposalIds), otherGameIds, warnings };
 }
 
 function planOf(rows: OurEntryRows): OurEntryPlan {
@@ -270,7 +271,7 @@ function planOf(rows: OurEntryRows): OurEntryPlan {
   const shown = {
     opponent: { id: opponent.id, name: opponent.name }, championship, entry, teams: rows.teams.map((team) => team.name),
     games: rows.moved.map(({ id, date, startTime, home, away, side, protocol }) => ({ id, date, startTime, home, away, side, protocol })),
-    otherGames: rows.otherGameIds.length, aliases: rows.aliases, opponentRemoved: rows.otherGameIds.length === 0, proposals: rows.proposalIds.length,
+    otherGames: rows.otherGameIds.length, aliases: rows.aliases, opponentRemoved: rows.otherGameIds.length === 0, proposals: rows.proposalRows,
     warnings: rows.warnings,
   };
   // Everything the write relies on: each game's last journal row catches an edit of the game or its protocol meanwhile.

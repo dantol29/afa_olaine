@@ -13,7 +13,7 @@ import { emptyTeamNames } from "./season-wizard-writes";
 // the draft seasons that wait to become current.
 
 export type WizardTeam = { id: number; name: string; isActive: boolean };
-export type WizardPlayerRow = { rowId: number; teamId: number; playerName: string };
+export type WizardPlayerRow = { rowId: number; teamId: number; playerName: string; birthYear: number };
 export type WizardDraft = { id: number; name: string; emptyTeams: string[] };
 
 export type WizardSetup = {
@@ -37,10 +37,12 @@ export async function loadWizardSetup(sportId: number): Promise<WizardSetup | nu
 
   let rows: WizardPlayerRow[] = [];
   if (sport.currentSeasonId !== null && activeIds.length > 0) {
-    const found = await db.select({ rowId: teamRosters.id, teamId: teamRosters.teamId, playerName: players.name }).from(teamRosters)
+    const found = await db.select({ rowId: teamRosters.id, teamId: teamRosters.teamId, playerName: players.name, birthdate: players.birthdate }).from(teamRosters)
       .innerJoin(players, eq(players.id, teamRosters.playerId))
       .where(and(inArray(teamRosters.teamId, activeIds), eq(teamRosters.seasonId, sport.currentSeasonId), eq(teamRosters.hasLeft, false)));
-    rows = found.sort((a, b) => compareLatvian(a.playerName, b.playerName) || a.rowId - b.rowId);
+    rows = found
+      .map(({ birthdate, ...row }) => ({ ...row, birthYear: Number(birthdate.slice(0, 4)) }))
+      .sort((a, b) => compareLatvian(a.playerName, b.playerName) || a.rowId - b.rowId);
   }
 
   const drafts = rosterSeasonChoices(seasonRows, sport.currentSeasonId).filter((season) => season.isDraft);

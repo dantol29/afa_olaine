@@ -14,6 +14,8 @@ export type CalendarEvent = {
   venueAddress?: string | null;
   /** The venue record; null only for an entry a form is still planning. */
   venueId: number | null;
+  /** A game's championship, for the venue clash rule. */
+  championshipId?: number | null;
   allDay: boolean;
   start: Date;
   end: Date;
@@ -161,6 +163,7 @@ function gameEntry(game: ClubGame): CalendarEvent {
     location: game.venue.name,
     venueAddress: game.venue.address,
     venueId: game.venue.id,
+    championshipId: game.championship?.id ?? null,
     allDay: false,
     start,
     end,

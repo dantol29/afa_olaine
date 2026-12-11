@@ -58,7 +58,7 @@ async function DeletedGamesList() {
           <thead>
             <tr className="border-b border-slate-200 text-slate-400">
               <th className="p-3 font-semibold">Spēle</th><th className="p-3 font-semibold">Avots</th><th className="p-3 font-semibold">Numurs</th>
-              <th className="p-3 font-semibold">Izdzēsta <HelpTip topic="suggestions.deletedGames" label="Izdzēsta" /></th><th className="p-3" />
+              <th className="p-3 font-semibold"><span className="whitespace-nowrap">Izdzēsta <HelpTip topic="suggestions.deletedGames" label="Izdzēsta" /></span></th><th className="p-3" />
             </tr>
           </thead>
           <tbody>
@@ -96,7 +96,7 @@ async function ClosedList() {
         <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
           <thead>
             <tr className="border-b border-slate-200 text-slate-400">
-              <th className="p-3 font-semibold">Kad <HelpTip topic="suggestions.closed" label="Kad" /></th><th className="p-3 font-semibold">Kas</th><th className="p-3 font-semibold">Stāvoklis</th><th className="p-3" />
+              <th className="p-3 font-semibold"><span className="whitespace-nowrap">Kad <HelpTip topic="suggestions.closed" label="Kad" /></span></th><th className="p-3 font-semibold">Kas</th><th className="p-3 font-semibold">Stāvoklis</th><th className="p-3" />
             </tr>
           </thead>
           <tbody>

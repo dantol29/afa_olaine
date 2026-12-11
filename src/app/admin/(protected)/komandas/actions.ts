@@ -11,7 +11,7 @@ import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
 import {
-  copyRoster as copyRosterRows, moveRosterRows as moveRosterRowsTo, type Placement, saveRosterChanges as saveRosterChangeRows,
+  copyRoster as copyRosterRows, type Placement, placeTickedRows, saveRosterChanges as saveRosterChangeRows,
 } from "./roster-writes";
 import {
   previewRosterImport as buildRosterImportPlan, type RosterImportResult, saveRosterImport as saveRosterImportRows,
@@ -75,9 +75,10 @@ function placementSummary(counts: Record<Placement, number>): string {
   return `Pievienoti: ${counts.added}, atgriezušies: ${counts.returned}, jau bija: ${counts.already}.`;
 }
 
-export async function moveRosterRows(teamId: number, seasonId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
+/** "Pārcelt" or "Pievienot" of the ticked players. */
+export async function placeTickedPlayers(teamId: number, seasonId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
   await requireAdminSession();
-  const result = await moveRosterRowsTo(teamId, seasonId, formData, resetRosterPages);
+  const result = await placeTickedRows(teamId, seasonId, formData, resetRosterPages);
   return "error" in result ? result : { message: placementSummary(result.ok) };
 }
 

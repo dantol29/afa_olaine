@@ -6,27 +6,28 @@ import {
 import { groupObservations } from "@/lib/sync/group";
 import { buildRunContext, planGroup, planRun } from "@/lib/sync/plan";
 import { buildSourcePreview } from "@/lib/sync/preview/source-preview";
-import { readConnectionList, readProtocols } from "@/lib/sync/read";
+import { type ProtocolListener, readConnectionList, readProtocols } from "@/lib/sync/read";
 import type { RunDeps } from "@/lib/sync/run/deps";
+import { updateProgress } from "@/lib/sync/run/live-progress";
 import { createRequestLog, type RequestLog } from "@/lib/sync/run/requests";
 import {
   beginSourceRun, finishSourceRun, RunExpiredError, type RunHandle, type SourceRunHandle, type SourceRunStatus,
 } from "@/lib/sync/run/runs";
-import { completeRun, type PreparedRead, type RunScope, type RunWork } from "@/lib/sync/run/start";
+import { byHandSources, completeRun, type PreparedRead, type RunScope, type RunWork } from "@/lib/sync/run/start";
 import { forRun, isInScheduledRun, observationKey, wantedProtocols } from "@/lib/sync/run-scope";
 import { readConnections, readSyncSnapshot } from "@/lib/sync/snapshot";
 import { planRoster } from "@/lib/sync/solve/roster";
 import type {
-  Connection, ConnectionRead, GameDecision, GameGroup, RosterDecision, SweepScope, SyncSnapshot,
+  Connection, ConnectionRead, GameDecision, GameGroup, ObservedGame, RosterDecision, SweepScope, SyncSnapshot,
 } from "@/lib/sync/types";
 import { BasisChangedError } from "@/lib/write/write-basis";
 import { BUSY_RETRY_MS, isBusyError, withBusyRetry } from "@/lib/write/write-queue";
 
 // The sync run: read everything, then decide, then write.
 //   1. Every connection of the run, in source id order, gets its row and is read (all pages of its list). A whole run
-//      takes the scheduled connections; a run by hand (a save after the check on screen) takes its one connection,
-//      scheduled or not, uses the list the check read, writes nothing if that no longer plans the same, and sends no
-//      letter. A list that could not be read closes its row at once, so the run's page shows it while the rest goes on.
+//      takes the scheduled connections; a run by hand takes its own, scheduled or not, and sends no letter. A save
+//      after the check on screen also uses the list the check read and writes nothing if that no longer plans the
+//      same. A list that could not be read closes its row at once, so the run's page shows it while the rest goes on.
 //   2. The database snapshot of what was read; then the protocol pages the run needs (new games, games without a
 //      protocol, recent ones, ones whose score changed, ones with an open "read again"), decided against that snapshot.
 //   3. The plan (pure). Nothing is written before every connection was read, so their order cannot matter.
@@ -38,11 +39,14 @@ import { BUSY_RETRY_MS, isBusyError, withBusyRetry } from "@/lib/write/write-que
 //      run that lost its right to write stops at once.
 //   5. The sweep of unconfirmed open questions, only where the read was whole; then every connection row is closed
 //      and the run completed (letter, totals). The starter resets the public caches once, after the work.
-// Every request to a source is measured for the request log (run/requests.ts): kept in memory while a connection is
-// read, written after its list and after its protocol pages, and the last rows with the 90-day clean-up just before
-// the run is completed (while it may still write). The log never fails the run and never counts as changed data.
+// Every request to a source is measured for the request log (run/requests.ts): written after each list, every few
+// protocol pages and after a connection's last one, and the last rows with the 90-day clean-up just before the run is
+// completed (while it may still write). The log never fails the run and never counts as changed data. What is being
+// read at the moment is told to the run's page through the server's memory (run/live-progress.ts).
 
 export { BUSY_RETRY_MS };
+/** Protocol pages between two writes of the request log. */
+export const LOG_FLUSH_PAGES = 5;
 export const BUSY_TEXT = "datubāze aizņemta";
 export const WRITE_FAILED_TEXT = "rakstīšanas kļūda";
 export const OUR_TEAM_MISSING_TEXT = "mūsu komanda sarakstā nav atrasta";
@@ -61,8 +65,8 @@ type Tally = {
 
 type RunState = {
   run: RunHandle; deps: RunDeps; requests: RequestLog;
-  /** The connection of a run by hand; null in a whole run. */
-  byHand: number | null;
+  /** The connections of a run by hand; null in a whole run. */
+  byHand: readonly number[] | null;
   tallies: Map<number, Tally>;
   reads: ConnectionRead[];
   createdGameIds: Set<number>;
@@ -87,7 +91,7 @@ async function readSnapshotOf(state: RunState): Promise<SyncSnapshot> {
     sourceIds: [...state.tallies.keys()],
     dates: [...new Set(games.map((game) => game.date))].sort(),
     numbers: [...new Set(games.flatMap((game) => (game.externalId === null ? [] : [game.externalId])))].sort(),
-  }), state.byHand);
+  }), state.byHand ?? []);
 }
 
 /**
@@ -215,21 +219,54 @@ async function writeRoster(state: RunState, decision: RosterDecision): Promise<v
   state.skippedRosters.add(scopeKey);
 }
 
+/** The run's progress and request log around each protocol page of one connection. */
+function protocolListener(state: RunState, sourceId: number): ProtocolListener {
+  let read = 0;
+  return {
+    before(game) {
+      updateProgress(state.run.runId, (progress) => {
+        progress.current = { kind: "protocol", sourceId, game: `${game.home.name} – ${game.away.name}`, date: game.date };
+      });
+    },
+    async after() {
+      updateProgress(state.run.runId, (progress) => {
+        const source = progress.sources.find((candidate) => candidate.sourceId === sourceId);
+        if (source) source.protocolsRead += 1;
+      });
+      read += 1;
+      if (read % LOG_FLUSH_PAGES === 0) await state.requests.flush();
+    },
+  };
+}
+
 /** Steps 2 to 5 after the snapshot: the protocol pages, the plan, the writes and the sweep. */
 async function carryOut(state: RunState, snapshot: SyncSnapshot): Promise<void> {
   const { run, deps } = state;
   // 2. The protocol pages the run needs.
   const wanted = wantedProtocols(state.reads, snapshot, deps.now());
+  const wants = (sourceId: number) => (game: ObservedGame) => game.protocolUrl !== null && wanted.get(sourceId)?.has(game.protocolUrl) === true;
+  // Every page still to come is counted before the first one is asked for, so the percent shown is of the whole.
+  updateProgress(run.runId, (progress) => {
+    progress.step = "protocols";
+    progress.current = null;
+    for (const source of progress.sources) {
+      const read = state.reads.find((candidate) => candidate.sourceId === source.sourceId);
+      source.protocols = read?.state === "read" ? read.games.filter(wants(source.sourceId)).length : 0;
+    }
+  });
   // One connection after another, like the lists: the source sees one request at a time.
   for (const [index, read] of state.reads.entries()) {
-    const urls = wanted.get(read.sourceId);
-    if (read.state !== "read" || !urls) continue;
+    if (read.state !== "read" || !wanted.has(read.sourceId)) continue;
     const conn = state.tallies.get(read.sourceId)!.conn;
     state.reads[index] = await readProtocols(
-      conn, read, deps.fetcher, (game) => game.protocolUrl !== null && urls.has(game.protocolUrl), state.requests.observerFor(conn.sourceId),
+      conn, read, deps.fetcher, wants(conn.sourceId), state.requests.observerFor(conn.sourceId), protocolListener(state, conn.sourceId),
     );
     await state.requests.flush();
   }
+  updateProgress(run.runId, (progress) => {
+    progress.step = "writing";
+    progress.current = null;
+  });
 
   // 3. The plan.
   const now = deps.now();
@@ -349,9 +386,9 @@ function labelsOf(snapshot: SyncSnapshot | null, tallies: Map<number, Tally>): M
  * write has gone stops at once (RunExpiredError): its rows are closed by the next lock.
  */
 export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: RunDeps) => {
-  const byHand = scope.kind === "source" ? scope.sourceId : null;
+  const byHand = byHandSources(scope);
   const prepared = scope.kind === "source" ? scope.prepared : undefined;
-  const all = await readConnections(deps.db, byHand === null ? undefined : [byHand]);
+  const all = await readConnections(deps.db, byHand === null ? undefined : byHand);
   const inRun = all.filter((conn) => (byHand === null ? isInScheduledRun(conn) : conn.enabled)).sort((a, b) => a.sourceId - b.sourceId);
   const state: RunState = {
     run, deps, byHand, requests: createRequestLog(deps, run), tallies: new Map(), reads: [], createdGameIds: new Set(),
@@ -359,6 +396,9 @@ export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: Ru
   };
 
   // 1. Read every connection's list.
+  updateProgress(run.runId, (progress) => {
+    progress.sources = inRun.map((conn) => ({ sourceId: conn.sourceId, listRead: false, protocols: 0, protocolsRead: 0 }));
+  });
   const unstarted: { sourceId: number; error: unknown }[] = [];
   for (const conn of inRun) {
     let row: SourceRunHandle;
@@ -372,8 +412,16 @@ export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: Ru
     }
     const tally: Tally = { conn, row, status: "success", errorText: null, notes: new Set(), added: 0, changed: 0, proposals: 0 };
     state.tallies.set(conn.sourceId, tally);
+    const listPage = (page: number, pages: number | null) => updateProgress(run.runId, (progress) => {
+      progress.current = { kind: "list", sourceId: conn.sourceId, page, pages };
+    });
+    listPage(1, null);
     await deps.checkpoint(`read:${conn.sourceId}`);
-    const read = prepared ? takePrepared(state, prepared) : await readConnectionList(conn, deps.fetcher, state.requests.observerFor(conn.sourceId));
+    const read = prepared ? takePrepared(state, prepared) : await readConnectionList(conn, deps.fetcher, state.requests.observerFor(conn.sourceId), listPage);
+    updateProgress(run.runId, (progress) => {
+      const source = progress.sources.find((candidate) => candidate.sourceId === conn.sourceId);
+      if (source) source.listRead = true;
+    });
     await state.requests.flush();
     state.reads.push(read);
     if (read.state === "error") {

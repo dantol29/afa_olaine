@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { AdminLink } from "@/components/admin/admin-link";
+import { Busy } from "@/components/admin/spinner";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
 export function AdminLoginView({
@@ -56,7 +57,7 @@ export function AdminLoginView({
             />
             {error && <p role="alert" className="mt-3 text-sm font-semibold text-[#fbb040]">{error}</p>}
             <button type="submit" disabled={pending} className="mt-4 flex h-12 w-full items-center justify-between bg-[#fbb040] px-5 font-heading text-lg font-semibold uppercase text-[#050505] transition-colors hover:bg-white disabled:opacity-50">
-              {pending ? "Ielogojas..." : "Ielogoties"}
+              {pending ? <Busy>Ielogojas...</Busy> : "Ielogoties"}
               <ArrowRight className="size-5" aria-hidden="true" />
             </button>
           </form>

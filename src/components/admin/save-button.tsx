@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { DisabledReason } from "@/components/admin/disabled-reason";
+import { Busy } from "@/components/admin/spinner";
 import { cn } from "@/lib/utils";
 
 const BUTTON = "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
@@ -17,7 +18,7 @@ export function SaveButton({ label, pending, disabledReason, className, buttonCl
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-3", className)}>
       <button type="submit" disabled={pending || Boolean(disabledReason)} className={cn(BUTTON, buttonClassName)}>
-        {pending ? "Saglabā…" : label}
+        {pending ? <Busy>Saglabā…</Busy> : label}
       </button>
       <DisabledReason text={!pending && disabledReason} />
     </span>

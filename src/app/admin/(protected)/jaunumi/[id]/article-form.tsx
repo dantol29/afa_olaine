@@ -57,7 +57,7 @@ export function ArticleForm(
       {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauns raksts</h1>}
 
       <label className="block text-sm font-semibold text-club-navy">
-        Virsraksts <HelpTip topic="article.address" label="Virsraksts" />
+        <span className="whitespace-nowrap">Virsraksts <HelpTip topic="article.address" label="Virsraksts" /></span>
         <input
           type="text"
           name="title"
@@ -68,7 +68,7 @@ export function ArticleForm(
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Ievads <HelpTip topic="article.excerpt" label="Ievads" />
+        <span className="whitespace-nowrap">Ievads <HelpTip topic="article.excerpt" label="Ievads" /></span>
         <textarea
           name="excerpt"
           required
@@ -82,7 +82,7 @@ export function ArticleForm(
         <DateField name="date" label="Datums" help={<HelpTip topic="article.date" label="Datums" />} required value={date} onChange={setDate} className="flex-1" />
 
         <label className="block flex-1 text-sm font-semibold text-club-navy">
-          Kategorija <HelpTip topic="article.category" label="Kategorija" />
+          <span className="whitespace-nowrap">Kategorija <HelpTip topic="article.category" label="Kategorija" /></span>
           <select
             name="category"
             required
@@ -102,7 +102,7 @@ export function ArticleForm(
       </div>
 
       <fieldset className="mt-4">
-        <legend className="text-sm font-semibold text-club-navy">Komandas <HelpTip topic="article.teams" label="Komandas" /></legend>
+        <legend className="text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Komandas <HelpTip topic="article.teams" label="Komandas" /></span></legend>
         <p className="text-xs text-slate-500">Nav obligātas. Raksts bez komandām attiecas uz visu klubu un komandu filtrā netiek rādīts.</p>
         {props.teamGroups.map((group) => (
           <div key={group.sport} role="group" aria-label={group.sport} className="mt-2">
@@ -128,7 +128,7 @@ export function ArticleForm(
       </fieldset>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Autors (nav obligāts) <HelpTip topic="article.author" label="Autors" />
+        Autors (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="article.author" label="Autors" /></span>
         <select
           name="authorStaffId"
           defaultValue={article?.authorStaffId ?? ""}
@@ -148,7 +148,7 @@ export function ArticleForm(
       </label>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Attēls <HelpTip topic="article.image" label="Attēls" /></span>
+        <span className="block text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Attēls <HelpTip topic="article.image" label="Attēls" /></span></span>
         {article?.image && (
           <Image
             src={article.image}
@@ -184,7 +184,7 @@ export function ArticleForm(
 
       <div className="mt-4">
         <span className="block text-sm font-semibold text-club-navy">
-          Galerija (nav obligāts) <HelpTip topic="content.gallery" label="Galerija" />
+          Galerija (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="content.gallery" label="Galerija" /></span>
         </span>
         {highlightUrls.length > 0 && (
           <div className="mt-1.5 flex gap-2">

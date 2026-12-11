@@ -62,6 +62,7 @@ describe("request statistics", () => {
     assert.equal(stats.latest[0].startedAt, NOW - HOUR);
     assert.ok(stats.latest.every((row, index) => index === 0 || row.startedAt <= stats.latest[index - 1].startedAt), "newest first");
     assert.ok(stats.latest.every((row) => row.runId === runId));
+    assert.ok(stats.latest.every((row) => row.runStartedAt === NOW - 3 * DAY), "the load is named by its time");
     assert.ok(stats.latest.some((row) => row.outcome === "refused"), "the latest rows still list a refused address");
     assert.ok(!stats.slowest.some((page) => page.host === "example.com"));
     assert.equal(await countRequestsSince(NOW - 7 * DAY), 5, "the panel's total counts sent requests only");

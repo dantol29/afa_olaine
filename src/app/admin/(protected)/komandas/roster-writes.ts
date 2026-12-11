@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, eq, inArray } from "drizzle-orm";
 
-import { players, seasons, teamRosters, teams } from "@/db/schema";
+import { players, seasons, sports, teamRosters, teams } from "@/db/schema";
 import { parseBatch, saveBatch, type BatchSaveResult } from "@/lib/admin-batch";
 import { MAX_BATCH_UPLOAD_BYTES, UPLOAD_LIMIT_TEXT } from "@/lib/admin-batch-fields";
 import { requirePlayer } from "@/lib/admin-club-write";
@@ -162,30 +162,38 @@ export async function saveRosterChanges(
 }
 
 /**
- * "Pārcelt atzīmētos uz…" inside one season: each ticked row of this roster is marked "aizgājis" and the player is
- * placed into the other team of the same sport by the group rule.
+ * The ticked players into another team: "Pārcelt" marks them "aizgājis" here, "Pievienot" (`keep`) leaves them here
+ * too. A team of the same sport gets them in this season. Only adding may go to another sport (a football player who
+ * also plays futsal): that sport has its own seasons, so they go into its current one.
  */
-export async function moveRosterRows(
+export async function placeTickedRows(
   teamId: number, seasonId: number, formData: FormData, afterCommit: AfterCommit,
 ): Promise<SaveResult<Record<Placement, number>>> {
+  const keep = formData.get("keep") === "on";
   const rows = parseRowIds(formData);
   if (rows.error !== undefined) return { error: rows.error };
-  const target = parseRequiredId(formData.get("targetTeamId"), "Jāizvēlas komanda, uz kuru pārcelt.");
+  const target = parseRequiredId(formData.get("targetTeamId"), keep ? "Jāizvēlas komanda, kurai pievienot." : "Jāizvēlas komanda, uz kuru pārcelt.");
   if (target.error !== undefined) return { error: target.error };
 
   return saveAsAdmin([], afterCommit, async (writer) => {
     const { team } = await requireTeamSeason(writer.tx, teamId, seasonId);
     const targetTeam = await requireTeam(writer.tx, target.id);
     if (targetTeam.id === team.id) throw new AdminInputError("Jāizvēlas cita komanda.");
-    if (targetTeam.sportId !== team.sportId) throw new AdminInputError("Pārcelt var tikai uz tā paša sporta veida komandu šajā sezonā.");
-    const moved = await writer.tx.select().from(teamRosters).where(inArray(teamRosters.id, rows.ids));
-    if (moved.length !== rows.ids.length || moved.some((row) => row.teamId !== teamId || row.seasonId !== seasonId)) {
+    let targetSeasonId = seasonId;
+    if (targetTeam.sportId !== team.sportId) {
+      if (!keep) throw new AdminInputError("Pārcelt var tikai uz tā paša sporta veida komandu šajā sezonā.");
+      const [sport] = await writer.tx.select({ currentSeasonId: sports.currentSeasonId }).from(sports).where(eq(sports.id, targetTeam.sportId));
+      if (!sport?.currentSeasonId) throw new AdminInputError("Tam sporta veidam nav pašreizējās sezonas. Vispirms iestatiet to sadaļā Sezonas.");
+      targetSeasonId = sport.currentSeasonId;
+    }
+    const ticked = await writer.tx.select().from(teamRosters).where(inArray(teamRosters.id, rows.ids));
+    if (ticked.length !== rows.ids.length || ticked.some((row) => row.teamId !== teamId || row.seasonId !== seasonId)) {
       throw new AdminInputError("Atzīmētās rindas vairs nav šajā sastāvā. Atjaunojiet lapu.");
     }
     const counts: Record<Placement, number> = { added: 0, returned: 0, already: 0 };
-    for (const row of moved) {
-      await writer.update(teamRosters, { id: row.id }, { hasLeft: true });
-      counts[await placeInRoster(writer, row.playerId, targetTeam.id, seasonId)] += 1;
+    for (const row of ticked) {
+      if (!keep) await writer.update(teamRosters, { id: row.id }, { hasLeft: true });
+      counts[await placeInRoster(writer, row.playerId, targetTeam.id, targetSeasonId)] += 1;
     }
     return counts;
   });

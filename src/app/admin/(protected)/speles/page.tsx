@@ -1,10 +1,13 @@
 import { AdminLink } from "@/components/admin/admin-link";
+import { AdminSearch } from "@/components/admin/admin-search";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { DeleteAction } from "@/components/admin/delete-action";
+import { CopyRowLink } from "@/components/admin/form-copy";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { GAME_LIST_LIMIT, loadGameFilterChoices, loadGameList, parseGameListFilters } from "@/lib/admin-games-data";
+import { copyHref } from "@/lib/admin-copy";
 import { teamWithSport } from "@/lib/club-labels";
 import { formatFullDate } from "@/lib/date-display";
 import { sourceTypeLabel } from "@/lib/source-types";
@@ -36,7 +39,7 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
 
       <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-semibold text-club-navy">
-          Komanda <HelpTip topic="games.filterTeam" label="Komanda" />
+          <span className="whitespace-nowrap">Komanda <HelpTip topic="games.filterTeam" label="Komanda" /></span>
           <select name="komanda" defaultValue={filters.teamId ?? ""} className={cn(FIELD_CLASS, "block")}>
             <option value="">visas</option>
             {sports.map((sport) => (
@@ -65,11 +68,17 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
         </label>
         <label className="flex items-center gap-2 pb-2 text-sm text-club-navy">
           <input type="checkbox" name="visi" value="1" defaultChecked={filters.showAll} />
-          Rādīt visus <HelpTip topic="games.showAll" label="Rādīt visus" />
+          <span>Rādīt <span className="whitespace-nowrap">visus <HelpTip topic="games.showAll" label="Rādīt visus" /></span></span>
         </label>
         <button type="submit" className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark">Rādīt</button>
       </form>
 
+      <AdminSearch
+        key={JSON.stringify(filters)}
+        placeholder="Meklēt spēles…"
+        help={<HelpTip topic="games.search" label="Meklēt spēles" />}
+        note="Meklē parādītajās spēlēs; vecākām lietojiet filtrus."
+      />
       <TableScroll size="wide">
         <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
           <thead>
@@ -78,13 +87,17 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
               <th className="p-4 font-semibold">Spēle</th>
               <th className="p-4 font-semibold">Rezultāts</th>
               <th className="p-4 font-semibold">Čempionāts</th>
-              <th className="p-4 font-semibold">Avots <HelpTip topic="games.sourceColumn" label="Avots" /></th>
+              <th className="p-4 font-semibold"><span className="whitespace-nowrap">Avots <HelpTip topic="games.sourceColumn" label="Avots" /></span></th>
               <th className="p-4" />
             </tr>
           </thead>
           <tbody>
             {rows.map((game) => (
-              <tr key={game.id} className="border-b border-slate-100 last:border-0">
+              <tr
+                key={game.id}
+                data-admin-search-item={`${game.home} ${game.away} ${game.championship} ${game.venue} ${formatFullDate(game.date)}`}
+                className="border-b border-slate-100 last:border-0"
+              >
                 <td className="whitespace-nowrap p-4 text-slate-500">{formatFullDate(game.date)} {game.startTime}</td>
                 <td className="p-4 font-semibold text-club-navy">
                   <TextLink href={`/admin/speles/${game.id}`}>{game.home} — {game.away}</TextLink>
@@ -98,6 +111,7 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
                 </td>
                 <td className="p-4 text-right">
                   <div className="flex items-center justify-end gap-2">
+                    <CopyRowLink href={copyHref("speles", game.id)} label={`Kopēt spēli „${game.home} — ${game.away}”`} />
                     <DeleteAction
                       compact
                       action={deleteGame.bind(null, game.id)}

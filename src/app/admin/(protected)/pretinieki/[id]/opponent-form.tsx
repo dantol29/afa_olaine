@@ -37,13 +37,13 @@ export function OpponentForm(
       {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauns pretinieks</h1>}
 
       <label className="block text-sm font-semibold text-club-navy">
-        Nosaukums <HelpTip topic="opponent.name" label="Nosaukums" />
+        <span className="whitespace-nowrap">Nosaukums <HelpTip topic="opponent.name" label="Nosaukums" /></span>
         <input type="text" name="name" required defaultValue={opponent?.name ?? ""} className={FIELD_CLASS} />
       </label>
 
       {props.mode === "create" ? (
         <label className="mt-4 block text-sm font-semibold text-club-navy">
-          Sporta veids <HelpTip topic="opponent.sport" label="Sporta veids" />
+          Sporta <span className="whitespace-nowrap">veids <HelpTip topic="opponent.sport" label="Sporta veids" /></span>
           <select name="sportId" required defaultValue={props.sportId ?? ""} className={FIELD_CLASS}>
             <option value="" disabled>Izvēlies...</option>
             {props.sports.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
@@ -51,11 +51,11 @@ export function OpponentForm(
           <span className="mt-1 block text-xs font-normal text-slate-400">Futbola un futzāla komandas ir dažādi pretinieki; sporta veids vēlāk nemainās.</span>
         </label>
       ) : (
-        <p className="mt-4 text-sm text-slate-500">Sporta veids: {opponent?.sportName} <HelpTip topic="opponent.sport" label="Sporta veids" /></p>
+        <p className="mt-4 text-sm text-slate-500">Sporta veids: <span className="whitespace-nowrap">{opponent?.sportName} <HelpTip topic="opponent.sport" label="Sporta veids" /></span></p>
       )}
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Logo (nav obligāts) <HelpTip topic="opponent.logo" label="Logo" /></span>
+        <span className="block text-sm font-semibold text-club-navy">Logo (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="opponent.logo" label="Logo" /></span></span>
         {opponent?.logoUrl && (
           <>
             <Image src={opponent.logoUrl} alt={opponent.name} width={LOGO_SIZE} height={LOGO_SIZE} className="mt-1.5 size-24 object-contain" />

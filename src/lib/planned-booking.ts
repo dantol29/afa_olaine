@@ -12,6 +12,8 @@ export type PlannedEntry = {
   location: string;
   /** The venue record once picked: the planned entry's venue clashes are decided by it. */
   venueId?: number | null;
+  /** A planned game's championship. */
+  championshipId?: number | null;
   /** "YYYY-MM-DD"; empty while not picked. */
   date: string;
   /** The last day of a multi-day event, when it is not `date`. */
@@ -43,6 +45,7 @@ export function plannedCalendarEvent(entry: PlannedEntry): CalendarEvent | null 
     title: entry.title || "Jaunais ieraksts",
     location: entry.location || null,
     venueId: entry.venueId ?? null,
+    championshipId: entry.championshipId ?? null,
     allDay: false,
     start,
     end,

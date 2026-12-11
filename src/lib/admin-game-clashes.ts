@@ -2,11 +2,11 @@ import "server-only";
 
 import { and, eq, gte, inArray, lte, ne } from "drizzle-orm";
 
-import { championships, entries, events, games } from "@/db/schema";
+import { championships, entries, entryTeams, events, games } from "@/db/schema";
 import { loadGameLines } from "@/lib/admin-sports-data";
 import { formatFullDate } from "@/lib/date-display";
-import { addWallClockMinutes } from "@/lib/rules/time";
-import { eventBooking, gameBooking, venueClashes, type VenueBooking } from "@/lib/rules/warnings";
+import { addWallClockMinutes, gameEnd } from "@/lib/rules/time";
+import { eventBooking, gameBooking, teamGameClashes, venueClashes, type VenueBooking } from "@/lib/rules/warnings";
 import type { Executor } from "@/lib/write/table-keys";
 
 // Which other games and events of one venue get in the way of a game, read from the database the way the write sees
@@ -50,7 +50,7 @@ async function neighbours(executor: Executor, slot: GameSlot, exceptGameId: numb
 export async function findGameClashes(
   executor: Executor,
   game: GameSlot & { id: number | null },
-  championship: Pick<typeof championships.$inferSelect, "periods" | "periodMinutes"> | null,
+  championship: Pick<typeof championships.$inferSelect, "id" | "periods" | "periodMinutes"> | null,
 ): Promise<GameClash[]> {
   const planned = gameBooking({ ...game, id: game.id ?? 0 }, championship);
   if (!planned) return [];
@@ -67,6 +67,34 @@ export async function findGameClashes(
     const line = lines.find((row) => row.id === booking.id);
     const title = booking.kind === "game" ? `${line?.home ?? ""} – ${line?.away ?? ""}` : eventRows.find((row) => row.id === booking.id)?.title ?? "";
     return { kind: booking.kind, id: booking.id, title, start: booking.start, end: booking.end };
+  });
+}
+
+/** The other games one of the game's sides has at the same time (teamGameClashes), earliest first. */
+export async function findTeamClashes(executor: Executor, game: Game): Promise<GameClash[]> {
+  const from = addWallClockMinutes({ date: game.date, time: "00:00" }, -NEIGHBOUR_DAYS * 24 * 60).date;
+  const to = addWallClockMinutes({ date: game.date, time: "00:00" }, NEIGHBOUR_DAYS * 24 * 60).date;
+  const rows = await executor.select().from(games).where(and(gte(games.date, from), lte(games.date, to)));
+  const entryIds = [...new Set(rows.flatMap((row) => [row.homeEntryId, row.awayEntryId]).filter((id): id is number => id !== null))];
+  if (entryIds.length === 0) return [];
+  const entryRows = await executor.select({ id: entries.id, championshipId: entries.championshipId }).from(entries).where(inArray(entries.id, entryIds));
+  const [links, regulations] = await Promise.all([
+    executor.select().from(entryTeams).where(inArray(entryTeams.entryId, entryIds)),
+    executor.select({ id: championships.id, periods: championships.periods, periodMinutes: championships.periodMinutes }).from(championships)
+      .where(inArray(championships.id, [...new Set(entryRows.map((entry) => entry.championshipId))])),
+  ]);
+  const others = teamGameClashes(rows, entryRows, links, regulations)
+    .flatMap((pair) => (pair.first.id === game.id ? [pair.second] : pair.second.id === game.id ? [pair.first] : []));
+  if (others.length === 0) return [];
+  const lines = await loadGameLines(inArray(games.id, others.map((other) => other.id)), executor);
+  return others.map((other) => {
+    const line = lines.find((row) => row.id === other.id);
+    const championshipId = entryRows.find((entry) => entry.id === (other.homeEntryId ?? other.awayEntryId))?.championshipId;
+    const regulation = regulations.find((championship) => championship.id === championshipId) ?? null;
+    return {
+      kind: "game" as const, id: other.id, title: `${line?.home ?? ""} – ${line?.away ?? ""}`,
+      start: { date: other.date, time: other.startTime }, end: gameEnd(other, regulation),
+    };
   });
 }
 

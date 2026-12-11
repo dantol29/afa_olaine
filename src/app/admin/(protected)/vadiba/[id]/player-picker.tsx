@@ -28,7 +28,7 @@ export function PlayerPicker({ players, initialId }: { players: PlayerChoice[]; 
 
   return (
     <div className="mt-4">
-      <span className="block text-sm font-semibold text-club-navy">Tas pats spēlētājs (nav obligāts) <HelpTip topic="staff.samePlayer" label="Tas pats spēlētājs" /></span>
+      <span className="block text-sm font-semibold text-club-navy">Tas pats spēlētājs (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="staff.samePlayer" label="Tas pats spēlētājs" /></span></span>
       <input ref={input} type="hidden" name="playerId" value={selectedId ?? ""} data-change-label="Tas pats spēlētājs" data-change-text={selected?.name} />
       {selected ? (
         <div className="mt-1.5 flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy">

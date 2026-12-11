@@ -11,7 +11,9 @@ import { TextLink } from "@/components/admin/text-link";
 import { announceSaved } from "@/components/admin/saved-notice";
 import { PREVIEW_BUTTON_CLASS, PREVIEW_SECONDARY_BUTTON_CLASS } from "@/components/admin/preview/roster-preview";
 import { HelpTip } from "@/components/admin/help-tip";
+import { Busy } from "@/components/admin/spinner";
 import { seasonChangeWarning } from "@/lib/admin-season-warning";
+import { minBirthYear } from "@/lib/rules/warnings";
 
 import { makeSeasonCurrentAction, previewNewSeason, saveNewSeason } from "../../../actions";
 import type { WizardSetup } from "../../../season-wizard-data";
@@ -59,6 +61,17 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
   const seasonChoice = chosenSeason === NEW_SEASON || setup.drafts.some((draft) => String(draft.id) === chosenSeason) ? chosenSeason : NEW_SEASON;
 
   const sourceTeams = setup.teams.filter((team) => team.isActive);
+
+  // The same age rule as the Sākums hint, for the season being filled. Without a year in its name there is no limit
+  // to show: the current year would be the old season's.
+  const targetSeasonName = seasonChoice === NEW_SEASON ? seasonName : setup.drafts.find((draft) => String(draft.id) === seasonChoice)?.name ?? "";
+  const hasSeasonYear = /\d{4}/.test(targetSeasonName);
+  /** The first birth year the chosen team allows, when the player is older than that; else null. */
+  const tooOldFor = (row: WizardSetup["rows"][number], choice: Choice): number | null => {
+    const team = setup.teams.find((candidate) => candidate.id === targetOf(choice, row.teamId));
+    const minYear = team && hasSeasonYear ? minBirthYear(team.name, targetSeasonName, 0) : null;
+    return minYear !== null && row.birthYear < minYear ? minYear : null;
+  };
 
   const input = useMemo(() => ({
     sportId: setup.sportId,
@@ -133,7 +146,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
           <section aria-labelledby="wizard-season" className="mt-6 rounded-xl bg-white p-4 shadow-sm">
             <h2 id="wizard-season" className="text-sm font-bold text-club-navy">1. Sezona</h2>
             <label className="mt-3 block text-sm font-semibold text-club-navy">
-              Kurā sezonā veidot sastāvus <HelpTip topic="wizard.season" label="Kurā sezonā veidot sastāvus" />
+              Kurā sezonā veidot <span className="whitespace-nowrap">sastāvus <HelpTip topic="wizard.season" label="Kurā sezonā veidot sastāvus" /></span>
               <select value={seasonChoice} onChange={(event) => changed(setSeasonChoice)(event.target.value)} className={FIELD_CLASS}>
                 <option value={NEW_SEASON}>Jauna sezona…</option>
                 {setup.drafts.map((draft) => <option key={draft.id} value={draft.id}>{draft.name} (melnraksts)</option>)}
@@ -160,15 +173,18 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
             </div>
             <p className="mt-1 text-xs text-slate-400">
               Tajā pašā komandā numurs, pozīcija un foto tiek pārnesti; citā komandā rinda sākas tukša. Aizgājušie netiek pārnesti.
+              {!hasSeasonYear && " Ierakstiet sezonas nosaukumu ar gadu, lai redzētu, kurš izvēlētajā komandā būs par vecu."}
             </p>
             {sourceTeams.map((team) => {
               const teamRows = setup.rows.filter((row) => row.teamId === team.id);
               const teamValue = teamChoice[team.id] ?? SAME_TEAM;
+              const tooOld = teamRows.filter((row) => tooOldFor(row, rowChoice[row.rowId] || teamValue) !== null).length;
               return (
                 <fieldset key={team.id} className="mt-4 border-t border-slate-100 pt-3">
                   <legend className="sr-only">{team.name}</legend>
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="text-sm font-bold text-club-navy"><CountLabel label={team.name} count={teamRows.length} /></span>
+                    {tooOld > 0 && <span className="text-xs font-semibold text-amber-700">par vecu: {tooOld}</span>}
                     <label className="ml-auto flex items-center gap-2 text-xs text-slate-500">
                       Visi uz
                       <select
@@ -185,9 +201,10 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
                     {teamRows.map((row) => {
                       const own = rowChoice[row.rowId] ?? "";
                       const effective = own || teamValue;
+                      const minYear = tooOldFor(row, effective);
                       return (
                         <li key={row.rowId} className="flex flex-wrap items-center gap-3 text-sm">
-                          <span className="w-56 text-club-navy">{row.playerName}</span>
+                          <span className="w-56 text-club-navy">{row.playerName} <span className="text-slate-400">{row.birthYear}</span></span>
                           <select
                             aria-label={`${row.playerName}: kurp`}
                             value={own}
@@ -202,6 +219,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
                             {teamOptions(team.id, true, own)}
                           </select>
                           <span className="text-xs text-slate-400">{ruleText(effective)}</span>
+                          {minYear !== null && <span className="text-xs font-semibold text-amber-700">par vecu: no {minYear}. g.</span>}
                         </li>
                       );
                     })}
@@ -213,9 +231,9 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
           </section>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button type="button" onClick={check} disabled={pending} className={PREVIEW_SECONDARY_BUTTON_CLASS}>3. Pārbaudīt</button>
+            <button type="button" onClick={check} disabled={pending} className={PREVIEW_SECONDARY_BUTTON_CLASS}>{pending && !plan ? <Busy>3. Pārbaudīt</Busy> : "3. Pārbaudīt"}</button>
             <button type="button" onClick={() => { if (plan) { setError(null); saveStep.ask(plan); } }} disabled={pending || !plan} className={PREVIEW_BUTTON_CLASS}>
-              {pending && plan ? "Veido..." : "4. Izveidot sastāvus"}
+              {pending && plan ? <Busy>Veido...</Busy> : "4. Izveidot sastāvus"}
             </button>
             <DisabledReason text={!plan && !pending && "Vispirms nospiediet „3. Pārbaudīt”"} />
           </div>

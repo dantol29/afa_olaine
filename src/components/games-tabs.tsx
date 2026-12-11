@@ -12,16 +12,16 @@ import { useUrlParam } from "@/lib/use-url-param";
 export type ScheduleCardGame = MatchCardGame & ScheduleGameFields & { homeBorderStripe: string; awayBorderStripe: string };
 export type ScheduleCardEntry = ScheduleEntry<ScheduleCardGame>;
 
-export function ScheduleCard({ entry, eventBorderStripe }: { entry: ScheduleCardEntry; eventBorderStripe: string }) {
+export function ScheduleCard({ entry, eventBorderStripe = "" }: { entry: ScheduleCardEntry; eventBorderStripe?: string }) {
   if (entry.kind === "event") return <EventCard event={entry.event} borderStripe={eventBorderStripe} />;
   const { homeBorderStripe, awayBorderStripe, ...game } = entry.game;
   return <MatchCard game={game} homeBorderStripe={homeBorderStripe} awayBorderStripe={awayBorderStripe} compact />;
 }
 
-/** Games and events of /speles. The selected team lives in the URL (`?komanda=<team id>`); `initialTeam` is the
+/** Games of /speles. The selected team lives in the URL (`?komanda=<team id>`); `initialTeam` is the
  *  server-parsed value so a link or refresh renders the same selection without a flash. `teams` are all of the club's
  *  teams: an inactive one is not offered in the list, but its link still filters. */
-export function GamesTabs({ upcoming, past, teams, initialTeam, eventBorderStripe }: { upcoming: ScheduleCardEntry[]; past: ScheduleCardEntry[]; teams: ScheduleFilterTeam[]; initialTeam: string | null; eventBorderStripe: string }) {
+export function GamesTabs({ upcoming, past, teams, initialTeam }: { upcoming: ScheduleCardEntry[]; past: ScheduleCardEntry[]; teams: ScheduleFilterTeam[]; initialTeam: string | null }) {
   const [view, setView] = useState<"upcoming" | "past">(upcoming.length > 0 ? "upcoming" : "past");
   const teamOptions = scheduleTeamOptions([...upcoming, ...past], teams);
   const teamId = parseScheduleTeamParam(useUrlParam(TEAM_FILTER_PARAM, initialTeam), teams);
@@ -51,7 +51,7 @@ export function GamesTabs({ upcoming, past, teams, initialTeam, eventBorderStrip
           <div key={`${panel}:${teamId}`} hidden={view !== panel} className="site-panel-enter">
             {panelEntries.length > 0 ? (
               <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 xl:gap-7">
-                {panelEntries.map((entry) => <ScheduleCard key={entry.key} entry={entry} eventBorderStripe={eventBorderStripe} />)}
+                {panelEntries.map((entry) => <ScheduleCard key={entry.key} entry={entry} />)}
               </div>
             ) : (
               <p className="py-14 text-base text-white/70">

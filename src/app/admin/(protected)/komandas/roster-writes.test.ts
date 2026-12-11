@@ -10,7 +10,7 @@ import { applySchema, db } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { savePlayer } from "../speletaji/player-writes";
-import { copyRoster, moveRosterRows } from "./roster-writes";
+import { copyRoster, placeTickedRows } from "./roster-writes";
 import { addNewRosterPlayer, addRosterPlayer, removeRosterRow, saveRosterRow } from "../../../../../test/admin-rows";
 
 // Komandas → Sastāvs: one row per player, team and season, the season always of the team's sport. Group actions
@@ -172,7 +172,7 @@ describe("group actions", () => {
     assert.ok("ok" in await saveRosterRow(returningRow.id, rowForm(returningRow, { number: "5", hasLeft: "on" }), afterCommit));
 
     const rowIds = await Promise.all([mover, returning, already].map(async (id) => String((await rowOf(id, data.teams.footballU15, season)).id)));
-    const result = await moveRosterRows(data.teams.footballU15, season, formData({ rowIds, targetTeamId: String(u17) }), afterCommit);
+    const result = await placeTickedRows(data.teams.footballU15, season, formData({ rowIds, targetTeamId: String(u17) }), afterCommit);
     assert.deepEqual(result, { ok: { added: 1, returned: 1, already: 1 } });
 
     for (const id of [mover, returning, already]) assert.equal((await rowOf(id, data.teams.footballU15, season)).hasLeft, true);
@@ -185,16 +185,42 @@ describe("group actions", () => {
   test("moving to a team of another sport or rows of another roster is refused; nothing changes", async () => {
     const row = await rowOf(data.players.goalkeeper, data.teams.footballU15, data.seasons.football);
     const mark = await journalMark();
-    assert.deepEqual(await moveRosterRows(data.teams.footballU15, data.seasons.football, formData({
+    assert.deepEqual(await placeTickedRows(data.teams.footballU15, data.seasons.football, formData({
       rowIds: [String(row.id)], targetTeamId: String(data.teams.futsalU15),
     }), afterCommit), { error: "Pārcelt var tikai uz tā paša sporta veida komandu šajā sezonā." });
-    assert.deepEqual(await moveRosterRows(data.teams.main, data.seasons.football, formData({
+    assert.deepEqual(await placeTickedRows(data.teams.main, data.seasons.football, formData({
       rowIds: [String(row.id)], targetTeamId: String(data.teams.footballU15),
     }), afterCommit), { error: "Atzīmētās rindas vairs nav šajā sastāvā. Atjaunojiet lapu." });
-    assert.deepEqual(await moveRosterRows(data.teams.footballU15, data.seasons.football, formData({ targetTeamId: String(data.teams.main) }), afterCommit), {
+    assert.deepEqual(await placeTickedRows(data.teams.footballU15, data.seasons.football, formData({ targetTeamId: String(data.teams.main) }), afterCommit), {
       error: "Atzīmējiet vismaz vienu spēlētāju.",
     });
     assert.deepEqual(await journalSince(mark), []);
+  });
+
+  test("'Pievienot' keeps the player here and adds an empty row in the other team, also of another sport's current season", async () => {
+    const season = data.seasons.football;
+    const player = await createPlayer("Pievienojamais Spēlētājs");
+    const here = await createTeam("U17 pievienošanai no");
+    const there = await createTeam("U17 pievienošanai uz");
+    assert.ok("ok" in await addRosterPlayer(here, season, player, afterCommit));
+    const row = await rowOf(player, here, season);
+    assert.ok("ok" in await saveRosterRow(row.id, rowForm(row, { number: "8" }), afterCommit));
+    const add = (targetTeamId: number) => placeTickedRows(here, season, formData({ rowIds: [String(row.id)], targetTeamId: String(targetTeamId), keep: "on" }), afterCommit);
+
+    assert.deepEqual(await add(there), { ok: { added: 1, returned: 0, already: 0 } });
+    assert.deepEqual(await add(data.teams.futsalU15), { ok: { added: 1, returned: 0, already: 0 } });
+    assert.deepEqual(await add(there), { ok: { added: 0, returned: 0, already: 1 } });
+    const kept = await rowOf(player, here, season);
+    assert.deepEqual([kept.hasLeft, kept.number], [false, 8]);
+    for (const added of [await rowOf(player, there, season), await rowOf(player, data.teams.futsalU15, data.seasons.futsal)]) {
+      assert.deepEqual([added.number, added.position, added.photoId, added.hasLeft], [null, null, null, false]);
+    }
+
+    const [futsal] = await db.select().from(schema.sports).where(eq(schema.sports.id, data.sports.futsal));
+    await db.update(schema.sports).set({ currentSeasonId: null }).where(eq(schema.sports.id, futsal.id));
+    const refused = await add(data.teams.futsalU15);
+    assert.ok("error" in refused && /nav pašreizējās sezonas/.test(refused.error), JSON.stringify(refused));
+    await db.update(schema.sports).set({ currentSeasonId: futsal.currentSeasonId }).where(eq(schema.sports.id, futsal.id));
   });
 
   test("'Kopēt sastāvu no…' another sport's team: empty new rows, players who left stay behind, existing rows untouched", async () => {

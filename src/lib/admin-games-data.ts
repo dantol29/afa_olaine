@@ -6,13 +6,14 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { db } from "@/db/client";
 import {
   auditLog, championships, entries, entryRosters, entryTeams, gameEvents, gameLineups, gameReferees, games, gameSources, gameStaff,
-  opponents, players, seasons, sources, sports, staff, venueAliases, venues,
+  opponentAliases, opponents, photos, players, seasons, sources, sports, staff, venueAliases, venues,
 } from "@/db/schema";
-import { describeClash, findGameClashes } from "@/lib/admin-game-clashes";
+import { describeClash, findGameClashes, findTeamClashes } from "@/lib/admin-game-clashes";
 import { gameWarnings } from "@/lib/admin-game-warnings";
 import { isIsoDate } from "@/lib/admin-input/games";
 import { compareProtocolOrder } from "@/lib/admin-protocol-order";
 import { loadTeamOptions } from "@/lib/admin-club-data";
+import { CLUB_CREST } from "@/lib/games-server";
 import { compareLatvian, sortByName } from "@/lib/ordering";
 import { gameEnd } from "@/lib/rules/time";
 import { readProtocolManual } from "@/lib/sync/snapshot";
@@ -68,6 +69,7 @@ export type GameListRow = {
   away: string;
   score: string | null;
   championship: string;
+  venue: string;
   sourceTypes: string[];
   /** A source links it under a number: deleting it is remembered, so the sync does not create it again. */
   hasNumberedSource: boolean;
@@ -122,9 +124,10 @@ export async function loadGameList(filters: GameListFilters): Promise<{ rows: Ga
   const found = await db.select({
     id: games.id, date: games.date, startTime: games.startTime, status: games.status, homeScore: games.homeScore, awayScore: games.awayScore,
     homeEntry: homeEntries.name, homeOpponent: homeOpponents.name, awayEntry: awayEntries.name, awayOpponent: awayOpponents.name,
-    championship: championships.name,
+    championship: championships.name, venue: venues.name,
   })
     .from(games)
+    .innerJoin(venues, eq(venues.id, games.venueId))
     .leftJoin(homeEntries, eq(homeEntries.id, games.homeEntryId))
     .leftJoin(homeOpponents, eq(homeOpponents.id, games.homeOpponentId))
     .leftJoin(awayEntries, eq(awayEntries.id, games.awayEntryId))
@@ -147,6 +150,7 @@ export async function loadGameList(filters: GameListFilters): Promise<{ rows: Ga
       home: row.homeEntry ?? row.homeOpponent ?? "", away: row.awayEntry ?? row.awayOpponent ?? "",
       score: row.homeScore === null ? null : `${row.homeScore}:${row.awayScore}`,
       championship: row.championship,
+      venue: row.venue,
       sourceTypes: [...new Set(sourceRows.filter((source) => source.gameId === row.id).map((source) => source.type))].sort(),
       hasNumberedSource: sourceRows.some((source) => source.gameId === row.id && source.numbered === 1),
       hasNumberlessSource: sourceRows.some((source) => source.gameId === row.id && source.numbered === 0),
@@ -166,32 +170,40 @@ export type GameFormChampionship = {
   playersPerSide: number | null;
   periods: number | null;
   periodMinutes: number | null;
+  logoUrl: string | null;
 };
 
 /** Everything the game form chooses from: championships (current ones first, the rest behind "rādīt visus"), our
  *  entries by championship, the opponents of each sport, the venues with their other spellings, the club's teams. */
 export async function loadGameFormChoices() {
-  const [championshipRows, entryRows, links, opponentRows, venueRows, aliasRows, teamOptions] = await Promise.all([
+  const [championshipRows, entryRows, links, opponentRows, venueRows, aliasRows, teamOptions, opponentNames] = await Promise.all([
     db.select({
       id: championships.id, name: championships.name, seasonName: seasons.name, seasonSort: seasons.sortOrder, sportId: sports.id, sportName: sports.name,
       isCurrent: championships.isCurrent, isFriendly: championships.isFriendly, playersPerSide: championships.playersPerSide,
-      periods: championships.periods, periodMinutes: championships.periodMinutes, sortOrder: championships.sortOrder,
-    }).from(championships).innerJoin(seasons, eq(seasons.id, championships.seasonId)).innerJoin(sports, eq(sports.id, seasons.sportId)),
+      periods: championships.periods, periodMinutes: championships.periodMinutes, sortOrder: championships.sortOrder, logoUrl: photos.url,
+    }).from(championships).innerJoin(seasons, eq(seasons.id, championships.seasonId)).innerJoin(sports, eq(sports.id, seasons.sportId))
+      .leftJoin(photos, eq(photos.id, championships.logoPhotoId)),
     db.select({ id: entries.id, name: entries.name, championshipId: entries.championshipId }).from(entries),
     db.select().from(entryTeams),
-    db.select({ id: opponents.id, name: opponents.name, sportId: opponents.sportId }).from(opponents),
-    db.select({ id: venues.id, name: venues.name }).from(venues),
+    db.select({ id: opponents.id, name: opponents.name, sportId: opponents.sportId, logoUrl: photos.url })
+      .from(opponents).leftJoin(photos, eq(photos.id, opponents.logoPhotoId)),
+    db.select({ id: venues.id, name: venues.name, address: venues.address }).from(venues),
     db.select({ venueId: venueAliases.ownerId, value: venueAliases.value }).from(venueAliases).where(eq(venueAliases.kind, "name")),
     loadTeamOptions(),
+    db.select({ ownerId: opponentAliases.ownerId, value: opponentAliases.value }).from(opponentAliases).where(eq(opponentAliases.kind, "name")),
   ]);
   const championshipChoices: GameFormChampionship[] = championshipRows
     .sort((a, b) => a.sportId - b.sportId || (b.seasonSort ?? 0) - (a.seasonSort ?? 0) || compareLatvian(a.name, b.name))
-    .map(({ id, name, seasonName, sportId, sportName, isCurrent, isFriendly, playersPerSide, periods, periodMinutes }) => (
-      { id, name, seasonName, sportId, sportName, isCurrent, isFriendly, playersPerSide, periods, periodMinutes }));
+    .map(({ id, name, seasonName, sportId, sportName, isCurrent, isFriendly, playersPerSide, periods, periodMinutes, logoUrl }) => (
+      { id, name, seasonName, sportId, sportName, isCurrent, isFriendly, playersPerSide, periods, periodMinutes, logoUrl }));
   return {
     championships: championshipChoices,
     entries: sortByName(entryRows, (entry) => entry.name).map((entry) => ({ ...entry, teamIds: links.filter((link) => link.entryId === entry.id).map((link) => link.teamId) })),
-    opponents: sortByName(opponentRows, (opponent) => opponent.name),
+    opponents: sortByName(opponentRows, (opponent) => opponent.name).map((opponent) => ({
+      ...opponent, aliases: opponentNames.filter((row) => row.ownerId === opponent.id).map((row) => row.value),
+    })),
+    /** The crest our sides wear on the card the form previews. */
+    clubCrest: CLUB_CREST,
     venues: sortByName(venueRows, (venue) => venue.name).map((venue) => ({
       ...venue, aliases: aliasRows.filter((row) => row.venueId === venue.id).map((row) => row.value),
     })),
@@ -252,7 +264,7 @@ export async function loadGameCard(gameId: number, executor = db) {
   const playerRows = playerIds.length === 0 ? [] : await executor.select({ id: players.id, name: players.name, birthdate: players.birthdate }).from(players).where(inArray(players.id, playerIds));
   const playerName = (playerId: number) => playerRows.find((row) => row.id === playerId)?.name ?? `Spēlētājs ${playerId}`;
 
-  const clashes = await findGameClashes(executor, game, championship);
+  const [clashes, teamClashes] = await Promise.all([findGameClashes(executor, game, championship), findTeamClashes(executor, game)]);
   const nameOfSide = (entryId: number | null, opponentId: number | null) =>
     (entryId !== null ? entryRows.find((row) => row.id === entryId)?.name : opponentRows.find((row) => row.id === opponentId)?.name) ?? "";
   const lineups = lineupRows.map((row) => ({ ...row, name: playerName(row.playerId) }))
@@ -277,7 +289,9 @@ export async function loadGameCard(gameId: number, executor = db) {
     /** Each of our sides' entry roster: who may be picked first, with the entry's number. */
     rosters: rosterRows.map((row) => ({ entryId: row.entryId, playerId: row.playerId, number: row.number, name: playerName(row.playerId) })),
     playerName,
-    warnings: gameWarnings({ game, events, lineups: lineupRows, playerName, clashes: clashes.map(describeClash) }),
+    warnings: gameWarnings({
+      game, events, lineups: lineupRows, playerName, clashes: clashes.map(describeClash), teamClashes: teamClashes.map(describeClash),
+    }),
   };
 }
 

@@ -24,7 +24,7 @@ import { positionOptions } from "@/lib/player-positions";
 import { versionOf } from "@/lib/preview/version";
 import { sharedNumberWarnings } from "@/lib/shirt-numbers";
 
-import { copyRoster, moveRosterRows, saveRosterChanges } from "../actions";
+import { copyRoster, placeTickedPlayers, saveRosterChanges } from "../actions";
 
 import { RosterImport } from "./roster-import";
 
@@ -49,6 +49,7 @@ export type RosterRowData = {
 export type PlayerOption = { id: number; name: string; birthdate: string; status: PersonStatus };
 export type TeamChoice = { id: number; label: string; sportId: number; isActive: boolean };
 export type SeasonChoice = { id: number; name: string; sportId: number; isCurrent: boolean };
+export type Membership = { playerId: number; teamId: number; seasonId: number; hasLeft: boolean };
 
 const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 const LABEL_CLASS = "block text-xs font-semibold text-club-navy";
@@ -76,6 +77,7 @@ export function RosterEditor({
   players,
   teams,
   seasons,
+  memberships,
 }: {
   teamId: number;
   seasonId: number;
@@ -84,6 +86,8 @@ export function RosterEditor({
   players: PlayerOption[];
   teams: TeamChoice[];
   seasons: SeasonChoice[];
+  /** Rows of this season and of every current one, for what «Pievienot» says. */
+  memberships: Membership[];
 }) {
   const [dirty, setDirty] = useState(false);
   const table = useEditorKey(versionOf(rows.map((row) => [row.id, row.version])));
@@ -116,7 +120,10 @@ export function RosterEditor({
           seasonId={seasonId}
           selected={rows.filter((row) => ticked.has(row.id))}
           onMoved={() => setTicked(new Set())}
-          teams={teams.filter((team) => team.sportId === sportId && team.id !== teamId)}
+          teams={teams.filter((team) => team.id !== teamId)}
+          sportId={sportId}
+          seasons={seasons}
+          memberships={memberships}
           isBlocked={dirty}
         />
       )}
@@ -167,7 +174,7 @@ function RosterTable({ teamId, seasonId, rows, players, ticked, onTick, reload, 
         <table className="roster-list block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @4xl:table">
           <thead className="hidden @4xl:table-header-group">
             <tr className="border-b border-slate-200 text-slate-400">
-              <th className="w-9 py-2 pr-2 pl-3"><span className="sr-only">Atzīmēt pārcelšanai</span></th>
+              <th className="w-9 py-2 pr-2 pl-3"><span className="sr-only">Atzīmēt (pārcelt vai pievienot)</span></th>
               <th className="w-12 p-2"><span className="sr-only">Foto</span></th>
               <th className="p-2 font-semibold">Spēlētājs</th>
               <th className="w-24 p-2 font-semibold">Nr.</th>
@@ -242,7 +249,7 @@ function RosterRow({ row, name, editor, isTicked, onTick }: { row: RosterRowData
       className={`${ROW_CLASS} ${editor.isChanged(key) ? CHANGED_ROW_CLASS : ""} ${row.hasLeft ? "opacity-60" : ""}`}
     >
       <td className={`col-start-1 row-start-1 ${CELL_CLASS} @4xl:!pl-3`}>
-        <label className={CONTROL_CLASS} title="Atzīmēt pārcelšanai">
+        <label className={CONTROL_CLASS} title="Atzīmēt (pārcelt vai pievienot)">
           <input type="checkbox" name="rowIds" value={row.id} form={MOVE_FORM_ID} checked={isTicked} onChange={(event) => onTick(event.target.checked)} aria-label={`Atzīmēt ${player.name}`} className="size-4" />
         </label>
       </td>
@@ -328,59 +335,128 @@ function useTeamChoices(teams: TeamChoice[]) {
   return { shown: showAll ? teams : teams.filter((team) => team.isActive), toggle };
 }
 
-function moveLabel(count: number): string {
-  if (count === 0) return "Pārcelt";
+type PlaceMode = "move" | "add";
+
+const PLACE_MODES = [
+  { mode: "move", label: "Pārcelt (šeit kļūs „aizgājis”)", verb: "Pārcelt" },
+  { mode: "add", label: "Pievienot (paliek arī šeit)", verb: "Pievienot" },
+] as const;
+
+const verbOf = (mode: PlaceMode) => PLACE_MODES.find((candidate) => candidate.mode === mode)!.verb;
+
+function placeLabel(mode: PlaceMode, count: number): string {
+  if (count === 0) return verbOf(mode);
   // Latvian: 1, 21, 31… take the singular, 11 does not.
   const isSingular = count % 10 === 1 && count % 100 !== 11;
-  return `Pārcelt ${count} ${isSingular ? "atzīmēto" : "atzīmētos"} uz…`;
+  return `${verbOf(mode)} ${count} ${isSingular ? "atzīmēto" : "atzīmētos"} ${mode === "add" ? "komandai…" : "uz…"}`;
 }
 
-function MoveForm({ teamId, seasonId, selected, onMoved, teams, isBlocked }: {
-  teamId: number; seasonId: number; selected: RosterRowData[]; onMoved: () => void; teams: TeamChoice[]; isBlocked: boolean;
+type Asked = {
+  form: HTMLFormElement;
+  mode: PlaceMode;
+  team: string;
+  /** The season the players go into, and whether the site shows it; null when their sport has no current one. */
+  season: SeasonChoice | null;
+  players: { name: string; outcome: string; isShown: boolean }[];
+};
+
+const NO_CURRENT_SEASON = "Tam sporta veidam nav pašreizējās sezonas. Vispirms iestatiet to sadaļā Sezonas.";
+
+function MoveForm({ teamId, seasonId, sportId, selected, onMoved, teams, seasons, memberships, isBlocked }: {
+  teamId: number; seasonId: number; sportId: number; selected: RosterRowData[]; onMoved: () => void; teams: TeamChoice[];
+  seasons: SeasonChoice[]; memberships: Membership[]; isBlocked: boolean;
 }) {
-  const { state, send, pending } = useAdminForm(moveRosterRows.bind(null, teamId, seasonId), { clear: true, onSaved: onMoved });
-  const { shown, toggle } = useTeamChoices(teams);
-  const step = useConfirmStep<{ form: HTMLFormElement; names: string[]; team: string }>(pending, state?.error);
+  const [mode, setMode] = useState<PlaceMode>("move");
+  const { state, send, pending } = useAdminForm(placeTickedPlayers.bind(null, teamId, seasonId), {
+    clear: true, onSaved: () => { setMode("move"); onMoved(); },
+  });
+  // Moving stays within the sport; adding may also go to a team of another one.
+  const { shown, toggle } = useTeamChoices(mode === "add" ? teams : teams.filter((team) => team.sportId === sportId));
+  const step = useConfirmStep<Asked>(pending, state?.error);
+  const thisSeason = seasons.find((season) => season.id === seasonId) ?? null;
+
   const ask = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const team = teams.find((candidate) => String(candidate.id) === new FormData(form).get("targetTeamId"));
-    if (!isBlocked && selected.length > 0 && team) step.ask({ form, names: selected.map((row) => row.player.name), team: team.label });
+    if (isBlocked || selected.length === 0 || !team) return;
+    const season = team.sportId === sportId ? thisSeason : seasons.find((candidate) => candidate.sportId === team.sportId && candidate.isCurrent) ?? null;
+    step.ask({
+      form,
+      mode,
+      team: team.label,
+      season,
+      players: selected.map((row) => {
+        const there = memberships.find((item) => item.playerId === row.player.id && item.teamId === team.id && item.seasonId === season?.id);
+        return {
+          // Namesakes are told apart by birthdate.
+          name: `${row.player.name} (${formatIsoBirthdate(row.player.birthdate)})`,
+          outcome: !there ? "tiks pievienots" : there.hasLeft ? "atgriezīsies (bija „aizgājis”)" : "jau ir šajā sastāvā",
+          isShown: row.player.isVisible && row.player.status !== "former",
+        };
+      }),
+    });
   };
+
+  const { asked } = step;
   return (
     <section aria-labelledby="roster-move-title" className="rounded-xl bg-white p-4 shadow-sm">
       <div className="flex items-center gap-1">
-        <h2 id="roster-move-title" className="text-sm font-bold text-club-navy">Pārcelt atzīmētos uz…</h2>
-        <HelpTip topic="teamRoster.move" label="Pārcelt atzīmētos" />
+        <h2 id="roster-move-title" className="text-sm font-bold text-club-navy">Pārcelt vai pievienot atzīmētos</h2>
+        <HelpTip topic="teamRoster.move" label="Pārcelt vai pievienot atzīmētos" />
       </div>
-      <p className="mt-1 text-xs text-slate-400">
-        Šajā sezonā: atzīmētie šeit kļūst „aizgājis”, jaunajā komandā — jauna rinda bez numura, pozīcijas un foto.
-      </p>
       <form id={MOVE_FORM_ID} onSubmit={ask} className="mt-3 flex flex-wrap items-end gap-3">
+        <div role="radiogroup" aria-label="Ko darīt ar atzīmētajiem" className="flex w-full flex-wrap gap-x-5 gap-y-1.5">
+          {PLACE_MODES.map((option) => (
+            <label key={option.mode} className="flex items-center gap-2 text-sm text-club-navy">
+              <input type="radio" name="keep" value={option.mode === "add" ? "on" : ""} checked={mode === option.mode} onChange={() => setMode(option.mode)} />
+              {option.label}
+            </label>
+          ))}
+        </div>
         <label className={`${LABEL_CLASS} w-56`}>
           Komanda
-          <select name="targetTeamId" required defaultValue="" className={`mt-1 ${FIELD_CLASS}`}>
+          <select key={mode} name="targetTeamId" required defaultValue="" className={`mt-1 ${FIELD_CLASS}`}>
             <option value="" disabled>Izvēlies...</option>
             {shown.map((team) => <option key={team.id} value={team.id}>{team.label}{team.isActive ? "" : " (neaktīva)"}</option>)}
           </select>
         </label>
         {toggle}
-        <button type="submit" disabled={pending || isBlocked || selected.length === 0} className={BUTTON_CLASS}>{moveLabel(selected.length)}</button>
+        <button type="submit" disabled={pending || isBlocked || selected.length === 0} className={BUTTON_CLASS}>{placeLabel(mode, selected.length)}</button>
         <span className="pb-2"><DisabledReason text={isBlocked ? BULK_BLOCKED_TEXT : selected.length === 0 && "Atzīmējiet spēlētājus"} /></span>
       </form>
       <Result state={state} />
       <ConfirmDialog
         {...step.dialogState}
-        title={`Pārcelt uz „${step.asked?.team ?? ""}”?`}
-        confirmLabel="Pārcelt"
-        siteEffects={[TABLE_EFFECTS.teamRoster]}
-        onConfirm={() => { if (step.asked) send(step.asked.form); }}
+        title={asked?.mode === "add" ? `Pievienot arī komandai „${asked.team}”?` : `Pārcelt uz „${asked?.team ?? ""}”?`}
+        confirmLabel={verbOf(asked?.mode ?? "move")}
+        blocked={asked && !asked.season ? NO_CURRENT_SEASON : null}
+        siteEffects={asked?.mode === "add" ? addEffects(asked) : [TABLE_EFFECTS.teamRoster]}
+        onConfirm={() => { if (asked) send(asked.form); }}
       >
-        <p>Šajā sastāvā viņi kļūs „aizgājis”, bet izvēlētajā komandā parādīsies šajā sezonā ({step.asked?.names.length}):</p>
-        <ul className="list-disc pl-5">{step.asked?.names.map((name, index) => <li key={index}>{name}</li>)}</ul>
+        {asked?.mode === "add" ? (
+          <>
+            <p>Komanda „{asked.team}”, sezona „{asked.season?.name}”. Spēlētāji <strong>paliek arī šajā sastāvā</strong>.</p>
+            <p>Jaunā rindā numurs, pozīcija un foto sākas tukši. Kas atgriežas, tam paliek agrākie.</p>
+          </>
+        ) : (
+          <p>Šajā sastāvā viņi kļūs „aizgājis”, bet izvēlētajā komandā parādīsies šajā sezonā ({asked?.players.length}):</p>
+        )}
+        <ul className="list-disc pl-5">
+          {asked?.players.map((player, index) => <li key={index}>{player.name}{asked.mode === "add" ? ` — ${player.outcome}` : ""}</li>)}
+        </ul>
       </ConfirmDialog>
     </section>
   );
+}
+
+/** What visitors see after «Pievienot». */
+function addEffects(asked: Asked): string[] {
+  if (!asked.season?.isCurrent) return ["Sezona nav pašreizējā: mājaslapā nekas nemainīsies."];
+  return [
+    "Apmeklētāji redzēs spēlētājus abu komandu sastāvos. Jaunā rindā — bez numura un pozīcijas (grupā «Spēlētāji»), ar galveno foto; Akadēmijā un Futzālā foto sarakstā nerāda.",
+    ...(asked.players.some((player) => !player.isShown) ? ["Slēptus un bijušos spēlētājus sastāvos nerāda."] : []),
+  ];
 }
 
 const COPY_RULE = "Spēlētāji (bez „aizgājis”) tiek pievienoti šim sastāvam bez numura, pozīcijas un foto; esošās rindas netiek mainītas.";
@@ -559,7 +635,7 @@ function AddNewPlayer({ editor }: { editor: CollectedEditor }) {
         <input type="text" name="birthdate" required inputMode="numeric" placeholder="DD.MM.GGGG." className={`mt-1 ${FIELD_CLASS}`} />
       </label>
       <label className={`${LABEL_CLASS} w-36`}>
-        Statuss <HelpTip topic="player.status" label="Statuss" />
+        <span className="whitespace-nowrap">Statuss <HelpTip topic="player.status" label="Statuss" /></span>
         <select name="status" defaultValue="active" className={`mt-1 ${FIELD_CLASS}`}>
           {(["active", "former", "external"] as const).map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
         </select>

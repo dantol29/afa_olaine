@@ -1,11 +1,12 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { after } from "next/server";
 
 import { sources } from "@/db/schema";
 
 import type { RequestMeasure, RunDeps } from "@/lib/sync/run/deps";
+import { endProgress, startProgress } from "@/lib/sync/run/live-progress";
 import { readRunMailFacts } from "@/lib/sync/run/history";
 import { buildRunMail, deliverRunMail, type MailOutcome } from "@/lib/sync/run/mail";
 import { finishRun, type RunHandle, RunExpiredError, type RunSummary, startRun } from "@/lib/sync/run/runs";
@@ -19,8 +20,13 @@ import { withBusyRetry } from "@/lib/write/write-queue";
 /** The list the check on screen read, with the fingerprint of what it showed and the requests it took. */
 export type PreparedRead = { read: Extract<ConnectionRead, { state: "read" }>; fingerprint: string; requests: readonly RequestMeasure[] };
 
-/** The whole schedule, or one connection by hand (a save after its check on screen). */
-export type RunScope = { kind: "all" } | { kind: "source"; sourceId: number; prepared?: PreparedRead };
+/** The whole schedule, one connection by hand (a save after its check on screen), or some of them by hand. */
+export type RunScope =
+  | { kind: "all" } | { kind: "source"; sourceId: number; prepared?: PreparedRead } | { kind: "sources"; sourceIds: readonly number[] };
+
+/** The connections a run by hand is for; null for the whole schedule. */
+export const byHandSources = (scope: RunScope): readonly number[] | null =>
+  scope.kind === "all" ? null : scope.kind === "source" ? [scope.sourceId] : scope.sourceIds;
 
 /** What the work reports: whether public data changed, so the caches are reset once at the end. */
 export type RunWorkOutcome = { changedData: boolean };
@@ -33,7 +39,7 @@ export type RunWork = (run: RunHandle, scope: RunScope, deps: RunDeps) => Promis
 
 export type StartSyncRunResult =
   | { runId: number } | { refused: "running"; since: number } | { refused: "busy" }
-  /** A run by hand of a connection that is turned off or gone: nothing to run. */
+  /** A run by hand of connections that are all turned off or gone: nothing to run. */
   | { refused: "disabled" };
 
 /** Runs a callback after the response; replaced in tests, which have no request. */
@@ -79,6 +85,7 @@ export async function continueRun(run: RunHandle, scope: RunScope, deps: RunDeps
       }
     }
   }
+  endProgress(run.runId);
   if (!mayHaveChanged) return;
   try {
     deps.resetCache();
@@ -98,12 +105,16 @@ export async function startSyncRun(
   work: RunWork,
   schedule: Schedule = (callback) => after(callback),
 ): Promise<StartSyncRunResult> {
-  if (scope.kind === "source") {
-    const [source] = await deps.db.select({ isEnabled: sources.isEnabled }).from(sources).where(eq(sources.id, scope.sourceId)).limit(1);
-    if (!source?.isEnabled) return { refused: "disabled" };
+  const byHand = byHandSources(scope);
+  if (byHand !== null) {
+    const rows = byHand.length === 0 ? [] : await deps.db.select({ id: sources.id }).from(sources)
+      .where(and(inArray(sources.id, [...byHand]), eq(sources.isEnabled, true))).limit(1);
+    if (rows.length === 0) return { refused: "disabled" };
   }
   const run = await startRun(deps);
   if ("refused" in run) return run;
+  // At once, so the run's page never takes a run that is only waiting for its turn for one cut off by a restart.
+  startProgress(run.runId);
   schedule(() => continueRun(run, scope, deps, work));
   return { runId: run.runId };
 }

@@ -8,14 +8,16 @@ import {
 } from "../result";
 import type { ViolaTeamRef } from "./game";
 
+/** `logoPath`: the team's picture as a path on the tournament's own host; null when the answer names none. */
+export type ViolaListTeam = ViolaTeamRef & { logoPath: string | null };
 export type ViolaCalendarRow = {
   sequence: number; // position among the items of the answer, from 0
   externalId: string | null; // idGame
   date: IsoDate;
   time: HhMm | null;
   leagueText: SourceText | null;
-  home: ViolaTeamRef;
-  away: ViolaTeamRef;
+  home: ViolaListTeam;
+  away: ViolaListTeam;
   venueText: SourceText | null; // Place
   ended: boolean;
   /** Only for an ended game. */
@@ -61,6 +63,15 @@ function readAnswer(body: string): Answer | ReturnType<typeof failed> {
 
 const cellText = (cell: unknown): string => (typeof cell === "string" || typeof cell === "number" ? normalizeText(String(cell)) : "");
 const idOrNull = (value: string): string | null => (/^\d+$/.test(value) ? value : null);
+
+// A plain image file name: nothing that could leave the team's folder.
+const LOGO_FILE = /^[^/\\?#]+\.(jpe?g|png|gif|webp)$/i;
+
+/** Where the tournament's pages show a team's picture, from the list's season-team number and file name. */
+function logoPath(seasonTeam: unknown, file: unknown): string | null {
+  const id = idOrNull(cellText(seasonTeam));
+  return id !== null && typeof file === "string" && LOGO_FILE.test(file) ? `/img/seasonsteams/${id}/titlepic/${encodeURIComponent(file)}` : null;
+}
 
 /** Reads the answer of `/rmodel.php?action=mytable&name=calendar` for one season. */
 export function parseViolaCalendar(body: string, expect: ViolaCalendarExpectation): ListParseResult<ViolaCalendar> {
@@ -108,8 +119,13 @@ export function parseViolaCalendar(body: string, expect: ViolaCalendarExpectatio
         unread.push({ code: "rowWithoutDate", at, detail: "unreadable Date" });
         return;
       }
-      const home: ViolaTeamRef = { name: cell("Team1"), teamId: idOrNull(cell("idTeam1")) };
-      const away: ViolaTeamRef = { name: cell("Team2"), teamId: idOrNull(cell("idTeam2")) };
+      // The logo fields are extra: a list without them is still read.
+      const raw = (name: string) => (column.has(name) ? item[column.get(name) as number] : undefined);
+      const team = (number: "1" | "2"): ViolaListTeam => ({
+        name: cell(`Team${number}`), teamId: idOrNull(cell(`idTeam${number}`)), logoPath: logoPath(raw(`idSeasonTeam${number}`), raw(`TeamLogo${number}`)),
+      });
+      const home = team("1");
+      const away = team("2");
       if (home.name === "" || away.name === "") {
         unread.push({ code: "rowWithoutClubs", at, detail: "empty team name" });
         return;

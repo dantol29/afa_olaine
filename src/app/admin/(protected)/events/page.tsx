@@ -60,7 +60,7 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
         <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
           <thead>
             <tr className="border-b border-slate-200 text-slate-400">
-              <th className="p-4 font-semibold">Nosaukums <HelpTip topic="events.list" label="Notikumu saraksts" /></th>
+              <th className="p-4 font-semibold"><span className="whitespace-nowrap">Nosaukums <HelpTip topic="events.list" label="Notikumu saraksts" /></span></th>
               <th className="p-4 font-semibold">Datums</th>
               <th className="p-4 font-semibold">Laiks</th>
               <th className="p-4 font-semibold">Komandas</th>

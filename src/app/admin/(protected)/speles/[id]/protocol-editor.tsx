@@ -105,7 +105,7 @@ function Editor({ gameId, home, away, events, lineupPlayers, rosterPlayers, othe
           <thead>
             <tr className="border-b border-slate-200 text-slate-400">
               <th className="p-3 font-semibold">Laiks</th>
-              <th className="p-3 font-semibold">Notikums <HelpTip topic="game.protocol" label="Protokols" /></th>
+              <th className="p-3 font-semibold"><span className="whitespace-nowrap">Notikums <HelpTip topic="game.protocol" label="Protokols" /></span></th>
               <th className="p-3 font-semibold">Puse</th>
               <th className="p-3 font-semibold">Spēlētājs</th>
               <th className="p-3" />

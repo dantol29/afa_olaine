@@ -13,7 +13,7 @@ export function PagePhotosEditor({ media }: { media: ClubPageMedia }) {
     return () => photos.forEach(photo => URL.revokeObjectURL(photo.preview));
   }, [photos]);
   return <fieldset className="mt-8 border-t border-slate-200 pt-6">
-    <legend className="px-1 text-base font-semibold">Fotoattēli un galerija <HelpTip topic="clubPage.photos" label="Fotoattēli un galerija" /></legend>
+    <legend className="px-1 text-base font-semibold">Fotoattēli un <span className="whitespace-nowrap">galerija <HelpTip topic="clubPage.photos" label="Fotoattēli un galerija" /></span></legend>
     <label className="mb-4 block max-w-sm text-sm font-medium">Attēlu izkārtojums<select name="imageLayout" defaultValue={media.layout} className="mt-1.5 w-full border border-slate-200 px-3 py-2 text-sm"><option value="gallery">Foto galerija zem teksta</option><option value="sidebar">Attēli labajā kolonnā</option></select></label>
     <p className="mb-4 text-sm text-slate-500">Galerijā fotoattēlus var atvērt pilnā izmērā. Apraksts redzams zem attēla; alternatīvais teksts apraksta attēlu ekrānlasītājiem.</p>
     <div className="grid gap-4 sm:grid-cols-2">

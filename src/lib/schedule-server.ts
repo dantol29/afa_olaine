@@ -3,7 +3,7 @@ import "server-only";
 import type { ScheduleCardEntry, ScheduleCardGame } from "@/components/games-tabs";
 import { eventPath } from "@/lib/event-path";
 import { CLUB_CREST, getClubSchedule, type ClubEvent, type ClubGame } from "@/lib/games-server";
-import { clubDisplay, MONTHS } from "@/lib/games";
+import { clubDisplay, FRIENDLY_LEAGUE, MONTHS } from "@/lib/games";
 import { getLogoBorderStripe } from "@/lib/logo-color";
 import { hasEventEnded, hasGameStarted, isGamePlayed } from "@/lib/rules/time";
 import { buildSchedule, type ScheduleEvent, type ScheduleFilterTeam } from "@/lib/schedule";
@@ -14,7 +14,7 @@ import { buildSchedule, type ScheduleEvent, type ScheduleFilterTeam } from "@/li
 // not from the morning of its day.
 
 /** A friendly game's card names no championship (plan §7). */
-export const FRIENDLY_LEAGUE = "Draudzības spēle";
+export { FRIENDLY_LEAGUE };
 
 const WEEKDAY_ABBR: Record<string, string> = {
   pirmdiena: "PIRMD.",

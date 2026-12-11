@@ -35,8 +35,7 @@ export default async function AdminSeasonsPage() {
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 id={`sport-${sport.id}`} className="text-lg font-bold text-club-navy">
-                    <CountLabel label={<TextLink href={`/admin/sezonas/veids/${sport.id}`}>{sport.name}</TextLink>} count={sport.seasons.length} />{" "}
-                    <span className="text-sm font-normal text-slate-400">({sport.key})</span>
+                    <CountLabel label={<TextLink href={`/admin/sezonas/veids/${sport.id}`}>{sport.name}</TextLink>} count={sport.seasons.length} />
                   </h2>
                   <p className="text-sm text-slate-500">
                     Pamatkomanda: {mainTeam?.name ?? "nav izvēlēta"} · Apraksts: {sport.description ? "ir" : "nav"}

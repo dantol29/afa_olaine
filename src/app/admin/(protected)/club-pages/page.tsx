@@ -27,7 +27,7 @@ export default async function AdminClubPagesPage() {
         <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
           <thead><tr className="border-b border-slate-200 text-slate-400">
             <th className="p-4 font-semibold">Secība</th><th className="p-4 font-semibold">Nosaukums</th>
-            <th className="p-4 font-semibold">Saite</th><th className="p-4 font-semibold">Statuss <HelpTip topic="clubPages.list" label="Statuss" /></th><th className="p-4" />
+            <th className="p-4 font-semibold">Saite</th><th className="p-4 font-semibold"><span className="whitespace-nowrap">Statuss <HelpTip topic="clubPages.list" label="Statuss" /></span></th><th className="p-4" />
           </tr></thead>
           <tbody>
             {pages.map((page) => (

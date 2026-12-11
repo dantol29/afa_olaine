@@ -1,6 +1,7 @@
 "use client";
 
 import { HelpTip } from "@/components/admin/help-tip";
+import { Busy } from "@/components/admin/spinner";
 import { bookingsAtVenue, clashLevel, wallClockMinutes, worstLevel, type ClashLevel, type PlannedBooking, type VenueBooking, type VenueClash } from "@/lib/venue-clash";
 
 import { useVenueBookings } from "./use-venue-bookings";
@@ -15,7 +16,7 @@ const ROW_STYLE: Record<ClashLevel | "none", string> = {
 
 const SUMMARY: Record<ClashLevel, { text: string; style: string }> = {
   red: { text: "🔴 Nevar: spēle un cits ieraksts šajā vietā pārklājas vai starp tiem ir mazāk par 30 min.", style: "text-red-600" },
-  orange: { text: "🟠 Pārbaudi: vietā tajā pašā laikā ir cits treniņš vai notikums.", style: "text-amber-600" },
+  orange: { text: "🟠 Pārbaudi: vietā tajā pašā laikā ir vēl kāds notikums.", style: "text-amber-600" },
 };
 
 /** "17:00–18:30" on the form's own day, "06.12. 17:00–18:30" on another, "05.12. 10:00 – 07.12. 16:00" for several
@@ -40,7 +41,7 @@ export function VenueLoad({ planned, excludeKey }: { planned: PlannedBooking; ex
   if (planned.venueId == null) {
     return <p className="mt-2 text-xs text-slate-500">Vietas noslodze: jauna vieta, tajā vēl nav ierakstu.</p>;
   }
-  if (venue.status === "loading" || venue.status === "idle") return <p className="mt-2 text-xs text-slate-500">Vietas noslodze: ielādē…</p>;
+  if (venue.status === "loading" || venue.status === "idle") return <p className="mt-2 text-xs text-slate-500"><Busy>Vietas noslodze: ielādē…</Busy></p>;
   if (venue.status === "failed") return <p className="mt-2 text-xs text-club-red">Vietas noslodzi neizdevās ielādēt.</p>;
   const plannedStart = planned.startTime ? wallClockMinutes(date, planned.startTime) : null;
   const rows = bookingsAtVenue(planned, venue.bookings)
@@ -53,7 +54,7 @@ export function VenueLoad({ planned, excludeKey }: { planned: PlannedBooking; ex
 
   return (
     <section aria-label="Vietas noslodze" className="mt-3 rounded-lg border border-slate-200 p-3 text-sm">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Vietas noslodze <HelpTip topic="game.venueLoad" label="Vietas noslodze" /></h3>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Vietas <span className="whitespace-nowrap">noslodze <HelpTip topic="game.venueLoad" label="Vietas noslodze" /></span></h3>
       {worst ? (
         <p className={`mt-1 font-semibold ${SUMMARY[worst].style}`}>{SUMMARY[worst].text}</p>
       ) : (

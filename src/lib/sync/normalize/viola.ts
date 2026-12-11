@@ -24,14 +24,14 @@ export function violaProtocolRead(result: ParseResult<ViolaGame>): ProtocolRead 
   return { kind: "unread", reason: result.reason };
 }
 
-function side(team: ViolaCalendarRow["home"]): ObservedSide {
-  return { name: team.name, externalId: team.teamId, logoUrl: null };
+function side(team: ViolaCalendarRow["home"], origin: string | null = null): ObservedSide {
+  return { name: team.name, externalId: team.teamId, logoUrl: origin === null || team.logoPath === null ? null : `${origin}${team.logoPath}` };
 }
 
 export function normalizeViolaRow(row: ViolaCalendarRow, sourceId: number, protocol: ProtocolRead, origin: string): ObservedGame {
   return {
     sourceId, sourceType: "viola", externalId: row.externalId,
-    date: row.date, time: row.time, home: side(row.home), away: side(row.away),
+    date: row.date, time: row.time, home: side(row.home, origin), away: side(row.away, origin),
     venueText: row.venueText, score: row.score, shootout: null, status: "normal", round: null,
     protocolUrl: row.gameUrl === null ? null : `${origin}${row.gameUrl}`, protocol,
   };
@@ -43,6 +43,7 @@ export function violaTeams(rows: readonly ViolaCalendarRow[]): ObservedSide[] {
   for (const row of rows) {
     for (const team of [row.home, row.away]) {
       const key = team.teamId ?? `name:${team.name}`;
+      // The "which one is ours" list needs no pictures.
       if (!teams.has(key)) teams.set(key, side(team));
     }
   }

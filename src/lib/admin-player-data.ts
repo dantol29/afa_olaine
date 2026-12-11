@@ -14,6 +14,7 @@ import { pickRosterSeason, rosterSeasonChoices } from "@/lib/admin-roster-season
 import { nameKey } from "@/lib/player-import";
 import { compareLatvian, sortByName } from "@/lib/ordering";
 import { compareSeasonsFreshestFirst } from "@/lib/rules/player-display";
+import { playerTeamPages } from "@/lib/rules/player-site";
 import { currentSeasonIds } from "@/lib/rules/season";
 import { staffPlayerMismatches } from "@/lib/rules/warnings";
 
@@ -65,10 +66,16 @@ export async function loadPlayerCard(playerId: number) {
     .where(eq(players.id, playerId));
   if (!player) return null;
 
-  const [linkedStaff, sameNamed] = await Promise.all([
+  const [linkedStaff, sameNamed, inTeams] = await Promise.all([
     db.select({ id: staff.id, name: staff.name, birthdate: staff.birthdate, playerId: staff.playerId }).from(staff)
       .where(eq(staff.playerId, playerId)).then((rows) => rows[0]),
     db.select({ id: players.id, name: players.name, birthdate: players.birthdate, adminNote: players.adminNote }).from(players),
+    db.select({ name: teams.name, teamId: teams.id, isActive: teams.isActive, sportKey: sports.key, mainTeamId: sports.mainTeamId })
+      .from(teamRosters)
+      .innerJoin(teams, eq(teams.id, teamRosters.teamId))
+      .innerJoin(sports, eq(sports.id, teams.sportId))
+      .where(and(eq(teamRosters.playerId, playerId), eq(teamRosters.hasLeft, false), eq(teamRosters.seasonId, sports.currentSeasonId)))
+      .orderBy(asc(teams.sort), asc(teams.id)),
   ]);
   const [mismatch] = linkedStaff ? staffPlayerMismatches([linkedStaff], [player]) : [];
   const key = nameKey(player.name);
@@ -77,6 +84,7 @@ export async function loadPlayerCard(playerId: number) {
     namesakes: sameNamed.filter((other) => other.id !== player.id && nameKey(other.name) === key),
     linkedStaff: linkedStaff ? { id: linkedStaff.id, name: linkedStaff.name, birthdate: linkedStaff.birthdate } : null,
     staffMismatch: mismatch ? { nameDiffers: mismatch.nameDiffers, birthdateDiffers: mismatch.birthdateDiffers } : null,
+    sitePages: playerTeamPages(inTeams.map((team) => ({ ...team, isMain: team.teamId === team.mainTeamId }))),
   };
 }
 
@@ -199,4 +207,11 @@ export async function loadCopySeasonChoices() {
   ]);
   const current = currentSeasonIds(sportRows);
   return seasonRows.sort(compareSeasonsFreshestFirst).map((season) => ({ ...season, isCurrent: current.has(season.id) }));
+}
+
+/** Who already has a row in a roster of the given seasons, so a window can say what adding a player would do. */
+export async function loadRosterMemberships(seasonIds: number[]) {
+  if (seasonIds.length === 0) return [];
+  return db.select({ playerId: teamRosters.playerId, teamId: teamRosters.teamId, seasonId: teamRosters.seasonId, hasLeft: teamRosters.hasLeft })
+    .from(teamRosters).where(inArray(teamRosters.seasonId, seasonIds));
 }

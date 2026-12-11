@@ -23,12 +23,12 @@ export async function loadSourcePreview(
   if (!conn || !conn.enabled) return { state: "gone" };
   // Kept for the run a save starts with this very read: its request log then shows how the list was read.
   const requests: RequestMeasure[] = [];
-  const read = await readConnectionList(conn, deps.fetcher, (measure) => requests.push(measure));
+  const read = await readConnectionList(conn, deps.fetcher, (measure) => requests.push({ ...measure, startedAt: deps.now() - measure.durationMs }));
   if (read.state === "error") return { state: "error", error: read.error };
   const snapshot = forRun(await readSyncSnapshot(deps.db, {
     sourceIds: [sourceId],
     dates: [...new Set(read.games.map((game) => game.date))].sort(),
     numbers: [...new Set(read.games.flatMap((game) => (game.externalId === null ? [] : [game.externalId])))].sort(),
-  }), sourceId);
+  }), [sourceId]);
   return { state: "ok", preview: buildSourcePreview(conn, read, snapshot, deps.now()), read, requests };
 }

@@ -10,7 +10,7 @@ export function SyncStatsPanel({ stats }: { stats: SyncStats }) {
   const { week } = stats;
   return (
     <div className="rounded-xl bg-white p-5 text-sm shadow-sm">
-      <h3 className="mb-2 text-sm font-semibold text-club-navy">Pieslēgumu stāvoklis <HelpTip topic="stats.connections" label="Pieslēgumu stāvoklis" /></h3>
+      <h3 className="mb-2 text-sm font-semibold text-club-navy">Pieslēgumu <span className="whitespace-nowrap">stāvoklis <HelpTip topic="stats.connections" label="Pieslēgumu stāvoklis" /></span></h3>
       <ul className="divide-y divide-slate-100">
         {stats.connections.map((connection) => (
           <li key={connection.id} className="py-2 text-slate-600">
@@ -23,7 +23,7 @@ export function SyncStatsPanel({ stats }: { stats: SyncStats }) {
         ))}
         {stats.connections.length === 0 && <li className="py-2 text-slate-400">Nav neviena avota ar automātisku ielādi.</li>}
       </ul>
-      <h3 className="mb-2 mt-4 text-sm font-semibold text-club-navy">Pēdējās {STATS_DAYS} dienas <HelpTip topic="stats.week" label="Pēdējās dienas" /></h3>
+      <h3 className="mb-2 mt-4 text-sm font-semibold text-club-navy">Pēdējās {STATS_DAYS} <span className="whitespace-nowrap">dienas <HelpTip topic="stats.week" label="Pēdējās dienas" /></span></h3>
       {week.runs === 0 ? <p className="text-slate-400">Ielāžu vēl nav bijis.</p> : (
         <p className="text-slate-600">
           Ielādes: {week.runs} · pieprasījumi avotiem: {week.requests} · pievienotas spēles: {week.added} · mainītas spēles: {week.changed}

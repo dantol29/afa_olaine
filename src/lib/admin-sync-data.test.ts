@@ -4,8 +4,11 @@ import { before, describe, test } from "node:test";
 
 import * as schema from "@/db/schema";
 import {
-  countOpenProposals, loadClosedProposals, loadConnectionRows, loadGoalsComparison, loadQuestionBoard, loadRunDetail, loadSuggestionBoard,
+  countOpenProposals, loadClosedProposals, loadConnectionRows, loadConnectionWizard, loadGoalsComparison, loadQuestionBoard, loadRunDetail, loadSuggestionBoard,
+  loadSyncStats,
 } from "@/lib/admin-sync-data";
+import { loadEntrySources } from "@/lib/admin-sports-data";
+import { stepOfKind } from "@/lib/admin-sync/connect-steps";
 import { createMapFetcher, type MapPage } from "@/lib/sync/fetch";
 import { runSync } from "@/lib/sync/pipeline";
 import { rejectProposal } from "@/lib/sync/proposals/answer";
@@ -75,6 +78,19 @@ describe("the questions screen", () => {
   });
 });
 
+describe("people in the questions", () => {
+  test("where the name was read, and the namesake in «Vadība» with the role, by a name variant too", async () => {
+    const created = Date.now();
+    const [member] = await db.insert(schema.staff).values({ name: "Vārtu Meistars", birthdate: null, status: "active", isVisible: false, createdAt: created }).returning();
+    await db.insert(schema.staffAliases).values({ ownerId: member.id, kind: "name", sourceType: null, value: "Guvējs Vārtu Nezināmais", createdAt: created });
+    const [role] = await db.insert(schema.staffRoles).values({ name: "Vārtsargu treneris", createdAt: created }).returning();
+    await db.insert(schema.staffPositions).values({ staffId: member.id, roleId: role.id, teamId: null, createdAt: created });
+    const card = (await loadQuestionBoard()).cards.find((candidate) => candidate.kind === "unknown_person" && candidate.subject?.name === "Nezināmais Vārtu Guvējs")!;
+    assert.equal(card.origin, "No LFF spēles protokola");
+    assert.deepEqual(card.inStaff, ["Vadībā jau ir: Vārtu Meistars — Vārtsargu treneris"]);
+  });
+});
+
 describe("runs and connections", () => {
   test("the latest run with its connection rows and its journal rows by the sync of those connections", async () => {
     const detail = await loadRunDetail(null);
@@ -96,6 +112,28 @@ describe("runs and connections", () => {
     assert.ok(black.lastRun && black.lastRun.sourceId === black.id);
     assert.ok(black.openQuestions > 0);
     assert.equal(rows.find((row) => row.id === sync.sources.orange)!.openQuestions, 0);
+  });
+});
+
+describe("open questions are counted as the rows listed", () => {
+  test("one person asked about in two games is one, on every screen", async () => {
+    const [asked] = (await db.select().from(schema.syncProposals).where(eq(schema.syncProposals.kind, "unknown_person")));
+    const [game] = await db.select().from(schema.games).where(eq(schema.games.id, asked.gameId!));
+    const [again] = await db.insert(schema.games).values({ ...game, id: undefined, date: "2026-05-24" }).returning();
+    await db.insert(schema.syncProposals).values({
+      ...asked, id: undefined, gameId: again.id, subjectKey: asked.subjectKey.replace(`who:game:${game.id}|`, `who:game:${again.id}|`),
+    });
+    const raw = (await db.select().from(schema.syncProposals).where(eq(schema.syncProposals.status, "open")))
+      .filter((row) => row.sourceId === sync.sources.black);
+    const { cards } = await loadQuestionBoard([sync.sources.black]);
+    assert.equal(cards.length, raw.length - 1);
+    assert.equal((await loadConnectionRows()).find((row) => row.id === sync.sources.black)!.openQuestions, cards.length);
+    assert.equal((await loadSyncStats()).connections.find((row) => row.id === sync.sources.black)!.openQuestions, cards.length);
+    const wizard = await loadConnectionWizard(sync.sources.black);
+    assert.equal(wizard.counts[5].total - wizard.counts[5].answered, cards.filter((card) => stepOfKind(card.kind) === 5).length);
+    assert.equal((await loadEntrySources(sync.entries.black)).find((row) => row.id === sync.sources.black)!.openProposals, cards.length);
+    await db.delete(schema.syncProposals).where(eq(schema.syncProposals.gameId, again.id));
+    await db.delete(schema.games).where(eq(schema.games.id, again.id));
   });
 });
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Busy } from "@/components/admin/spinner";
 import { ClubPageContent } from "@/components/club-page-content";
 import { type ClubPagePreview, PREVIEW_MESSAGE, PREVIEW_READY_MESSAGE } from "@/lib/club-page-preview";
 
@@ -33,6 +34,6 @@ export function PreviewContent() {
     };
   }, []);
 
-  if (!page) return <p className="px-6 pb-24 pt-40 text-center text-white/60">Ielādē priekšskatījumu...</p>;
+  if (!page) return <p className="px-6 pb-24 pt-40 text-center text-white/60"><Busy className="text-[#fbb040]">Ielādē priekšskatījumu...</Busy></p>;
   return <ClubPageContent title={page.title} description={page.description} bodyHtml={page.bodyHtml} media={page.media} />;
 }

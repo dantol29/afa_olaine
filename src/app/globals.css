@@ -177,6 +177,14 @@
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
   }
+  /* Tailwind v4 leaves buttons with the arrow; whatever can be pressed shows the hand. Disabled ones keep the arrow,
+   * or whatever their own class says. */
+  button:not(:disabled),
+  summary,
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
   /* Site-wide press feedback for every button — a component can still
    * override with its own active:scale-* utility (utilities win over this
    * base-layer rule), so this only fills in buttons that don't have one. */

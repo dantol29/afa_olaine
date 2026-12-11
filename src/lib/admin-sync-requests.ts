@@ -3,7 +3,7 @@ import "server-only";
 import { and, desc, eq, gte, ne, sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { syncRequests } from "@/db/schema";
+import { syncRequests, syncRuns } from "@/db/schema";
 import {
   dayBars, type DayBar, LATEST_REQUESTS_LIMIT, periodDays, periodStart, type RequestFilters, SLOWEST_PAGES_LIMIT,
 } from "@/lib/admin-sync/requests";
@@ -27,7 +27,7 @@ export type ConnectionRequests = { sourceId: number | null; requests: number; fa
 export type SlowPage = { host: string; path: string; purpose: string; requests: number; averageMs: number | null };
 export type LatestRequest = Pick<
   typeof syncRequests.$inferSelect, "id" | "startedAt" | "runId" | "sourceId" | "purpose" | "httpStatus" | "outcome" | "durationMs"
->;
+> & { runStartedAt: number };
 
 export type RequestStats = {
   totals: RequestTotals; days: DayBar[]; connections: ConnectionRequests[]; slowest: SlowPage[]; latest: LatestRequest[];
@@ -62,8 +62,9 @@ export async function loadRequestStats(filters: RequestFilters, now: number = Da
       .orderBy(desc(sql`avg(${syncRequests.durationMs})`), syncRequests.path).limit(SLOWEST_PAGES_LIMIT),
     executor.select({
       id: syncRequests.id, startedAt: syncRequests.startedAt, runId: syncRequests.runId, sourceId: syncRequests.sourceId,
+      runStartedAt: syncRuns.startedAt,
       purpose: syncRequests.purpose, httpStatus: syncRequests.httpStatus, outcome: syncRequests.outcome, durationMs: syncRequests.durationMs,
-    }).from(syncRequests).where(where).orderBy(desc(syncRequests.startedAt), desc(syncRequests.id)).limit(LATEST_REQUESTS_LIMIT),
+    }).from(syncRequests).innerJoin(syncRuns, eq(syncRuns.id, syncRequests.runId)).where(where).orderBy(desc(syncRequests.startedAt), desc(syncRequests.id)).limit(LATEST_REQUESTS_LIMIT),
   ]);
   return { totals: { ...totals, refused: refused.count }, days: dayBars(hours, periodDays(now, filters.days)), connections, slowest, latest };
 }

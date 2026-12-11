@@ -60,20 +60,20 @@ export function StaffForm(
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Dzimšanas datums (nav obligāts) <HelpTip topic="staff.birthdate" label="Dzimšanas datums" />
+        Dzimšanas datums (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="staff.birthdate" label="Dzimšanas datums" /></span>
         <input type="text" name="birthdate" inputMode="numeric" placeholder="DD.MM.GGGG." defaultValue={person?.birthdate ?? ""} className={FIELD_CLASS} />
       </label>
 
       <div className="mt-4 flex gap-4">
         <label className="block flex-1 text-sm font-semibold text-club-navy">
-          Statuss <HelpTip topic="staff.status" label="Statuss" />
+          <span className="whitespace-nowrap">Statuss <HelpTip topic="staff.status" label="Statuss" /></span>
           <select name="status" required defaultValue={person?.status ?? "active"} className={FIELD_CLASS}>
             {STATUSES.map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
           </select>
         </label>
         <label className="mt-7 flex flex-1 items-center gap-2 text-sm font-semibold text-club-navy">
           <input type="checkbox" name="isVisible" defaultChecked={person?.isVisible ?? true} />
-          Rādīt mājaslapā <HelpTip topic="staff.visible" label="Rādīt mājaslapā" />
+          <span>Rādīt <span className="whitespace-nowrap">mājaslapā <HelpTip topic="staff.visible" label="Rādīt mājaslapā" /></span></span>
         </label>
       </div>
 

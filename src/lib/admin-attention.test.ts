@@ -121,14 +121,6 @@ describe("warnings", () => {
     await db.delete(schema.venues).where(eq(schema.venues.id, otherVenue.id));
   });
 
-  test("an entry whose linked team plays another sport than the championship", async () => {
-    await db.insert(schema.entryTeams).values({ entryId: data.entries.first, teamId: data.teams.futsalU15 });
-    const found = group((await loadAttention(BEFORE_DERBY)).warnings, "sport");
-    assert.deepEqual(hrefs(found), [`/admin/cempionati/pieteikums/${data.entries.first}`]);
-    assert.match(found!.items[0].text, /AFA Olaine.*U15/);
-    await db.delete(schema.entryTeams).where(eq(schema.entryTeams.teamId, data.teams.futsalU15));
-  });
-
   test("a long block is cut with the number left out", async () => {
     for (let index = 0; index < ATTENTION_GROUP_LIMIT + 3; index++) {
       const game = await addGame({ homeScore: 5, awayScore: 0, date: `2026-05-${String(1 + (index % 28)).padStart(2, "0")}` });
@@ -137,6 +129,7 @@ describe("warnings", () => {
     const found = group((await loadAttention(BEFORE_DERBY)).warnings, "goals")!;
     assert.equal(found.items.length, ATTENTION_GROUP_LIMIT);
     assert.equal(found.hiddenCount, 3);
+    assert.equal(found.moreHref, undefined, "no page lists these, so the number is plain text");
     await removeAddedGames();
   });
 });
@@ -155,6 +148,7 @@ describe("hints", () => {
     assert.equal(group((await loadAttention(BEFORE_DERBY)).hints, "withoutTeam"), undefined);
     await db.update(schema.teamRosters).set({ hasLeft: true }).where(eq(schema.teamRosters.playerId, lonely.id));
     assert.deepEqual(hrefs(group((await loadAttention(BEFORE_DERBY)).hints, "withoutTeam")), [`/admin/speletaji/${lonely.id}`], "a row marked aizgājis is not a team");
+    assert.equal(group((await loadAttention(BEFORE_DERBY)).hints, "withoutTeam")?.moreHref, "/admin/speletaji?bez=1", "the filter «Bez komandas»");
     await db.delete(schema.teamRosters).where(eq(schema.teamRosters.playerId, lonely.id));
     await db.delete(schema.players).where(inArray(schema.players.id, [lonely.id, former.id]));
     await db.delete(schema.seasons).where(eq(schema.seasons.id, oldSeason.id));

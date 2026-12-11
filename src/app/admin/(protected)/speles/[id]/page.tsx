@@ -7,14 +7,19 @@ import { DeleteAction } from "@/components/admin/delete-action";
 import { TEXT_LINK_CLASS, TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { InternalOnlyNote } from "@/components/admin/internal-only-note";
+import { PlannedEntryProvider } from "@/components/admin/planned-booking";
+import { WeekCalendar } from "@/components/week-calendar";
+import { getScheduleForWeekBrowsing } from "@/lib/calendar";
 import { games } from "@/db/schema";
 import { loadClubPlayerChoices, loadGameCard, loadGameFormChoices, loadStaffChoices, type GameCard } from "@/lib/admin-games-data";
+import { copiedGameValues, copySourceId } from "@/lib/admin-copy";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { formatFullDate } from "@/lib/date-display";
 import { sourceTypeLabel } from "@/lib/source-types";
 import { cn } from "@/lib/utils";
 
 import { deleteGame } from "../actions";
+import { sidesVersion } from "../game-writes";
 import { deleteConsequence, deleteNote } from "../delete-texts";
 import { eventVersion, gameStaffVersion, lineupVersion, refereeVersion } from "../protocol-writes";
 import { GameForm, type GameFormValues } from "./game-form";
@@ -51,15 +56,39 @@ function formValues(card: GameCard): GameFormValues {
   };
 }
 
+/** The club's week under the game's form, so it is seen what is already taken; it follows the form's date. */
+async function ClubWeek() {
+  // The form works without it, so a failed read leaves an empty calendar.
+  const events = await getScheduleForWeekBrowsing().catch(() => []);
+  return (
+    <section className="mt-10 min-w-0">
+      <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-club-navy">
+        Esošais grafiks (lai zinātu, kas jau ir aizņemts) <HelpTip topic="game.weekSchedule" label="Esošais grafiks" />
+      </h2>
+      <WeekCalendar events={events} />
+    </section>
+  );
+}
+
 export default async function AdminGameCardPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; kopija?: string }>;
 }) {
-  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
-  if (id === "new") return <GameForm choices={await loadGameFormChoices()} />;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const { tab } = query;
+  if (id === "new") {
+    const copyId = copySourceId(query);
+    const [choices, source] = await Promise.all([loadGameFormChoices(), copyId === null ? null : loadGameCard(copyId)]);
+    return (
+      <PlannedEntryProvider>
+        <GameForm key={copyId ?? "new"} choices={choices} copyOf={source ? copiedGameValues(formValues(source)) : undefined} />
+        <ClubWeek />
+      </PlannedEntryProvider>
+    );
+  }
 
   const gameId = Number(id);
   if (!Number.isSafeInteger(gameId)) notFound();
@@ -95,26 +124,36 @@ export default async function AdminGameCardPage({
         tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/speles/${game.id}?tab=${candidate.key}`, count: tabCounts[candidate.key] }))}
       />
       {active === "pamati" && (
-        <div className="flex flex-col gap-10">
-          <GameForm
-            // The saved values are the form's starting point, so a save shows what is stored.
-            key={JSON.stringify(formValues(card))}
-            choices={await loadGameFormChoices()}
-            game={{ id: game.id, values: formValues(card) }}
-            venueExcludeKey={`game-${game.id}`}
-          />
-          <div className="flex max-w-2xl items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
-            <span className="text-sm text-club-navy">
-              Dzēst spēli. <HelpTip topic="games.delete" label="Dzēst spēli" />{" "}
-              {deleteNote(origin) !== null && <span className="font-semibold text-club-red">{deleteNote(origin)}</span>}
-            </span>
-            <DeleteAction
-              action={deleteGame.bind(null, game.id)}
-              title={`Dzēst spēli „${card.home.name} — ${card.away.name}”?`}
-              what={deleteConsequence(origin)}
+        <PlannedEntryProvider>
+          <div className="flex flex-col gap-10">
+            <GameForm
+              // The saved values are the form's starting point, so a save shows what is stored.
+              key={JSON.stringify([formValues(card), sidesVersion(game)])}
+              choices={await loadGameFormChoices()}
+              game={{ id: game.id, values: formValues(card) }}
+            swap={{
+              version: sidesVersion(game),
+              title: `Samainīt saimniekus un viesus: „${card.home.name} — ${card.away.name}” → „${card.away.name} — ${card.home.name}”?`,
+              facts: {
+                homeScore: game.homeScore, awayScore: game.awayScore, homePenalties: game.homePenalties, awayPenalties: game.awayPenalties,
+                events: card.events.length, lineups: card.lineups.length, staff: card.staff.length, hasSources: card.sources.length > 0,
+              },
+            }}
             />
+            <div className="flex max-w-2xl items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
+              <span className="text-sm text-club-navy">
+                Dzēst <span className="whitespace-nowrap">spēli. <HelpTip topic="games.delete" label="Dzēst spēli" /></span>{" "}
+                {deleteNote(origin) !== null && <span className="font-semibold text-club-red">{deleteNote(origin)}</span>}
+              </span>
+              <DeleteAction
+                action={deleteGame.bind(null, game.id)}
+                title={`Dzēst spēli „${card.home.name} — ${card.away.name}”?`}
+                what={deleteConsequence(origin)}
+              />
+            </div>
           </div>
-        </div>
+          <ClubWeek />
+        </PlannedEntryProvider>
       )}
       {active === "protokols" && (
         <>
@@ -207,7 +246,7 @@ function SourcesTab({ card }: { card: GameCard }) {
         <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
           <thead>
             <tr className="border-b border-slate-200 text-slate-400">
-              <th className="p-4 font-semibold">Avots <HelpTip topic="game.sourcesTable" label="Avoti" /></th>
+              <th className="p-4 font-semibold"><span className="whitespace-nowrap">Avots <HelpTip topic="game.sourcesTable" label="Avoti" /></span></th>
               <th className="p-4 font-semibold">Numurs avotā</th>
               <th className="p-4 font-semibold">Protokols</th>
               <th className="p-4 font-semibold">Pēdējoreiz redzēta</th>

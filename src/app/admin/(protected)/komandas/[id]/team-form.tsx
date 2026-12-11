@@ -56,7 +56,7 @@ export function TeamForm(
       </label>
 
       <fieldset className="mt-4">
-        <legend className="text-sm font-semibold text-club-navy">Dzimums <HelpTip topic="team.gender" label="Dzimums" /></legend>
+        <legend className="text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Dzimums <HelpTip topic="team.gender" label="Dzimums" /></span></legend>
         <div className="mt-1.5 flex gap-4">
           {genders.map((gender) => (
             <label key={gender} className="flex items-center gap-2 text-sm text-club-navy">
@@ -69,14 +69,14 @@ export function TeamForm(
       </fieldset>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Secība <HelpTip topic="team.sort" label="Secība" />
+        <span className="whitespace-nowrap">Secība <HelpTip topic="team.sort" label="Secība" /></span>
         <input type="number" name="sort" step={1} defaultValue={team?.sort ?? 0} className={FIELD_CLASS} />
         <span className="mt-1 block text-xs font-normal text-slate-400">Mazāks skaitlis — augstāk sarakstos un filtros.</span>
       </label>
 
       <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="isActive" data-change-label="Aktīva" defaultChecked={team?.isActive ?? true} />
-        Aktīva (rādīt mājaslapā) <HelpTip topic="team.active" label="Aktīva" />
+        <span>Aktīva (rādīt <span className="whitespace-nowrap">mājaslapā) <HelpTip topic="team.active" label="Aktīva" /></span></span>
       </label>
       {team?.isMain && (
         <p className="mt-1.5 text-xs text-slate-400">
@@ -85,7 +85,7 @@ export function TeamForm(
       )}
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Komandas foto (nav obligāts) <HelpTip topic="team.photo" label="Komandas foto" /></span>
+        <span className="block text-sm font-semibold text-club-navy">Komandas foto (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="team.photo" label="Komandas foto" /></span></span>
         {team?.groupPhotoUrl && (
           <Image
             src={team.groupPhotoUrl}

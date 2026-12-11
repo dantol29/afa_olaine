@@ -85,7 +85,7 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
         </label>
         <label className="flex items-center gap-2 pb-2 text-sm font-semibold text-club-navy">
           <input type="checkbox" name="bez" value="1" defaultChecked={filters.withoutTeam} />
-          Bez komandas <HelpTip topic="player.withoutTeam" label="Bez komandas" />
+          <span>Bez <span className="whitespace-nowrap">komandas <HelpTip topic="player.withoutTeam" label="Bez komandas" /></span></span>
         </label>
         <button type="submit" className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark">
           Filtrēt
@@ -110,7 +110,7 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
             <thead>
               <tr className="border-b border-slate-200 text-slate-400">
                 <th className="p-4 font-semibold">Foto</th>
-                <th className="p-4 font-semibold">Vārds {players.some((player) => player.hasNamesake) && <HelpTip topic="player.namesake" label="tāds pats vārds" />}</th>
+                <th className="p-4 font-semibold"><span className="whitespace-nowrap">Vārds {players.some((player) => player.hasNamesake) && <HelpTip topic="player.namesake" label="tāds pats vārds" />}</span></th>
                 <th className="p-4 font-semibold">Šīs sezonas komandas</th>
                 <th className="p-4 font-semibold">Statuss</th>
                 <th className="p-4" />

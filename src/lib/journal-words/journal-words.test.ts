@@ -190,6 +190,17 @@ describe("rows of real writes", () => {
     assert.equal((await read(removed))[0].lines[1], "Logotips: bija");
   });
 
+  test("a column or a table the schema no longer has is shown as stored", async () => {
+    const [column, table, removed] = await read([
+      row({ table: "venues", recordKey: "999", before: { capacity: 100 }, after: { capacity: 250 } }),
+      row({ table: "old_table", recordKey: "3", before: { title: "Vecais", note: null }, after: { title: "Jaunais", note: null } }),
+      row({ table: "old_table", recordKey: "3", action: "delete", before: { title: "Jaunais", note: null } }),
+    ]);
+    assert.deepEqual(column.lines, ["capacity: 100 → 250"]);
+    assert.deepEqual([table.what, table.lines], ["old_table", ["title: Vecais → Jaunais"]]);
+    assert.deepEqual(removed.lines, ["title: Jaunais"]);
+  });
+
   test("a merge, a replaced protocol, a confirmed value, a technical change and the migration's row", async () => {
     const ids: number[] = [];
     await journalOf(async (writer) => {
@@ -222,6 +233,13 @@ describe("rows of real writes", () => {
       what: "Spēles notikums: Jānis Svešais", context: `Vārti 90+3', ${GAME}`, action: "pievienots",
       lines: ["Veids: Vārti", "Puse: FK Paraugciems", "Spēlētājs: Jānis Svešais", "Laiks: 90+3'"],
     }]);
+  });
+
+  test("a side that changed is told by place, not by the team that sits there now", async () => {
+    const [event] = await db.select().from(schema.gameEvents).where(eq(schema.gameEvents.gameId, data.games.homeWin));
+    const rows = await journalOf((writer) => writer.update(schema.gameEvents, { id: event.id }, { side: "away" }));
+    assert.deepEqual((await read(rows)).map(({ lines }) => lines), [["Puse: saimnieki → viesi"]]);
+    await journalOf((writer) => writer.update(schema.gameEvents, { id: event.id }, { side: "home" }));
   });
 
   test("the other parts are named by their own words and their owner", async () => {

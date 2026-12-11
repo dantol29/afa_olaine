@@ -7,6 +7,7 @@ import { TableScroll } from "@/components/admin/table-scroll";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useConfirmStep } from "@/components/admin/confirmed-action";
 import { PersonPhoto } from "@/components/admin/person-photo";
+import { Busy } from "@/components/admin/spinner";
 import { foldForSearch } from "@/lib/admin-suggestions";
 import {
   CARD_FIELD_LABELS, CARD_FIELDS, type CardField, keptDateIsApproximate, mergedNoteOf, type NoteChoice, type PlayerMergeConflict,
@@ -99,7 +100,7 @@ export function PlayerMergeForm({
               {selected.name} <span className="text-slate-400">({formatIsoBirthdate(selected.birthdate)}, {STATUS_LABELS[selected.status]}, #{selected.id})</span>
             </span>
             <button type="button" onClick={() => pick(null)} className="text-xs font-semibold text-club-red hover:underline">Mainīt</button>
-            <button type="button" onClick={check} disabled={checking} className={SECONDARY_BUTTON_CLASS}>{checking ? "Pārbauda..." : "Pārbaudīt"}</button>
+            <button type="button" onClick={check} disabled={checking} className={SECONDARY_BUTTON_CLASS}>{checking ? <Busy>Pārbauda...</Busy> : "Pārbaudīt"}</button>
           </div>
         ) : (
           <>
@@ -298,7 +299,7 @@ function PlanForm({ plan, submit, merging, error }: {
       )}
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={!ready || merging} className={BUTTON_CLASS}>{merging ? "Apvieno..." : "Apvienot"}</button>
+        <button type="submit" disabled={!ready || merging} className={BUTTON_CLASS}>{merging ? <Busy>Apvieno...</Busy> : "Apvienot"}</button>
         <span className="text-xs text-slate-400">
           {ready ? `#${merged.id} tiks dzēsts; viņa profila adrese mājaslapā vedīs uz paliekošā spēlētāja profilu.`
             : [unanswered > 0 && `Izvēlieties rindu konfliktos (atlikuši: ${unanswered}).`, needsTick && "Atzīmējiet „Tas ir viens cilvēks”."].filter(Boolean).join(" ")}

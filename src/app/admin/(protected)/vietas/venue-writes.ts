@@ -10,7 +10,7 @@ import {
 } from "@/lib/admin-directory-write";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
-import { openProposalsReferring, outdateProposalsReferring } from "@/lib/admin-merge/proposals";
+import { countOpenRows, openProposalsReferring, outdateProposalsReferring } from "@/lib/admin-merge/proposals";
 import { parseMergeInput, parseVenueInput } from "@/lib/admin-input/directory";
 import { isSameVenue } from "@/lib/venue";
 import type { AuditWriter } from "@/lib/write/audit-write";
@@ -102,6 +102,7 @@ export async function deleteVenueAlias(aliasId: number, afterCommit: AfterCommit
 type VenueMergeRows = {
   merged: typeof venues.$inferSelect; target: typeof venues.$inferSelect; gameIds: number[]; eventIds: number[]; aliasIds: number[];
   proposalIds: number[];
+  proposalRows: number;
 };
 
 async function readMergeRows(executor: Executor, venueId: number, targetId: number): Promise<VenueMergeRows> {
@@ -115,6 +116,7 @@ async function readMergeRows(executor: Executor, venueId: number, targetId: numb
   return {
     merged, target, gameIds: gameRows.map((row) => row.id), eventIds: eventRows.map((row) => row.id), aliasIds: aliasRows.map((row) => row.id),
     proposalIds,
+    proposalRows: await countOpenRows(executor, proposalIds),
   };
 }
 
@@ -123,7 +125,7 @@ function planOf(rows: VenueMergeRows): MergePlan {
     games: rows.gameIds.length,
     events: rows.eventIds.length,
     aliases: rows.aliasIds.length,
-    proposals: rows.proposalIds.length,
+    proposals: rows.proposalRows,
     version: mergeVersion({ mergedId: rows.merged.id, targetId: rows.target.id, mergedName: rows.merged.name, ...rows }),
   };
 }

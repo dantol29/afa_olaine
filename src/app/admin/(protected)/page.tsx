@@ -1,6 +1,6 @@
 import { ConnectionLink } from "@/components/admin/connection-link";
 import { CountLabel } from "@/components/admin/count-label";
-import { TextLink } from "@/components/admin/text-link";
+import { TEXT_LINK_CLASS, TextLink } from "@/components/admin/text-link";
 import { QuickScoreForm } from "@/components/admin/quick-score-form";
 import { RunAllButton } from "@/components/admin/sync/run-all-button";
 import { SyncStatsPanel } from "@/components/admin/sync/stats-panel";
@@ -14,9 +14,11 @@ import { sourceTypeLabel } from "@/lib/source-types";
 import { saveQuickScore } from "./speles/actions";
 
 const GROUP_HELP: Record<AttentionGroupKey, HelpKey> = {
-  goals: "home.warnGoals", outside: "home.warnLineup", side: "home.warnSide", venue: "home.warnVenue", sport: "home.warnSport",
+  goals: "home.warnGoals", outside: "home.warnLineup", side: "home.warnSide", venue: "home.warnVenue",
   withoutTeam: "player.withoutTeam", namesakes: "player.namesake", staffPlayer: "staff.samePlayer",
   finished: "home.finishedChampionship", draftSeason: "home.draftSeason",
+  teamClash: "home.warnTeamClash", stale: "home.warnStale", standings: "home.warnStandings", standingsSlow: "home.warnStandings",
+  tooOld: "home.tooOld", unlinkedTeam: "home.unlinkedTeam", noLogo: "home.noLogo",
 };
 
 // Sākums (Uzmanību): what needs a look, computed now and stored nowhere. Each block is hidden when empty; when
@@ -43,14 +45,20 @@ function Groups({ heading, groups, urgent }: { heading: string; groups: Attentio
                 <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span className="text-slate-600">{item.text}</span>
                   <span className="flex gap-3">
-                    {item.links.map((link) => (
-                      <TextLink key={link.href} href={link.href} className="text-xs font-semibold text-club-red">{link.label}</TextLink>
-                    ))}
+                    {item.links.map((link) => link.external
+                      ? <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className={`text-xs font-semibold text-club-red ${TEXT_LINK_CLASS}`}>{link.label}</a>
+                      : <TextLink key={link.href} href={link.href} className="text-xs font-semibold text-club-red">{link.label}</TextLink>)}
                   </span>
                 </li>
               ))}
             </ul>
-            {group.hiddenCount > 0 && <p className="mt-2 text-xs text-slate-400">un vēl {group.hiddenCount}</p>}
+            {group.hiddenCount > 0 && (
+              <p className="mt-2 text-xs text-slate-400">
+                {group.moreHref
+                  ? <TextLink href={group.moreHref} className="font-semibold text-club-red">un vēl {group.hiddenCount} — rādīt visus</TextLink>
+                  : <>un vēl {group.hiddenCount}</>}
+              </p>
+            )}
           </div>
         ))}
       </div>
@@ -73,7 +81,7 @@ export default async function AdminHomePage() {
       {connections.length > 0 && (
         <section className="mb-8" aria-label="Ielāde">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-extrabold text-club-navy">Ielāde <HelpTip topic="ielade.runResult" label="Ielāde" /></h2>
+            <h2 className="text-lg font-extrabold text-club-navy"><span className="whitespace-nowrap">Ielāde <HelpTip topic="ielade.runResult" label="Ielāde" /></span></h2>
             <RunAllButton sources={scheduled} />
           </div>
           <div className="rounded-xl bg-white p-5 text-sm shadow-sm">

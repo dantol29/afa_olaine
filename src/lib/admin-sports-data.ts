@@ -1,17 +1,19 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { countCards } from "@/lib/admin-sync/cards";
+import { readOpenProposals } from "@/lib/sync/proposals/answer";
+import { and, asc, count, desc, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
 import {
   championships, entries, entryAliases, entryRosters, entryTeams, events, games, gameSources, opponentAliases, opponents, photos,
-  players, seasons, sourceLinks, sources, sports, syncProposals, syncRuns, teamRosters, teams, venueAliases, venues,
+  players, seasons, sourceLinks, sources, sports, syncRuns, teamRosters, teams, venueAliases, venues,
 } from "@/db/schema";
 import { lastSetterOf } from "@/lib/admin-record-history";
 import { compareLatvian, sortByName } from "@/lib/ordering";
 import { compareSeasonsFreshestFirst } from "@/lib/rules/player-display";
-import { entryGuestIds } from "@/lib/rules/guest";
+import { entryGuestIds, unlinkedEntryTeams } from "@/lib/rules/guest";
 import type { Executor } from "@/lib/write/table-keys";
 
 // What the Sports screens of the admin (Čempionāti, Pretinieki, Vietas) read. The lists are small (tens or a few
@@ -131,14 +133,17 @@ export async function countOpponentsBySport(): Promise<Map<number, number>> {
 }
 
 export async function loadOpponentList(sportId: number) {
-  const [rows, homeCounts, awayCounts] = await Promise.all([
+  const [rows, homeCounts, awayCounts, nameVariants] = await Promise.all([
     db.select({ id: opponents.id, name: opponents.name, logoUrl: photos.url })
       .from(opponents).leftJoin(photos, eq(photos.id, opponents.logoPhotoId)).where(eq(opponents.sportId, sportId)),
     db.select({ id: games.homeOpponentId, value: count() }).from(games).where(isNotNull(games.homeOpponentId)).groupBy(games.homeOpponentId),
     db.select({ id: games.awayOpponentId, value: count() }).from(games).where(isNotNull(games.awayOpponentId)).groupBy(games.awayOpponentId),
+    db.select({ ownerId: opponentAliases.ownerId, value: opponentAliases.value }).from(opponentAliases).where(eq(opponentAliases.kind, "name")),
   ]);
   return sortByName(rows, (row) => row.name).map((opponent) => ({
     ...opponent,
+    /** The other spellings, for the list's search: an opponent is found by the name a source writes too. */
+    aliasNames: nameVariants.filter((alias) => alias.ownerId === opponent.id).map((alias) => alias.value),
     games: (homeCounts.find((row) => row.id === opponent.id)?.value ?? 0) + (awayCounts.find((row) => row.id === opponent.id)?.value ?? 0),
   }));
 }
@@ -182,14 +187,27 @@ export async function loadSeasonChoices(): Promise<SeasonChoice[]> {
     .map(({ id, name, sportId, sportName }) => ({ id, name, sportId, sportName }));
 }
 
-/** Sport → season → championships, each with its number of entries. Championships of a season by order, then name. */
+/** Sport → season → championships with our entries. Championships of a season by order, then name; entries by name. */
 export async function loadChampionshipList() {
-  const [sportRows, seasonRows, championshipRows, entryCounts] = await Promise.all([
+  const [sportRows, seasonRows, championshipRows, entryRows, teamRows, rosterRows, sourceRows, gameRows] = await Promise.all([
     db.select({ id: sports.id, name: sports.name, currentSeasonId: sports.currentSeasonId }).from(sports).orderBy(asc(sports.id)),
     db.select({ id: seasons.id, name: seasons.name, sortOrder: seasons.sortOrder, sportId: seasons.sportId }).from(seasons),
     db.select().from(championships),
-    db.select({ championshipId: entries.championshipId, value: count() }).from(entries).groupBy(entries.championshipId),
+    db.select({ id: entries.id, championshipId: entries.championshipId, name: entries.name }).from(entries),
+    db.select({ entryId: entryTeams.entryId, name: teams.name }).from(entryTeams).innerJoin(teams, eq(teams.id, entryTeams.teamId)).orderBy(asc(teams.id)),
+    db.select({ entryId: entryRosters.entryId, value: count() }).from(entryRosters).groupBy(entryRosters.entryId),
+    db.select({ entryId: sources.entryId, type: sources.type, isEnabled: sources.isEnabled, isScheduled: sources.isScheduled }).from(sources).orderBy(asc(sources.id)),
+    db.select({ home: games.homeEntryId, away: games.awayEntryId }).from(games),
   ]);
+  const players = new Map(rosterRows.map((row) => [row.entryId, row.value]));
+  const entryLines = sortByName(entryRows, (entry) => entry.name).map((entry) => ({
+    ...entry,
+    teams: teamRows.filter((row) => row.entryId === entry.id).map((row) => row.name),
+    players: players.get(entry.id) ?? 0,
+    sources: sourceRows.filter((row) => row.entryId === entry.id),
+    // A game of two of our entries is a game of both.
+    games: gameRows.filter((game) => game.home === entry.id || game.away === entry.id).length,
+  }));
   const ordered = championshipRows.sort((a, b) => compareSortOrder(a.sortOrder, b.sortOrder) || compareLatvian(a.name, b.name));
   return sportRows.map((sport) => ({
     sport,
@@ -201,7 +219,7 @@ export async function loadChampionshipList() {
         isCurrent: season.id === sport.currentSeasonId,
         championships: ordered
           .filter((championship) => championship.seasonId === season.id)
-          .map((championship) => ({ ...championship, entries: entryCounts.find((row) => row.championshipId === championship.id)?.value ?? 0 })),
+          .map((championship) => ({ ...championship, entries: entryLines.filter((entry) => entry.championshipId === championship.id) })),
       })),
   }));
 }
@@ -282,6 +300,31 @@ export async function loadMoveChoices(currentChampionshipId: number, sportId: nu
     .map((row) => ({ id: row.id, label: `${row.sportName} · ${row.seasonName} · ${row.name}` }));
 }
 
+/** The teams the entry card warns about: they have players of its roster and are not ticked. Only while the
+ *  championship is current: nobody mends the links of a finished one. */
+export async function loadUnlinkedEntryTeams(entry: { id: number; championshipId: number; seasonId: number; sportId: number; teamIds: readonly number[] }) {
+  const [championship] = await db.select({ isCurrent: championships.isCurrent }).from(championships).where(eq(championships.id, entry.championshipId));
+  if (!championship?.isCurrent) return [];
+  const [roster, sportRows, teamRows, rosterRows] = await Promise.all([
+    db.select({ playerId: entryRosters.playerId, name: players.name }).from(entryRosters)
+      .innerJoin(players, eq(players.id, entryRosters.playerId)).where(eq(entryRosters.entryId, entry.id)),
+    db.select({ id: sports.id, name: sports.name, currentSeasonId: sports.currentSeasonId, mainTeamId: sports.mainTeamId }).from(sports),
+    db.select({ id: teams.id, name: teams.name, sportId: teams.sportId, isActive: teams.isActive, sort: teams.sort }).from(teams).orderBy(asc(teams.sort), asc(teams.id)),
+    db.select({ playerId: teamRosters.playerId, teamId: teamRosters.teamId, seasonId: teamRosters.seasonId, hasLeft: teamRosters.hasLeft }).from(teamRosters),
+  ]);
+  const found = unlinkedEntryTeams({
+    rosterPlayerIds: roster.map((row) => row.playerId), linkedTeamIds: entry.teamIds, seasonId: entry.seasonId, sportId: entry.sportId,
+    sports: sportRows, teams: teamRows, teamRosters: rosterRows,
+  });
+  return found.map(({ teamId, playerIds }) => {
+    const team = teamRows.find((row) => row.id === teamId)!;
+    const names = sortByName(roster.filter((row) => playerIds.includes(row.playerId)), (row) => row.name).map((row) => row.name);
+    // Two sports may both have a "U15": a team of another sport than the championship's says which.
+    const sport = team.sportId === entry.sportId ? "" : ` (${sportRows.find((row) => row.id === team.sportId)?.name})`;
+    return { teamId, teamName: `${team.name}${sport}`, playerNames: names };
+  });
+}
+
 /** Pieteikums: the entry's roster with the marks "viesis" (computed) and "bijušais" (the player's status). */
 export async function loadEntryRoster(entry: { id: number; seasonId: number; sportId: number; teamIds: readonly number[] }) {
   const rows = await db.select({
@@ -312,17 +355,15 @@ export async function loadEntrySources(entryId: number) {
     db.select().from(sourceLinks).where(inArray(sourceLinks.sourceId, sourceIds)).orderBy(asc(sourceLinks.id)),
     db.select().from(syncRuns).where(inArray(syncRuns.sourceId, sourceIds)).orderBy(desc(syncRuns.startedAt), desc(syncRuns.id)),
     db.select({ sourceId: gameSources.sourceId, value: count() }).from(gameSources).where(inArray(gameSources.sourceId, sourceIds)).groupBy(gameSources.sourceId),
-    db.select({ sourceId: syncProposals.sourceId, value: count() }).from(syncProposals)
-      // What taking the connection off the schedule would close (source-writes.ts): not the "read again" marks.
-      .where(and(inArray(syncProposals.sourceId, sourceIds), eq(syncProposals.status, "open"), ne(syncProposals.kind, "reread")))
-      .groupBy(syncProposals.sourceId),
+    readOpenProposals(db, sourceIds),
   ]);
   return sourceRows.map((source) => ({
     ...source,
     links: links.filter((link) => link.sourceId === source.id),
     lastRun: runs.find((run) => run.sourceId === source.id) ?? null,
     games: gameLinks.find((row) => row.sourceId === source.id)?.value ?? 0,
-    openProposals: open.find((row) => row.sourceId === source.id)?.value ?? 0,
+    // What taking the connection off the schedule would close (source-writes.ts): not the "read again" marks.
+    openProposals: countCards(open.filter((view) => view.sourceId === source.id && view.kind !== "reread")),
   }));
 }
 

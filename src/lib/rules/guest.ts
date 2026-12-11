@@ -25,3 +25,33 @@ export function entryGuestIds(data: {
     .map((roster) => roster.playerId));
   return new Set(data.rosterPlayerIds.filter((playerId) => !members.has(playerId)));
 }
+
+/**
+ * Club teams that have players of an entry's roster but are not linked to it: the entry's games are then missing from
+ * their filter and calendar. Only players in none of the linked teams count. A team of the championship's sport is read
+ * in the championship's season, a team of another sport (a football team in futsal) in its sport's current season.
+ * An entry of a main team is left alone: young players playing up there are normal and their teams must not be linked.
+ */
+export function unlinkedEntryTeams(data: {
+  rosterPlayerIds: readonly number[];
+  linkedTeamIds: readonly number[];
+  seasonId: number;
+  sportId: number;
+  sports: readonly { id: number; currentSeasonId: number | null; mainTeamId: number | null }[];
+  teams: readonly Pick<Team, "id" | "sportId" | "isActive">[];
+  teamRosters: readonly Pick<TeamRoster, "playerId" | "teamId" | "seasonId" | "hasLeft">[];
+}): { teamId: number; playerIds: number[] }[] {
+  const linked = new Set(data.linkedTeamIds);
+  if (data.sports.some((sport) => sport.mainTeamId !== null && linked.has(sport.mainTeamId))) return [];
+  const membersOf = (team: Pick<Team, "id" | "sportId">) => {
+    const seasonId = team.sportId === data.sportId ? data.seasonId : data.sports.find((sport) => sport.id === team.sportId)?.currentSeasonId;
+    return new Set(data.teamRosters.filter((row) => row.teamId === team.id && row.seasonId === seasonId && !row.hasLeft).map((row) => row.playerId));
+  };
+  const covered = new Set(data.teams.filter((team) => linked.has(team.id)).flatMap((team) => [...membersOf(team)]));
+  const outside = data.rosterPlayerIds.filter((playerId) => !covered.has(playerId));
+  return data.teams.filter((team) => team.isActive && !linked.has(team.id)).flatMap((team) => {
+    const members = membersOf(team);
+    const playerIds = outside.filter((playerId) => members.has(playerId));
+    return playerIds.length > 0 ? [{ teamId: team.id, playerIds }] : [];
+  });
+}

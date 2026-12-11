@@ -10,8 +10,9 @@ import { HelpTip } from "@/components/admin/help-tip";
 import { entries } from "@/db/schema";
 import { loadTeamOptions } from "@/lib/admin-club-data";
 import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
+import { loadUnfinishedConnections } from "@/lib/admin-sync-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
-import { loadEntryCard, loadEntryGames, loadEntryRoster, loadEntrySources, loadMoveChoices } from "@/lib/admin-sports-data";
+import { loadEntryCard, loadEntryGames, loadEntryRoster, loadEntrySources, loadMoveChoices, loadUnlinkedEntryTeams } from "@/lib/admin-sports-data";
 import { countEntryTabs } from "@/lib/admin-tab-counts";
 
 import { addEntryAlias, deleteEntry, deleteEntryAlias } from "../../actions";
@@ -55,6 +56,13 @@ export default async function AdminEntryCardPage({
         <TextLink href={`/admin/cempionati/${entry.championshipId}`} className="font-semibold text-club-navy">{entry.championshipName}</TextLink>
         {" "}· {entry.sportName} · {entry.seasonName}
       </p>
+      {(await loadUnlinkedEntryTeams(entry)).map((team) => (
+        <p key={team.teamId} role="status" className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-club-navy">
+          Pieteikumā ir spēlētāji no komandas <strong>{team.teamName}</strong>, bet tā nav atzīmēta: {team.playerNames.join(", ")}.
+          Šīs spēles nav tās filtrā un kalendārā.{" "}
+          <TextLink href={`/admin/cempionati/pieteikums/${entry.id}?tab=pamati`} className="font-semibold">Atzīmēt cilnē Pamati</TextLink>
+        </p>
+      ))}
       <AdminTabs
         active={active}
         tabs={TABS.map((candidate) => ({
@@ -86,8 +94,9 @@ export default async function AdminEntryCardPage({
 
 /** A source that already worked cannot be deleted; its card says so before the admin presses anything. */
 async function SourcesTab({ entryId }: { entryId: number }) {
+  const unfinished = await loadUnfinishedConnections();
   const sources = await Promise.all((await loadEntrySources(entryId)).map(async (source) => ({
-    ...source, deleteBlocked: await currentDeleteBlocker("source", source.id),
+    ...source, unfinished: unfinished.includes(source.id), deleteBlocked: await currentDeleteBlocker("source", source.id),
   })));
   return <SourcesEditor entryId={entryId} sources={sources} />;
 }

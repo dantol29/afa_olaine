@@ -60,7 +60,7 @@ export function ClubPageForm(props: { mode: "create" } | { mode: "edit"; page: C
           onChange={(event) => { if (!slugTouched) setSlug(slugify(event.target.value)); }} className={FIELD} />
       </label>
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Lapas saite <HelpTip topic="clubPage.slug" label="Lapas saite" />
+        Lapas <span className="whitespace-nowrap">saite <HelpTip topic="clubPage.slug" label="Lapas saite" /></span>
         <div className="mt-1.5 flex items-center rounded-lg border border-slate-200 bg-white focus-within:border-club-red">
           <span className="shrink-0 pl-3 text-sm text-slate-400">/klubs/</span>
           <input name="slug" required maxLength={100} value={slug}
@@ -69,7 +69,7 @@ export function ClubPageForm(props: { mode: "create" } | { mode: "edit"; page: C
         </div>
       </label>
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Īsais apraksts <HelpTip topic="clubPage.description" label="Īsais apraksts" />
+        Īsais <span className="whitespace-nowrap">apraksts <HelpTip topic="clubPage.description" label="Īsais apraksts" /></span>
         <textarea name="description" required maxLength={240} rows={2} defaultValue={page?.description ?? ""} className={FIELD} />
         <span className="mt-1 block text-xs font-normal text-slate-400">Redzams zem lapas virsraksta un meklētāju rezultātos.</span>
       </label>
@@ -80,12 +80,12 @@ export function ClubPageForm(props: { mode: "create" } | { mode: "edit"; page: C
       <PageActionsEditor initialActions={media.actions} />
       <PagePhotosEditor media={media} />
       <label className="mt-4 block max-w-40 text-sm font-semibold text-club-navy">
-        Secība izvēlnē <HelpTip topic="clubPage.order" label="Secība izvēlnē" />
+        Secība <span className="whitespace-nowrap">izvēlnē <HelpTip topic="clubPage.order" label="Secība izvēlnē" /></span>
         <input type="number" name="displayOrder" step={1} defaultValue={page?.displayOrder ?? 0} className={FIELD} />
       </label>
       <label className="mt-4 flex items-center gap-3 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="isPublished" defaultChecked={page?.isPublished ?? false} className="h-4 w-4 accent-club-red" />
-        Publicēta un redzama izvēlnē <HelpTip topic="clubPage.published" label="Publicēta un redzama izvēlnē" />
+        <span>Publicēta un redzama <span className="whitespace-nowrap">izvēlnē <HelpTip topic="clubPage.published" label="Publicēta un redzama izvēlnē" /></span></span>
       </label>
       {state?.error && <p className="mt-4 text-sm font-semibold text-club-red">{state.error}</p>}
       <div className="mt-6 flex flex-wrap items-center gap-3">

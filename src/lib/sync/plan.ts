@@ -8,7 +8,7 @@
 // a person claimed twice is a question for both rows, and every list in the plan is sorted by its key.
 import { canonicalJson, opponentKey, ourTeamKey, venueKey } from "@/lib/sync/keys";
 import { matchVenue } from "@/lib/sync/match/venues";
-import { isAllowedLogoUrl } from "@/lib/sync/registry";
+import { isAllowedLogoUrl, sameOrigin } from "@/lib/sync/registry";
 import { groupObservations, observationsOf } from "@/lib/sync/group";
 import { draft, planGroup, uniqueDrafts } from "@/lib/sync/solve/game";
 import { matchRunRoster, planRoster } from "@/lib/sync/solve/roster";
@@ -126,24 +126,31 @@ export function planRun(reads: readonly ConnectionRead[], snapshot: SyncSnapshot
     identity.push(draft("our_team_unknown", { sourceId: conn.sourceId, gameId: null, subjectKey: ourTeamKey(conn.entryId), before: null, after: { teams: read.teams } }));
   }
 
-  // Opponent logos from the LFF list: one address seen for the opponent, different from the stored one. Written on
-  // their own (not with a game), so the write does not depend on any game being written or replanned.
+  // Opponent logos from the lists: one address seen for the opponent, different from the stored one. Written on
+  // their own (not with a game), so the write does not depend on any game being written or replanned. LFF goes first;
+  // Viola only fills an empty logo or renews its own, so an opponent seen by both does not flip between the two.
   const logoWrites: LogoWrite[] = [];
-  const logos = new Map<number, { urls: Set<string>; sourceIds: Set<number> }>();
-  for (const group of groups) {
-    for (const { game, sides } of group.observations) {
-      if (game.sourceType !== "lff") continue;
-      sides.forEach((side, index) => {
-        const url = (index === 0 ? game.home : game.away).logoUrl;
-        // An address the connection may not use is neither written nor proposed (registry.ts).
-        if (side.kind !== "opponent" || url === null || !isAllowedLogoUrl(connections.get(game.sourceId)!, url)) return;
-        const entry = logos.get(side.opponentId) ?? { urls: new Set(), sourceIds: new Set() };
-        entry.urls.add(url);
-        entry.sourceIds.add(game.sourceId);
-        logos.set(side.opponentId, entry);
-      });
+  const seenLogos = (type: "lff" | "viola") => {
+    const found = new Map<number, { urls: Set<string>; sourceIds: Set<number> }>();
+    for (const group of groups) {
+      for (const { game, sides } of group.observations) {
+        if (game.sourceType !== type) continue;
+        sides.forEach((side, index) => {
+          const url = (index === 0 ? game.home : game.away).logoUrl;
+          // An address the connection may not use is neither written nor proposed (registry.ts).
+          if (side.kind !== "opponent" || url === null || !isAllowedLogoUrl(connections.get(game.sourceId)!, url)) return;
+          const stored = snapshot.opponents.find((candidate) => candidate.id === side.opponentId);
+          if (type === "viola" && stored?.logoPhotoId != null && !sameOrigin(stored.logoUrl, url)) return;
+          const entry = found.get(side.opponentId) ?? { urls: new Set(), sourceIds: new Set() };
+          entry.urls.add(url);
+          entry.sourceIds.add(game.sourceId);
+          found.set(side.opponentId, entry);
+        });
+      }
     }
-  }
+    return found;
+  };
+  const logos = new Map([...seenLogos("viola"), ...seenLogos("lff")]);
   for (const [opponentId, { urls, sourceIds }] of [...logos].sort((a, b) => a[0] - b[0])) {
     const opponent = snapshot.opponents.find((candidate) => candidate.id === opponentId);
     if (!opponent || urls.size !== 1) continue;

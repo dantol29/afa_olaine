@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { NO_ANSWER_TEXT, useConfirmStep } from "@/components/admin/confirmed-action";
 import { announceSaved } from "@/components/admin/saved-notice";
+import { Busy } from "@/components/admin/spinner";
 import type { ActionOutcome } from "@/lib/admin-sync/outcome";
 
 // A sync action of one button («Atgriezt» of a deleted game): asked in the admin's window, which says what came of it.
@@ -18,7 +19,7 @@ export function RunButton({ label, action, confirm, quiet = false, pendingLabel 
   const [error, setError] = useState<string | null>(null);
   const step = useConfirmStep<true>(pending, error);
   const className = quiet
-    ? "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy disabled:opacity-50"
+    ? "whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-club-navy transition hover:border-club-red disabled:opacity-50"
     : "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
   const run = () => startTransition(async () => {
     setError(null);
@@ -35,7 +36,7 @@ export function RunButton({ label, action, confirm, quiet = false, pendingLabel 
   return (
     <span className="inline-flex flex-wrap items-center gap-3">
       <button type="button" disabled={pending} className={className} onClick={() => { setError(null); step.ask(true); }}>
-        {pending ? pendingLabel : label}
+        {pending ? <Busy>{pendingLabel}</Busy> : label}
       </button>
       <ConfirmDialog {...step.dialogState} title={confirm.title} confirmLabel={label} pendingLabel={pendingLabel} onConfirm={run}>
         <p>{confirm.text}</p>

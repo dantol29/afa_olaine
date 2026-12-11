@@ -75,7 +75,7 @@ export default async function AdminPlayerCardPage({
 
       {player.namesakes.length > 0 && (
         <p role="status" className="mb-4 rounded-lg bg-club-gray-light px-3 py-2 text-sm text-club-navy">
-          Tāds pats vārds <HelpTip topic="player.namesake" label="Tāds pats vārds" />:{" "}
+          Tāds pats <span className="whitespace-nowrap">vārds <HelpTip topic="player.namesake" label="Tāds pats vārds" /></span>:{" "}
           {player.namesakes.map((other, index) => (
             <span key={other.id}>
               {index > 0 && ", "}

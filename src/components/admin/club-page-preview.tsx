@@ -6,6 +6,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { prepareClubPagePreview } from "@/app/admin/(protected)/club-pages/actions";
 import { AdminDialog, QUIET_BUTTON } from "@/components/admin/admin-dialog";
 import { NO_ANSWER_TEXT } from "@/components/admin/confirmed-action";
+import { Busy } from "@/components/admin/spinner";
 import type { PagePhoto } from "@/lib/club-page-media";
 import { type ClubPagePreview, PREVIEW_MESSAGE, PREVIEW_READY_MESSAGE, readPreviewDraft } from "@/lib/club-page-preview";
 
@@ -49,7 +50,7 @@ export function ClubPagePreviewButton({ formRef, photos }: { formRef: RefObject<
 
   return (
     <>
-      <button type="button" onClick={open} disabled={pending} className={QUIET_BUTTON}>{pending ? "Atver..." : "Priekšskatīt"}</button>
+      <button type="button" onClick={open} disabled={pending} className={QUIET_BUTTON}>{pending ? <Busy>Atver...</Busy> : "Priekšskatīt"}</button>
       {error && <span role="alert" className="text-sm font-semibold text-club-red">{error}</span>}
       <AdminDialog open={shown !== null} title="Priekšskatījums" onClose={close} size="screen">
         {shown && <PreviewFrame shown={shown} />}

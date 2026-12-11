@@ -1,6 +1,7 @@
 import Image from "next/image";
 
 import { AdminLink } from "@/components/admin/admin-link";
+import { AdminSearch } from "@/components/admin/admin-search";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { DeleteAction } from "@/components/admin/delete-action";
@@ -37,19 +38,20 @@ export default async function AdminOpponentsPage({ searchParams }: { searchParam
       {sport && (
         <>
           <AdminTabs active={String(sport.id)} tabs={sports.map((tab) => ({ key: String(tab.id), label: tab.name, href: `/admin/pretinieki?veids=${tab.id}`, count: bySport.get(tab.id) ?? 0 }))} />
+          <AdminSearch key={sport.id} placeholder="Meklēt pretiniekus (šajā sporta veidā)…" help={<HelpTip topic="opponents.search" label="Meklēt pretiniekus" />} />
           <TableScroll size="plain">
             <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-400">
                   <th className="p-4 font-semibold">Logo</th>
                   <th className="p-4 font-semibold">Nosaukums</th>
-                  <th className="p-4 font-semibold">Spēles <HelpTip topic="opponents.gamesColumn" label="Spēles" /></th>
+                  <th className="p-4 font-semibold"><span className="whitespace-nowrap">Spēles <HelpTip topic="opponents.gamesColumn" label="Spēles" /></span></th>
                   <th className="p-4" />
                 </tr>
               </thead>
               <tbody>
                 {opponents.map((opponent) => (
-                  <tr key={opponent.id} className="border-b border-slate-100 last:border-0">
+                  <tr key={opponent.id} data-admin-search-item={[opponent.name, ...opponent.aliasNames].join(" ")} className="border-b border-slate-100 last:border-0">
                     <td className="p-4">
                       {opponent.logoUrl
                         ? <Image src={opponent.logoUrl} alt={opponent.name} width={LOGO_SIZE} height={LOGO_SIZE} className="size-8 object-contain" />

@@ -8,7 +8,7 @@ import {
   answerText, CONNECTION_PARAM, formatBytes, formatCount, formatSeconds, isFailed, LATEST_REQUESTS_LIMIT, parseRequestFilters,
   PERIOD_PARAM, purposeLabel, REQUEST_PERIODS, requestsText, shortDay, SLOWEST_PAGES_LIMIT,
 } from "@/lib/admin-sync/requests";
-import { formatRunTime } from "@/lib/admin-sync/run-format";
+import { formatRunShort, formatRunTime } from "@/lib/admin-sync/run-format";
 import { cn } from "@/lib/utils";
 
 import { IeladeTabs } from "../ielade-tabs";
@@ -49,13 +49,13 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
 
       <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-semibold text-club-navy">
-          Periods <HelpTip topic="requests.filters" label="Periods" />
+          <span className="whitespace-nowrap">Periods <HelpTip topic="requests.filters" label="Periods" /></span>
           <select name={PERIOD_PARAM} defaultValue={String(filters.days)} className={FIELD_CLASS}>
             {REQUEST_PERIODS.map((days) => <option key={days} value={days}>{days} dienas</option>)}
           </select>
         </label>
         <label className="block text-sm font-semibold text-club-navy">
-          Pieslēgums <HelpTip topic="requests.filters" label="Pieslēgums" />
+          <span className="whitespace-nowrap">Pieslēgums <HelpTip topic="requests.filters" label="Pieslēgums" /></span>
           <select name={CONNECTION_PARAM} defaultValue={filters.sourceId === null ? "" : String(filters.sourceId)} className={FIELD_CLASS}>
             <option value="">Visi</option>
             {[...names].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -179,7 +179,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
                     <tr key={row.id} className={ROW_CLASS}>
                       <td className="whitespace-nowrap p-3 text-slate-500">{formatRunTime(row.startedAt)}</td>
                       <td className="p-3">
-                        <TextLink href={`/admin/ielade/parbaude?run=${row.runId}`} className="font-semibold text-club-red">№ {row.runId}</TextLink>
+                        <TextLink href={`/admin/ielade/parbaude?run=${row.runId}`} className="whitespace-nowrap font-semibold text-club-red">{formatRunShort(row.runStartedAt)}</TextLink>
                       </td>
                       <td className="p-3 text-slate-500">{nameOf(row.sourceId)}</td>
                       <td className="p-3 text-slate-500">{purposeLabel(row.purpose)}</td>

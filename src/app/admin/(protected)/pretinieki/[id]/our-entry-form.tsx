@@ -9,6 +9,7 @@ import { useConfirmStep } from "@/components/admin/confirmed-action";
 import { DisabledReason } from "@/components/admin/disabled-reason";
 import { type TeamCheckOption, TeamChecks, useTeamChecks } from "@/components/admin/team-checks";
 import { HelpTip } from "@/components/admin/help-tip";
+import { Busy } from "@/components/admin/spinner";
 import { ENTRY_WITHOUT_TEAM_WARNING } from "@/lib/admin-entry-texts";
 import { formatFullDate } from "@/lib/date-display";
 import type { OurEntryChampionship } from "@/lib/admin-our-entry-data";
@@ -159,7 +160,7 @@ export function OurEntryForm({
             disabled={!championshipId || !entryChoice || checking}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50 disabled:opacity-50"
           >
-            Pārbaudīt
+            {checking ? <Busy>Pārbaudīt</Busy> : "Pārbaudīt"}
           </button>
           <DisabledReason text={(!championshipId || !entryChoice) && "Vispirms izvēlieties čempionātu un pieteikumu"} />
           <button
@@ -167,7 +168,7 @@ export function OurEntryForm({
             disabled={!current || saving}
             className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
           >
-            {saving ? "Saglabā..." : "Saglabāt"}
+            {saving ? <Busy>Saglabā...</Busy> : "Saglabāt"}
           </button>
           <DisabledReason text={championshipId && entryChoice && !current && "Vispirms nospiediet „Pārbaudīt”"} />
         </div>

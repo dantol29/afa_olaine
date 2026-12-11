@@ -19,10 +19,10 @@ export function PlannedEntryProvider({ children }: { children: ReactNode }) {
 /** Called by a form on every render with what it holds now. */
 export function usePublishPlannedEntry(entry: PlannedEntry) {
   const setEntry = useContext(Context)?.setEntry;
-  const { eventType, title, location, date, endDate, startTime, endTime, editedUid } = entry;
+  const { eventType, title, location, venueId, date, endDate, startTime, endTime, editedUid } = entry;
   useEffect(() => {
-    setEntry?.({ eventType, title, location, date, endDate, startTime, endTime, editedUid });
-  }, [setEntry, eventType, title, location, date, endDate, startTime, endTime, editedUid]);
+    setEntry?.({ eventType, title, location, venueId, date, endDate, startTime, endTime, editedUid });
+  }, [setEntry, eventType, title, location, venueId, date, endDate, startTime, endTime, editedUid]);
   useEffect(() => () => setEntry?.(null), [setEntry]);
 }
 

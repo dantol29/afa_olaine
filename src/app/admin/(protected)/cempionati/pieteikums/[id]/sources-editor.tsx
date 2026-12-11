@@ -5,7 +5,9 @@ import { useState } from "react";
 import { AdminLink } from "@/components/admin/admin-link";
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
 import { DeleteAction } from "@/components/admin/delete-action";
+import { DisabledReason } from "@/components/admin/disabled-reason";
 import { SaveButton } from "@/components/admin/save-button";
+import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import type { HelpKey } from "@/lib/admin-help-texts";
 import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
@@ -28,6 +30,8 @@ type Source = {
   links: { name: string; url: string }[];
   lastRun: { status: string; startedAt: number; addedCount: number; autoChangedCount: number; proposalsCount: number; errorText: string | null } | null;
   games: number;
+  /** Still being connected: the steps can be taken up again. */
+  unfinished: boolean;
   /** Why this connection cannot be deleted. */
   deleteBlocked: string | null;
 };
@@ -45,7 +49,7 @@ function LinkFields({ typeKey, links }: { typeKey: string; links: Source["links"
     <>
       {type.links.map((link) => (
         <label key={link.name} className="mt-3 block text-sm font-semibold text-club-navy">
-          {link.label}{link.required ? "" : " (nav obligāta)"} {LINK_HELP[link.name] && <HelpTip topic={LINK_HELP[link.name]} label={link.label} />}
+          <span className="whitespace-nowrap">{link.label}{link.required ? "" : " (nav obligāta)"} {LINK_HELP[link.name] && <HelpTip topic={LINK_HELP[link.name]} label={link.label} />}</span>
           <input
             type="url"
             name={`link:${link.name}`}
@@ -68,7 +72,7 @@ const CHECK_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-
 const SCHEDULE_LABEL = "Ielādēt automātiski";
 const SCHEDULE_HINT = "Ar atzīmi avotu lasa grafiks un «Palaist ielādi tagad»; bez tās — tikai ar roku, caur «Pārbaudīt tagad».";
 
-function SourceCard({ source }: { source: Source }) {
+function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
   // The addresses as typed, once the admin touched one; compared with the saved ones. Forgotten after a save.
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [isScheduled, setScheduled] = useState(source.isScheduled);
@@ -82,6 +86,11 @@ function SourceCard({ source }: { source: Source }) {
     onSaved: () => setTyped({}),
   });
   const unsavedLinks = hasUnsavedLinks(typed, source.links);
+  // «Testēt tabulu» reads the saved table address, so it waits for one and for no unsaved edit of the addresses.
+  const hasTable = sourceType(source.type)?.links.some((link) => link.name === STANDINGS_LINK_NAME) ?? false;
+  const tableBlocked = !source.links.some((link) => link.name === STANDINGS_LINK_NAME)
+    ? "Nav saglabātas tabulas adreses."
+    : unsavedLinks && "Vispirms saglabājiet adreses.";
   return (
     <div className="rounded-xl bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
@@ -99,7 +108,7 @@ function SourceCard({ source }: { source: Source }) {
         />
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        Pēdējā ielāde: {source.lastRun ? lastRunText(source.lastRun) : "vēl nav bijusi"} · Spēles no šī avota: {source.games} <HelpTip topic="source.status" label="Avota stāvoklis" />
+        Pēdējā ielāde: {source.lastRun ? lastRunText(source.lastRun) : "vēl nav bijusi"} · Spēles no šī avota: <span className="whitespace-nowrap">{source.games} <HelpTip topic="source.status" label="Avota stāvoklis" /></span>
       </p>
       <form
         ref={formRef}
@@ -112,7 +121,7 @@ function SourceCard({ source }: { source: Source }) {
         <LinkFields typeKey={source.type} links={source.links} />
         <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-club-navy">
           <input type="checkbox" name="isScheduled" checked={isScheduled} onChange={(event) => setScheduled(event.target.checked)} />
-          {SCHEDULE_LABEL} <HelpTip topic="source.scheduled" label={SCHEDULE_LABEL} />
+          <span><span className="whitespace-nowrap">{SCHEDULE_LABEL} <HelpTip topic="source.scheduled" label={SCHEDULE_LABEL} /></span></span>
         </label>
         <p className="mt-1 text-xs text-slate-400">{SCHEDULE_HINT}</p>
         {closes > 0 && <p className="mt-1 text-xs font-semibold text-amber-700">Saglabājot, atvērtie jautājumi un ieteikumi ({closes}) tiks aizvērti.</p>}
@@ -126,6 +135,20 @@ function SourceCard({ source }: { source: Source }) {
             )}
             <HelpTip topic="source.checkNow" label="Pārbaudīt tagad" />
           </span>
+          {source.unfinished && (
+            <TextLink href={`/admin/ielade/pieslegt/${source.id}`} className="text-sm font-semibold text-club-red">Turpināt pieslēgšanu</TextLink>
+          )}
+          {hasTable && (
+            <span className="inline-flex flex-wrap items-center gap-1">
+              {tableBlocked ? (
+                <button type="button" disabled className={CHECK_CLASS}>Testēt tabulu</button>
+              ) : (
+                <AdminLink href={`/admin/cempionati/pieteikums/${entryId}/tabula?avots=${source.id}`} className={CHECK_CLASS}>Testēt tabulu</AdminLink>
+              )}
+              <HelpTip topic="source.testTable" label="Testēt tabulu" />
+              <DisabledReason text={tableBlocked} />
+            </span>
+          )}
         </div>
         {unsavedLinks && <p className="mt-2 text-xs font-semibold text-amber-700">Vispirms saglabājiet: pārbaude lasa saglabāto adresi.</p>}
         {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{state.error}</p>}
@@ -146,7 +169,7 @@ function NewSourceForm({ entryId }: { entryId: number }) {
   const [typeKey, setTypeKey] = useState<string>(SOURCE_TYPES[0].key);
   return (
     <form ref={formRef} onSubmit={onSubmit} className="max-w-xl rounded-xl bg-white p-4 shadow-sm">
-      <h3 className="text-sm font-bold text-club-navy">Jauns avots <HelpTip topic="source.type" label="Jauns avots" /></h3>
+      <h3 className="text-sm font-bold text-club-navy">Jauns <span className="whitespace-nowrap">avots <HelpTip topic="source.type" label="Jauns avots" /></span></h3>
       <label className="mt-3 block text-sm font-semibold text-club-navy">
         Veids
         <select name="type" value={typeKey} onChange={(event) => setTypeKey(event.target.value)} className={FIELD_CLASS}>
@@ -157,7 +180,7 @@ function NewSourceForm({ entryId }: { entryId: number }) {
       <LinkFields key={typeKey} typeKey={typeKey} links={[]} />
       <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="isScheduled" />
-        {SCHEDULE_LABEL} <HelpTip topic="source.scheduled" label={SCHEDULE_LABEL} />
+        <span><span className="whitespace-nowrap">{SCHEDULE_LABEL} <HelpTip topic="source.scheduled" label={SCHEDULE_LABEL} /></span></span>
       </label>
       <p className="mt-1 text-xs text-slate-400">Jaunu avotu vispirms pārbaudiet ar «Pārbaudīt tagad», tad atzīmējiet.</p>
       <SaveButton label="+ Pievienot" {...saveButton} className="mt-3" />
@@ -170,7 +193,7 @@ function NewSourceForm({ entryId }: { entryId: number }) {
 export function SourcesEditor({ entryId, sources }: { entryId: number; sources: Source[] }) {
   return (
     <div className="flex max-w-xl flex-col gap-4">
-      {sources.map((source) => <SourceCard key={source.id} source={source} />)}
+      {sources.map((source) => <SourceCard key={source.id} source={source} entryId={entryId} />)}
       {sources.length === 0 && (
         <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-400 shadow-sm">Avotu nav: pieteikumu kārto tikai ar roku.</p>
       )}

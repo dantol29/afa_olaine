@@ -1,22 +1,25 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, max, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, max, ne, notLike, or, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import {
-  auditLog, championships, entries, entryRosters, gameEvents, games, gameSources, opponents, playerAliases, players, sources, staff, syncIgnoredGames, syncProposals, syncRuns, venues,
+  auditLog, championships, entries, entryRosters, gameEvents, games, gameSources, opponents, playerAliases, players, sources, staff, staffAliases, staffPositions,
+  staffRoles, syncIgnoredGames, syncProposals, syncRuns, teams, venues,
 } from "@/db/schema";
 import { loadGameLines } from "@/lib/admin-sports-data";
 import { loadConnectionNames, type JournalRow } from "@/lib/admin-journal";
 import { STATUS_LABELS } from "@/lib/club-labels";
 import { aboutText,
-  buildCards, groupProposals, type CardLookups, type CardSubject, noteOf, type Option, type PersonOption, type ProposalCard, QUESTION_KINDS, type SubjectLookups,
-  subjectOf, SUGGESTION_KINDS,
+  buildCards, countQuestionsOf, groupProposals, type CardLookups, type CardSubject, noteOf, type Option, type PersonOption, type ProposalCard, QUESTION_KINDS, type StaffNamesake,
+  type SubjectLookups, subjectOf, SUGGESTION_KINDS,
 } from "@/lib/admin-sync/cards";
+import { type ConnectQuestion, type ConnectState, connectState, isUnfinished, stepOfKind } from "@/lib/admin-sync/connect-steps";
 import { countRequestsSince } from "@/lib/admin-sync-requests";
 import { failedInARow, STREAK_LIMIT, statsSince, summarizeWeek, type WeekTotals } from "@/lib/admin-sync/stats";
 import { sourceTypeLabel } from "@/lib/source-types";
 import { type GoalsRow, compareGoals, type OurPlayerGoals, type SourcePlayerGoals } from "@/lib/admin-sync/goals-compare";
+import { nameKey } from "@/lib/player-import";
 import { findCandidates } from "@/lib/preview/person-match";
 import { readMatchablePlayers } from "@/lib/preview/player-snapshot";
 import { PLAYER_GOAL_KINDS } from "@/lib/rules/player-stats";
@@ -29,6 +32,10 @@ import { sourceRowsOfRun, WRITE_RIGHT_MS, readRunningSince } from "@/lib/sync/ru
 import { loadSourcePreview } from "@/lib/sync/preview/load";
 import { readConnections } from "@/lib/sync/snapshot";
 import type { ProposalKind } from "@/lib/sync/types";
+import { GAME_BLOCKING_KINDS, type WaitingGames, waitingGames } from "@/lib/admin-sync/waiting-games";
+import { STALE_PREVIEW_TEXT } from "@/lib/sync/pipeline";
+import { type LiveProgress, readProgress } from "@/lib/sync/run/live-progress";
+import type { Executor } from "@/lib/write/table-keys";
 import type { Fetcher } from "@/lib/sync/fetch";
 
 // What the Ielāde screens read (Pārbaude, Ieteikumi, Vēsture, the connections list). Read only; the answers and the
@@ -40,6 +47,8 @@ export type AnswerOptions = {
   /** Entries by championship. */
   entries: Record<number, Option[]>;
   venues: Option[];
+  /** Every player, for «cits spēlētājs…» of a "who is it?" question. */
+  players: (Option & { birthdate: string | null })[];
 };
 
 const RUN_CHANGES_LIMIT = 500;
@@ -49,10 +58,11 @@ const MAX_CANDIDATE_MARKS = 3;
 const byName = (a: Option, b: Option) => a.name.localeCompare(b.name, "lv");
 
 async function loadOptions(): Promise<AnswerOptions> {
-  const [opponentRows, entryRows, venueRows] = await Promise.all([
+  const [opponentRows, entryRows, venueRows, playerRows] = await Promise.all([
     db.select({ id: opponents.id, name: opponents.name, sportId: opponents.sportId }).from(opponents),
     db.select({ id: entries.id, name: entries.name, championshipId: entries.championshipId }).from(entries),
     db.select({ id: venues.id, name: venues.name }).from(venues),
+    db.select({ id: players.id, name: players.name, birthdate: players.birthdate }).from(players),
   ]);
   const group = <Row extends { id: number; name: string }>(rows: Row[], key: (row: Row) => number) => {
     const result: Record<number, Option[]> = {};
@@ -62,7 +72,7 @@ async function loadOptions(): Promise<AnswerOptions> {
   };
   return {
     opponents: group(opponentRows, (row) => row.sportId), entries: group(entryRows, (row) => row.championshipId),
-    venues: venueRows.map((row) => ({ id: row.id, name: row.name })).sort(byName),
+    venues: venueRows.map((row) => ({ id: row.id, name: row.name })).sort(byName), players: playerRows.sort(byName),
   };
 }
 
@@ -90,6 +100,36 @@ async function currentCandidates(views: readonly ProposalView[]): Promise<Record
     const birthdate = typeof content.birthDate === "string" ? content.birthDate : null;
     result[view.id] = findCandidates({ name, birthdate }, everyone, new Set())
       .map((candidate) => ({ id: candidate.id, name: candidate.name, birthdate: candidate.birthdate, marks: personMarks(candidate) }));
+  }
+  return result;
+}
+
+/**
+ * For every "who is it?" question, the members of «Vadība» with that name (or name variant), with their roles. Asked
+ * about players too: a coach is often listed among a team's players as well.
+ */
+async function currentStaffNamesakes(views: readonly ProposalView[]): Promise<NonNullable<CardLookups["staffNamesakes"]>> {
+  const questions = views.filter((view) => view.kind === "unknown_person");
+  if (questions.length === 0) return {};
+  const [people, variants, positions] = await Promise.all([
+    db.select({ id: staff.id, name: staff.name, birthdate: staff.birthdate }).from(staff).orderBy(asc(staff.id)),
+    db.select({ staffId: staffAliases.ownerId, value: staffAliases.value }).from(staffAliases).where(eq(staffAliases.kind, "name")),
+    db.select({ staffId: staffPositions.staffId, role: staffRoles.name, team: teams.name }).from(staffPositions)
+      .innerJoin(staffRoles, eq(staffRoles.id, staffPositions.roleId)).leftJoin(teams, eq(teams.id, staffPositions.teamId))
+      .orderBy(asc(staffPositions.id)),
+  ]);
+  const byName = new Map<string, Set<number>>();
+  const index = (name: string, id: number) => byName.set(nameKey(name), (byName.get(nameKey(name)) ?? new Set()).add(id));
+  for (const person of people) index(person.name, person.id);
+  for (const variant of variants) index(variant.value, variant.staffId);
+  const rolesOf = (staffId: number) => positions.filter((row) => row.staffId === staffId).map((row) => (row.team ? `${row.role} (${row.team})` : row.role));
+  const result: Record<number, StaffNamesake[]> = {};
+  for (const view of questions) {
+    const after = asRecord(view.after);
+    const name = asRecord(after.content).name || asRecord(asRecord(after.deferred).row).name;
+    const key = typeof name === "string" ? nameKey(name) : "";
+    const ids = key === "" ? undefined : byName.get(key);
+    if (ids) result[view.id] = people.filter((person) => ids.has(person.id)).map((person) => ({ ...person, roles: rolesOf(person.id) }));
   }
   return result;
 }
@@ -155,19 +195,19 @@ async function subjectLookupsOf(views: readonly ProposalView[]): Promise<Subject
 
 async function loadLookups(views: readonly ProposalView[]): Promise<CardLookups> {
   const gameIds = gameIdsOf(views);
-  const [names, connections, lines, venueRows, personCandidates, sidePlayers, existingPeople] = await Promise.all([
+  const [names, connections, lines, venueRows, personCandidates, sidePlayers, existingPeople, staffNamesakes] = await Promise.all([
     loadConnectionNames(), readConnections(db),
     gameIds.length === 0 ? [] : loadGameLines(inArray(games.id, gameIds)),
     db.select({ id: venues.id, name: venues.name }).from(venues),
-    currentCandidates(views), currentSidePlayers(views), existingPeopleOf(views),
+    currentCandidates(views), currentSidePlayers(views), existingPeopleOf(views), currentStaffNamesakes(views),
   ]);
   const subjects = await subjectLookupsOf(views);
   return {
     connectionNames: Object.fromEntries(names),
-    connectionInfo: Object.fromEntries(connections.map((conn) => [conn.sourceId, { sportId: conn.sportId, championshipId: conn.championshipId, enabled: conn.enabled }])),
+    connectionInfo: Object.fromEntries(connections.map((conn) => [conn.sourceId, { sportId: conn.sportId, championshipId: conn.championshipId, enabled: conn.enabled, type: conn.type }])),
     gameLabels: Object.fromEntries(lines.map((line) => [line.id, `${line.date} ${line.startTime}, ${line.home} – ${line.away}`])),
     venueNames: Object.fromEntries(venueRows.map((row) => [row.id, row.name])),
-    personCandidates, sidePlayers, existingPeople, ...subjects,
+    personCandidates, sidePlayers, existingPeople, staffNamesakes, ...subjects,
   };
 }
 
@@ -199,7 +239,7 @@ export async function loadClosedProposals(): Promise<ClosedProposal[]> {
     db.select().from(syncProposals).where(ne(syncProposals.status, "open")).orderBy(desc(syncProposals.resolvedAt), desc(syncProposals.id)).limit(CLOSED_LIMIT),
     loadConnectionNames(),
   ]);
-  const views = rows.map(viewOf);
+  const views = rows.map((row) => viewOf(row));
   const subjects = await subjectLookupsOf(views);
   return rows.map((row, index) => {
     const view = views[index];
@@ -219,8 +259,8 @@ export async function countOpenProposals(): Promise<{ questions: number; suggest
   ]);
   const info = Object.fromEntries(connections.map((row) => [row.id, { enabled: row.enabled }]));
   return {
-    questions: groupProposals(views, QUESTION_KINDS, info).size,
-    suggestions: groupProposals(views, SUGGESTION_KINDS, info).size,
+    questions: groupProposals(views, QUESTION_KINDS, info).length,
+    suggestions: groupProposals(views, SUGGESTION_KINDS, info).length,
   };
 }
 
@@ -255,7 +295,7 @@ export type ConnectionRow = {
 /** Every connection with its entry, its last run and how many questions wait for it. */
 export async function loadConnectionRows(): Promise<ConnectionRow[]> {
   const rows = await db.select({
-    id: sources.id, type: sources.type, isScheduled: sources.isScheduled, entryId: entries.id, entryName: entries.name, championshipName: championships.name,
+    id: sources.id, type: sources.type, isScheduled: sources.isScheduled, entryId: entries.id, entryName: entries.name, championshipName: championships.name, isEnabled: sources.isEnabled,
   }).from(sources).innerJoin(entries, eq(entries.id, sources.entryId)).innerJoin(championships, eq(championships.id, entries.championshipId))
     .orderBy(asc(sources.id));
   if (rows.length === 0) return [];
@@ -264,10 +304,11 @@ export async function loadConnectionRows(): Promise<ConnectionRow[]> {
     db.select().from(syncRuns).where(inArray(syncRuns.id, db.select({ id: max(syncRuns.id) }).from(syncRuns)
       .where(inArray(syncRuns.sourceId, rows.map((row) => row.id))).groupBy(syncRuns.sourceId))),
   ]);
+  const info = Object.fromEntries(rows.map((row) => [row.id, { enabled: row.isEnabled }]));
   return rows.map((row) => ({
     ...row,
     lastRun: runs.find((run) => run.sourceId === row.id) ?? null,
-    openQuestions: open.filter((view) => view.sourceId === row.id && QUESTION_KINDS.includes(view.kind)).length,
+    openQuestions: countQuestionsOf(open, row.id, info),
   }));
 }
 
@@ -300,6 +341,8 @@ export type RunDetail = {
   going: boolean;
   /** Connections of the run's rows (their number is the key of its questions). */
   sourceIds: number[];
+  /** What a run that goes on is reading now; null when it is over, or the server no longer knows (a restart). */
+  live: LiveProgress | null;
 };
 
 /** A whole-run row, or the latest one when `runId` is null; undefined when there is none. */
@@ -312,7 +355,8 @@ export async function loadRunDetail(runId: number | null, now: number = Date.now
   const sourceIds = sourceRows.flatMap((row) => (row.sourceId === null ? [] : [row.sourceId]));
   const names = await loadConnectionNames();
   const going = run.status === "running" && run.startedAt > now - WRITE_RIGHT_MS;
-  if (sourceIds.length === 0) return { run, sourceRows, changes: [], hasMoreChanges: false, going, sourceIds };
+  const live = going ? readProgress(run.id) : null;
+  if (sourceIds.length === 0) return { run, sourceRows, changes: [], hasMoreChanges: false, going, sourceIds, live };
   // The run's own writes: the background (the sync) of its connections between its start and its end. Answers the
   // admin gives are journalled as the connection's sync too, but outside this window.
   const found = await db.select().from(auditLog).where(and(
@@ -324,10 +368,114 @@ export async function loadRunDetail(runId: number | null, now: number = Date.now
     after: row.afterJson ? JSON.parse(row.afterJson) as Record<string, unknown> : null,
     connection: row.actorSourceId === null ? null : names.get(row.actorSourceId) ?? `avots ${row.actorSourceId}`,
   }));
-  return { run, sourceRows, changes, hasMoreChanges: found.length > RUN_CHANGES_LIMIT, going, sourceIds };
+  return { run, sourceRows, changes, hasMoreChanges: found.length > RUN_CHANGES_LIMIT, going, sourceIds, live };
 }
 
 export const CHANGES_LIMIT = RUN_CHANGES_LIMIT;
+
+/** The game-blocking and people questions in every status, as the load-waiting rules and the connect steps read them. */
+async function readStepQuestions(executor: Executor, kinds: readonly ProposalKind[]): Promise<ConnectQuestion[]> {
+  const rows = await executor.select({
+    sourceId: syncProposals.sourceId, kind: syncProposals.kind, subjectKey: syncProposals.subjectKey, status: syncProposals.status,
+    createdAt: syncProposals.createdAt, resolvedAt: syncProposals.resolvedAt, beforeJson: syncProposals.beforeJson,
+    afterJson: syncProposals.afterJson,
+  }).from(syncProposals).where(inArray(syncProposals.kind, [...kinds]));
+  return rows.map(({ afterJson, ...row }) => ({
+    ...row,
+    before: row.beforeJson === null ? null : JSON.parse(row.beforeJson) as unknown,
+    person: row.kind === "unknown_person" ? personOf(row.subjectKey, afterJson) : null,
+  }));
+}
+
+/** Staff and players are separate lists, so one name in both is two people. Null when the question carries no name. */
+function personOf(subjectKey: string, afterJson: string | null): string | null {
+  const after = afterJson === null ? null : JSON.parse(afterJson) as { content?: { name?: unknown } } | null;
+  const name = typeof after?.content?.name === "string" ? nameKey(after.content.name) : "";
+  return name ? `${subjectKey.includes("|staff|") ? "staff" : "player"}|${name}` : null;
+}
+
+/** A save refused because the data changed after its check read the list and wrote nothing. */
+const wroteSomething = () => and(inArray(syncRuns.status, ["success", "partial"]),
+  or(isNull(syncRuns.errorText), notLike(syncRuns.errorText, `%${STALE_PREVIEW_TEXT}%`)));
+
+/** Games that wait only for a load (waiting-games.ts); null when none does. */
+export async function loadWaitingGames(executor: Executor = db): Promise<WaitingGames | null> {
+  const [questions, loads, enabled] = await Promise.all([
+    readStepQuestions(executor, GAME_BLOCKING_KINDS),
+    executor.select({ sourceId: syncRuns.sourceId, startedAt: max(syncRuns.startedAt) }).from(syncRuns)
+      .where(and(isNotNull(syncRuns.sourceId), wroteSomething())).groupBy(syncRuns.sourceId),
+    executor.select({ id: sources.id }).from(sources).where(eq(sources.isEnabled, true)),
+  ]);
+  return waitingGames(questions, new Map(loads.map((row) => [row.sourceId!, row.startedAt!])), new Set(enabled.map((row) => row.id)));
+}
+
+const STEP_KINDS = QUESTION_KINDS.filter((kind) => stepOfKind(kind) !== null);
+
+async function readConnectData(executor: Executor, sourceIds?: readonly number[]) {
+  const wanted = sourceIds ? inArray(syncRuns.sourceId, [...sourceIds]) : isNotNull(syncRuns.sourceId);
+  const [questions, loads] = await Promise.all([
+    readStepQuestions(executor, STEP_KINDS),
+    executor.select({
+      sourceId: syncRuns.sourceId, status: syncRuns.status, startedAt: syncRuns.startedAt, finishedAt: syncRuns.finishedAt,
+      good: sql<number>`coalesce(${wroteSomething()}, 0)`,
+    }).from(syncRuns).where(wanted),
+  ]);
+  return { questions, loadsOf: (sourceId: number) => loads.filter((load) => load.sourceId === sourceId).map((load) => ({ ...load, good: Boolean(load.good) })) };
+}
+
+export type ConnectionWizard = ConnectState & {
+  /** The load at work now, whichever connections it reads. */
+  running: RunDetail | null;
+  /** That load reads this connection. */
+  readsThis: boolean;
+  /** Open questions of the kinds the wizard does not ask. */
+  otherQuestions: number;
+  unfinished: boolean;
+  /** No load of this connection ever ended well. */
+  neverLoaded: boolean;
+  /** Why the last load of this connection failed or was partial, as stored. */
+  troubleText: string | null;
+  /** Games linked to this connection. */
+  games: number;
+};
+
+/** Where connecting a source stands. `runId`: the load the wizard started, which may not have its rows yet. */
+export async function loadConnectionWizard(sourceId: number, runId: number | null = null, executor: Executor = db): Promise<ConnectionWizard> {
+  const [{ questions, loadsOf }, latest, open, [lastRow], [source]] = await Promise.all([
+    readConnectData(executor, [sourceId]),
+    loadRunDetail(null),
+    readOpenProposals(executor, [sourceId]),
+    executor.select({ errorText: syncRuns.errorText }).from(syncRuns).where(eq(syncRuns.sourceId, sourceId)).orderBy(desc(syncRuns.id)).limit(1),
+    executor.select({ enabled: sources.isEnabled }).from(sources).where(eq(sources.id, sourceId)),
+  ]);
+  const running = latest?.going ? latest : null;
+  const readsThis = running !== null && (running.run.id === runId || running.sourceIds.includes(sourceId)
+    || (running.live?.sources.some((source) => source.sourceId === sourceId) ?? false));
+  const loads = loadsOf(sourceId);
+  const state = connectState(sourceId, questions, loads, readsThis);
+  const groups = groupProposals(open, QUESTION_KINDS, { [sourceId]: { enabled: source?.enabled } });
+  // The people left are the rows step 5 lists: namesakes the page keeps apart are asked, so counted, apart.
+  const peopleRows = groups.filter((group) => stepOfKind(group.members[0].kind) === 5).length;
+  const { answered } = state.counts[5];
+  return {
+    ...state, running, readsThis,
+    counts: { ...state.counts, 5: { answered, total: answered + peopleRows } },
+    neverLoaded: !loads.some((load) => load.good),
+    unfinished: isUnfinished(sourceId, questions, loads),
+    otherQuestions: groups.filter((group) => stepOfKind(group.members[0].kind) === null).length,
+    troubleText: state.trouble ? lastRow?.errorText ?? null : null,
+    games: await executor.$count(gameSources, eq(gameSources.sourceId, sourceId)),
+  };
+}
+
+/** The enabled connections still being connected (steps 2–4), for the «Turpināt pieslēgšanu» links. */
+export async function loadUnfinishedConnections(executor: Executor = db): Promise<number[]> {
+  const [{ questions, loadsOf }, enabled] = await Promise.all([
+    readConnectData(executor),
+    executor.select({ id: sources.id }).from(sources).where(eq(sources.isEnabled, true)).orderBy(asc(sources.id)),
+  ]);
+  return enabled.map((row) => row.id).filter((id) => isUnfinished(id, questions, loadsOf(id)));
+}
 
 // ---------------------------------------------------------------------------
 // «Salīdzināt vārtus ar LFF»
@@ -422,7 +570,7 @@ export async function loadSyncStats(now: number = Date.now()): Promise<SyncStats
     return {
       id: row.id, entryId: row.entryId, label: `${sourceTypeLabel(row.type)} · ${row.entryName}`, lastSuccessAt: success?.startedAt ?? null,
       failedInARow: failedInARow(recent),
-      openQuestions: open.filter((view) => view.sourceId === row.id && QUESTION_KINDS.includes(view.kind)).length,
+      openQuestions: countQuestionsOf(open, row.id, {}),
     };
   }));
   const [wholeRuns, [created], [closed], requests] = await Promise.all([

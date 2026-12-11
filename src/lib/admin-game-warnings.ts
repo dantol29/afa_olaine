@@ -19,6 +19,8 @@ export function gameWarnings(input: {
   playerName: (playerId: number) => string;
   /** Titles of the games and events that get in the way at the venue, already worded. */
   clashes: readonly string[];
+  /** The other games one of the sides has at the same time, already worded. */
+  teamClashes?: readonly string[];
 }): GameWarning[] {
   const { game, events, lineups, playerName } = input;
   const warnings: GameWarning[] = [];
@@ -41,6 +43,9 @@ export function gameWarnings(input: {
   }
   for (const [index, clash] of input.clashes.entries()) {
     warnings.push({ key: `venue-${index}`, text: `Vieta šajā laikā ir aizņemta: ${clash}.` });
+  }
+  for (const [index, clash] of (input.teamClashes ?? []).entries()) {
+    warnings.push({ key: `team-${index}`, text: `Komandai tajā pašā laikā ir vēl viena spēle: ${clash}.` });
   }
   return warnings;
 }

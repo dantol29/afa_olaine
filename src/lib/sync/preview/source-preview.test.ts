@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
 import { handleSaveCheck, type HandlerEnv } from "@/lib/admin-sync/handlers";
+import { isSaving, takeSaveRefusal } from "@/lib/sync/run/live-progress";
 import { OUTCOME_TEXTS } from "@/lib/admin-sync/outcome";
 import type { createMapFetcher } from "@/lib/sync/fetch";
 import { runSync, STALE_PREVIEW_TEXT } from "@/lib/sync/pipeline";
@@ -105,6 +106,14 @@ describe("the check", () => {
     assert.ok((await check()).asks.includes(`Spēlētājs pazudis no avota sastāva: ${PEOPLE.midfielder.name}`));
   });
 
+  test("a game another source already created is only tied to this one: not shown or counted as changed", async () => {
+    await checkAndSave();
+    const preview = await check(world, world.sync.sources.orange);
+    assert.equal(stateOf(preview, "2026-06-06"), "linked");
+    assert.deepEqual(preview.rows[0].notes, [`izveidota no „${CLUBS.black.name}”; tiks piesaistīta arī šim avotam`]);
+    assert.deepEqual([preview.counts.newGames, preview.counts.changedGames], [0, 0]);
+  });
+
   test("after a save: known games are the same, a changed value differs, a deleted one is not created, a gone one is missing", async () => {
     await checkAndSave();
     const again = await check();
@@ -129,6 +138,10 @@ describe("the check", () => {
     const refused = await handleSaveCheck({ sourceId: world.sync.sources.black, fingerprint: "x" }, env);
     assert.deepEqual([refused.ok, scheduled.length], [false, 0]);
     assert.match(refused.message, /Avots nav nolasīts: .*Nekas nav saglabāts/);
+    // A page reloaded while the save was at work reads the reason, once.
+    assert.equal(isSaving(world.sync.sources.black), false);
+    assert.equal(takeSaveRefusal(world.sync.sources.black), refused.message);
+    assert.equal(takeSaveRefusal(world.sync.sources.black), null);
 
     setTeamPage(world, BLACK_TEAM_URL, CLUBS.black, [played, { ...shared, date: "2026-06-07" }]);
     world.pages[BLACK_TEAM_URL] = String(world.pages[BLACK_TEAM_URL]).replace('<div class="h8">2026</div>', '<div class="h8">?</div>');

@@ -6,6 +6,7 @@ import { useAdminForm } from "@/components/admin/admin-form";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useConfirmStep } from "@/components/admin/confirmed-action";
 import { DisabledReason } from "@/components/admin/disabled-reason";
+import { Busy } from "@/components/admin/spinner";
 import type { MergePlan } from "@/lib/admin-directory-write";
 
 // "Apvienot ar…" of a directory record (a venue, an opponent): pick the record that stays → "Pārbaudīt" shows what
@@ -86,7 +87,7 @@ export function MergeForm({
             disabled={!targetId || checking}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50 disabled:opacity-50"
           >
-            Pārbaudīt
+            {checking ? <Busy>Pārbaudīt</Busy> : "Pārbaudīt"}
           </button>
           <DisabledReason text={!targetId && "Vispirms izvēlieties, kurš paliek"} />
           <button
@@ -94,7 +95,7 @@ export function MergeForm({
             disabled={!current || merging}
             className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
           >
-            {merging ? "Apvieno..." : "Apvienot"}
+            {merging ? <Busy>Apvieno...</Busy> : "Apvienot"}
           </button>
           <DisabledReason text={targetId && !current && "Vispirms nospiediet „Pārbaudīt”"} />
         </div>

@@ -17,7 +17,7 @@ import {
   type PlayerMergePlan, type PlayerMergeRows, planPlayerMergeOf, sameName,
 } from "@/lib/admin-merge/player-merge-plan";
 import { answerPersonTableOf } from "@/lib/admin-merge/proposal-references";
-import { openProposalsReferring, outdateProposalsReferring, rewriteAnswers } from "@/lib/admin-merge/proposals";
+import { countOpenRows, openProposalsReferring, outdateProposalsReferring, rewriteAnswers } from "@/lib/admin-merge/proposals";
 import { openProtocolProposalsNaming, rewriteProtocolProposals } from "@/lib/admin-merge/protocol-proposals";
 import { readEntryRosterHistory } from "@/lib/sync/solve/history";
 import type { ProposalKind } from "@/lib/sync/types";
@@ -118,7 +118,7 @@ async function readMergeRows(executor: Executor, keptId: number, mergedId: numbe
   for (const row of entryRows) keyedByEntry.set(row.entryId, (keyedByEntry.get(row.entryId) ?? 0) + 1);
   const entryRowProposals: Record<number, number> = {};
   for (const row of entryRows.filter((candidate) => keyedByEntry.get(candidate.entryId) === 2)) {
-    entryRowProposals[row.id] = (await openProposalsReferring(executor, { table: "entryRosters", id: row.id })).length;
+    entryRowProposals[row.id] = await countOpenRows(executor, await openProposalsReferring(executor, { table: "entryRosters", id: row.id }));
   }
 
   return {

@@ -1,13 +1,13 @@
 import { parseBirthdateIso } from "@/lib/birthdate";
 import { DEFAULT_NEW_PERSON_STATUS } from "@/lib/admin-sync/drafts";
-import { type Choice, choiceError } from "@/lib/sync/proposals/answer";
+import { type Choice, choiceError, type SeenQuestion } from "@/lib/sync/proposals/answer";
 
 // Input of the answers to the sync's proposals: what a Server Action got from the browser (`unknown`) becomes the
 // proposal number, the version the admin saw and a `Choice`, or a message for the admin. The choice is checked
 // here before any function of the answers module is called (ids, dates, statuses, the time of a new game).
 
-export type ParsedAnswer = { proposalId: number; version: string; choice: Choice | undefined };
-export type ParsedBatch = { answers: Record<number, Choice>; versions: Record<number, string> };
+export type ParsedAnswer = { proposalId: number; version: string; choice: Choice | undefined; samePerson?: SeenQuestion[] };
+export type ParsedBatch = { answers: Record<number, Choice>; versions: Record<number, string>; samePerson?: Record<number, SeenQuestion[]> };
 
 export const INPUT_TEXTS = {
   invalid: "Nederīgs pieprasījums.",
@@ -29,6 +29,16 @@ function normalizeTime(value: unknown): string | undefined {
 }
 
 const optionalId = (value: unknown): number | undefined => (value === undefined || value === null || value === "" ? undefined : (value as number));
+
+const isSeen = (value: unknown): value is SeenQuestion =>
+  isRecord(value) && isId(value.proposalId) && typeof value.version === "string" && value.version !== "";
+
+/** The other questions a person's row showed; null when the list is not one. */
+function seenQuestions(value: unknown): { samePerson?: SeenQuestion[] } | null {
+  if (value === undefined) return {};
+  if (!Array.isArray(value) || !value.every(isSeen)) return null;
+  return value.length === 0 ? {} : { samePerson: value.map(({ proposalId, version }) => ({ proposalId, version })) };
+}
 
 /** The draft as the `Choice` it stands for (the typed birthdate becomes a stored date); errors are messages. */
 export function choiceFromDraft(raw: unknown): { choice: Choice } | { error: string } {
@@ -59,9 +69,12 @@ export function choiceFromDraft(raw: unknown): { choice: Choice } | { error: str
 /** One answer ("Piemērot" or "Noraidīt"): the proposal, the version shown and, where the question needs one, the draft. */
 export function parseAnswer(input: unknown): { ok: ParsedAnswer } | { error: string } {
   if (!isRecord(input) || !isId(input.proposalId) || typeof input.version !== "string" || input.version === "") return { error: INPUT_TEXTS.invalid };
-  if (input.draft === undefined || input.draft === null) return { ok: { proposalId: input.proposalId, version: input.version, choice: undefined } };
+  const seen = seenQuestions(input.samePerson);
+  if (seen === null) return { error: INPUT_TEXTS.invalid };
+  const known = { proposalId: input.proposalId, version: input.version, ...seen };
+  if (input.draft === undefined || input.draft === null) return { ok: { ...known, choice: undefined } };
   const parsed = choiceFromDraft(input.draft);
-  return "error" in parsed ? parsed : { ok: { proposalId: input.proposalId, version: input.version, choice: parsed.choice } };
+  return "error" in parsed ? parsed : { ok: { ...known, choice: parsed.choice } };
 }
 
 /**
@@ -73,15 +86,19 @@ export function parseBatch(input: unknown): { ok: ParsedBatch } | { error: strin
   if (input.items.length === 0) return { error: INPUT_TEXTS.nothing };
   const answers: Record<number, Choice> = {};
   const versions: Record<number, string> = {};
+  const samePerson: Record<number, SeenQuestion[]> = {};
   for (const item of input.items as unknown[]) {
     if (!isRecord(item) || !isId(item.proposalId) || typeof item.version !== "string" || item.version === "") return { error: INPUT_TEXTS.invalid };
+    const seen = seenQuestions(item.samePerson);
+    if (seen === null) return { error: INPUT_TEXTS.invalid };
+    if (seen.samePerson) samePerson[item.proposalId] = seen.samePerson;
     if (item.proposalId in answers) return { error: INPUT_TEXTS.twice, proposalId: item.proposalId };
     const parsed = choiceFromDraft(item.draft);
     if ("error" in parsed) return { error: parsed.error, proposalId: item.proposalId };
     answers[item.proposalId] = parsed.choice;
     versions[item.proposalId] = item.version;
   }
-  return { ok: { answers, versions } };
+  return { ok: { answers, versions, ...(Object.keys(samePerson).length === 0 ? {} : { samePerson }) } };
 }
 
 /** «Saglabāt» under the check of one connection: its number and the fingerprint of what the screen showed. */
@@ -133,13 +150,15 @@ export function parseCreateAll(
 }
 
 /** «Noraidīt» of a card: the proposals it stands for, each with the version the admin saw (`{ items: [...] }`). */
-export function parseRejectGroup(input: unknown): { ok: { items: { proposalId: number; version: string }[] } } | { error: string } {
+export function parseRejectGroup(input: unknown): { ok: { items: { proposalId: number; version: string; samePerson?: SeenQuestion[] }[] } } | { error: string } {
   if (!isRecord(input) || !Array.isArray(input.items) || input.items.length === 0) return { error: INPUT_TEXTS.invalid };
-  const items: { proposalId: number; version: string }[] = [];
+  const items: { proposalId: number; version: string; samePerson?: SeenQuestion[] }[] = [];
   for (const item of input.items as unknown[]) {
     if (!isRecord(item) || !isId(item.proposalId) || typeof item.version !== "string" || item.version === "") return { error: INPUT_TEXTS.invalid };
     if (items.some((known) => known.proposalId === item.proposalId)) return { error: INPUT_TEXTS.twice };
-    items.push({ proposalId: item.proposalId, version: item.version });
+    const seen = seenQuestions(item.samePerson);
+    if (seen === null) return { error: INPUT_TEXTS.invalid };
+    items.push({ proposalId: item.proposalId, version: item.version, ...seen });
   }
   return { ok: { items } };
 }

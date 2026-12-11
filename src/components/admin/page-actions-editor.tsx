@@ -24,7 +24,7 @@ export function PageActionsEditor({ initialActions }: { initialActions: PageActi
     });
   }
   return <fieldset className="mt-8 border-t border-slate-200 pt-6">
-    <legend className="px-1 text-base font-semibold">Darbību pogas <HelpTip topic="clubPage.buttons" label="Darbību pogas" /></legend>
+    <legend className="px-1 text-base font-semibold">Darbību <span className="whitespace-nowrap">pogas <HelpTip topic="clubPage.buttons" label="Darbību pogas" /></span></legend>
     <p className="mb-4 text-sm text-slate-500">Pogas zem lapas teksta, piemēram, “Pieteikties” vai “Sazināties”.</p>
     <input ref={input} type="hidden" name="actionButtons" value={value} data-change-label="Pogas" data-change-kind="summary" data-change-text="pogas mainītas" />
     <div className="space-y-4">{actions.map((action, index) => <div key={action.key} className="border border-slate-200 bg-white p-4">

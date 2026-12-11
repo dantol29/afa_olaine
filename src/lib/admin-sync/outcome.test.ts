@@ -5,7 +5,7 @@ import { ANSWER_TEXTS, type ProposalView } from "@/lib/sync/proposals/answer";
 import { answerOutcome, answersOutcome, formatClock, OUTCOME_TEXTS, startOutcome } from "./outcome";
 
 const view = (id: number): ProposalView => ({
-  id, sourceId: 1, gameId: null, kind: "unknown_venue", subjectKey: "venue:lff|X", message: "", status: "open", before: null, after: null, version: "v",
+  id, sourceId: 1, gameId: null, kind: "unknown_venue", subjectKey: "venue:lff|X", message: "", status: "open", before: null, after: null, version: "v", entryId: null,
 });
 
 test("an answer: done, stale (the screen reloads), refused with its text, or an error message", () => {

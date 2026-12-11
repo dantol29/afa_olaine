@@ -36,6 +36,14 @@ describe("opponent card", () => {
     await newOpponent("FK Paraugciems", data.sports.futsal);
   });
 
+  // What «Jauns pretinieks» of the game form relies on (speles/actions.ts createGameOpponent).
+  test("a name another opponent of the sport has as a variant is refused too", async () => {
+    const owner = await newOpponent("Variantu klubs");
+    assert.ok("ok" in await addOpponentAlias(owner, formData({ kind: "name", value: "VK Paraugs" }), afterCommit));
+    const taken = await saveOpponent(null, formData({ name: "vk paraugs", sportId: String(data.sports.football) }), afterCommit);
+    assert.ok("error" in taken && /„Variantu klubs”/.test(taken.error), JSON.stringify(taken));
+  });
+
   test("two squads of one club may share the source number", async () => {
     const first = await newOpponent("Parauga skola - 1");
     const second = await newOpponent("Parauga skola - 2");

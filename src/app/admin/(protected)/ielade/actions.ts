@@ -3,7 +3,7 @@
 import { revalidatePath, revalidateTag, updateTag } from "next/cache";
 
 import {
-  handleApply, handleCreateAll, handleRejectGroup, handleReopen, handleRestoreIgnored, handleSaveAnswers, handleSaveCheck, handleStartRun, type HandlerEnv,
+  handleApply, handleCreateAll, handleLoadSource, handleLoadWaiting, handleRejectGroup, handleReopen, handleRestoreIgnored, handleSaveAnswers, handleSaveCheck, handleStartRun, type HandlerEnv,
 } from "@/lib/admin-sync/handlers";
 import type { ActionOutcome } from "@/lib/admin-sync/outcome";
 import { type GoalsComparison, loadGoalsComparison } from "@/lib/admin-sync-data";
@@ -49,6 +49,22 @@ const env: HandlerEnv = { afterCommit: resetSyncPages, createDeps: () => createR
 export async function startFullRun(): Promise<ActionOutcome> {
   await requireAdminSession();
   const outcome = await handleStartRun(env);
+  refreshScreens();
+  return outcome;
+}
+
+/** «Ielādēt spēles»: reads the connections whose games wait only for a load. */
+export async function loadWaitingGamesNow(): Promise<ActionOutcome> {
+  await requireAdminSession();
+  const outcome = await handleLoadWaiting(env);
+  refreshScreens();
+  return outcome;
+}
+
+/** «Izveidot spēles» and «Ielādēt vēlreiz» of the connect steps: reads that one connection. */
+export async function loadConnectionNow(sourceId: number): Promise<ActionOutcome> {
+  await requireAdminSession();
+  const outcome = await handleLoadSource(sourceId, env);
   refreshScreens();
   return outcome;
 }

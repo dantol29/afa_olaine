@@ -27,13 +27,20 @@ export const OUTSIDE_SOURCE_CODE: RequestErrorCode = "outside_source";
 const errorRead = (conn: Connection, error: string): ReadError => ({ sourceId: conn.sourceId, state: "error", error });
 
 /** How pages are asked for: the fetcher and, for the request log, an observer of every request. */
-type Reader = { fetcher: Fetcher; observe?: RequestObserver };
+type Reader = { fetcher: Fetcher; observe?: RequestObserver; onListPage?: ListPageListener };
+
+/** Told before each further page of a list: which page is asked for and how many the list has. */
+export type ListPageListener = (page: number, pages: number) => void;
+/** Told around each protocol page, for the run's progress. */
+export type ProtocolListener = { before(game: ObservedGame): void; after(): Promise<void> };
 
 /** The list of one connection with every protocol still "skipped". */
-export async function readConnectionList(conn: Connection, fetcher: Fetcher, observe?: RequestObserver): Promise<ReadOk | ReadError> {
+export async function readConnectionList(
+  conn: Connection, fetcher: Fetcher, observe?: RequestObserver, onListPage?: ListPageListener,
+): Promise<ReadOk | ReadError> {
   const link = readableLink(conn);
   if (link === null) return errorRead(conn, "nav derīgas saites");
-  const reader = { fetcher, observe };
+  const reader = { fetcher, observe, onListPage };
   return conn.type === "lff" ? readLffConnection(conn, link, reader) : readViolaConnection(conn, link, reader);
 }
 
@@ -56,6 +63,7 @@ async function readLffConnection(conn: Connection, link: string, reader: Reader)
   const otherPages = firstPage.kind === "ok" || firstPage.kind === "partial" ? firstPage.data.otherPages : [];
   if (otherPages.length + 1 > MAX_LIST_PAGES) return errorRead(conn, `par daudz lapu: ${otherPages.length + 1}`);
   for (const [index, url] of otherPages.entries()) {
+    reader.onListPage?.(index + 2, otherPages.length + 1);
     const page = await fetchPage(conn, reader, url, "html", "list_page");
     if (!page.ok) return errorRead(conn, `lapa ${index + 2} nav nolasīta: ${page.error}`);
     others.push(parseLffFixtures(page.body, expect, url));
@@ -104,11 +112,18 @@ async function readProtocol(conn: Connection, game: ObservedGame, reader: Reader
  */
 export async function readProtocols(
   conn: Connection, read: ReadOk, fetcher: Fetcher, wantsProtocol: (game: ObservedGame) => boolean, observe?: RequestObserver,
+  listener?: ProtocolListener,
 ): Promise<ReadOk> {
   const games: ObservedGame[] = [];
   const reader = { fetcher, observe };
   for (const game of read.games) {
-    games.push(wantsProtocol(game) ? { ...game, protocol: await readProtocol(conn, game, reader) } : game);
+    if (!wantsProtocol(game)) {
+      games.push(game);
+      continue;
+    }
+    listener?.before(game);
+    games.push({ ...game, protocol: await readProtocol(conn, game, reader) });
+    await listener?.after();
   }
   return { ...read, games };
 }

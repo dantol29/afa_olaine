@@ -17,6 +17,8 @@ export type RequestErrorCode = (typeof SYNC_REQUEST_ERROR_CODES)[number];
 export type RequestMeasure = {
   url: string; purpose: RequestPurpose; outcome: RequestOutcome; httpStatus: number | null; durationMs: number;
   responseBytes: number | null; errorCode: RequestErrorCode | null;
+  /** When it was made, if that is not just now: a request of the check, put into the log of the save that follows. */
+  startedAt?: number;
 };
 export type RequestObserver = (measure: RequestMeasure) => void;
 

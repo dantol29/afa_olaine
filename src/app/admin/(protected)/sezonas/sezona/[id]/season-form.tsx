@@ -38,7 +38,7 @@ export function SeasonForm(
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Secība (nav obligāta) <HelpTip topic="season.sortOrder" label="Secība" />
+        Secība (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="season.sortOrder" label="Secība" /></span>
         <input type="number" name="sortOrder" step={1} defaultValue={season?.sortOrder ?? ""} className={FIELD_CLASS} />
         <span className="mt-1 block text-xs font-normal text-slate-400">
           Lielāks skaitlis — jaunāka sezona. {season ? "Bez secības sezonas kārtojas pēc nosaukuma." : "Ja atstāj tukšu, jaunā sezona saņems nākamo skaitli."}

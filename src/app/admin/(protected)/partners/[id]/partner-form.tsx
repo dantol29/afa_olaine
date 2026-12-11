@@ -48,7 +48,7 @@ export function PartnerForm(
       </label>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Logotips <HelpTip topic="partner.logo" label="Logotips" /></span>
+        <span className="block text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Logotips <HelpTip topic="partner.logo" label="Logotips" /></span></span>
         {partner?.logoUrl && (
           <Image
             src={partner.logoUrl}
@@ -74,7 +74,7 @@ export function PartnerForm(
       </div>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Izmērs <HelpTip topic="partner.size" label="Izmērs" />
+        <span className="whitespace-nowrap">Izmērs <HelpTip topic="partner.size" label="Izmērs" /></span>
         <select
           name="size"
           required
@@ -88,11 +88,11 @@ export function PartnerForm(
 
       <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="needsWhite" data-change-label="Balts uz tumša fona" defaultChecked={partner?.needsWhite ?? false} />
-        Balts uz tumša fona (invertē logotipu kājenē) <HelpTip topic="partner.needsWhite" label="Balts uz tumša fona" />
+        <span>Balts uz tumša fona (invertē logotipu <span className="whitespace-nowrap">kājenē) <HelpTip topic="partner.needsWhite" label="Balts uz tumša fona" /></span></span>
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Saite (nav obligāta) <HelpTip topic="partner.website" label="Saite" />
+        Saite (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="partner.website" label="Saite" /></span>
         <input
           type="url"
           name="websiteUrl"

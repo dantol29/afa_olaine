@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, or } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import {
@@ -12,7 +12,8 @@ import { nameKey } from "@/lib/player-import";
 import { createPreviewPlayer } from "@/lib/preview/roster-save";
 import { isForeignKeyError, missingReferences, noReferences, protocolValues, type References } from "@/lib/sync/apply";
 import { forgetLinkedNumbers, rememberedNumbersOf } from "@/lib/sync/ignored-games";
-import { canonicalJson, sameCanonical } from "@/lib/sync/keys";
+import { answerPersonTableOf, canonicalJson, sameCanonical } from "@/lib/sync/keys";
+import { questionEntryId, samePersonGroups } from "@/lib/sync/proposals/same-person";
 import { type ProposalRow, type StoredAnswer, toStoredProposal, upsertProposal } from "@/lib/sync/proposals/store";
 import { proposalVersion } from "@/lib/sync/proposals/version";
 import { isAllowedLogoUrl } from "@/lib/sync/registry";
@@ -58,6 +59,8 @@ export type AnswerOptions = {
 export type ProposalView = {
   id: number; sourceId: number; gameId: number | null; kind: ProposalKind; subjectKey: string; message: string;
   status: ProposalStatus; before: unknown; after: unknown; version: string;
+  /** Our entry of a "who is it?" question, for grouping the open ones (same-person.ts); null for every other. */
+  entryId: number | null;
 };
 
 /**
@@ -68,8 +71,14 @@ export type ProposalView = {
  */
 export type AnswerRefusal = "disabled" | "missing" | "unsupported" | "address";
 
+/** A question about the same person that this answer could not settle: it stays open (see answerPerson). */
+export type LeftOpen = { proposalId: number; gameId: number };
+
+/** A question as the admin's screen showed it: only these are answered along with the one the admin answered. */
+export type SeenQuestion = { proposalId: number; version: string };
+
 export type AnswerResult =
-  | { ok: true }
+  | { ok: true; leftOpen?: LeftOpen[] }
   /** Nothing written: the proposal changed, was answered elsewhere or went out of date; `current` is how it is now. */
   | { stale: { current: ProposalView | null } }
   | { refused: AnswerRefusal }
@@ -77,7 +86,7 @@ export type AnswerResult =
   | { error: string };
 
 export type AnswersResult =
-  | { ok: { applied: number } }
+  | { ok: { applied: number; leftOpen?: LeftOpen[] } }
   | { stale: { current: ProposalView[] } }
   | { refused: AnswerRefusal; proposalId: number }
   | { error: string; proposalId: number };
@@ -133,6 +142,16 @@ const refuse = (reason: AnswerRefusal): never => {
 const invalid = (message: string): never => {
   throw new AnswerStop({ error: message });
 };
+
+/**
+ * The player is already in the line-up of this game. Thrown before anything of the question is written, so one question
+ * among a person's several can be left open without undoing the rest.
+ */
+class LineupTaken extends AnswerStop {
+  constructor() {
+    super({ error: "Šis spēlētājs šīs spēles sastāvā jau ir." });
+  }
+}
 
 const WRONG_CHOICE = "Šim jautājumam neder šāda atbilde.";
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -222,12 +241,28 @@ function keyNumber(pattern: RegExp, key: string): number {
 // Reading
 // ---------------------------------------------------------------------------
 
-export function viewOf(row: ProposalRow): ProposalView {
+export function viewOf(row: ProposalRow, entryId: number | null = null): ProposalView {
   const stored = toStoredProposal(row);
   return {
     id: row.id, sourceId: row.sourceId, gameId: row.gameId, kind: stored.kind, subjectKey: row.subjectKey, message: row.message,
-    status: stored.status, before: stored.before, after: stored.after, version: proposalVersion(row),
+    status: stored.status, before: stored.before, after: stored.after, version: proposalVersion(row), entryId,
   };
+}
+
+/** The rows with the entry of each "who is it?" question, read from its game. */
+type EntryRow = { kind: string; subjectKey: string; gameId: number | null; after?: unknown; afterJson?: string | null };
+
+async function withEntries<Row extends EntryRow>(
+  executor: Executor, rows: readonly Row[],
+): Promise<(Row & { entryId: number | null })[]> {
+  const contentOf = (row: Row): unknown => row.after ?? (row.afterJson ? JSON.parse(row.afterJson) : null);
+  const ids = [...new Set(rows.flatMap((row) => (row.kind === "unknown_person" && row.gameId !== null ? [row.gameId] : [])))];
+  const found = ids.length === 0 ? [] : await executor.select({ id: games.id, homeEntryId: games.homeEntryId, awayEntryId: games.awayEntryId })
+    .from(games).where(inArray(games.id, ids));
+  const byId = new Map(found.map((game) => [game.id, game]));
+  return rows.map((row) => ({
+    ...row, entryId: row.kind === "unknown_person" ? questionEntryId(row.subjectKey, byId.get(row.gameId ?? -1), contentOf(row)) : null,
+  }));
 }
 
 async function readRow(executor: Executor, id: number): Promise<ProposalRow | undefined> {
@@ -238,7 +273,8 @@ async function readRow(executor: Executor, id: number): Promise<ProposalRow | un
 /** Open proposals of some connections, as the screen lists them (oldest first). */
 export async function readOpenProposals(executor: Executor = db, sourceIds?: readonly number[]): Promise<ProposalView[]> {
   const rows = await executor.select().from(syncProposals).where(eq(syncProposals.status, "open")).orderBy(asc(syncProposals.id));
-  return rows.filter((row) => sourceIds === undefined || sourceIds.includes(row.sourceId)).map(viewOf);
+  const wanted = rows.filter((row) => sourceIds === undefined || sourceIds.includes(row.sourceId));
+  return (await withEntries(executor, wanted)).map((row) => viewOf(row, row.entryId));
 }
 
 async function gameRow(executor: Executor, gameId: number): Promise<GameRow | undefined> {
@@ -477,6 +513,12 @@ async function applyGameMissing(ctx: ApplyContext): Promise<ApplyOutcome> {
   return invalid(WRONG_CHOICE);
 }
 
+/** The photo of an external logo address: the one on file with that address, else a new one (the sync's). */
+async function logoPhoto(ctx: ApplyContext, url: string): Promise<number> {
+  const [existing] = await ctx.tx.select({ id: photos.id }).from(photos).where(eq(photos.url, url)).limit(1);
+  return existing?.id ?? (await ctx.sync.insert(photos, { url, width: null, height: null, createdAt: ctx.now })).id;
+}
+
 /** An unknown name of a side: an opponent on file (+ the name variant), a new opponent, or one of our entries. */
 async function applyOpponent(ctx: ApplyContext): Promise<ApplyOutcome> {
   const { name, externalId } = ctx.proposal.after as Pick<ObservedSide, "name" | "externalId">;
@@ -499,7 +541,10 @@ async function applyOpponent(ctx: ApplyContext): Promise<ApplyOutcome> {
   if (choice?.kind === "newOpponent") {
     const [same] = await ctx.tx.select({ id: opponents.id }).from(opponents).where(and(eq(opponents.sportId, conn.sportId), eq(opponents.name, name))).limit(1);
     if (same) invalid("Tāds pretinieks jau ir: izvēlieties to.");
-    await ctx.sync.insert(opponents, { sportId: conn.sportId, name, logoPhotoId: null, createdAt: ctx.now });
+    // The logo the question was read with, as the load would write it: written by the sync, so it stays the source's.
+    const { logoUrl } = ctx.proposal.after as Partial<ObservedSide>;
+    const logoPhotoId = logoUrl && isAllowedLogoUrl(conn, logoUrl) ? await logoPhoto(ctx, logoUrl) : null;
+    await ctx.sync.insert(opponents, { sportId: conn.sportId, name, logoPhotoId, createdAt: ctx.now });
     return {};
   }
   if (choice?.kind === "entry") {
@@ -635,7 +680,7 @@ async function applyWhoGame(ctx: ApplyContext): Promise<ApplyOutcome> {
     const playerId = await resolvePlayer(ctx);
     const [taken] = await ctx.tx.select({ id: gameLineups.id }).from(gameLineups)
       .where(and(eq(gameLineups.gameId, gameId), eq(gameLineups.playerId, playerId))).limit(1);
-    if (taken) invalid("Šis spēlētājs šīs spēles sastāvā jau ir.");
+    if (taken) throw new LineupTaken();
     const { side, number, isStarter, isCaptain, isGoalkeeper } = deferred.row;
     await ctx.sync.insert(gameLineups, { gameId, side, playerId, number, isStarter, isCaptain, isGoalkeeper, createdAt: ctx.now });
     await rememberPlayer(ctx, playerId, deferred.row.name, deferred.row.personId);
@@ -849,9 +894,7 @@ async function applyLogo(ctx: ApplyContext): Promise<ApplyOutcome> {
   const name = ctx.proposal.subjectKey.match(OPPONENT_KEY)?.[1];
   const opponent = name === undefined ? undefined : await opponentLogo(ctx.tx, ctx.conn.sportId, name);
   if (!opponent) return refuse("missing");
-  const [existing] = await ctx.tx.select({ id: photos.id }).from(photos).where(eq(photos.url, url)).limit(1);
-  const photoId = existing?.id ?? (await ctx.sync.insert(photos, { url, width: null, height: null, createdAt: ctx.now })).id;
-  await ctx.sync.update(opponents, { id: opponent.id }, { logoPhotoId: photoId });
+  await ctx.sync.update(opponents, { id: opponent.id }, { logoPhotoId: await logoPhoto(ctx, url) });
   return {};
 }
 
@@ -878,7 +921,7 @@ async function applyKind(ctx: ApplyContext): Promise<ApplyOutcome> {
 // ---------------------------------------------------------------------------
 
 type Action = { mode: "apply"; choice?: Choice } | { mode: "reject" };
-type StepResult = { ok: true } | { stale: { current: ProposalView | null } };
+type StepResult = { ok: true; leftOpen?: LeftOpen[] } | { stale: { current: ProposalView | null } };
 
 async function closeAs(writer: AuditWriter, id: number, status: "applied" | "rejected" | "outdated", now: number, afterJson?: string) {
   await writer.service.update(syncProposals).set({ status, resolvedAt: now, ...(afterJson === undefined ? {} : { afterJson }) })
@@ -917,6 +960,52 @@ async function answerOne(writer: AuditWriter, proposalId: number, version: strin
   return { ok: true };
 }
 
+/**
+ * The other open questions about the person this one asks about (same-person.ts), of those the admin's screen showed and
+ * as it showed them: one asked or changed since is left for the admin to see. None for every other question.
+ */
+async function samePersonOf(tx: AuditWriter["tx"], proposalId: number, seen: readonly SeenQuestion[] = []): Promise<number[]> {
+  if (seen.length === 0) return [];
+  const row = await readRow(tx, proposalId);
+  if (!row || row.status !== "open" || row.kind !== "unknown_person") return [];
+  const open = await tx.select().from(syncProposals)
+    .where(and(eq(syncProposals.sourceId, row.sourceId), eq(syncProposals.kind, "unknown_person"), eq(syncProposals.status, "open")));
+  const group = samePersonGroups(await withEntries(tx, open.map(toStoredProposal))).find((ids) => ids.includes(proposalId)) ?? [];
+  const asShown = new Set(open.filter((other) => seen.some((item) => item.proposalId === other.id && item.version === proposalVersion(other))).map((other) => other.id));
+  return group.filter((id) => id !== proposalId && asShown.has(id));
+}
+
+/**
+ * One answer for a person: the question the admin answered, then every other question about the same person — bound to
+ * the same record (never one new record per appearance), or rejected with it. One of the others that went out of date
+ * is closed as such and does not hold the answer back; one whose game already has the player in its line-up stays open
+ * and is reported; any other refusal rolls the whole answer back, as does any refusal of the answered question itself.
+ */
+async function answerPerson(
+  writer: AuditWriter, proposalId: number, version: string, action: Action, others: readonly number[], now: number,
+): Promise<StepResult> {
+  const result = await answerOne(writer, proposalId, version, action, now);
+  if (!("ok" in result) || others.length === 0) return result;
+  const head = toStoredProposal((await readRow(writer.tx, proposalId))!);
+  const personId = head.answerPersonId!;
+  const same: Action = action.mode === "reject" ? action : {
+    mode: "apply",
+    choice: answerPersonTableOf(head) === "staff" ? { kind: "staff", staffId: personId } : { kind: "player", playerId: personId },
+  };
+  const leftOpen: LeftOpen[] = [];
+  for (const id of others) {
+    const row = await readRow(writer.tx, id);
+    if (row?.status !== "open") continue;
+    try {
+      await answerOne(writer, id, proposalVersion(row), same, now);
+    } catch (error) {
+      if (!(error instanceof LineupTaken)) throw error;
+      leftOpen.push({ proposalId: id, gameId: keyNumber(WHO_GAME_KEY, row.subjectKey) });
+    }
+  }
+  return leftOpen.length === 0 ? result : { ok: true, leftOpen };
+}
+
 const NAMED_KINDS = new Set<ProposalKind>(["unknown_opponent", "unknown_venue"]);
 
 /**
@@ -949,9 +1038,12 @@ async function inTransaction<Result>(options: AnswerOptions, work: (writer: Audi
   return withWrite({ actor: "admin", afterCommit: options.afterCommit }, (writer) => work(writer, now), options.db ?? db);
 }
 
-async function answer(input: { proposalId: number; version: string }, action: Action, options: AnswerOptions): Promise<AnswerResult> {
+type AnswerInput = { proposalId: number; version: string; samePerson?: readonly SeenQuestion[] };
+
+async function answer(input: AnswerInput, action: Action, options: AnswerOptions): Promise<AnswerResult> {
   try {
-    return await inTransaction(options, (writer, now) => answerOne(writer, input.proposalId, input.version, action, now));
+    return await inTransaction(options, async (writer, now) =>
+      answerPerson(writer, input.proposalId, input.version, action, await samePersonOf(writer.tx, input.proposalId, input.samePerson), now));
   } catch (error) {
     const refusal = refusalOf(error);
     if (refusal) return refusal;
@@ -960,14 +1052,14 @@ async function answer(input: { proposalId: number; version: string }, action: Ac
 }
 
 /** "Apply" ("Piemērot") of one proposal, with the admin's choice where the question needs one. */
-export async function applyProposal(input: { proposalId: number; version: string; choice?: Choice }, options: AnswerOptions): Promise<AnswerResult> {
+export async function applyProposal(input: AnswerInput & { choice?: Choice }, options: AnswerOptions): Promise<AnswerResult> {
   const error = choiceError(input.choice);
   if (error !== null) return { error };
   return answer(input, { mode: "apply", choice: input.choice }, options);
 }
 
 /** "Reject" ("Noraidīt") of one proposal: only its status changes. */
-export function rejectProposal(input: { proposalId: number; version: string }, options: AnswerOptions): Promise<AnswerResult> {
+export function rejectProposal(input: AnswerInput, options: AnswerOptions): Promise<AnswerResult> {
   return answer(input, { mode: "reject" }, options);
 }
 
@@ -978,8 +1070,12 @@ class StaleBatch extends Error {
   }
 }
 
-type BatchItem = { id: number; version: string; action: Action };
-type BatchInput = { answers: Readonly<Record<number, Choice>>; versions: Readonly<Record<number, string>> };
+type BatchItem = { id: number; version: string; action: Action; samePerson?: readonly SeenQuestion[] };
+type BatchInput = {
+  answers: Readonly<Record<number, Choice>>; versions: Readonly<Record<number, string>>;
+  /** For a person's question: the other questions its row showed. */
+  samePerson?: Readonly<Record<number, readonly SeenQuestion[]>>;
+};
 
 /**
  * One transaction for several answers, all or nothing. Any stale answer (or a proposal gone out of date) writes
@@ -991,15 +1087,21 @@ async function runBatch(items: readonly BatchItem[], options: AnswerOptions): Pr
   try {
     const applied = await inTransaction(options, async (writer, now) => {
       const stale: number[] = [];
+      const leftOpen: LeftOpen[] = [];
+      // Who belongs to whom is settled before the first answer, as the page showed it: an answer closes questions, and
+      // what is left must not regroup in the middle of a batch.
+      const others = new Map<number, number[]>();
+      for (const item of items) others.set(item.id, await samePersonOf(writer.tx, item.id, item.samePerson));
       for (const item of items) {
         current = item.id;
-        const result = await answerOne(writer, item.id, item.version, item.action, now);
+        const result = await answerPerson(writer, item.id, item.version, item.action, others.get(item.id)!, now);
         if ("stale" in result) stale.push(item.id);
+        else leftOpen.push(...result.leftOpen ?? []);
       }
       if (stale.length > 0) throw new StaleBatch(stale);
-      return items.length;
+      return { applied: items.length, ...(leftOpen.length === 0 ? {} : { leftOpen }) };
     });
-    return { ok: { applied } };
+    return { ok: applied };
   } catch (error) {
     if (error instanceof StaleBatch) return { stale: { current: await markStale(items.filter((item) => error.ids.includes(item.id)), options) } };
     const refusal = refusalOf(error);
@@ -1018,16 +1120,18 @@ export async function applyAnswers(input: BatchInput, options: AnswerOptions): P
     const error = choiceError(input.answers[id]);
     if (error !== null) return { error, proposalId: id };
   }
-  return runBatch(ids.map((id) => ({ id, version: input.versions[id] ?? "", action: { mode: "apply" as const, choice: input.answers[id] } })), options);
+  return runBatch(ids.map((id) => ({
+    id, version: input.versions[id] ?? "", action: { mode: "apply" as const, choice: input.answers[id] }, samePerson: input.samePerson?.[id],
+  })), options);
 }
 
 /**
  * "Noraidīt" of a card that stands for the same question of several connections: each proposal is rejected with its
  * own version, all in one transaction (a stale one rejects nothing).
  */
-export function rejectProposals(input: { items: readonly { proposalId: number; version: string }[] }, options: AnswerOptions): Promise<AnswersResult> {
+export function rejectProposals(input: { items: readonly AnswerInput[] }, options: AnswerOptions): Promise<AnswersResult> {
   const items = [...input.items].sort((a, b) => a.proposalId - b.proposalId);
-  return runBatch(items.map((item) => ({ id: item.proposalId, version: item.version, action: { mode: "reject" as const } })), options);
+  return runBatch(items.map((item) => ({ id: item.proposalId, version: item.version, action: { mode: "reject" as const }, samePerson: item.samePerson })), options);
 }
 
 /**
@@ -1040,10 +1144,12 @@ export async function reopenProposal(input: { proposalId: number; version: strin
     const row = await readRow(writer.tx, input.proposalId);
     if (!row) return { stale: { current: null } };
     if (row.status !== "rejected" || proposalVersion(row) !== input.version) return { stale: { current: viewOf(row) } };
-    const together = row.kind === "sources_disagree" || row.resolvedAt === null ? [row] : await writer.tx.select().from(syncProposals).where(and(
-      eq(syncProposals.kind, row.kind), eq(syncProposals.subjectKey, row.subjectKey), eq(syncProposals.status, "rejected"),
-      eq(syncProposals.resolvedAt, row.resolvedAt),
+    const sameClick = row.kind === "sources_disagree" || row.resolvedAt === null ? [row] : await writer.tx.select().from(syncProposals).where(and(
+      eq(syncProposals.kind, row.kind), eq(syncProposals.status, "rejected"), eq(syncProposals.resolvedAt, row.resolvedAt),
     ));
+    // A person's questions were rejected together (answerPerson), so they come back together.
+    const person = new Set(samePersonGroups(await withEntries(writer.tx, sameClick.map(toStoredProposal))).find((ids) => ids.includes(row.id)));
+    const together = sameClick.filter((item) => item.id === row.id || item.subjectKey === row.subjectKey || person.has(item.id));
     const enabled = new Set((await readConnections(writer.tx, together.map((item) => item.sourceId)))
       .filter((conn) => conn.enabled).map((conn) => conn.sourceId));
     // A turned-off connection's questions are not listed, so opening one would only hide it.

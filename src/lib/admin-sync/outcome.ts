@@ -50,25 +50,30 @@ export const OUTCOME_TEXTS = {
   unreadSource: (error: string) => `Avots nav nolasīts: ${error}. Nekas nav saglabāts.`,
   running: (since: number, now: number) => `Ielāde jau notiek kopš ${formatSince(since, now)}.`,
   invalidSource: "Pieslēgums nav norādīts.",
+  lineupTaken: (games: readonly string[]) =>
+    `Neatbildēts palika jautājums par spēli ${games.join("; ")}: šis spēlētājs tās sastāvā jau ir. Izvēlieties citu spēlētāju vai noraidiet.`,
   withProposal: (proposalId: number, text: string) => `Jautājums ${proposalId}: ${text}`,
   restored: `Atgriezta: nākamā ielāde spēli izveidos no jauna; ${MANUAL_SOURCE_HINT}.`,
   alreadyRestored: "Šī spēle jau ir atgriezta.",
   invalidIgnoredGame: "Spēle nav norādīta.",
 } as const;
 
-/** The result of one answer or rejection. */
-export function answerOutcome(result: AnswerResult, rejecting = false): ActionOutcome {
-  if ("ok" in result) return { ok: true, message: rejecting ? OUTCOME_TEXTS.rejected : OUTCOME_TEXTS.answered };
+/** The success text, with the games whose question stayed open. */
+const withLeftOpen = (message: string, games: readonly string[]) => (games.length === 0 ? message : `${message} ${OUTCOME_TEXTS.lineupTaken(games)}`);
+
+/** The result of one answer or rejection; `leftOpen` names the games of the questions the answer could not settle. */
+export function answerOutcome(result: AnswerResult, rejecting = false, leftOpen: readonly string[] = []): ActionOutcome {
+  if ("ok" in result) return { ok: true, message: withLeftOpen(rejecting ? OUTCOME_TEXTS.rejected : OUTCOME_TEXTS.answered, leftOpen) };
   if ("stale" in result) return { ok: false, stale: true, staleIds: result.stale.current ? [result.stale.current.id] : [], message: ANSWER_TEXTS.stale };
   if ("refused" in result) return { ok: false, message: ANSWER_TEXTS[result.refused] };
   return { ok: false, message: result.error };
 }
 
 /** The result of a batch: all or nothing; a failure names the question it came from. */
-export function answersOutcome(result: AnswersResult, mode: "saved" | "created" | "rejected" = "saved"): ActionOutcome {
+export function answersOutcome(result: AnswersResult, mode: "saved" | "created" | "rejected" = "saved", leftOpen: readonly string[] = []): ActionOutcome {
   if ("ok" in result) {
     const message = mode === "created" ? OUTCOME_TEXTS.createdAll(result.ok.applied) : mode === "rejected" ? OUTCOME_TEXTS.rejected : OUTCOME_TEXTS.batch(result.ok.applied);
-    return { ok: true, message };
+    return { ok: true, message: withLeftOpen(message, leftOpen) };
   }
   if ("stale" in result) {
     const [first] = result.stale.current;

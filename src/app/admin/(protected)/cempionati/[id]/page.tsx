@@ -61,7 +61,7 @@ export default async function AdminChampionshipCardPage({
             <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-400">
-                  <th className="p-4 font-semibold">Pieteikums <HelpTip topic="championship.entriesTable" label="Pieteikums" /></th>
+                  <th className="p-4 font-semibold"><span className="whitespace-nowrap">Pieteikums <HelpTip topic="championship.entriesTable" label="Pieteikums" /></span></th>
                   <th className="p-4 font-semibold">Kluba komandas</th>
                   <th className="p-4 font-semibold">Sastāvā</th>
                   <th className="p-4 font-semibold">Avoti</th>

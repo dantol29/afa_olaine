@@ -1,4 +1,4 @@
-// Pure rules for the public lists that show games and events together (the homepage block, /speles and /kalendars),
+// Pure rules for the public lists that show games and events together (/kalendars shows both; the homepage block and /speles the games alone),
 // shared by server pages and client components. Events are what is not a game: tournament days, trips, club
 // gatherings. An event without teams is for everyone: it shows under every team. A game belongs to every team of both
 // our entries; a game of an entry without teams belongs to no team.
@@ -123,7 +123,7 @@ export function parseScheduleTeamParam(value: string | null | undefined, teams: 
   return parseIdParam(value, teams);
 }
 
-/** The homepage block: the main team's next game always comes first, then the nearest other games and events. A
+/** The homepage block: the main team's next game always comes first, then the nearest other entries. A
  *  postponed game stays in its place while its date is ahead, but is not "the next game" and, once the date has
  *  passed, takes no slot. */
 export function pickHomeEntries<Game extends ScheduleGameFields>(all: readonly ScheduleEntry<Game>[], count: number): ScheduleEntry<Game>[] {

@@ -1,15 +1,9 @@
 // Builds the public card of a game or event from what the admin form holds right now, so the form can show the card
 // before anything is saved. Empty fields show as placeholders; everything else follows the public pages' rules.
-import { clubDisplay, MONTHS } from "@/lib/games";
-import { leagueLogoForGame } from "@/lib/league-logo";
-import { DEFAULT_BORDER_COLOR, solidStripe } from "@/lib/logo-color-core";
+import type { MatchCardGame } from "@/components/match-card";
+import { clubDisplay, FRIENDLY_LEAGUE, MONTHS } from "@/lib/games";
 import type { ScheduleEvent } from "@/lib/schedule";
 
-/** A club known to the admin: its logo (null when none is on file) and the card stripe drawn from it. */
-export type ClubHint = { name: string; logo: string | null; stripe: string };
-export type LeagueLogoHint = { teamId: number; label: string; logoUrl: string | null };
-
-const FRIENDLY_LEAGUE = "Draudzības spēle";
 const EMPTY_TIME = "--:--";
 const PLACEHOLDER = { home: "Mājinieki", away: "Viesi", title: "Nosaukums", location: "Vieta" };
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -25,48 +19,63 @@ function parseScore(value: string): number | null {
   return /^\d+$/.test(value.trim()) ? Number(value) : null;
 }
 
-const EMPTY_CLUB_BADGE = { initials: "?", color: "bg-white/10" };
-
-function previewClub(name: string, placeholder: string, clubs: ReadonlyMap<string, ClubHint>) {
-  const stripe = solidStripe(DEFAULT_BORDER_COLOR);
-  if (!name.trim()) return { team: { name: placeholder, ...EMPTY_CLUB_BADGE }, stripe };
-  // Logos are matched on the exact name, as on the public pages, so the preview shows whether this spelling has one.
-  const club = clubs.get(name.trim());
-  return { team: clubDisplay(name.trim(), club?.logo ?? null), stripe: club?.stripe ?? stripe };
-}
+export type PreviewSide = { kind: "entry" | "opponent"; id: number };
 
 export type GamePreviewValues = {
-  teamId: number | null;
-  homeTeam: string;
-  awayTeam: string;
-  homeScore: string;
-  awayScore: string;
+  championshipId: number;
+  home: PreviewSide;
+  away: PreviewSide;
   date: string;
   startTime: string;
-  location: string;
-  league: string;
+  venue: string;
+  status: string;
+  homeScore: string;
+  awayScore: string;
 };
 
-export function buildGamePreview(values: GamePreviewValues, clubs: ReadonlyMap<string, ClubHint>, leagueLogos: readonly LeagueLogoHint[]) {
-  const home = previewClub(values.homeTeam, PLACEHOLDER.home, clubs);
-  const away = previewClub(values.awayTeam, PLACEHOLDER.away, clubs);
-  const league = values.league.trim();
+export type GamePreviewChoices = {
+  championships: readonly { id: number; name: string; isFriendly: boolean; logoUrl: string | null }[];
+  entries: readonly { id: number; name: string }[];
+  opponents: readonly { id: number; name: string; logoUrl: string | null }[];
+  venues: readonly { name: string; address: string | null }[];
+  clubCrest: string;
+};
+
+const EMPTY_CLUB_BADGE = { initials: "?", color: "bg-white/10" };
+
+/** Our side wears the club's crest, an opponent its logo or initials: as the public card does. */
+function previewClub(side: PreviewSide, placeholder: string, choices: GamePreviewChoices) {
+  if (side.kind === "entry") {
+    const entry = choices.entries.find((candidate) => candidate.id === side.id);
+    if (entry) return clubDisplay(entry.name, choices.clubCrest);
+  } else {
+    const opponent = choices.opponents.find((candidate) => candidate.id === side.id);
+    if (opponent) return clubDisplay(opponent.name, opponent.logoUrl);
+  }
+  return { name: placeholder, ...EMPTY_CLUB_BADGE };
+}
+
+/** The card of a game as the form holds it, by the rules of the public card (schedule-server.ts `gameCard`). */
+export function buildGamePreview(values: GamePreviewValues, choices: GamePreviewChoices): MatchCardGame {
+  const championship = choices.championships.find((candidate) => candidate.id === values.championshipId);
+  const friendly = !championship || championship.isFriendly;
+  const venueName = values.venue.trim();
+  const venue = choices.venues.find((candidate) => candidate.name === venueName);
   return {
-    game: {
-      id: -1,
-      ...dateParts(values.date),
-      weekday: "",
-      time: values.startTime || EMPTY_TIME,
-      home: home.team,
-      away: away.team,
-      venue: values.location.trim() || PLACEHOLDER.location,
-      league: league || FRIENDLY_LEAGUE,
-      leagueLogoUrl: values.teamId === null ? null : leagueLogoForGame(leagueLogos, values.teamId, league || null),
-      homeScore: parseScore(values.homeScore),
-      awayScore: parseScore(values.awayScore),
-    },
-    homeBorderStripe: home.stripe,
-    awayBorderStripe: away.stripe,
+    id: -1,
+    ...dateParts(values.date),
+    weekday: "",
+    time: values.startTime || EMPTY_TIME,
+    home: previewClub(values.home, PLACEHOLDER.home, choices),
+    away: previewClub(values.away, PLACEHOLDER.away, choices),
+    venue: venueName || PLACEHOLDER.location,
+    venueAddress: venue?.address ?? null,
+    league: friendly ? FRIENDLY_LEAGUE : championship.name,
+    leagueLogoUrl: friendly ? null : championship.logoUrl,
+    homeScore: parseScore(values.homeScore),
+    awayScore: parseScore(values.awayScore),
+    isTechnical: values.status === "technical",
+    isPostponed: values.status === "postponed",
   };
 }
 
