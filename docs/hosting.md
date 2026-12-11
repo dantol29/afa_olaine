@@ -202,9 +202,6 @@ with "Ielādēt automātiski" ticked.
    checks the environment, a fresh copy set and a finished snapshot installation, then runs the package's standard
    migration and its "schema is clean" checks:
    - a database already on schema 1.0.0 is checked and left unchanged (safe to repeat);
-   - a 1.0.0 database of an earlier shape is brought up to date, so migrate before building. Before
-     `sources.is_scheduled` ("Ielādēt automātiski"): connections that were switched on become automatic, and the open
-     questions of those that were off are closed. Before `article_teams`: each article's one team moves there;
    - an old 0.1.x database is refused unchanged: it has to be translated to 1.0.0 first (`npm run build:translate`,
      `scripts/translate/cli.mjs`); the migration never converts it;
    - an empty database, or none at the configured path, is refused unless the command is

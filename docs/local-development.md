@@ -20,10 +20,8 @@ npm run local:dev
   standard migration as `npm run db:migrate` on the host, from the installed
   `@olaine/database`; it prints the package version first) and seeds invented
   data. On an empty or missing `./local.db` it creates schema 1.0.0; on a current
-  1.0.0 database it changes nothing; a 1.0.0 database of an earlier shape (for
-  example an older snapshot after `local:snapshot -- restore`) is brought up to
-  date, so run `local:setup` after restoring one; an old 0.1.x database is refused
-  (see "Snapshots"). It is safe to rerun: the seed only fills a database without
+  1.0.0 database it changes nothing; a 1.0.0 database that does not match the
+  schema and an old 0.1.x database are refused (see "Snapshots"). It is safe to rerun: the seed only fills a database without
   data, so your local edits are kept.
 - `local:dev` starts `next dev` (Turbopack, hot reload) and the mail sink.
 

@@ -8,9 +8,8 @@
 // 2. The hosting check (scripts/check-hosting-env.mjs): on the host the site's own environment, a fresh copy set of
 //    its database and a finished snapshot installation; off the host it only names the database.
 // 3. The package's migration recognises the database before writing anything: it creates schema 1.0.0 only in an
-//    empty or missing database and only with --new-install, leaves a current 1.0.0 database unchanged, brings a 1.0.0
-//    database of an earlier shape up to date, and refuses an old 0.1.x database ("translate it first") or anything else
-//    without changing it.
+//    empty or missing database and only with --new-install, leaves a current 1.0.0 database unchanged, and refuses an old
+//    0.1.x database ("translate it first") or anything else without changing it.
 // 4. The package's checks (no old tables or columns, no photo addresses outside photos.url) must find nothing.
 //
 // The package is the one npm installed into node_modules, exactly as on the host; the schema is created only by it
@@ -52,7 +51,7 @@ function importExport(installed, subpath) {
 }
 
 /**
- * Runs the steps above. Returns the package version, "created", "upgraded" or "unchanged" and the schema mark; throws
+ * Runs the steps above. Returns the package version, "created" or "unchanged" and the schema mark; throws
  * MigrationStopped (or the package's MigrationRefused) when something stops it.
  */
 export async function runMigration({
@@ -95,7 +94,6 @@ export async function runMigration({
     if (problems.length > 0) throw new MigrationStopped(`Schema 1.0.0 is in place but not clean: ${problems.join("; ")}.`);
     const outcome = {
       created: `Created schema 1.0.0 (user_version ${schemaVersion})`,
-      upgraded: `Upgraded the 1.0.0 database to the current schema (user_version ${schemaVersion})`,
       unchanged: `Schema 1.0.0 is in place (user_version ${schemaVersion}); nothing was changed`,
     }[result];
     log(`${outcome}; the schema checks found nothing.`);
