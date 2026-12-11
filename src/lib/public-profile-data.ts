@@ -5,7 +5,7 @@ import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import { auditLog, championships, entries, entryRosters, gameEvents, games, players, seasons, sports, staff, staffPositions, staffRoles, teamRosters, teams } from "@/db/schema";
 import { loadPhotoUrls } from "@/lib/public-team-data";
-import { profileDetails } from "@/lib/rules/player-display";
+import { profileDetails, profilePhotoId } from "@/lib/rules/player-display";
 import { PLAYER_GOAL_KINDS, playerGoals } from "@/lib/rules/player-stats";
 import { currentSeasonIds } from "@/lib/rules/season";
 import { mainRole, sortPositions } from "@/lib/rules/staff-role";
@@ -178,24 +178,30 @@ export async function loadStaffProfile(id: number): Promise<StaffProfile | null>
 
 export type ProfileListing = { id: number; photoUrl: string | null };
 
+/** The photo each player's profile shows (rules/player-display), by player id; for lists of many players. */
+export async function loadProfilePhotoIds(listed: readonly { id: number; photoId: number | null }[]): Promise<Map<number, number | null>> {
+  const withoutPhoto = listed.filter((player) => player.photoId === null).map((player) => player.id);
+  // A main photo is always the one shown; only players without it need their rosters, whose photo stands in for it.
+  if (withoutPhoto.length === 0) return new Map(listed.map((player) => [player.id, player.photoId]));
+  const [rosters, allSports] = await Promise.all([
+    selectProfileRosters(inArray(teamRosters.playerId, withoutPhoto)),
+    db.select({ currentSeasonId: sports.currentSeasonId }).from(sports),
+  ]);
+  const current = currentSeasonIds(allSports);
+  return new Map(listed.map((player) => [
+    player.id,
+    profilePhotoId(player, rosters.filter((roster) => roster.playerId === player.id), current),
+  ]));
+}
+
 /** Every player whose profile opens (the same rule as loadPlayerProfile), with the photo the profile shows; for the
  *  sitemap. */
 export async function loadProfilePlayers(): Promise<ProfileListing[]> {
-  const [visible, allSports] = await Promise.all([
-    db.select({ id: players.id, number: players.number, position: players.position, photoId: players.photoId })
-      .from(players)
-      .where(eq(players.isVisible, true))
-      .orderBy(players.id),
-    db.select({ currentSeasonId: sports.currentSeasonId }).from(sports),
-  ]);
-  const withoutPhoto = visible.filter((player) => player.photoId === null).map((player) => player.id);
-  // Only players without a main photo need their rosters: the roster photo stands in for it.
-  const rosters = withoutPhoto.length === 0 ? [] : await selectProfileRosters(inArray(teamRosters.playerId, withoutPhoto));
-  const current = currentSeasonIds(allSports);
-  const photoIds = new Map(visible.map((player) => [
-    player.id,
-    profileDetails(player, rosters.filter((roster) => roster.playerId === player.id), current).photoId,
-  ]));
+  const visible = await db.select({ id: players.id, photoId: players.photoId })
+    .from(players)
+    .where(eq(players.isVisible, true))
+    .orderBy(players.id);
+  const photoIds = await loadProfilePhotoIds(visible);
   const urls = await loadPhotoUrls(photoIds.values());
   return visible.map((player) => {
     const photoId = photoIds.get(player.id) ?? null;

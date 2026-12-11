@@ -7,6 +7,7 @@ import { articles, photos, players, sports, staff, staffPositions, staffRoles, t
 import { articlePath } from "@/lib/article-path";
 import { FOOTBALL_SPORT_KEY, teamPagePath } from "@/lib/club-paths";
 import { sortByName, uniqueSortedLabels } from "@/lib/ordering";
+import { loadProfilePhotoIds } from "@/lib/public-profile-data";
 import { loadPhotoUrls } from "@/lib/public-team-data";
 import { currentSeasonIds } from "@/lib/rules/season";
 import { mainRole } from "@/lib/rules/staff-role";
@@ -76,18 +77,21 @@ async function searchPlayers(pattern: string): Promise<SearchResults["players"]>
       .where(and(eq(players.isVisible, true), like(players.name, pattern))),
     (player) => player.name,
   );
-  const [teamLabels, urls] = await Promise.all([
+  // The photo is the one the profile shows: without a main photo, a roster photo stands in.
+  const [teamLabels, photoIds] = await Promise.all([
     loadCurrentTeamLabels(rows.map((row) => row.id)),
-    loadPhotoUrls(rows.map((row) => row.photoId)),
+    loadProfilePhotoIds(rows),
   ]);
+  const urls = await loadPhotoUrls(photoIds.values());
   return rows.map((row) => {
     const isFormer = row.status === "former";
     // A former player is not in the current rosters (team pages), so no team is named for them either.
     const teamNames = isFormer ? [] : teamLabels.get(row.id) ?? [];
+    const photoId = photoIds.get(row.id) ?? null;
     return {
       id: row.id,
       name: row.name,
-      photoUrl: row.photoId === null ? null : urls.get(row.photoId) ?? null,
+      photoUrl: photoId === null ? null : urls.get(photoId) ?? null,
       teams: teamNames.join(", ") || null,
       isFormer,
     };

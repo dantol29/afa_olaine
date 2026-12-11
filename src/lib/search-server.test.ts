@@ -5,6 +5,8 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 
+import { and, eq } from "drizzle-orm";
+
 import * as schema from "@/db/schema";
 import { loadPlayerProfile, loadStaffProfile } from "@/lib/public-profile-data";
 import { searchSite } from "@/lib/search-server";
@@ -74,6 +76,16 @@ test("a player's detail is the current teams; a name shared by football and futs
   assert.equal(byId.get(data.players.namesakeOlder)?.teams, "U15 (Futbols), U15 (Futzāls)");
   assert.equal(byId.get(data.players.namesakeYounger)?.teams, "U15");
   assert.equal(byId.get(data.players.namesakeOlder)?.photoUrl, "/uploads/players/paraugs-a.png");
+});
+
+test("a player's photo is the one the profile shows: without a main photo, the roster photo stands in", async () => {
+  const youngerPhoto = async () => (await searchSite("Paraugs")).players.find((player) => player.id === data.players.namesakeYounger)?.photoUrl;
+  assert.equal(await youngerPhoto(), null, "no main photo and no roster photo: none");
+  const [kit] = await db.insert(schema.photos).values({ url: "/uploads/players/paraugs-b-meklesana.png", ...at }).returning();
+  await db.update(schema.teamRosters).set({ photoId: kit.id })
+    .where(and(eq(schema.teamRosters.playerId, data.players.namesakeYounger), eq(schema.teamRosters.teamId, data.teams.footballU15)));
+  assert.equal(await youngerPhoto(), kit.url);
+  assert.equal(await youngerPhoto(), (await loadPlayerProfile(data.players.namesakeYounger))?.photoUrl, "the same as in the profile");
 });
 
 test("staff detail is the main role", async () => {

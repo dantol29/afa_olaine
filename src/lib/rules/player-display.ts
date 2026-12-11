@@ -60,13 +60,22 @@ export function rosterPhotoOrder(rosters: readonly ProfileRoster[], currentSeaso
   );
 }
 
+/** The photo a profile shows: the main photo, otherwise the freshest roster photo. The profile, the sitemap and the
+ *  site search all use it, so a person looks the same wherever they are listed. */
+export function profilePhotoId(
+  player: Pick<Player, "photoId">,
+  rosters: readonly ProfileRoster[],
+  currentSeasonIds: ReadonlySet<number>,
+): number | null {
+  return player.photoId
+    ?? rosterPhotoOrder(rosters.filter((roster) => roster.photoId !== null), currentSeasonIds)[0]?.photoId
+    ?? null;
+}
+
 export function profileDetails(
   player: Pick<Player, "number" | "position" | "photoId">,
   rosters: readonly ProfileRoster[],
   currentSeasonIds: ReadonlySet<number>,
 ): ShownPlayerDetails {
-  const photoId = player.photoId
-    ?? rosterPhotoOrder(rosters.filter((roster) => roster.photoId !== null), currentSeasonIds)[0]?.photoId
-    ?? null;
-  return { number: player.number, position: player.position, photoId };
+  return { number: player.number, position: player.position, photoId: profilePhotoId(player, rosters, currentSeasonIds) };
 }
