@@ -6,11 +6,13 @@ import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { loadTeamList } from "@/lib/admin-club-data";
+import { requireAdmin } from "@/lib/admin-session";
 import { GENDER_LABELS } from "@/lib/club-labels";
 
 import { checkTeamDelete, deleteTeam } from "./actions";
 
 export default async function AdminTeamsPage({ searchParams }: { searchParams: Promise<{ visi?: string }> }) {
+  await requireAdmin();
   // Inactive teams are history: hidden unless "rādīt visus" is on.
   const showAll = (await searchParams).visi === "1";
   const groups = await loadTeamList();

@@ -6,7 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 
 import { fileExists, filesIn, journalMark, journalSince, journalSummary, pngFile } from "../../../../../test/admin-content";
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { deleteClubPage, loadClubPageMedia, saveClubPage } from "./club-page-writes";
@@ -15,12 +15,14 @@ import { deleteClubPage, loadClubPageMedia, saveClubPage } from "./club-page-wri
 // an unchanged button or photo is not rewritten; a removed photo keeps its file (plan §7, required change 7).
 
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 const FIELDS = { title: "Vēsture", slug: "vesture", description: "Kluba vēsture", body: "<p>Teksts</p>", displayOrder: "1", isPublished: "on" };
 const BUTTONS = JSON.stringify([{ label: "Pieteikties", href: "/klubs/pieteikties", style: "primary", newTab: false }]);
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   await insertDataset(db);
 });
 
@@ -30,7 +32,7 @@ describe("saveClubPage", () => {
     const created = await saveClubPage(null, formData({
       ...FIELDS, imageLayout: "sidebar", actionButtons: BUTTONS,
       images: [pngFile(), pngFile()], newImageAlt: ["Pirmais", "Otrais"], newImageCaption: ["", "Paraksts"],
-    }), afterCommit);
+    }), by);
     assert.ok("ok" in created);
     const journal = await journalSince(mark);
     assert.deepEqual(journalSummary(journal), [
@@ -47,7 +49,7 @@ describe("saveClubPage", () => {
     const edited = await saveClubPage(created.ok.id, formData({
       ...FIELDS, imageLayout: "sidebar", actionButtons: BUTTONS,
       removeImages: first.src, [`imageAlt:${second.src}`]: "Otrais", [`imageCaption:${second.src}`]: "Jauns paraksts",
-    }), afterCommit);
+    }), by);
     assert.ok("ok" in edited);
     // updated_at changes on every save; the kept button is not rewritten.
     assert.deepEqual(journalSummary(await journalSince(editMark)), ["club_pages update", "club_page_photos update", "club_page_photos delete"]);
@@ -61,7 +63,7 @@ describe("saveClubPage", () => {
   test("a taken slug is refused: nothing is written and the uploaded file is removed again", async () => {
     const before = filesIn("club-pages");
     const mark = await journalMark();
-    const result = await saveClubPage(null, formData({ ...FIELDS, actionButtons: "[]", images: [pngFile()], newImageAlt: [""], newImageCaption: [""] }), afterCommit);
+    const result = await saveClubPage(null, formData({ ...FIELDS, actionButtons: "[]", images: [pngFile()], newImageAlt: [""], newImageCaption: [""] }), by);
     assert.deepEqual(result, { error: 'Saite "vesture" jau tiek izmantota.' });
     assert.deepEqual(filesIn("club-pages"), before);
     assert.deepEqual(await journalSince(mark), []);
@@ -73,7 +75,7 @@ describe("deleteClubPage", () => {
     const [page] = await db.select().from(schema.clubPages).orderBy(asc(schema.clubPages.id));
     const media = await loadClubPageMedia(page.id, page.layout);
     const mark = await journalMark();
-    assert.deepEqual(await deleteClubPage(page.id, afterCommit), { ok: null });
+    assert.deepEqual(await deleteClubPage(page.id, by), { ok: null });
     assert.deepEqual(journalSummary(await journalSince(mark)), ["club_page_actions delete", "club_page_photos delete", "club_pages delete"]);
     for (const photo of media.photos) {
       assert.ok(fileExists(photo.src));

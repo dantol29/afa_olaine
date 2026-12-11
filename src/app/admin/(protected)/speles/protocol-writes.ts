@@ -12,7 +12,7 @@ import {
 import { createPreviewPlayer } from "@/lib/preview/roster-save";
 import { versionOf } from "@/lib/preview/version";
 import { keepsStoredPlayer } from "@/lib/protocol-form";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
 import { requireGame, sideEntryId } from "./game-writes";
@@ -23,7 +23,6 @@ import { requireGame, sideEntryId } from "./game-writes";
 // people are typed as text. The shirt number, the captain and the like are the game's own and never touch the entry's
 // roster.
 
-type AfterCommit = () => void | Promise<void>;
 type Game = typeof games.$inferSelect;
 
 const OPPONENT_SIDE_MESSAGE = "Šī ir pretinieka puse: tā spēlētājus ievada ar tekstu, nevis no saraksta.";
@@ -104,8 +103,8 @@ export const eventVersion = (row: Pick<EventRow, "kind" | "side" | "playerId" | 
  * "Saglabāt izmaiņas" of Protokols (row kind "e"). A line that only moved arrives with its place alone, so a line the
  * sync wrote is not checked again just for being renumbered.
  */
-export function saveProtocolChanges(gameId: number, formData: FormData, afterCommit: AfterCommit): Promise<BatchSaveResult> {
-  return saveBatch(formData, ["e"], afterCommit, async (writer) => {
+export function saveProtocolChanges(gameId: number, formData: FormData, by: AdminWrite): Promise<BatchSaveResult> {
+  return saveBatch(formData, ["e"], by, async (writer) => {
     const game = await requireGame(writer.tx, gameId);
     const find = async (id: number) => {
       const [row] = await writer.tx.select().from(gameEvents).where(and(eq(gameEvents.id, id), eq(gameEvents.gameId, gameId)));
@@ -159,8 +158,8 @@ export const lineupVersion = (row: Pick<LineupRow, "side" | "playerId" | "number
   versionOf([row.side, row.playerId, row.number, row.isStarter, row.isCaptain, row.isGoalkeeper]);
 
 /** "Saglabāt izmaiņas" of a game's Sastāvs (row kind "l"): number, starter or substitute, captain, goalkeeper. */
-export function saveLineupChanges(gameId: number, formData: FormData, afterCommit: AfterCommit): Promise<BatchSaveResult> {
-  return saveBatch(formData, ["l"], afterCommit, async (writer) => {
+export function saveLineupChanges(gameId: number, formData: FormData, by: AdminWrite): Promise<BatchSaveResult> {
+  return saveBatch(formData, ["l"], by, async (writer) => {
     const game = await requireGame(writer.tx, gameId);
     return {
       rows: {
@@ -216,8 +215,8 @@ export const gameStaffVersion = (row: { side: string; staffId: number; roleText:
 export const refereeVersion = (row: { name: string; roleText: string | null }) => versionOf([row.name, row.roleText]);
 
 /** "Saglabāt izmaiņas" of Vadība un tiesneši: the club's people (row kind "s") and the referees ("j") in one save. */
-export function saveGameStaffChanges(gameId: number, formData: FormData, afterCommit: AfterCommit): Promise<BatchSaveResult> {
-  return saveBatch(formData, ["s", "j"], afterCommit, async (writer) => {
+export function saveGameStaffChanges(gameId: number, formData: FormData, by: AdminWrite): Promise<BatchSaveResult> {
+  return saveBatch(formData, ["s", "j"], by, async (writer) => {
     const game = await requireGame(writer.tx, gameId);
     return {
       rows: {

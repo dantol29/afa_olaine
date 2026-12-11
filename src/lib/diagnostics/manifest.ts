@@ -172,7 +172,7 @@ export async function buildManifest(copy: Client, options: ManifestOptions) {
       userVersion: num(userVersion),
       integrityCheck: integrity,
       schemaProblems,
-      masking: ["admin_login_limits emptied", "site_settings.email blanked and removed from journal rows of site_settings", "sync_runs.email_error cleared", "VACUUM after masking"],
+      masking: ["admin_login_limits emptied", "admin_users: login and name replaced by the user's number, email emptied, password hash emptied", "site_settings.email blanked and removed from journal rows of site_settings", "sync_runs.email_error cleared", "VACUUM after masking"],
     },
     tables,
     droppedUnknownTables: [...(options.droppedTables ?? [])],
@@ -191,7 +191,8 @@ export type Manifest = Awaited<ReturnType<typeof buildManifest>>;
 /** Ready queries and the rules the sync follows, for a reader who has no access to the site's code. */
 export const HOW_TO_READ = `
 - app.db is a SQLite file (open with the sqlite3 command line or any SQLite viewer). Times in tables are epoch milliseconds (UTC); the site shows Europe/Riga.
-- Who wrote a change: audit_log.actor ('admin' | 'sync' | 'system'); for 'sync', audit_log.actor_source_id -> sources.id is the connection. The journal holds no run number: find the run by time, between sync_runs.started_at of a whole-run row (source_id IS NULL) and the next whole-run row.
+- Who wrote a change: audit_log.actor ('admin' | 'sync' | 'system'); for 'sync', audit_log.actor_source_id -> sources.id is the connection. audit_log.actor_user_id -> admin_users.id is the person (the names are masked in this export): always set for 'admin', never for 'system', for 'sync' only when the person answered a question of the sync (empty: the background's own work). The journal holds no run number: find the run by time, between sync_runs.started_at of a whole-run row (source_id IS NULL) and the next whole-run row.
+- A person's clicks that change no club data are audit_log rows of actor 'admin' about a sync table: sync_proposals 'update' (status open -> rejected, or back), sync_runs 'create' (a run started by hand; after_json source_ids lists the connections asked for, absent: the whole schedule), sync_ignored_games 'delete' (a deleted game returned to the sync; before_json is the removed row). The background's work on these tables is not journaled.
 - History of a game: SELECT * FROM audit_log WHERE table_name = 'games' AND record_key = '<id>' ORDER BY id; its parts (events, lineups, sources) are rows of their own tables: add OR json_extract(coalesce(after_json, before_json), '$.game_id') = <id>.
 - A field set by hand: the last audit_log row that changed the field has actor 'admin'. The sync does not overwrite it; it raises a 'manual_differs' proposal when the source says another value. A protocol replaced as a whole is an audit_log row whose after_json has "protocol": "replaced".
 - Connection rows of sync_runs (source_id set) are not linked to their whole-run row: they belong to the run whose row number is the greatest lower than theirs (the "runs" list of the manifest already groups them this way).
@@ -202,7 +203,7 @@ export const HOW_TO_READ = `
 - Open questions: sync_proposals WHERE status = 'open', by kind.
 - How often the sync runs: set by the host's cron, not recorded in the database. The site's hosting notes record every 6 hours (at :15); the admin can also start a run by hand, and in admin-only mode (SITE_ADMIN_ONLY=1) the scheduled runs are refused.
 - How long history is kept: sync_requests 90 days (older rows are deleted at the end of a run); sync_runs and audit_log are not deleted by the site.
-- audit_log holds changes made through the site (admin and sync). Data loaded by the migration to schema 1.0.0 (one 'system' row with table_name 'database' for all of it) or by seeding has no creation rows: no history does not mean the record is new or untouched before that.
+- audit_log holds changes made through the site (admin and sync) and the clicks above. Data loaded by the migration to schema 1.0.0 (one 'system' row with table_name 'database' for all of it) or by seeding has no creation rows: no history does not mean the record is new or untouched before that.
 - "Statements hash" (manifest): a SHA-256 of the SQL statements that define the schema the running site expects. It is not computed from app.db: it only tells whether two bundles come from sites with the same schema definition.
 - "Clean-schema check": run on app.db: exactly the tables of schema 1.0.0, nothing left of the old schema, no photo addresses stored as text outside photos.url. Tables unknown to the schema are removed from the copy first and listed as dropped.
 - Freshness window: the sync changes a game's fields itself before the game starts and up to 48 hours after its start (Europe/Riga); later, or when the field was set by hand, a source's different value is only a proposal. A protocol changed by hand is not replaced by the sync even inside the window.

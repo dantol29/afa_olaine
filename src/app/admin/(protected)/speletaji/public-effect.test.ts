@@ -9,7 +9,7 @@ import { loadPlayerProfile, loadProfilePlayers, loadProfileStaff, loadStaffProfi
 import { loadAcademyTeams, loadFutsalTeams } from "@/lib/public-team-data";
 import { searchSite } from "@/lib/search-server";
 
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { saveTeam } from "../komandas/team-writes";
@@ -24,6 +24,7 @@ import { addPosition, saveRosterRow } from "../../../../../test/admin-rows";
 
 let data: Dataset;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const CREATED_AT = Date.UTC(2026, 0, 1);
 
 /** A visible active player in this season's football U15 roster, with a name only this case uses. */
@@ -48,6 +49,7 @@ async function u15PlayerIds() {
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
@@ -56,7 +58,7 @@ test("unticking 'rādīt mājaslapā': no profile (not found), not in search, si
   assert.ok(await loadPlayerProfile(player.id), "visible before the save");
   assert.ok((await u15PlayerIds()).includes(player.id));
 
-  assert.ok("ok" in await savePlayer(player.id, card(player, {}, false), afterCommit));
+  assert.ok("ok" in await savePlayer(player.id, card(player, {}, false), by));
 
   assert.equal(await loadPlayerProfile(player.id), null, "direct link: not found");
   assert.deepEqual((await searchSite("Slēpjamais")).players, []);
@@ -66,7 +68,7 @@ test("unticking 'rādīt mājaslapā': no profile (not found), not in search, si
 
 test("status 'bijušais', still shown: profile with the mark, in search and sitemap, but not in the current roster", async () => {
   const { player } = await rosteredPlayer("Bijušais Testa");
-  assert.ok("ok" in await savePlayer(player.id, card(player, { status: "former" }), afterCommit));
+  assert.ok("ok" in await savePlayer(player.id, card(player, { status: "former" }), by));
 
   assert.equal((await loadPlayerProfile(player.id))?.isFormer, true);
   assert.deepEqual((await searchSite("Bijušais Testa")).players.map((found) => [found.id, found.isFormer, found.teams]), [[player.id, true, null]]);
@@ -78,7 +80,7 @@ test("'aizgājis' on a roster row: gone from that team's roster and search label
   const { player, row } = await rosteredPlayer("Aizgājušais Testa");
   assert.equal((await searchSite("Aizgājušais")).players[0]?.teams, "U15");
 
-  assert.ok("ok" in await saveRosterRow(row.id, formData({ number: "17", hasLeft: "on" }), afterCommit));
+  assert.ok("ok" in await saveRosterRow(row.id, formData({ number: "17", hasLeft: "on" }), by));
 
   assert.equal((await u15PlayerIds()).includes(player.id), false);
   assert.equal((await searchSite("Aizgājušais")).players[0]?.teams, null);
@@ -92,7 +94,7 @@ test("a team made inactive on its card: no block on its section page and not fou
   assert.ok((await loadFutsalTeams()).some((shown) => shown.id === team.id));
   assert.deepEqual((await searchSite("U13 neaktīvai")).teams.map((found) => found.id), [team.id]);
 
-  assert.ok("ok" in await saveTeam(team.id, formData({ name: team.name, sportId: String(team.sportId), gender: "male", sort: "0" }), afterCommit));
+  assert.ok("ok" in await saveTeam(team.id, formData({ name: team.name, sportId: String(team.sportId), gender: "male", sort: "0" }), by));
 
   assert.equal((await loadFutsalTeams()).some((shown) => shown.id === team.id), false);
   assert.deepEqual((await searchSite("U13 neaktīvai")).teams, []);
@@ -121,7 +123,7 @@ test("a person hidden on the Vadība card: no profile, not in search, sitemap or
   assert.ok(await loadStaffProfile(person.id), "visible before the save");
   assert.ok(await authorPath(), "the author name links to the profile before the save");
 
-  assert.ok("ok" in await saveStaff(person.id, formData({ name: person.name, status: "active" }), afterCommit));
+  assert.ok("ok" in await saveStaff(person.id, formData({ name: person.name, status: "active" }), by));
 
   assert.equal(await loadStaffProfile(person.id), null, "direct link: not found");
   assert.deepEqual((await searchSite("Slēptais Treneris")).staff, []);
@@ -136,8 +138,8 @@ test("a person given two positions on the Vadība card: the profile lists 'team 
     .values({ name: "Divu Lomu Treneris", status: "active", isVisible: true, createdAt: CREATED_AT })
     .returning();
   const [goalkeeperCoach] = await db.insert(schema.staffRoles).values({ name: "Vārtsargu treneris", sortOrder: 5, createdAt: CREATED_AT }).returning();
-  assert.ok("ok" in await addPosition(person.id, formData({ roleId: String(data.roles.headCoach), teamId: String(data.teams.footballU15) }), afterCommit));
-  assert.ok("ok" in await addPosition(person.id, formData({ roleId: String(goalkeeperCoach.id), teamId: String(data.teams.futsalU15) }), afterCommit));
+  assert.ok("ok" in await addPosition(person.id, formData({ roleId: String(data.roles.headCoach), teamId: String(data.teams.footballU15) }), by));
+  assert.ok("ok" in await addPosition(person.id, formData({ roleId: String(goalkeeperCoach.id), teamId: String(data.teams.futsalU15) }), by));
 
   assert.deepEqual((await loadStaffProfile(person.id))?.positions, [
     { team: "U15 (Futbols)", role: "Galvenais treneris" },

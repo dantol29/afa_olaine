@@ -8,6 +8,7 @@ import { DeleteAction } from "@/components/admin/delete-action";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
+import { requireAdmin } from "@/lib/admin-session";
 import { countOpponentsBySport, loadOpponentList, loadSportTabs } from "@/lib/admin-sports-data";
 
 import { checkOpponentDelete, deleteOpponent } from "./actions";
@@ -15,6 +16,7 @@ import { checkOpponentDelete, deleteOpponent } from "./actions";
 const LOGO_SIZE = 32;
 
 export default async function AdminOpponentsPage({ searchParams }: { searchParams: Promise<{ veids?: string }> }) {
+  await requireAdmin();
   const { veids } = await searchParams;
   const sports = await loadSportTabs();
   const sport = sports.find((candidate) => String(candidate.id) === veids) ?? sports[0];

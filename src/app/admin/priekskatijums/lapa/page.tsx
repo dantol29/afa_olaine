@@ -1,6 +1,6 @@
 import { SiteEnding } from "@/components/site-ending";
 import { SiteHeader } from "@/components/site-header";
-import { requireAdminSession } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-session";
 
 import { PreviewContent } from "./preview-content";
 
@@ -10,7 +10,7 @@ import { PreviewContent } from "./preview-content";
 export const dynamic = "force-dynamic";
 
 export default async function ClubPagePreviewFrame() {
-  await requireAdminSession();
+  await requireAdmin();
   return (
     <main className="min-h-screen bg-[#050505] text-white">
       <SiteHeader />

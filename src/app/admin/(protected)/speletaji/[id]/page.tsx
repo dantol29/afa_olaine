@@ -12,6 +12,7 @@ import {
   loadPlayerAliases, loadPlayerCard, loadPlayerEntriesAndGames, loadPlayerRosters,
 } from "@/lib/admin-player-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { requireAdmin } from "@/lib/admin-session";
 import { countPlayerTabs } from "@/lib/admin-tab-counts";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { STATUS_LABELS } from "@/lib/club-labels";
@@ -46,6 +47,7 @@ export default async function AdminPlayerCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
 
   if (id === "new") return <PlayerForm mode="create" />;

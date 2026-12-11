@@ -18,6 +18,7 @@ import type { PageGame } from "../../../../test/sync-pages";
 import {
   CLUBS, createSyncWorld, dumpData, gameRows, proposalRows, runOnce, runRows, setProtocol, setTeamPage, type SyncWorld,
 } from "../../../../test/sync-run";
+import { TEST_ADMIN_ID } from "../../../../test/db";
 
 // The check of one source on screen («Pārbaudīt tagad») and «Saglabāt» under it, and what a source read only by hand
 // means for the runs. Invented pages; the clock is START (2026-06-01, 12:00 in Riga).
@@ -44,7 +45,7 @@ function pages(target: SyncWorld, games: PageGame[] = [played, shared, stranger]
 
 function envOf(target: SyncWorld): HandlerEnv {
   return {
-    db: target.main, now: () => target.harness.clock, afterCommit: () => {}, createDeps: () => target.harness.deps,
+    userId: TEST_ADMIN_ID, db: target.main, now: () => target.harness.clock, afterCommit: () => {}, createDeps: () => target.harness.deps,
     schedule: (callback) => { scheduled.push(callback); },
   };
 }
@@ -160,8 +161,13 @@ describe("«Saglabāt»", () => {
 
     const { outcome } = await checkAndSave();
     assert.deepEqual([outcome.ok, outcome.message, outcome.sourceIds], [true, OUTCOME_TEXTS.saving, [world.sync.sources.black]]);
-    // The journal and the photos are stamped with the wall clock.
-    const data = async (database: SyncWorld["main"]) => JSON.parse(JSON.stringify(await dumpData(database), (key, value) => (key === "createdAt" ? 0 : value)));
+    // The journal and the photos are stamped with the wall clock. The save by hand also journals who started it, which
+    // shifts the journal's row numbers.
+    const data = async (database: SyncWorld["main"]) => {
+      const dump = await dumpData(database);
+      const journal = (dump.audit_log as (typeof schema.auditLog.$inferSelect)[]).filter((row) => row.tableName !== "sync_runs");
+      return JSON.parse(JSON.stringify({ ...dump, audit_log: journal.map((row) => ({ ...row, id: 0 })) }, (key, value) => (key === "createdAt" ? 0 : value)));
+    };
     assert.deepEqual(await data(world.main), await data(other.main));
     const questions = async (database: SyncWorld["main"]) => (await proposalRows(database)).map((row) => [row.kind, row.subjectKey, row.status, row.afterJson]);
     assert.deepEqual(await questions(world.main), await questions(other.main));
@@ -179,7 +185,7 @@ describe("«Saglabāt»", () => {
     pages(world, [{ ...played, score: [3, 1] }, shared, stranger]);
     const preview = await check();
     const [game] = await gameRows(world.main).then((rows) => rows.filter((row) => row.date === "2026-05-31"));
-    await withWrite({ actor: "admin", afterCommit: () => {} }, (writer) => writer.update(schema.games, { id: game.id }, { homeScore: 4 }), world.main);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, (writer) => writer.update(schema.games, { id: game.id }, { homeScore: 4 }), world.main);
     const before = await everything(world.main);
     const outcome = await handleSaveCheck({ sourceId: world.sync.sources.black, fingerprint: preview.fingerprint }, env);
     assert.deepEqual([outcome.ok, outcome.stale, outcome.message, scheduled.length], [false, true, OUTCOME_TEXTS.stalePreview, 0]);
@@ -189,7 +195,7 @@ describe("«Saglabāt»", () => {
   test("a run is going: the save is refused at once, without asking the source anything", async () => {
     const preview = await check();
     let later: (() => Promise<void>) | undefined;
-    await startSyncRun({ kind: "all" }, world.harness.deps, runSync, (callback) => { later = callback; });
+    await startSyncRun({ kind: "all" }, null, world.harness.deps, runSync, (callback) => { later = callback; });
     const fetcher = world.harness.deps.fetcher as ReturnType<typeof createMapFetcher>;
     const asked = fetcher.requests.length;
     const outcome = await handleSaveCheck({ sourceId: world.sync.sources.black, fingerprint: preview.fingerprint }, env);
@@ -214,7 +220,7 @@ describe("«Saglabāt»", () => {
     const outcome = await handleSaveCheck({ sourceId: world.sync.sources.black, fingerprint: preview.fingerprint }, env);
     assert.equal(outcome.ok, true, outcome.message);
     const [game] = await gameRows(world.main).then((rows) => rows.filter((row) => row.date === "2026-05-31"));
-    await withWrite({ actor: "admin", afterCommit: () => {} }, (writer) => writer.update(schema.games, { id: game.id }, { homeScore: 4 }), world.main);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, (writer) => writer.update(schema.games, { id: game.id }, { homeScore: 4 }), world.main);
     const before = await dumpData(world.main);
     await scheduled.pop()!();
     assert.deepEqual(await dumpData(world.main), before);

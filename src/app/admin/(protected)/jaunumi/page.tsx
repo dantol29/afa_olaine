@@ -9,12 +9,14 @@ import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { db } from "@/db/client";
 import { articles, photos } from "@/db/schema";
+import { requireAdmin } from "@/lib/admin-session";
 import { articleTeamNames, getTeamsByArticle } from "@/lib/article-teams";
 
 import { deleteArticle } from "./actions";
 import { formatDate, formatFullDate } from "@/lib/date-display";
 
 export default async function AdminArticlesPage() {
+  await requireAdmin();
   const [found, teamsByArticle] = await Promise.all([
     db
       .select({ id: articles.id, title: articles.title, date: articles.date, category: articles.category, image: photos.url })

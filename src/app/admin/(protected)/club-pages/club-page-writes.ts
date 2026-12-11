@@ -12,13 +12,11 @@ import { parseMediaInput, parsePageInput } from "@/lib/admin-input/club-pages";
 import { isClubPageSlugTaken } from "@/lib/admin-slugs";
 import type { ClubPageMedia, PageAction } from "@/lib/club-page-media";
 import { loadClubPageGallery } from "@/lib/gallery-server";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 
 // Saves of the club pages screen, kept apart from the Server Actions so tests can run them. A page's layout, photos
 // (with alt and caption) and buttons are rows of their own; the form keeps editing them as one "media" block, as before.
 // A removed photo only loses its gallery row; the photo and its file stay (plan §7, required change 7).
-
-type AfterCommit = () => void | Promise<void>;
 
 const UPLOAD_FOLDER = "club-pages";
 
@@ -49,7 +47,7 @@ async function writeActions(writer: AuditWriter, clubPageId: number, actions: re
 }
 
 /** Creates the page (pageId null) or saves its edit. Slugs are chosen by the admin, so a taken one is refused. */
-export async function saveClubPage(pageId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function saveClubPage(pageId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parsePageInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
 
@@ -70,7 +68,7 @@ export async function saveClubPage(pageId: number | null, formData: FormData, af
     return { error: (error as Error).message };
   }
 
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
+  return saveAsAdmin(uploads, by, async (writer) => {
     if (await isClubPageSlugTaken(parsed.slug, pageId ?? undefined, writer.tx)) {
       throw new AdminInputError(`Saite "${parsed.slug}" jau tiek izmantota.`);
     }
@@ -100,8 +98,8 @@ export async function saveClubPage(pageId: number | null, formData: FormData, af
 }
 
 /** Deletes the page with its photo rows and buttons (each journaled); the photos and files stay. */
-export async function deleteClubPage(pageId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteClubPage(pageId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: clubPages.id }).from(clubPages).where(eq(clubPages.id, pageId));
     if (existing) await writer.remove(clubPages, { id: pageId });
     return null;

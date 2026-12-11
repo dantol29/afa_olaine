@@ -8,7 +8,8 @@ function isAdminPath(pathname: string) {
 }
 
 async function hasAdminSession(request: NextRequest) {
-  return verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  // Signature and expiry only: whether the account still counts is checked by the pages and actions themselves.
+  return (await verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value)) !== null;
 }
 
 export async function proxy(request: NextRequest) {

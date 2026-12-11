@@ -25,7 +25,7 @@ export async function createSyncWorld(options: { orangeFirst?: boolean } = {}): 
 /** One whole run as the server does it: the lock, then the work "after the response", then the cache reset. */
 export async function runOnce(world: SyncWorld, scope: RunScope = { kind: "all" }): Promise<StartSyncRunResult> {
   let later: (() => Promise<void>) | undefined;
-  const answer = await startSyncRun(scope, world.harness.deps, runSync, (callback) => {
+  const answer = await startSyncRun(scope, null, world.harness.deps, runSync, (callback) => {
     later = callback;
   });
   await later?.();

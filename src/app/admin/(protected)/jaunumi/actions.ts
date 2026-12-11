@@ -4,7 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { savedHref } from "@/lib/admin-saved";
-import { requireAdminSession } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-session";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
@@ -20,21 +20,21 @@ function resetArticlePages() {
 }
 
 export async function createArticle(_prevState: { error?: string } | undefined, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveArticle(null, formData, resetArticlePages);
+  const user = await requireAdmin();
+  const result = await saveArticle(null, formData, { userId: user.id, afterCommit: resetArticlePages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/jaunumi"));
 }
 
 export async function updateArticle(id: number, _prevState: { error?: string } | undefined, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveArticle(id, formData, resetArticlePages);
+  const user = await requireAdmin();
+  const result = await saveArticle(id, formData, { userId: user.id, afterCommit: resetArticlePages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/jaunumi"));
 }
 
 export async function deleteArticle(id: number): Promise<{ error?: string }> {
-  await requireAdminSession();
-  const result = await deleteArticleRow(id, resetArticlePages);
+  const user = await requireAdmin();
+  const result = await deleteArticleRow(id, { userId: user.id, afterCommit: resetArticlePages });
   return "error" in result ? result : {};
 }

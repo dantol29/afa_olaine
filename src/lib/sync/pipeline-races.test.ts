@@ -12,6 +12,7 @@ import { withWrite } from "@/lib/write/audit-write";
 import { BLACK_TEAM_URL, CLUBS, ORANGE_TEAM_URL, PEOPLE } from "../../../test/sync-database";
 import type { PageGame } from "../../../test/sync-pages";
 import { auditRows, createSyncWorld, gameRows, proposalRows, runOnce, runRows, setProtocol, setTeamPage, type SyncWorld } from "../../../test/sync-run";
+import { TEST_ADMIN_ID } from "../../../test/db";
 
 // The pipeline against a second session on the same database file: a manual edit between the decision and the write,
 // another process holding the write lock, a second run while one is going, and a run that lost its right to write.
@@ -34,7 +35,7 @@ function pages(sharedGame: PageGame) {
 
 /** The admin edits the shared game from a second session (another client on the same file). */
 const adminEdits = (values: Partial<typeof schema.games.$inferInsert>) => () =>
-  withWrite({ actor: "admin", afterCommit: noReset }, async (writer) => {
+  withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, async (writer) => {
     await writer.update(schema.games, { id: derbyId }, values);
   }, world.other);
 
@@ -90,7 +91,7 @@ describe("a manual edit between the decision and the write", () => {
 function holdWriteLock() {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
-  const holder = withWrite({ actor: "admin", afterCommit: noReset }, async (writer) => {
+  const holder = withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, async (writer) => {
     await writer.insert(schema.venues, { name: `Aizņemts laukums ${Math.random()}`, createdAt: START });
     await gate;
   }, world.other);
@@ -175,7 +176,7 @@ describe("another process holds the write lock", () => {
 
 describe("the lock and the right to write", () => {
   test("a run while another one is going is refused", async () => {
-    const first = await startRun(world.harness.deps);
+    const first = await startRun(world.harness.deps, null);
     assert.ok(!("refused" in first));
     assert.deepEqual(await runOnce(world), { refused: "running", since: first.startedAt });
   });
@@ -214,7 +215,7 @@ describe("a write that cannot be done does not stop the run", () => {
     const newcomer: PageGame = { id: "9004", date: "2026-06-21", time: "10:00", home: CLUBS.black, away: CLUBS.opponent, protocol: null };
     setTeamPage(world, BLACK_TEAM_URL, CLUBS.black, [shared, newcomer], [roster(PEOPLE.striker), roster(PEOPLE.midfielder)]);
     atPoint((point) => point.startsWith("write:") && point.includes("9004"), () =>
-      withWrite({ actor: "admin", afterCommit: noReset }, (writer) => writer.remove(schema.opponents, { id: world.sync.opponents.main }), world.other));
+      withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, (writer) => writer.remove(schema.opponents, { id: world.sync.opponents.main }), world.other));
     await runOnce(world);
 
     assert.deepEqual((await gameRows(world.main)).filter((game) => game.date === newcomer.date), []);
@@ -321,7 +322,7 @@ describe("a connection turned off during the run", () => {
     });
   });
   const turnOrangeOff = async () => {
-    await withWrite({ actor: "admin", afterCommit: noReset }, (writer) =>
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, (writer) =>
       writer.update(schema.sources, { id: world.sync.sources.orange }, { isEnabled: false }), world.other);
   };
 

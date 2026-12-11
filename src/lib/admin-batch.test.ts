@@ -19,7 +19,7 @@ import { type AuditRow, readEntryRosterHistory, readGameHistory } from "@/lib/sy
 
 import { filesIn, journalMark, journalSince, journalSummary, pngFile } from "../../test/admin-content";
 import { addedRow, changedRow, removedRow } from "../../test/admin-rows";
-import { applySchema, db } from "../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 import { type Dataset, insertDataset } from "../../test/dataset";
 import { formData } from "../../test/form";
 
@@ -29,9 +29,11 @@ import { formData } from "../../test/form";
 let data: Dataset;
 let commits = 0;
 const afterCommit = () => { commits += 1; };
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
@@ -140,7 +142,7 @@ describe("all rows or none", () => {
     addedRow("e", eventForm("D", "80"), "new-1", form);
     const mark = await journalMark();
     commits = 0;
-    const result = await saveProtocolChanges(gameId, form, afterCommit);
+    const result = await saveProtocolChanges(gameId, form, by);
     assert.ok("ok" in result, JSON.stringify(result));
     assert.equal(commits, 1);
     const journal = await journalSince(mark);
@@ -160,7 +162,7 @@ describe("all rows or none", () => {
     addedRow("e", formData({ kind: "goal", side: "home", addedMinutes: "3" }), "new-3", form);
     const mark = await journalMark();
     commits = 0;
-    const result = await saveProtocolChanges(gameId, form, afterCommit);
+    const result = await saveProtocolChanges(gameId, form, by);
     assert.ok("error" in result);
     assert.equal(result.error, "Nekas nav saglabāts: 2 rindās ir kļūdas.");
     assert.deepEqual(Object.keys(result.rowErrors ?? {}).sort(), ["new-2", "new-3"]);
@@ -179,7 +181,7 @@ describe("all rows or none", () => {
     removedRow(`e${second.id}`, eventVersion(second), form);
     changedRow(`e${third.id}`, eventVersion(third), eventForm("C", "66"), form);
     const mark = await journalMark();
-    const result = await saveProtocolChanges(gameId, form, afterCommit);
+    const result = await saveProtocolChanges(gameId, form, by);
     assert.ok("error" in result);
     assert.deepEqual(Object.keys(result.rowErrors ?? {}).sort(), [`e${first.id}`, `e${second.id}`].sort());
     assert.match(result.rowErrors![`e${first.id}`], /kopš atvēršanas/);
@@ -189,7 +191,7 @@ describe("all rows or none", () => {
   test("a row of another game counts as gone", async () => {
     const [other] = await addEvents(await newGame("2026-03-04"), "Cita");
     const gameId = await newGame("2026-03-05");
-    const result = await saveProtocolChanges(gameId, removedRow(`e${other.id}`, eventVersion(other)), afterCommit);
+    const result = await saveProtocolChanges(gameId, removedRow(`e${other.id}`, eventVersion(other)), by);
     assert.ok("error" in result && result.rowErrors?.[`e${other.id}`]);
     assert.equal(await db.$count(schema.gameEvents, eq(schema.gameEvents.id, other.id)), 1);
   });
@@ -199,10 +201,10 @@ describe("all rows or none", () => {
     const [first] = await addEvents(gameId, "A");
     const [lineup] = await db.insert(schema.gameLineups).values({ gameId, side: "home", playerId: data.players.goalkeeper, number: 1, createdAt: NOW }).returning();
     const mark = await journalMark();
-    assert.ok("ok" in await saveProtocolChanges(gameId, new FormData(), afterCommit));
-    assert.ok("ok" in await saveProtocolChanges(gameId, changedRow(`e${first.id}`, eventVersion(first), eventForm("A", "10")), afterCommit));
-    assert.ok("ok" in await saveLineupChanges(gameId, changedRow(`l${lineup.id}`, lineupVersion(lineup), formData({ number: "1" })), afterCommit));
-    assert.ok("ok" in await saveGameStaffChanges(gameId, new FormData(), afterCommit));
+    assert.ok("ok" in await saveProtocolChanges(gameId, new FormData(), by));
+    assert.ok("ok" in await saveProtocolChanges(gameId, changedRow(`e${first.id}`, eventVersion(first), eventForm("A", "10")), by));
+    assert.ok("ok" in await saveLineupChanges(gameId, changedRow(`l${lineup.id}`, lineupVersion(lineup), formData({ number: "1" })), by));
+    assert.ok("ok" in await saveGameStaffChanges(gameId, new FormData(), by));
     assert.deepEqual(await journalSince(mark), []);
     assert.equal(readGameHistory(await historyRows(mark)).protocolManual, false);
   });
@@ -213,15 +215,15 @@ describe("all rows or none", () => {
     const form = removedRow(`l${row.id}`, lineupVersion(row));
     addedRow("l", formData({ side: "home", playerId: String(data.players.goalkeeper), number: "12" }), "new-1", form);
     const mark = await journalMark();
-    assert.ok("ok" in await saveLineupChanges(gameId, form, afterCommit));
+    assert.ok("ok" in await saveLineupChanges(gameId, form, by));
     assert.deepEqual(journalSummary(await journalSince(mark)), ["game_lineups delete", "game_lineups create"]);
 
     // Without the removal the same addition is refused, and so is the same player twice among the new rows.
-    const again = await saveLineupChanges(gameId, addedRow("l", formData({ side: "home", playerId: String(data.players.goalkeeper) })), afterCommit);
+    const again = await saveLineupChanges(gameId, addedRow("l", formData({ side: "home", playerId: String(data.players.goalkeeper) })), by);
     assert.ok("error" in again && /jau ir spēles sastāvā/.test(again.rowErrors?.["new-1"] ?? ""));
     const twice = addedRow("l", formData({ side: "home", playerId: String(data.players.namesakeOlder) }), "new-1");
     addedRow("l", formData({ side: "home", playerId: String(data.players.namesakeOlder) }), "new-2", twice);
-    const refused = await saveLineupChanges(gameId, twice, afterCommit);
+    const refused = await saveLineupChanges(gameId, twice, by);
     assert.ok("error" in refused && refused.rowErrors?.["new-2"]);
     assert.equal(await db.$count(schema.gameLineups, eq(schema.gameLineups.gameId, gameId)), 1);
   });
@@ -238,10 +240,10 @@ describe("two kinds of rows on one tab", () => {
     };
     const bad = addedRow("j", formData({ name: "" }), "new-1", form());
     let mark = await journalMark();
-    assert.ok("error" in await saveGameStaffChanges(gameId, bad, afterCommit));
+    assert.ok("error" in await saveGameStaffChanges(gameId, bad, by));
     assert.deepEqual(await journalSince(mark), []);
     mark = await journalMark();
-    assert.ok("ok" in await saveGameStaffChanges(gameId, form(), afterCommit));
+    assert.ok("ok" in await saveGameStaffChanges(gameId, form(), by));
     assert.deepEqual(journalSummary(await journalSince(mark)), ["game_referees delete", "game_staff update"]);
   });
 });
@@ -258,7 +260,7 @@ describe("a protocol line naming a player where the screen has no list", () => {
       gameId, kind: "goal", side: "away", playerId: player.id, secondPlayerId: other.id, minute: 10, sequence: 0, createdAt: NOW,
     }).returning();
     const save = async (values: Record<string, string>) => {
-      const result = await saveProtocolChanges(gameId, changedRow(`e${goal.id}`, eventVersion(await eventRow(goal.id)), sent(values)), afterCommit);
+      const result = await saveProtocolChanges(gameId, changedRow(`e${goal.id}`, eventVersion(await eventRow(goal.id)), sent(values)), by);
       assert.ok("ok" in result, JSON.stringify(result));
       const { playerId, playerName, secondPlayerId, minute } = await eventRow(goal.id);
       return [playerId, playerName, secondPlayerId, minute];
@@ -275,7 +277,7 @@ describe("a protocol line naming a player where the screen has no list", () => {
       gameId, kind: "own_goal", side: "home", playerId: player.id, minute: 20, sequence: 0, createdAt: NOW,
     }).returning();
     const edit = async (values: Record<string, string>) => {
-      const result = await saveProtocolChanges(gameId, changedRow(`e${goal.id}`, eventVersion(await eventRow(goal.id)), sent(values)), afterCommit);
+      const result = await saveProtocolChanges(gameId, changedRow(`e${goal.id}`, eventVersion(await eventRow(goal.id)), sent(values)), by);
       assert.ok("ok" in result, JSON.stringify(result));
       return (await eventRow(goal.id)).playerId;
     };
@@ -295,7 +297,7 @@ describe("reordering", () => {
     addedRow("e", eventForm("Jauns", "5", { sequence: "1" }), "new-1", form);
     form.set(ORDER_FIELD, orderVersionOf(first, second, third));
     const mark = await journalMark();
-    assert.ok("ok" in await saveProtocolChanges(gameId, form, afterCommit));
+    assert.ok("ok" in await saveProtocolChanges(gameId, form, by));
     assert.deepEqual(journalSummary(await journalSince(mark)), ["game_events update", "game_events update", "game_events create"]);
     assert.deepEqual((await eventsOf(gameId)).map((event) => event.playerName), ["A", "Jauns", "B", "C"]);
   });
@@ -309,7 +311,7 @@ describe("reordering", () => {
     changedRow(`e${second.id}`, eventVersion(second), formData({ sequence: "0" }), form);
     form.set(ORDER_FIELD, shown);
     const mark = await journalMark();
-    const result = await saveProtocolChanges(gameId, form, afterCommit);
+    const result = await saveProtocolChanges(gameId, form, by);
     assert.ok("error" in result && result.error === "Saraksts mainījies; pārlādējiet lapu.");
     assert.deepEqual(await journalSince(mark), []);
   });
@@ -323,7 +325,7 @@ describe("reordering", () => {
     changedRow(`e${second.id}`, eventVersion(second), formData({ sequence: "0" }), form);
     form.set(ORDER_FIELD, shown);
     const mark = await journalMark();
-    const result = await saveProtocolChanges(gameId, form, afterCommit);
+    const result = await saveProtocolChanges(gameId, form, by);
     assert.ok("error" in result && result.error === "Saraksts mainījies; pārlādējiet lapu.");
     assert.deepEqual(await journalSince(mark), []);
   });
@@ -333,7 +335,7 @@ describe("reordering", () => {
     const form = changedRow(`r${roles[0].id}`, roleVersion(roles[0]), formData({ name: "Divi" }));
     changedRow(`r${roles[1].id}`, roleVersion(roles[1]), formData({ name: "Viens" }), form);
     const mark = await journalMark();
-    const result = await saveRoleChanges(form, afterCommit);
+    const result = await saveRoleChanges(form, by);
     assert.ok("error" in result && /divās reizēs/.test(result.rowErrors?.[`r${roles[0].id}`] ?? ""));
     assert.deepEqual(await journalSince(mark), []);
   });
@@ -345,7 +347,7 @@ describe("rosters", () => {
     assert.ok(rows.length >= 2);
     const mark = await journalMark();
     const form = changedRow(`r${rows[0].id}`, entryRosterVersion(rows[0]), formData({ number: "88", position: rows[0].position ?? "" }));
-    assert.ok("ok" in await saveEntryRosterChanges(data.entries.first, form, afterCommit));
+    assert.ok("ok" in await saveEntryRosterChanges(data.entries.first, form, by));
     const journal = await historyRows(mark);
     assert.deepEqual(journal.map((row) => row.tableName), ["entry_rosters"]);
     assert.deepEqual(readEntryRosterHistory(journal), ["number"]);
@@ -361,14 +363,14 @@ describe("rosters", () => {
     fields.set("photo", pngFile(600, 800));
     const form = changedRow(`r${row.id}`, rosterVersion(row), fields);
     addedRow("r", formData({ name: "Bez datuma", birthdate: "", status: "active" }), "new-1", form);
-    const refused = await saveRosterChanges(row.teamId, row.seasonId, form, afterCommit);
+    const refused = await saveRosterChanges(row.teamId, row.seasonId, form, by);
     assert.ok("error" in refused && refused.rowErrors?.["new-1"]);
     assert.equal(filesIn("players").length, filesBefore);
     assert.deepEqual(await journalSince(mark), []);
 
     const large = new FormData();
     large.set("photo", new File([new Uint8Array(MAX_BATCH_UPLOAD_BYTES + 1)], "liels.png", { type: "image/png" }));
-    assert.deepEqual(await saveRosterChanges(row.teamId, row.seasonId, changedRow(`r${row.id}`, rosterVersion(row), large), afterCommit), { error: UPLOAD_LIMIT_TEXT });
+    assert.deepEqual(await saveRosterChanges(row.teamId, row.seasonId, changedRow(`r${row.id}`, rosterVersion(row), large), by), { error: UPLOAD_LIMIT_TEXT });
     assert.equal(filesIn("players").length, filesBefore);
   });
 
@@ -377,7 +379,7 @@ describe("rosters", () => {
     const form = removedRow(`r${row.id}`, rosterVersion(row));
     addedRow("r", formData({ playerId: String(row.playerId) }), "new-1", form);
     const mark = await journalMark();
-    assert.ok("ok" in await saveRosterChanges(row.teamId, row.seasonId, form, afterCommit));
+    assert.ok("ok" in await saveRosterChanges(row.teamId, row.seasonId, form, by));
     assert.deepEqual(journalSummary(await journalSince(mark)), ["team_rosters delete", "team_rosters create"]);
   });
 });

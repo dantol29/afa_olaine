@@ -12,6 +12,7 @@ import { compareLatvian, sortTeams } from "@/lib/ordering";
 import { nextSeasonSortOrder } from "@/lib/rules/season";
 import { versionOf } from "@/lib/preview/version";
 import type { Executor } from "@/lib/write/table-keys";
+import type { AdminWrite } from "@/lib/write/audit-write";
 
 import { placeInRoster, type RosterFields } from "../komandas/roster-writes";
 
@@ -20,8 +21,6 @@ import { placeInRoster, type RosterFields } from "../komandas/roster-writes";
 // team keeps number, position and photo; one who goes to another team starts empty (the admin fills the row from the
 // profile later). Rows of the current season are only read. The plan is built from the database both for "Pārbaudīt"
 // and again inside the saving transaction; a different version means the screen is outdated and nothing is written.
-
-type AfterCommit = () => void | Promise<void>;
 
 /** What saving does to one player in one target team. */
 /** A row the admin marked "aizgājis" in the draft stays so: a repeat run does not bring the player back. */
@@ -190,11 +189,11 @@ export async function previewNewSeason(raw: unknown): Promise<SaveResult<WizardP
  * "Izveidot sastāvus": all or nothing, in one transaction. The plan is rebuilt here and must have the version the
  * admin saw; the season is created when new, rows of the current season are not touched.
  */
-export async function saveNewSeason(raw: unknown, afterCommit: AfterCommit): Promise<SaveResult<WizardSaved>> {
+export async function saveNewSeason(raw: unknown, by: AdminWrite): Promise<SaveResult<WizardSaved>> {
   const submission = parseWizardSubmission(raw);
   if ("error" in submission) return submission;
 
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const plan = await buildWizardPlan(writer.tx, submission.input);
     if (plan.version !== submission.version) throw new AdminInputError(OUTDATED_PLAN_MESSAGE);
 
@@ -218,9 +217,9 @@ export async function emptyTeamNames(executor: Executor, sportId: number, season
 }
 
 /** "Padarīt par pašreizējo": the site starts showing this season's rosters. The sport's links are checked as in its card. */
-export async function makeSeasonCurrent(sportId: number, seasonId: number, afterCommit: AfterCommit): Promise<SaveResult<{ emptyTeams: string[] }>> {
+export async function makeSeasonCurrent(sportId: number, seasonId: number, by: AdminWrite): Promise<SaveResult<{ emptyTeams: string[] }>> {
   if (!Number.isSafeInteger(sportId) || sportId <= 0 || !Number.isSafeInteger(seasonId) || seasonId <= 0) return { error: BROKEN_WIZARD_INPUT };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const sport = await requireSport(writer, sportId);
     const [season] = await writer.tx.select().from(seasons).where(eq(seasons.id, seasonId));
     if (!season || season.sportId !== sport.id) throw new AdminInputError("Sezona nav atrasta šajā sporta veidā.");

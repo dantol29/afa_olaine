@@ -4,6 +4,7 @@ import { RunAllButton } from "@/components/admin/sync/run-all-button";
 import { HelpTip } from "@/components/admin/help-tip";
 import { db } from "@/db/client";
 import { loadConnectionEntries, loadConnectionNames } from "@/lib/admin-journal";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadScheduledSources, RECENT_RUN_COUNT } from "@/lib/admin-sync-data";
 import { readRunHistory } from "@/lib/sync/run/history";
 import { countsText, formatDuration, formatRunTime, mailLabel, seriesText, statusLabel } from "@/lib/admin-sync/run-format";
@@ -14,6 +15,7 @@ import { IeladeTabs } from "../ielade-tabs";
 // one line. «Palaist ielādi tagad» is the same run the schedule starts; its own page follows it.
 
 export default async function HistoryPage() {
+  await requireAdmin();
   const [items, names, entryIds, scheduled] = await Promise.all([
     readRunHistory(db, RECENT_RUN_COUNT), loadConnectionNames(), loadConnectionEntries(), loadScheduledSources(),
   ]);

@@ -2,19 +2,25 @@ import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, describe, mock, test } from "node:test";
 
 import { adminLoginLimits } from "@/db/schema";
-import { checkRateLimit, resetRateLimit } from "@/lib/rate-limit";
+import { clearLoginAttempts, reserveLoginAttempt } from "@/lib/rate-limit";
+import { withServiceWrite } from "@/lib/write/service-write";
 import { applySchema, db } from "../../test/db";
 
 // The limits as the login form promises them ("Mēģini vēlreiz pēc 10 minūtēm"), restated independently of the code.
 const WINDOW_MS = 10 * 60 * 1000;
-const IP_ATTEMPTS = 3;
-const ACCOUNT_ATTEMPTS = 12;
+const ADDRESS_ATTEMPTS = 5;
+const LOGIN_ATTEMPTS = 10;
 
-async function attempts(ip: string, count: number): Promise<boolean[]> {
-  const results: boolean[] = [];
-  for (let index = 0; index < count; index++) results.push(await checkRateLimit(ip));
-  return results;
+const attempt = (address: string, login = "janis") => reserveLoginAttempt({ address, login });
+
+async function attempts(count: number, address: string, login = "janis"): Promise<number> {
+  let allowed = 0;
+  for (let index = 0; index < count; index++) if (await attempt(address, login)) allowed += 1;
+  return allowed;
 }
+
+const clear = (address: string, login: string) => withServiceWrite((service) => clearLoginAttempts(service, { address, login }));
+const rows = () => db.select().from(adminLoginLimits);
 
 before(() => applySchema());
 
@@ -26,52 +32,64 @@ beforeEach(async () => {
 afterEach(() => mock.timers.reset());
 
 describe("login rate limit", () => {
-  test(`allows ${IP_ATTEMPTS} attempts per IP in the window and refuses the next`, async () => {
-    assert.deepEqual(await attempts("ip-a", IP_ATTEMPTS + 1), [true, true, true, false]);
-    assert.equal(await checkRateLimit("ip-b"), true, "another IP has its own bucket");
+  test(`allows ${ADDRESS_ATTEMPTS} attempts per address in the window, whatever the login`, async () => {
+    assert.equal(await attempts(ADDRESS_ATTEMPTS, "10.0.0.1"), ADDRESS_ATTEMPTS);
+    assert.equal(await attempt("10.0.0.1"), false);
+    assert.equal(await attempt("10.0.0.1", "another"), false);
+    assert.equal(await attempt("10.0.0.2"), true, "another address has its own count");
   });
 
-  test(`allows ${ACCOUNT_ATTEMPTS} attempts in total, whatever the IP`, async () => {
-    for (let index = 0; index < ACCOUNT_ATTEMPTS; index++) {
-      assert.equal(await checkRateLimit(`ip-${index}`), true, `attempt ${index + 1}`);
-    }
-    assert.equal(await checkRateLimit("fresh-ip"), false);
+  test(`allows ${LOGIN_ATTEMPTS} attempts per login, whatever the address; another login is not touched`, async () => {
+    for (let index = 0; index < LOGIN_ATTEMPTS; index++) assert.equal(await attempt(`10.0.1.${index}`), true, `attempt ${index + 1}`);
+    assert.equal(await attempt("10.0.2.1"), false);
+    assert.equal(await attempt("10.0.2.2", "another"), true);
+  });
+
+  test("a refused address adds nothing to the login's count", async () => {
+    assert.equal(await attempts(50, "10.0.0.1"), ADDRESS_ATTEMPTS);
+    assert.equal(await attempts(LOGIN_ATTEMPTS, "10.0.0.2"), ADDRESS_ATTEMPTS, "the login still had room");
+  });
+
+  test("concurrent attempts are each counted", async () => {
+    const answers = await Promise.all(Array.from({ length: 12 }, () => attempt("10.0.0.1")));
+    assert.equal(answers.filter(Boolean).length, ADDRESS_ATTEMPTS);
   });
 
   test("opens again once the window has passed, counted from the first attempt", async () => {
-    await attempts("ip-a", IP_ATTEMPTS);
+    await attempts(ADDRESS_ATTEMPTS, "10.0.0.1");
     mock.timers.tick(WINDOW_MS / 2);
-    assert.equal(await checkRateLimit("ip-a"), false, "a refused attempt must not extend the window");
+    assert.equal(await attempt("10.0.0.1"), false, "a refused attempt must not extend the window");
     mock.timers.tick(WINDOW_MS / 2 - 1);
-    assert.equal(await checkRateLimit("ip-a"), false);
+    assert.equal(await attempt("10.0.0.1"), false);
     mock.timers.tick(1);
-    assert.deepEqual(await attempts("ip-a", IP_ATTEMPTS + 1), [true, true, true, false]);
+    assert.equal(await attempts(ADDRESS_ATTEMPTS + 1, "10.0.0.1"), ADDRESS_ATTEMPTS);
   });
 
-  test("a successful login clears the IP and the account counters", async () => {
-    await attempts("ip-a", IP_ATTEMPTS + 1);
-    await resetRateLimit("ip-a");
-    assert.deepEqual(await attempts("ip-a", IP_ATTEMPTS + 1), [true, true, true, false]);
+  test("a successful sign-in clears its address and its login, and no one else's", async () => {
+    await attempts(ADDRESS_ATTEMPTS, "10.0.0.1");
+    await attempts(ADDRESS_ATTEMPTS, "10.0.0.2", "another");
+    await clear("10.0.0.1", "janis");
+    assert.equal(await attempts(ADDRESS_ATTEMPTS + 1, "10.0.0.1"), ADDRESS_ATTEMPTS);
+    assert.equal(await attempt("10.0.0.2", "another"), false);
   });
 
-  test("a successful login also reopens the account-wide limit", async () => {
-    for (let index = 0; index < ACCOUNT_ATTEMPTS; index++) await checkRateLimit(`ip-${index}`);
-    await resetRateLimit("ip-0");
-    assert.equal(await checkRateLimit("fresh-ip"), true);
+  test("the table holds neither addresses nor logins", async () => {
+    await attempts(3, "198.51.100.23", "secret-person");
+    const keys = (await rows()).map((row) => row.key);
+    assert.equal(keys.length, 2);
+    for (const key of keys) {
+      assert.match(key, /^(ip|login):[\w-]{43}$/);
+      assert.equal(/198\.51|secret-person/.test(key), false, key);
+    }
   });
 
-  test("resetting one IP leaves other IPs blocked", async () => {
-    await attempts("ip-a", IP_ATTEMPTS);
-    await attempts("ip-b", IP_ATTEMPTS);
-    await resetRateLimit("ip-a");
-    assert.equal(await checkRateLimit("ip-b"), false);
-  });
-
-  test("removes expired rows so the table does not grow with every IP", async () => {
-    await attempts("ip-a", 1);
+  test("removes expired rows so the table does not grow with every address", async () => {
+    await attempt("10.0.0.1", "one");
+    const first = (await rows()).map((row) => row.key);
     mock.timers.tick(WINDOW_MS);
-    await attempts("ip-b", 1);
-    const keys = (await db.select({ key: adminLoginLimits.key }).from(adminLoginLimits)).map((row) => row.key).sort();
-    assert.deepEqual(keys, ["admin-account", "ip:ip-b"]);
+    await attempt("10.0.0.2", "two");
+    const keys = (await rows()).map((row) => row.key);
+    assert.equal(keys.length, 2);
+    assert.equal(keys.some((key) => first.includes(key)), false);
   });
 });

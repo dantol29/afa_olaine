@@ -43,7 +43,7 @@ describe("starting a run", () => {
   test("the lock is taken and the answer is ready before any work happens", async () => {
     const later = fakeSchedule();
     let worked = false;
-    const answer = await startSyncRun({ kind: "all" }, harness.deps, async (run, _scope, deps) => {
+    const answer = await startSyncRun({ kind: "all" }, null, harness.deps, async (run, _scope, deps) => {
       worked = true;
       return emptyWork(run, { kind: "all" }, deps);
     }, later.schedule);
@@ -61,16 +61,16 @@ describe("starting a run", () => {
 
   test("while a run is going the second start is refused and schedules nothing", async () => {
     const later = fakeSchedule();
-    await startSyncRun({ kind: "all" }, harness.deps, emptyWork, later.schedule);
+    await startSyncRun({ kind: "all" }, null, harness.deps, emptyWork, later.schedule);
     harness.clock += 5 * MINUTE;
-    assert.deepEqual(await startSyncRun({ kind: "source", sourceId }, harness.deps, emptyWork, later.schedule), { refused: "running", since: START });
+    assert.deepEqual(await startSyncRun({ kind: "source", sourceId }, null, harness.deps, emptyWork, later.schedule), { refused: "running", since: START });
     assert.equal(later.pending.length, 1);
     assert.equal((await runRows()).length, 1);
   });
 
   test("the cache is reset once at the end when the work changed data, and not when it did not", async () => {
     const later = fakeSchedule();
-    await startSyncRun({ kind: "all" }, harness.deps, async (run, _scope, deps) => {
+    await startSyncRun({ kind: "all" }, null, harness.deps, async (run, _scope, deps) => {
       await completeRun(deps, run);
       return { changedData: true };
     }, later.schedule);
@@ -78,7 +78,7 @@ describe("starting a run", () => {
     assert.equal(harness.resets, 1);
 
     harness.resets = 0;
-    await startSyncRun({ kind: "all" }, harness.deps, emptyWork, later.schedule);
+    await startSyncRun({ kind: "all" }, null, harness.deps, emptyWork, later.schedule);
     await later.runAll();
     assert.equal(harness.resets, 0);
   });
@@ -86,7 +86,7 @@ describe("starting a run", () => {
   test("the work receives the run and the scope", async () => {
     const later = fakeSchedule();
     const seen: unknown[] = [];
-    const answer = await startSyncRun({ kind: "source", sourceId }, harness.deps, async (run, scope, deps) => {
+    const answer = await startSyncRun({ kind: "source", sourceId }, null, harness.deps, async (run, scope, deps) => {
       seen.push(run.runId, scope);
       return emptyWork(run, scope, deps);
     }, later.schedule);
@@ -98,7 +98,7 @@ describe("starting a run", () => {
     const logged = mock.method(console, "error", () => {});
     try {
       const later = fakeSchedule();
-      await startSyncRun({ kind: "all" }, harness.deps, async (run, _scope, deps) => {
+      await startSyncRun({ kind: "all" }, null, harness.deps, async (run, _scope, deps) => {
         const source = await beginSourceRun(deps, run, sourceId);
         await finishSourceRun(deps, run, source, { status: "success", addedCount: 1, autoChangedCount: 0, proposalsCount: 0 });
         throw new Error("unexpected page");
@@ -117,14 +117,14 @@ describe("starting a run", () => {
     const logged = mock.method(console, "error", () => {});
     try {
       const later = fakeSchedule();
-      await startSyncRun({ kind: "all" }, harness.deps, async (run, _scope, deps) => {
+      await startSyncRun({ kind: "all" }, null, harness.deps, async (run, _scope, deps) => {
         harness.clock = START + WRITE_RIGHT_MS + MINUTE;
         return emptyWork(run, { kind: "all" }, deps);
       }, later.schedule);
       await later.runAll();
       assert.deepEqual((await runRows()).map((row) => row.status), ["running"]);
       assert.equal(harness.resets, 1);
-      const next = await startSyncRun({ kind: "all" }, harness.deps, emptyWork, later.schedule);
+      const next = await startSyncRun({ kind: "all" }, null, harness.deps, emptyWork, later.schedule);
       assert.ok("runId" in next, "the stale run no longer holds the lock");
       assert.deepEqual((await runRows()).map((row) => row.status), ["error", "running"]);
     } finally {
@@ -139,7 +139,7 @@ describe("starting a run", () => {
         throw new Error("no cache");
       };
       const later = fakeSchedule();
-      await startSyncRun({ kind: "all" }, harness.deps, async (run, _scope, deps) => {
+      await startSyncRun({ kind: "all" }, null, harness.deps, async (run, _scope, deps) => {
         await completeRun(deps, run);
         return { changedData: true };
       }, later.schedule);

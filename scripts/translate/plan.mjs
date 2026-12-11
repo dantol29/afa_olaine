@@ -276,12 +276,13 @@ export function planTranslation(database, answersFile, { now, audit = {} }) {
 
   rows.polls = all("SELECT * FROM polls ORDER BY id");
   rows.poll_options = all("SELECT * FROM poll_options ORDER BY id");
-  rows.admin_login_limits = all("SELECT * FROM admin_login_limits ORDER BY key");
+  // The login attempt counters are not carried over: they hold visitors' addresses and expire within minutes.
+  rows.admin_login_limits = [];
   const pairs = (map) => [...map.entries()];
   const numberPairs = { teams: pairs(teamPairs), players: pairs(playerPairs), coaches: pairs(staffPairs) };
   const lists = { ...findOwnerItems(database), oldLinks: findOldLinks(rows, numberPairs) };
   rows.audit_log = [{
-    id: 1, created_at: now, ...MIGRATION_AUDIT, actor_source_id: null, before_json: null,
+    id: 1, created_at: now, ...MIGRATION_AUDIT, actor_source_id: null, actor_user_id: null, before_json: null,
     after_json: JSON.stringify({ schema: "1.0.0", from: "0.1.5", ...audit, pairs: numberPairs, losses, lists }),
   }];
 

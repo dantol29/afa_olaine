@@ -13,6 +13,7 @@ import { START } from "@/lib/sync/run/run-test-support";
 import { BLACK_TEAM_URL, CLUBS, PEOPLE } from "../../../test/sync-database";
 import type { PageGame, PageReport } from "../../../test/sync-pages";
 import { createSyncWorld, dumpData, proposalRows, runOnce, setProtocol, setTeamPage, type SyncWorld } from "../../../test/sync-run";
+import { TEST_ADMIN_ID } from "../../../test/db";
 
 // One new person on our roster and in the protocols of two games: yesterday's, which the next run reads again and may
 // replace by itself, and one three weeks old, whose protocol no later run reads.
@@ -39,7 +40,7 @@ beforeEach(async () => {
   pages();
 });
 
-const options = () => ({ db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
+const options = () => ({ userId: TEST_ADMIN_ID, db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
 const handlerEnv = () => ({ ...options(), createDeps: () => { throw new Error("no run here"); } });
 const open = async () => (await proposalRows(world.main)).filter((row) => row.status === "open" && row.kind === "unknown_person");
 const namesakes = async () => (await world.main.select().from(schema.players)).filter((player) => player.name === NEW.name);

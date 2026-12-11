@@ -26,7 +26,7 @@ import { proxy } from "@/proxy";
 import { UPLOADS_ROOT } from "@/lib/uploads";
 
 import {
-  createDiagnosticsFixture, type DiagnosticsFixture, LOGIN_KEY, MAIL_ERROR_ADDRESS, SETTINGS_EMAIL_FIRST, SETTINGS_EMAIL_NOW,
+  ADMIN_MARKERS, createDiagnosticsFixture, type DiagnosticsFixture, LOGIN_KEY, MAIL_ERROR_ADDRESS, SETTINGS_EMAIL_FIRST, SETTINGS_EMAIL_NOW,
 } from "../../../test/diagnostics-fixture";
 import { unzip } from "../../../test/unzip";
 
@@ -37,7 +37,7 @@ import { unzip } from "../../../test/unzip";
 let fixture: DiagnosticsFixture;
 const FORBIDDEN = [path.join(process.cwd(), "public"), UPLOADS_ROOT];
 const FAKE_SECRETS = {
-  ADMIN_PASSWORD: "fake-admin-password-5kq", SESSION_SECRET: "fake-session-secret-9zx", CRON_SECRET: "fake-cron-secret-3vb",
+  SESSION_SECRET: "fake-session-secret-9zx", CRON_SECRET: "fake-cron-secret-3vb",
   TURSO_AUTH_TOKEN: "fake-turso-token-8nm", YOUTUBE_API_KEY: "fake-youtube-key-2lw", SMTP_PASSWORD: "fake-smtp-password-6dj",
   SMTP_USER: "fake-smtp-user-4hg", SMTP_HOST: "smtp.fake-host-7rt.example", SMTP_PORT: "58721",
 };
@@ -99,6 +99,34 @@ describe("the bundle", () => {
     assert.equal((await fixture.database.$client.execute("SELECT count(*) AS n FROM admin_login_limits")).rows[0].n, 1);
   });
 
+  test("masked values: who signs in; the journal still points to each of the two", async () => {
+    // A click of each, beside the saves of the settings: the clicks' rows hold no name either.
+    for (const [index, userId] of fixture.adminIds.entries()) {
+      await withWrite({ actor: "admin", userId, afterCommit: () => {} }, (writer) =>
+        writer.recordClick(schema.syncProposals, { id: index + 1 }, "update", { status: "open" }, { status: "rejected" }), fixture.database);
+    }
+    const { zip } = await createDiagnosticsBundle(exportOptions());
+    const files = unzip(zip);
+    const copy = await openCopy(files.get("app.db")!);
+    const people = await copy.execute("SELECT id, login, display_name, email, password_hash, role FROM admin_users ORDER BY id");
+    assert.deepEqual(people.rows.map((row) => ({ ...row })), ADMIN_MARKERS.map((person, index) => ({
+      id: index + 1, login: `user-${index + 1}`, display_name: `Lietotājs ${index + 1}`, email: null, password_hash: "", role: person.role,
+    })));
+    const journal = await copy.execute("SELECT DISTINCT actor_user_id AS id FROM audit_log WHERE actor_user_id IS NOT NULL ORDER BY 1");
+    assert.deepEqual(journal.rows.map((row) => row.id), [1, 2]);
+    const clicks = await copy.execute("SELECT actor_user_id AS id FROM audit_log WHERE table_name = 'sync_proposals' ORDER BY 1");
+    assert.deepEqual(clicks.rows.map((row) => row.id), [1, 2]);
+    assert.deepEqual((await copy.execute("PRAGMA foreign_key_check")).rows, []);
+    copy.close();
+    // "user-1" is left out: after masking it is the first person's stand-in.
+    const markers = ADMIN_MARKERS.flatMap((person) => [person.login, person.displayName, person.email, person.passwordHash]).filter((value) => value !== "user-1");
+    for (const [name, bytes] of [["zip", zip] as const, ...files]) {
+      for (const value of markers) assert.equal(bytes.includes(Buffer.from(value)), false, `${value} is not in ${name}`);
+    }
+    const live = await fixture.database.$client.execute("SELECT login FROM admin_users ORDER BY id");
+    assert.deepEqual(live.rows.map((row) => row.login), ADMIN_MARKERS.map((person) => person.login));
+  });
+
   test("the masking list covers the login counters and ends with the rewrite of the file", () => {
     assert.ok(MASKING_STATEMENTS.some((statement) => statement.includes("admin_login_limits")));
     assert.equal(MASKING_STATEMENTS.at(-1), "VACUUM", "the rewrite comes last");
@@ -139,19 +167,19 @@ describe("the bundle", () => {
     const files = unzip(zip);
     const manifest = JSON.parse(files.get("manifest.json")!.toString("utf8"));
     const state = Object.fromEntries(manifest.environment.map((entry: { name: string; set: boolean }) => [entry.name, entry.set]));
-    assert.equal(state.ADMIN_PASSWORD, true);
+    assert.equal(state.SESSION_SECRET, true);
     assert.equal(state.SITE_ADMIN_ONLY, true);
     assert.equal(state.UPLOADS_DIR, false, "not in the test environment given");
     assert.deepEqual(Object.keys(state).sort(), ENVIRONMENT_VARIABLES.map((variable) => variable.name).sort());
 
     const everyByte = [zip, ...files.values()];
-    for (const value of [...Object.values(FAKE_SECRETS), process.env.SESSION_SECRET, process.env.ADMIN_PASSWORD, process.env.CRON_SECRET, "Fake/Setting-Value-61"]) {
+    for (const value of [...Object.values(FAKE_SECRETS), process.env.SESSION_SECRET, process.env.CRON_SECRET, "Fake/Setting-Value-61"]) {
       if (!value) continue;
       for (const bytes of everyByte) assert.equal(bytes.includes(Buffer.from(value)), false, `${value} leaked`);
     }
     // The default environment (the real process.env of the tests) is read the same way.
     const own = unzip((await createDiagnosticsBundle(exportOptions({ env: undefined }))).zip);
-    for (const value of [process.env.SESSION_SECRET, process.env.ADMIN_PASSWORD, process.env.CRON_SECRET, process.env.TURSO_DATABASE_URL]) {
+    for (const value of [process.env.SESSION_SECRET, process.env.CRON_SECRET, process.env.TURSO_DATABASE_URL]) {
       for (const bytes of own.values()) assert.equal(bytes.includes(Buffer.from(value!)), false, "process.env value leaked");
     }
   });
@@ -264,7 +292,7 @@ describe("refusals", () => {
   });
 });
 
-describe("only for a signed-in admin", () => {
+describe("only for the owner", () => {
   const ADDRESS = "http://localhost:3000/admin/diagnostika/lejupielade";
   const saved = process.env[ADMIN_ONLY_VARIABLE];
   after(() => { if (saved === undefined) delete process.env[ADMIN_ONLY_VARIABLE]; else process.env[ADMIN_ONLY_VARIABLE] = saved; });
@@ -278,12 +306,12 @@ describe("only for a signed-in admin", () => {
     }
   });
 
-  test("the route handler checks the session first, before it touches the database", () => {
+  test("the route handler checks for the owner first, before it touches the database", () => {
     const file = path.join(process.cwd(), "src/app/admin/(protected)/diagnostika/lejupielade/route.ts");
     const source = readFileSync(file, "utf8");
     const body = source.slice(source.indexOf("export async function GET"));
-    assert.match(body, /^export async function GET\(request: Request\) \{\n  await requireAdminSession\(\);/);
-    assert.ok(body.indexOf("requireAdminSession") < body.indexOf("crossSiteRefusal"));
+    assert.match(body, /^export async function GET\(request: Request\) \{\n  await requireOwner\(\);/);
+    assert.ok(body.indexOf("requireOwner") < body.indexOf("crossSiteRefusal"));
     assert.ok(body.indexOf("crossSiteRefusal") < body.indexOf("createDiagnosticsBundle"));
     // HEAD is declared and refuses: it must never fall back to GET and start an export.
     assert.match(source, /export function HEAD\(\) \{\n  return new Response\(null, \{ status: 405/);

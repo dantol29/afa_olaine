@@ -7,17 +7,16 @@ import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
 import { parsePartnerInput } from "@/lib/admin-input/partners";
+import type { AdminWrite } from "@/lib/write/audit-write";
 
 // Saves of the partners screen, kept apart from the Server Actions so tests can run them. The logo is a `photos` row
 // whose width and height size it in the partners bar; a new logo replaces the link, the old photo and file stay
 // (plan §7, required change 7).
 
-type AfterCommit = () => void | Promise<void>;
-
 const UPLOAD_FOLDER = "partners";
 
 /** Creates the partner (partnerId null) or saves its edit; a new partner needs a logo. */
-export async function savePartner(partnerId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function savePartner(partnerId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parsePartnerInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   const [logoFile] = uploadedFiles(formData, "logo");
@@ -30,7 +29,7 @@ export async function savePartner(partnerId: number | null, formData: FormData, 
     return { error: (error as Error).message };
   }
 
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
+  return saveAsAdmin(uploads, by, async (writer) => {
     const photoId = uploads[0] ? await photoIdFor(writer, uploads[0]) : undefined;
     if (partnerId === null) {
       const { id } = await writer.insert(partners, { ...parsed, photoId: photoId!, createdAt: Date.now() });
@@ -44,8 +43,8 @@ export async function savePartner(partnerId: number | null, formData: FormData, 
 }
 
 /** Deletes the partner (journaled); its logo photo and file stay. Already gone: nothing. */
-export async function deletePartner(partnerId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deletePartner(partnerId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: partners.id }).from(partners).where(eq(partners.id, partnerId));
     if (existing) await writer.remove(partners, { id: partnerId });
     return null;

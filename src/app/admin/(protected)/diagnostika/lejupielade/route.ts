@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { db } from "@/db/client";
-import { requireAdminSession } from "@/lib/auth";
+import { requireOwner } from "@/lib/admin-session";
 import { crossSiteRefusal, respondWithBundle } from "@/lib/diagnostics/download";
 import { createDiagnosticsBundle } from "@/lib/diagnostics/export";
 import { UPLOADS_ROOT } from "@/lib/uploads";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
  * plain text with its status.
  */
 export async function GET(request: Request) {
-  await requireAdminSession();
+  await requireOwner();
   const crossSite = crossSiteRefusal(request.headers);
   if (crossSite) return crossSite;
   return respondWithBundle(() => createDiagnosticsBundle({

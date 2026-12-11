@@ -12,6 +12,7 @@ import { db } from "@/db/client";
 import { events } from "@/db/schema";
 import { copyHref } from "@/lib/admin-copy";
 import { SHOW_ALL_PAST_PARAM, isShowAllPast, splitAdminSchedule } from "@/lib/admin-schedule-list";
+import { requireAdmin } from "@/lib/admin-session";
 import { toDateKey } from "@/lib/calendar";
 import { getTeamsByEvent } from "@/lib/event-teams";
 import { firstSearchParam, type SearchParamValue } from "@/lib/url-state";
@@ -21,6 +22,7 @@ import { formatEventSpan } from "@/lib/event-dates";
 import { formatDate } from "@/lib/date-display";
 
 export default async function AdminEventsPage({ searchParams }: { searchParams: Promise<Record<string, SearchParamValue>> }) {
+  await requireAdmin();
   const query = await searchParams;
   const [eventRows, teamsByEvent] = await Promise.all([
     db

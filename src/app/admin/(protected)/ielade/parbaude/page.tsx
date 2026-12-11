@@ -9,6 +9,7 @@ import { RunAllButton } from "@/components/admin/sync/run-all-button";
 import { SyncStatsPanel } from "@/components/admin/sync/stats-panel";
 import { WaitingGamesBlock } from "@/components/admin/sync/waiting-games-block";
 import { HelpTip } from "@/components/admin/help-tip";
+import { requireAdmin } from "@/lib/admin-session";
 import { checkSections, type CheckSection } from "@/lib/admin-sync/questions";
 import { countOpenProposals, loadConnectionRows, loadRunDetail, loadScheduledSources, loadSyncStats, loadUnfinishedConnections, loadWaitingGames, type RunDetail } from "@/lib/admin-sync-data";
 import { countsText, formatDuration, formatRunTime, mailLabel, statusLabel } from "@/lib/admin-sync/run-format";
@@ -27,6 +28,7 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 const asId = (value: string | undefined): number | null => (value !== undefined && /^\d+$/.test(value) ? Number(value) : null);
 
 export default async function ParbaudePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await requireAdmin();
   const params = await searchParams;
   const runId = asId(first(params.run));
   const [detail, connections, waiting] = await Promise.all([loadRunDetail(runId), loadConnectionRows(), loadWaitingGames()]);

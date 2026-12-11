@@ -8,7 +8,7 @@ import { APPROXIMATE_DATE_NOTE } from "@/lib/preview/person-match";
 import type { Answers, RosterPlan } from "@/lib/preview/roster-plan";
 
 import { journalMark, journalSince, journalSummary } from "../../../../../test/admin-content";
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { previewRosterImport, saveRosterImport } from "./roster-import-writes";
@@ -21,9 +21,11 @@ import { saveRosterRow } from "../../../../../test/admin-rows";
 
 let data: Dataset;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
@@ -67,7 +69,7 @@ describe("two namesakes", () => {
     const result = await saveRosterImport(data.teams.main, data.seasons.football, submission(text, plan, {
       [plan.rows[0].key]: { kind: "player", playerId: data.players.namesakeYounger },
       [plan.rows[1].key]: { kind: "player", playerId: data.players.namesakeOlder },
-    }), afterCommit);
+    }), by);
     assert.deepEqual(result, { ok: { createdPlayers: 0, added: 2, changed: 0, unchanged: 0 } });
 
     assert.equal((await rosterRow(data.players.namesakeYounger, data.teams.main)).number, 14);
@@ -92,7 +94,7 @@ describe("two new players with different statuses", () => {
     const result = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, plan, {
       [plan.rows[0].key]: { kind: "new", name: "Jānis Jaunais", birthdate: "01.02.2014.", status: "active", approximateDate: false },
       [plan.rows[1].key]: { kind: "new", name: "Anna Jaunā", birthdate: "15.06.2014", status: "external", approximateDate: true },
-    }), afterCommit);
+    }), by);
     assert.deepEqual(result, { ok: { createdPlayers: 2, added: 2, changed: 0, unchanged: 0 } });
 
     const created = await db.select().from(schema.players);
@@ -114,7 +116,7 @@ describe("players on file", () => {
     const plan = await preview(data.teams.footballU15, text);
     assert.equal(plan.rows[0].autoPlayerId, data.players.goalkeeper);
     const [card] = await db.select().from(schema.players).where(eq(schema.players.id, data.players.goalkeeper));
-    const result = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, plan, {}), afterCommit);
+    const result = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, plan, {}), by);
     assert.deepEqual(result, { ok: { createdPlayers: 0, added: 0, changed: 1, unchanged: 0 } });
     assert.equal((await rosterRow(data.players.goalkeeper, data.teams.footballU15)).number, 12);
     const [cardAfter] = await db.select().from(schema.players).where(eq(schema.players.id, data.players.goalkeeper));
@@ -128,7 +130,7 @@ describe("refusals: nothing is saved", () => {
   async function refused(answers: (plan: RosterPlan) => Answers, pattern: RegExp) {
     const plan = await preview(data.teams.main, text);
     const counts = await serviceCounts();
-    const result = await saveRosterImport(data.teams.main, data.seasons.football, submission(text, plan, answers(plan)), afterCommit);
+    const result = await saveRosterImport(data.teams.main, data.seasons.football, submission(text, plan, answers(plan)), by);
     assert.ok("error" in result, JSON.stringify(result));
     assert.match(result.error, pattern);
     assert.deepEqual(await serviceCounts(), counts);
@@ -153,7 +155,7 @@ describe("refusals: nothing is saved", () => {
   });
 
   test("a broken submission", async () => {
-    const result = await saveRosterImport(data.teams.main, data.seasons.football, { text, answers: "all" }, afterCommit);
+    const result = await saveRosterImport(data.teams.main, data.seasons.football, { text, answers: "all" }, by);
     assert.ok("error" in result);
   });
 });
@@ -164,17 +166,17 @@ describe("stale basis", () => {
     const plan = await preview(data.teams.footballU15, text);
     const answers: Answers = { [plan.rows[0].key]: { kind: "player", playerId: data.players.namesakeOlder } };
     const row = await rosterRow(data.players.namesakeOlder, data.teams.footballU15);
-    assert.ok("ok" in await saveRosterRow(row.id, formData({ number: "8", position: "" }), afterCommit));
+    assert.ok("ok" in await saveRosterRow(row.id, formData({ number: "8", position: "" }), by));
 
     const mark = await journalMark();
-    const stale = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, plan, answers), afterCommit);
+    const stale = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, plan, answers), by);
     assert.ok("stale" in stale, JSON.stringify(stale));
     assert.deepEqual(stale.stale.staleKeys, [plan.rows[0].key]);
     assert.deepEqual(await journalSince(mark), []);
     assert.equal((await rosterRow(data.players.namesakeOlder, data.teams.footballU15)).number, 8);
 
     const fresh = stale.stale.plan;
-    const saved = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, fresh, answers), afterCommit);
+    const saved = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, fresh, answers), by);
     assert.deepEqual(saved, { ok: { createdPlayers: 0, added: 0, changed: 1, unchanged: 0 } });
     assert.equal((await rosterRow(data.players.namesakeOlder, data.teams.footballU15)).number, 33);
   });
@@ -186,7 +188,7 @@ describe("stale basis", () => {
     await db.insert(schema.players).values({ name: "Marta Vēlākā", birthdate: "2013-03-03", status: "active", isVisible: true, createdAt: Date.now() });
 
     const counts = await serviceCounts();
-    const result = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, plan, answers), afterCommit);
+    const result = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, plan, answers), by);
     assert.ok("stale" in result);
     assert.notEqual(result.stale.plan.rows[0].autoPlayerId, null);
     assert.deepEqual(await serviceCounts(), counts);

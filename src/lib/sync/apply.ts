@@ -216,7 +216,7 @@ async function storeDrafts(writer: AuditWriter, drafts: readonly ProposalDraft[]
  * protocol this decision writes get its version.
  */
 export async function applyGameDecision(decision: GameDecision, ctx: ApplyContext): Promise<ApplyOutcome> {
-  return withReferencesChecked(() => withWrite({ actor: "sync", sourceId: decision.actorSourceId, afterCommit: noReset }, async (writer) => {
+  return withReferencesChecked(() => withWrite({ actor: "sync", sourceId: decision.actorSourceId, userId: null, afterCommit: noReset }, async (writer) => {
     const now = ctx.deps.now();
     const { tx } = writer;
     await assertRunAlive(tx, ctx.run, now);
@@ -324,7 +324,7 @@ export async function applyGameDecision(decision: GameDecision, ctx: ApplyContex
  * number in the source as a player alias (skipped when that number already belongs to someone), and the questions.
  */
 export async function applyRosterDecision(decision: RosterDecision, ctx: Omit<ApplyContext, "snapshot" | "createdGameIds">): Promise<ApplyOutcome> {
-  return withReferencesChecked(() => withWrite({ actor: "sync", sourceId: decision.sourceId, afterCommit: noReset }, async (writer) => {
+  return withReferencesChecked(() => withWrite({ actor: "sync", sourceId: decision.sourceId, userId: null, afterCommit: noReset }, async (writer) => {
     const now = ctx.deps.now();
     const { tx } = writer;
     await assertRunAlive(tx, ctx.run, now);
@@ -372,7 +372,7 @@ export async function applyRosterDecision(decision: RosterDecision, ctx: Omit<Ap
  * connection was turned off: the next run decides again.
  */
 export async function applyLogo(write: LogoWrite, ctx: Omit<ApplyContext, "snapshot" | "createdGameIds">): Promise<boolean> {
-  return withWrite({ actor: "sync", sourceId: write.sourceId, afterCommit: noReset }, async (writer) => {
+  return withWrite({ actor: "sync", sourceId: write.sourceId, userId: null, afterCommit: noReset }, async (writer) => {
     const now = ctx.deps.now();
     const { tx } = writer;
     await assertRunAlive(tx, ctx.run, now);

@@ -4,7 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { savedHref } from "@/lib/admin-saved";
-import { requireAdminSession } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-session";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
@@ -20,21 +20,21 @@ function resetEventPages() {
 }
 
 export async function createEvent(_prevState: { error?: string } | undefined, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveEvent(null, formData, resetEventPages);
+  const user = await requireAdmin();
+  const result = await saveEvent(null, formData, { userId: user.id, afterCommit: resetEventPages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/events"));
 }
 
 export async function updateEvent(id: number, _prevState: { error?: string } | undefined, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveEvent(id, formData, resetEventPages);
+  const user = await requireAdmin();
+  const result = await saveEvent(id, formData, { userId: user.id, afterCommit: resetEventPages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/events"));
 }
 
 export async function deleteEvent(id: number): Promise<{ error?: string }> {
-  await requireAdminSession();
-  const result = await deleteEventRow(id, resetEventPages);
+  const user = await requireAdmin();
+  const result = await deleteEventRow(id, { userId: user.id, afterCommit: resetEventPages });
   return "error" in result ? result : {};
 }

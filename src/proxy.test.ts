@@ -60,7 +60,7 @@ describe("admin proxy, mode off", () => {
   });
 
   test("lets a valid session through", async () => {
-    assert.ok(isPassedThrough(await proxy(siteRequest("/admin/teams", await createSessionToken()))));
+    assert.ok(isPassedThrough(await proxy(siteRequest("/admin/teams", await createSessionToken(1, 1)))));
   });
 
   test("leaves the public site, API, uploads and scheduled sync alone", async () => {
@@ -110,14 +110,14 @@ describe("admin proxy, admin-only mode", () => {
   });
 
   test("a signed-in admin sees the whole site, API, uploads and admin area", async () => {
-    const token = await createSessionToken();
+    const token = await createSessionToken(1, 1);
     for (const pathname of [...PUBLIC_PATHS, "/admin", "/admin/teams"]) {
       assert.ok(isPassedThrough(await proxy(siteRequest(pathname, token))), pathname);
     }
   });
 
   test("scheduled sync gets 503 for everyone, including a signed-in admin", async () => {
-    const token = await createSessionToken();
+    const token = await createSessionToken(1, 1);
     for (const pathname of CRON_PATHS) {
       await assertMaintenancePage(await proxy(siteRequest(pathname)), `${pathname} guest`);
       await assertMaintenancePage(await proxy(siteRequest(pathname, token)), `${pathname} admin`);

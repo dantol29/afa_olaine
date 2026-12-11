@@ -11,7 +11,7 @@ import { createHarness, type Harness } from "@/lib/sync/run/run-test-support";
 import { startSyncRun } from "@/lib/sync/run/start";
 import { withWrite } from "@/lib/write/audit-write";
 import { insertDataset, type Dataset } from "../../../test/dataset";
-import { applySchema, db } from "../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 import { formData } from "../../../test/form";
 import { BLACK_TEAM_URL, CID, CLUBS, insertSyncData, ORANGE_TEAM_URL, PEOPLE } from "../../../test/sync-database";
 import { lffTeamPage, type PageClub, type PageGame } from "../../../test/sync-pages";
@@ -24,6 +24,7 @@ import { proposalRows, runRows } from "../../../test/sync-run";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const OWN_LOGO = "/uploads/logos/izdomats.png";
 const NEW_SOURCE_LOGO = "https://lff.lv/files/images_comet/xx/0/_resized/cits_110_110_wg.png";
 
@@ -53,7 +54,7 @@ function setPages(second: PageClub) {
 async function nextRun() {
   harness.clock = Date.now() + HOUR;
   let later: (() => Promise<void>) | undefined;
-  const answer = await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
+  const answer = await startSyncRun({ kind: "all" }, null, harness.deps, runSync, (callback) => {
     later = callback;
   });
   assert.ok("runId" in answer, JSON.stringify(answer));
@@ -69,11 +70,12 @@ const logoQuestions = async () => (await proposalRows(db)).filter((row) => row.s
 async function merge(mergedId: number, targetId: number) {
   const plan = await planOpponentMerge(mergedId, targetId, db);
   assert.ok("ok" in plan);
-  assert.deepEqual(await mergeOpponent(mergedId, formData({ targetId: String(targetId), version: plan.ok.version }), afterCommit), { ok: { targetId } });
+  assert.deepEqual(await mergeOpponent(mergedId, formData({ targetId: String(targetId), version: plan.ok.version }), by), { ok: { targetId } });
 }
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   await insertSyncData(db, data);
   const opponent = async (name: string) =>
@@ -92,7 +94,7 @@ describe("an opponent taking over the merged one's logo", () => {
     await nextRun();
     assert.match(await logoOf(opponents.syncChosen) ?? "", /^https:\/\/lff\.lv\/files\//);
     const [own] = await db.insert(schema.photos).values({ url: OWN_LOGO, createdAt: Date.now() }).returning();
-    await withWrite({ actor: "admin", afterCommit }, (writer) => writer.update(schema.opponents, { id: opponents.adminChosen }, { logoPhotoId: own.id }), db);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit }, (writer) => writer.update(schema.opponents, { id: opponents.adminChosen }, { logoPhotoId: own.id }), db);
     await merge(opponents.adminChosen, opponents.adminTarget);
     await merge(opponents.syncChosen, opponents.syncTarget);
     assert.equal(await logoOf(opponents.adminTarget), OWN_LOGO);

@@ -5,7 +5,7 @@ import { formatFullDate } from "@/lib/date-display";
 import { MERGE_INTO_KEY, MERGE_MARK_KEY, mergedFromOf } from "@/lib/write/merge-mark";
 import { sameValue, type Snapshot } from "@/lib/write/table-keys";
 
-import { type Field, type FieldFormat, journalTableLabel, MIGRATION_TABLE, TABLE_WORDS, type TableWords } from "./dictionary";
+import { CLICK_WORDS, type Field, type FieldFormat, journalTableLabel, MIGRATION_TABLE, TABLE_WORDS, type TableWords } from "./dictionary";
 import {
   columnDefault, eventTime, headingOf, pairKeyData, type RecordRef, recordName, type Records, refId, refOf, referencedName, sideName,
 } from "./names";
@@ -291,6 +291,30 @@ function linesOf(row: RowContext, change: JournalChange): ChangeLine[] {
   return [...notes, ...lines];
 }
 
+/** The connections a run by hand was asked for; none named means the whole schedule. */
+export function clickedSources(change: JournalChange): number[] {
+  const ids = change.table === "sync_runs" ? change.after?.source_ids : undefined;
+  return Array.isArray(ids) ? ids.filter((id): id is number => typeof id === "number") : [];
+}
+
+/** A person's click on a service table: which one and what was done; a run also says what it was asked to read. */
+function clickEntry(change: JournalChange, words: (typeof CLICK_WORDS)[string], records: Records): JournalEntry {
+  const data = changeData(change, records);
+  const label = words.namedByLabel && typeof data.label === "string" ? data.label : null;
+  // A proposal is gone when its game was deleted: then only its number is left.
+  const message = change.table === "sync_proposals" && typeof data.message === "string" ? shorten(data.message) : null;
+  const sources = clickedSources(change).map((id) => recordName(records, { table: "sources", key: String(id) }));
+  return {
+    id: change.id,
+    kind: words.label,
+    name: label ?? `№ ${change.recordKey}`,
+    context: message,
+    isPart: label !== null,
+    action: words.done(change.after),
+    lines: change.table === "sync_runs" ? [{ type: "value", label: "Pieslēgumi", value: sources.join(", ") || "visi" }] : [],
+  };
+}
+
 /** The record's own key and data: its last known data, over what the row carries. */
 export function changeData(change: JournalChange, records: Records): Snapshot {
   return {
@@ -308,6 +332,8 @@ export function changeData(change: JournalChange, records: Records): Snapshot {
 export function describeJournal(changes: readonly JournalChange[], records: Records, options: { card?: RecordRef } = {}): JournalEntry[] {
   const card = options.card && refId(options.card);
   return changes.map((change) => {
+    const click = CLICK_WORDS[change.table];
+    if (click) return clickEntry(change, click, records);
     const words = TABLE_WORDS[change.table];
     const data = changeData(change, records);
     const ref = { table: change.table, key: change.recordKey };

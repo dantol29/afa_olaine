@@ -10,18 +10,17 @@ import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseChampionshipInput } from "@/lib/admin-input/championships";
 import { championshipHasGames } from "@/lib/admin-sports-data";
 import { foldForSearch } from "@/lib/admin-suggestions";
+import type { AdminWrite } from "@/lib/write/audit-write";
 
 // Saves of a championship's card (Čempionāti), kept apart from the Server Actions so tests can run them. The name is
 // unique within the season. A championship with games keeps its season: the season decides the sport and the
 // "current" view of every game in it, so a wrong season is fixed with a new championship. The logo is a shared
 // `photos` row: a new upload or "Noņemt logo" only changes the link, the file stays.
 
-type AfterCommit = () => void | Promise<void>;
-
 const UPLOAD_FOLDER = "leagues";
 
 /** Creates the championship (championshipId null) or saves its card. */
-export async function saveChampionship(championshipId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function saveChampionship(championshipId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseChampionshipInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   const [logoFile] = uploadedFiles(formData, "logo");
@@ -34,7 +33,7 @@ export async function saveChampionship(championshipId: number | null, formData: 
   }
 
   const { removeLogo, ...fields } = parsed;
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
+  return saveAsAdmin(uploads, by, async (writer) => {
     const [season] = await writer.tx.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, fields.seasonId));
     if (!season) throw new AdminInputError("Sezona nav atrasta.");
     const sameSeason = await writer.tx.select({ id: championships.id, name: championships.name }).from(championships)
@@ -60,8 +59,8 @@ export async function saveChampionship(championshipId: number | null, formData: 
 }
 
 /** Deletes a championship without entries; one with history is marked not current instead. Its logo file stays. */
-export async function deleteChampionship(championshipId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteChampionship(championshipId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: championships.id }).from(championships).where(eq(championships.id, championshipId));
     if (!existing) return null;
     await requireDeletable(writer, "championship", championshipId);

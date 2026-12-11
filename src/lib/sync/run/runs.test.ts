@@ -7,8 +7,9 @@ import { sources, syncRuns } from "@/db/schema";
 import { assertRunAlive, beginSourceRun, finishRun, finishSourceRun, RunExpiredError, startRun, STUCK_RUN_TEXT, summarizeRun, UNFINISHED_SOURCE_TEXT, WRITE_RIGHT_MS } from "@/lib/sync/run/runs";
 import { withServiceWrite } from "@/lib/write/service-write";
 import { withWrite } from "@/lib/write/audit-write";
-import { venues } from "@/db/schema";
+import { auditLog, venues } from "@/db/schema";
 import { createFileDatabases, createHarness, type Database, type Harness, MINUTE, START } from "@/lib/sync/run/run-test-support";
+import { TEST_ADMIN_ID } from "../../../../test/db";
 
 let main: Database;
 let other: Database;
@@ -37,7 +38,7 @@ beforeEach(async () => {
 after(() => {});
 
 async function started() {
-  const run = await startRun(harness.deps);
+  const run = await startRun(harness.deps, null);
   assert.ok(!("refused" in run), "the lock is free");
   return run;
 }
@@ -53,7 +54,7 @@ describe("lock", () => {
 
   test("a race of two clients leaves one run row: the loser is refused", async () => {
     const otherHarness = createHarness(other);
-    const results = await Promise.all([startRun(harness.deps), startRun(otherHarness.deps)]);
+    const results = await Promise.all([startRun(harness.deps, null), startRun(otherHarness.deps, null)]);
     const winners = results.filter((result) => !("refused" in result));
     const losers = results.filter((result) => "refused" in result);
     assert.equal(winners.length, 1);
@@ -65,33 +66,42 @@ describe("lock", () => {
   test("a fresh running run refuses a second one and says since when", async () => {
     await started();
     harness.clock += 10 * MINUTE;
-    assert.deepEqual(await startRun(harness.deps), { refused: "running", since: START });
+    assert.deepEqual(await startRun(harness.deps, null), { refused: "running", since: START });
     assert.equal((await rows()).length, 1);
   });
 
-  test("another process writing at that moment is a refusal 'busy', and the holder still commits", async () => {
+  /** The schedule starts a run with no person, the admin's button with one: the second journals the click. */
+  const starters = [["the schedule", null], ["a person", TEST_ADMIN_ID]] as const;
+  const clicks = async () => (await main.select().from(auditLog).orderBy(asc(auditLog.id))).filter((row) => row.tableName === "sync_runs");
+
+  for (const [who, startedBy] of starters) test(`another process writing at that moment is a refusal 'busy' for ${who}, and the holder still commits`, async () => {
+    const journaled = (await clicks()).length;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    const holder = withWrite({ actor: "admin", afterCommit: noReset }, async (writer) => {
-      await writer.insert(venues, { name: "Held venue", createdAt: START });
+    const holder = withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, async (writer) => {
+      await writer.insert(venues, { name: `Held venue of ${who}`, createdAt: START });
       await gate;
     }, other);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.deepEqual(await startRun(harness.deps), { refused: "busy" });
+    assert.deepEqual(await startRun(harness.deps, startedBy), { refused: "busy" });
     release();
     await holder;
     assert.equal((await rows()).length, 0);
-    const again = await startRun(harness.deps); assert.ok(!("refused" in again), "after the holder commits the lock can be taken");
+    assert.equal((await clicks()).length, journaled);
+    const again = await startRun(harness.deps, null); assert.ok(!("refused" in again), "after the holder commits the lock can be taken");
   });
 
-  test("a run that slept past the hour: the lock closes it and its connection row, reserved letter becomes unknown, new run starts", async () => {
+  for (const [who, startedBy] of starters) test(`a run that slept past the hour, started over by ${who}: the lock closes it and its connection row, reserved letter becomes unknown, new run starts`, async () => {
+    const journaled = (await clicks()).length;
     const old = await started();
     const source = await beginSourceRun(harness.deps, old, sourceIds[0]);
     await main.update(syncRuns).set({ emailStatus: "reserved" });
     harness.clock = START + WRITE_RIGHT_MS + MINUTE;
-    const next = await startRun(harness.deps);
+    const next = await startRun(harness.deps, startedBy);
     assert.ok(!("refused" in next));
     assert.notEqual(next.runId, old.runId);
+    assert.deepEqual((await clicks()).slice(journaled).map((row) => [row.recordKey, row.actorUserId]),
+      startedBy === null ? [] : [[String(next.runId), startedBy]]);
 
     const all = await rows();
     const oldRun = all.find((row) => row.id === old.runId)!;
@@ -149,7 +159,7 @@ describe("right to write", () => {
       order.push("background commits");
     }, main);
     await new Promise((resolve) => setTimeout(resolve, 30));
-    const adminWrite = withWrite({ actor: "admin", afterCommit: noReset }, async (writer) => {
+    const adminWrite = withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, async (writer) => {
       order.push("admin writes");
       await writer.insert(venues, { name: "Admin venue during a run", createdAt: START });
     }, main);

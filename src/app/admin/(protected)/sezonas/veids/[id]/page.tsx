@@ -4,11 +4,13 @@ import { RecordCard } from "@/components/admin/record-card";
 import { db } from "@/db/client";
 import { sports } from "@/db/schema";
 import { loadSportsOverview } from "@/lib/admin-club-data";
+import { requireAdmin } from "@/lib/admin-session";
 
 import { emptyTeamNames } from "../../season-wizard-writes";
 import { SportForm } from "./sport-form";
 
 export default async function AdminSportFormPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+  await requireAdmin();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
   if (id === "new") return <SportForm mode="create" teamOptions={[]} seasonOptions={[]} />;
 

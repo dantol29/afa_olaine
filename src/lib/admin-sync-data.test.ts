@@ -15,7 +15,7 @@ import { rejectProposal } from "@/lib/sync/proposals/answer";
 import { createHarness } from "@/lib/sync/run/run-test-support";
 import { startSyncRun } from "@/lib/sync/run/start";
 import { insertDataset } from "../../test/dataset";
-import { applySchema, db } from "../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 import { BLACK_TEAM_URL, CID, CLUBS, insertSyncData, ORANGE_TEAM_URL, type SyncData } from "../../test/sync-database";
 import { lffProtocolPage, lffTeamPage, type PageGame } from "../../test/sync-pages";
 
@@ -30,6 +30,7 @@ const played: PageGame = { id: "9001", date: "2026-05-31", time: "10:00", home: 
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   const data = await insertDataset(db);
   sync = await insertSyncData(db, data);
   const pages: Record<string, MapPage> = {
@@ -45,7 +46,7 @@ before(async () => {
   harness.deps.now = Date.now;
   harness.deps.fetcher = createMapFetcher(pages);
   let later: (() => Promise<void>) | undefined;
-  await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
+  await startSyncRun({ kind: "all" }, null, harness.deps, runSync, (callback) => {
     later = callback;
   });
   await later!();
@@ -105,6 +106,16 @@ describe("runs and connections", () => {
     assert.equal((await loadRunDetail(detail.run.id))?.run.id, detail.run.id);
   });
 
+  test("an answer a person gave while the run was going is not listed as the run's own change", async () => {
+    const detail = (await loadRunDetail(null))!;
+    const [row] = await db.insert(schema.auditLog).values({
+      createdAt: detail.run.startedAt, actor: "sync", actorSourceId: sync.sources.black, actorUserId: TEST_ADMIN_ID,
+      tableName: "games", recordKey: "1", action: "update", beforeJson: "{}", afterJson: "{}",
+    }).returning({ id: schema.auditLog.id });
+    assert.ok(!(await loadRunDetail(detail.run.id))!.changes.some((change) => change.id === row.id));
+    await db.delete(schema.auditLog).where(eq(schema.auditLog.id, row.id));
+  });
+
   test("the connections list: type, entry, last run and open questions", async () => {
     const rows = await loadConnectionRows();
     const black = rows.find((row) => row.id === sync.sources.black)!;
@@ -141,7 +152,7 @@ describe("closed proposals and the comparison", () => {
   test("a rejected question moves to the closed list with its time", async () => {
     const { cards } = await loadQuestionBoard();
     const card = cards.find((candidate) => candidate.input.type === "rejectOnly") ?? cards.find((candidate) => candidate.kind === "unknown_opponent")!;
-    assert.deepEqual(await rejectProposal({ proposalId: card.proposalId, version: card.version }, { afterCommit: () => {}, now: () => 5000 }), { ok: true });
+    assert.deepEqual(await rejectProposal({ proposalId: card.proposalId, version: card.version }, { userId: TEST_ADMIN_ID, afterCommit: () => {}, now: () => 5000 }), { ok: true });
     const closed = await loadClosedProposals();
     assert.equal(closed[0].id, card.proposalId);
     assert.deepEqual([closed[0].status, closed[0].resolvedAt], ["rejected", 5000]);

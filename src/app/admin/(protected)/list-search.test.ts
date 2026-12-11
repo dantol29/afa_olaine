@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import * as schema from "@/db/schema";
 
+import { signInAs } from "../../../../test/admin-session";
 import { insertDataset, type Dataset } from "../../../../test/dataset";
 import { applySchema, db } from "../../../../test/db";
 import ChampionshipsPage from "./cempionati/page";
@@ -20,6 +21,7 @@ let data: Dataset;
 
 before(async () => {
   await applySchema();
+  await signInAs();
   data = await insertDataset(db);
   await db.insert(schema.opponentAliases).values({ ownerId: data.opponents.paraugciems, kind: "name", sourceType: null, value: "Paraugciems FK/LFF", createdAt: 0 });
 });

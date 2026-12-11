@@ -4,11 +4,13 @@ import { DeleteAction } from "@/components/admin/delete-action";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadVenueList } from "@/lib/admin-sports-data";
 
 import { checkVenueDelete, deleteVenue } from "./actions";
 
 export default async function AdminVenuesPage() {
+  await requireAdmin();
   const venues = await loadVenueList();
 
   return (

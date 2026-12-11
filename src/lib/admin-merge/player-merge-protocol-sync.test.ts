@@ -15,7 +15,7 @@ import { startSyncRun } from "@/lib/sync/run/start";
 import type { ProposalKind } from "@/lib/sync/types";
 import { withWrite } from "@/lib/write/audit-write";
 import { insertDataset } from "../../../test/dataset";
-import { applySchema, db } from "../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 import { formData } from "../../../test/form";
 import { BLACK_TEAM_URL, CID, CLUBS, insertSyncData, ORANGE_TEAM_URL, PEOPLE, type SyncData } from "../../../test/sync-database";
 import { lffProtocolPage, lffTeamPage, type PageEvent, type PageGame } from "../../../test/sync-pages";
@@ -29,6 +29,7 @@ import { proposalRows, protocolUrl, runRows } from "../../../test/sync-run";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const rigaDate = (time: number) => new Date(time).toLocaleDateString("sv-SE", { timeZone: "Europe/Riga" });
 
 const played: PageGame = {
@@ -57,7 +58,7 @@ function setPages(events: PageEvent[]) {
 async function nextRun() {
   harness.clock = Math.max(harness.clock, Date.now()) + HOUR;
   let later: (() => Promise<void>) | undefined;
-  const answer = await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
+  const answer = await startSyncRun({ kind: "all" }, null, harness.deps, runSync, (callback) => {
     later = callback;
   });
   assert.ok("runId" in answer, JSON.stringify(answer));
@@ -74,6 +75,7 @@ const namesPlayers = (row: typeof schema.syncProposals.$inferSelect) => proposal
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   const data = await insertDataset(db);
   sync = await insertSyncData(db, data);
   kept = sync.players.midfielder;
@@ -81,7 +83,7 @@ before(async () => {
   harness.clock = Date.now();
   harness.deps.fetcher = createMapFetcher(pages);
   setPages(goals);
-  duplicate = (await withWrite({ actor: "admin", afterCommit }, (writer) => writer.insert(schema.players, {
+  duplicate = (await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit }, (writer) => writer.insert(schema.players, {
     name: "Dublis Izdomāts", birthdate: "2011-01-01", adminNote: "datums aptuvens", status: "active", isVisible: false, createdAt: Date.now(),
   }), db)).id;
 });
@@ -91,9 +93,9 @@ describe("an open protocol proposal naming a player merged away", () => {
     await nextRun();
     const [question] = await openOf("unknown_person");
     assert.deepEqual(await applyProposal({ proposalId: question.id, version: proposalVersion(question), choice: { kind: "player", playerId: duplicate } },
-      { db, afterCommit, now: () => harness.clock }), { ok: true });
+      { userId: TEST_ADMIN_ID, db, afterCommit, now: () => harness.clock }), { ok: true });
     const [awayGoal] = await db.select().from(schema.gameEvents).where(and(eq(schema.gameEvents.gameId, await gameId()), eq(schema.gameEvents.side, "away")));
-    await withWrite({ actor: "admin", afterCommit }, (writer) => writer.update(schema.gameEvents, { id: awayGoal.id }, { minute: 61 }), db);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit }, (writer) => writer.update(schema.gameEvents, { id: awayGoal.id }, { minute: 61 }), db);
     setPages([...goals, { side: "away", kind: "yellow", minute: 70, player: { name: "Viesis Vārtnieks" } }]);
     await nextRun();
     const [proposal] = await openOf("protocol_changed");
@@ -105,7 +107,7 @@ describe("an open protocol proposal naming a player merged away", () => {
     const plan = await planPlayerMerge(kept, duplicate, db);
     assert.ok("ok" in plan, JSON.stringify(plan));
     assert.equal(plan.ok.protocolProposals, 1);
-    const result = await mergePlayers(kept, formData({ mergedId: String(duplicate), version: plan.ok.version }), afterCommit);
+    const result = await mergePlayers(kept, formData({ mergedId: String(duplicate), version: plan.ok.version }), by);
     assert.ok("ok" in result, JSON.stringify(result));
     const [proposal] = await openOf("protocol_changed");
     assert.ok(proposal, "still open");
@@ -114,7 +116,7 @@ describe("an open protocol proposal naming a player merged away", () => {
 
   test("\"apply\" writes the source's protocol with the kept player; the next run succeeds and asks nothing", async () => {
     const [proposal] = await openOf("protocol_changed");
-    assert.deepEqual(await applyProposal({ proposalId: proposal.id, version: proposalVersion(proposal) }, { db, afterCommit, now: () => harness.clock }), { ok: true });
+    assert.deepEqual(await applyProposal({ proposalId: proposal.id, version: proposalVersion(proposal) }, { userId: TEST_ADMIN_ID, db, afterCommit, now: () => harness.clock }), { ok: true });
     const events = await db.select().from(schema.gameEvents).where(eq(schema.gameEvents.gameId, await gameId()));
     assert.equal(events.length, 4);
     assert.deepEqual(events.filter((event) => event.side === "home").map((event) => event.playerId).sort(), [sync.players.striker, kept].sort());

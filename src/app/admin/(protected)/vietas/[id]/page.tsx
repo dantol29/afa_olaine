@@ -10,6 +10,7 @@ import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { venues } from "@/db/schema";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadVenueCard } from "@/lib/admin-sports-data";
 import { formatFullDate } from "@/lib/date-display";
 
@@ -31,6 +32,7 @@ export default async function AdminVenueCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
   if (id === "new") return <VenueForm mode="create" />;
 

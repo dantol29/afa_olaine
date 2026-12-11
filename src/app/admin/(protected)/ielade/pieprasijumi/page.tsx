@@ -3,6 +3,7 @@ import { TableScroll } from "@/components/admin/table-scroll";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { loadConnectionEntries, loadConnectionNames } from "@/lib/admin-journal";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadRequestStats } from "@/lib/admin-sync-requests";
 import {
   answerText, CONNECTION_PARAM, formatBytes, formatCount, formatSeconds, isFailed, LATEST_REQUESTS_LIMIT, parseRequestFilters,
@@ -34,6 +35,7 @@ function Metric({ label, value, alert = false }: { label: string; value: string;
 }
 
 export default async function RequestsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await requireAdmin();
   const params = await searchParams;
   const [names, entryIds] = await Promise.all([loadConnectionNames(), loadConnectionEntries()]);
   const filters = parseRequestFilters(params, [...names.keys()]);

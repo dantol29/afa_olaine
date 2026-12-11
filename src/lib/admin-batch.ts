@@ -2,7 +2,7 @@ import "server-only";
 
 import { AdminInputError, BatchRefusedError, saveAsAdmin, type StoredUpload } from "@/lib/admin-content-write";
 import { ORDER_FIELD, type OrderedRow, orderVersion, TOUCHED_FIELD } from "@/lib/admin-batch-fields";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 
 // One save of a table tab: everything in one transaction or nothing. The order is versions, deletions, edits, new rows,
 // so "remove a player and add him again" passes the unique keys. A refused row is noted under its key and the others
@@ -131,13 +131,13 @@ async function runBatch(
  * gives the handlers of its kinds of rows. `uploads` are the files already stored for it, removed if it is refused.
  */
 export async function saveBatch(
-  formData: FormData, kinds: readonly string[], afterCommit: () => void | Promise<void>,
+  formData: FormData, kinds: readonly string[], by: AdminWrite,
   prepare: (writer: AuditWriter) => Promise<{ rows: Record<string, RowHandlers>; readOrder?: () => Promise<OrderedRow[]> }>,
   uploads: readonly StoredUpload[] = [],
 ): Promise<BatchSaveResult> {
   const ops = parseBatch(formData, kinds);
   if (!ops) return { error: BAD_DATA_TEXT };
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
+  return saveAsAdmin(uploads, by, async (writer) => {
     const { rows, readOrder } = await prepare(writer);
     return runBatch(ops, rows, readOrder);
   });

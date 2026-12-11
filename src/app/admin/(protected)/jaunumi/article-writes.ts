@@ -8,13 +8,11 @@ import {
 } from "@/lib/admin-content-write";
 import { parseArticleInput } from "@/lib/admin-input/articles";
 import { ensureUniqueArticleSlug } from "@/lib/admin-slugs";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 
 // Saves of the news screen, kept apart from the Server Actions so tests can run them (no session, cookies or cache
 // reset there). The cover is required; a new cover or new gallery photos replace the old ones, and "Noņemt esošos
 // attēlus" empties the gallery, as before — the replaced photos and their files stay (plan §7, required change 7).
-
-type AfterCommit = () => void | Promise<void>;
 
 const UPLOAD_FOLDER = "articles";
 
@@ -39,7 +37,7 @@ async function writeArticleTeams(writer: AuditWriter, articleId: number, teamIds
 }
 
 /** Creates the article (articleId null) or saves its edit; the slug is fixed at creation so its address never changes. */
-export async function saveArticle(articleId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function saveArticle(articleId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseArticleInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   const [coverFile] = uploadedFiles(formData, "image");
@@ -57,7 +55,7 @@ export async function saveArticle(articleId: number | null, formData: FormData, 
   const galleryUploads = coverFile ? uploads.slice(1) : uploads;
 
   const { baseSlug, teamIds, ...fields } = parsed;
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
+  return saveAsAdmin(uploads, by, async (writer) => {
     await requireChoices(writer, teamIds, fields.authorStaffId);
     const coverId = coverUpload ? await photoIdFor(writer, coverUpload) : undefined;
     let id: number;
@@ -80,8 +78,8 @@ export async function saveArticle(articleId: number | null, formData: FormData, 
 }
 
 /** Deletes the article with its team links and gallery rows (each journaled); its photos and their files stay. Already gone: nothing. */
-export async function deleteArticle(articleId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteArticle(articleId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: articles.id }).from(articles).where(eq(articles.id, articleId));
     if (existing) await writer.remove(articles, { id: articleId });
     return null;

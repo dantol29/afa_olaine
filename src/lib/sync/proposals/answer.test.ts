@@ -18,6 +18,7 @@ import {
   auditRows, CLUBS, createSyncWorld, dumpData, gameRows, proposalRows, runOnce, setProtocol, setTeamPage, type SyncWorld,
 } from "../../../../test/sync-run";
 import { readSyncFixture } from "../../../../test/sync-fixtures";
+import { TEST_ADMIN_ID } from "../../../../test/db";
 
 // Answers to the sync's proposals and questions on a real database file, between real runs of the pipeline: what
 // "apply" and "reject" write (and as whom), a stale or out-of-date answer, and that the next run neither undoes the
@@ -60,7 +61,7 @@ beforeEach(async () => {
   standardPages();
 });
 
-const options = () => ({ db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
+const options = () => ({ userId: TEST_ADMIN_ID, db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
 type Row = typeof schema.syncProposals.$inferSelect;
 const apply = (row: Row, choice?: Choice) => applyProposal({ proposalId: row.id, version: proposalVersion(row), choice }, options());
 const reject = (row: Row) => rejectProposal({ proposalId: row.id, version: proposalVersion(row) }, options());
@@ -80,7 +81,7 @@ const journalSince = async (mark: number) => (await auditRows(world.main)).filte
   .map((row) => [row.tableName, row.action, row.actor, row.actorSourceId]);
 const journalMark = async () => (await auditRows(world.main)).at(-1)?.id ?? 0;
 const adminEdit = (table: typeof schema.games, id: number, values: Partial<typeof schema.games.$inferInsert>) =>
-  withWrite({ actor: "admin", afterCommit: () => {} }, (writer) => writer.update(table, { id }, values), world.main);
+  withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, (writer) => writer.update(table, { id }, values), world.main);
 
 /** Two more runs on the same pages: the first may still settle, the second must change nothing and ask nothing new. */
 async function assertSettled() {
@@ -135,7 +136,7 @@ describe("a field the admin set by hand (manual_differs)", () => {
     assert.deepEqual(await reject(question), { ok: true });
     const after = await proposal(question.id);
     assert.deepEqual([after.status, after.afterJson, after.beforeJson], ["rejected", question.afterJson, question.beforeJson]);
-    assert.deepEqual(await journalSince(mark), []);
+    assert.deepEqual(await journalSince(mark), [["sync_proposals", "update", "admin", null]], "only the click");
     assert.equal((await gamesOn(shared.date))[0].startTime, "13:00");
     await assertSettled();
     assert.deepEqual(await openProposals(), []);
@@ -525,7 +526,7 @@ describe("an opponent's logo the admin set (logo_manual, requirement 14)", () =>
   beforeEach(async () => {
     await runOnce(world);
     const [own] = await world.main.insert(schema.photos).values({ url: "/uploads/logos/izdomajums.png", createdAt: START }).returning();
-    await withWrite({ actor: "admin", afterCommit: () => {} }, (writer) => writer.update(schema.opponents, { id: world.sync.opponents.main }, { logoPhotoId: own.id }), world.main);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, (writer) => writer.update(schema.opponents, { id: world.sync.opponents.main }, { logoPhotoId: own.id }), world.main);
     await nextRun();
     question = await onlyOpen("logo_manual");
     sourceLogo = JSON.parse(question.afterJson!);
@@ -600,7 +601,7 @@ describe("more questions about people and sides", () => {
     const homeGoals = async () => (await world.main.select().from(schema.gameEvents).where(eq(schema.gameEvents.gameId, first.id)))
       .filter((event) => event.side === "home").sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
     const [byHand] = await homeGoals();
-    await withWrite({ actor: "admin", afterCommit: () => {} }, (writer) =>
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, (writer) =>
       writer.update(schema.gameEvents, { id: byHand.id }, { playerId: world.sync.players.striker, playerName: null }), world.main);
 
     assert.deepEqual(await apply(questions[0], { kind: "player", playerId: world.sync.players.midfielder }), { ok: true });
@@ -755,7 +756,7 @@ describe("more questions about names and games", () => {
     const black = rows.find((row) => row.sourceId === world.sync.sources.black)!;
     assert.deepEqual(JSON.parse(black.beforeJson!), { rows: { events: [], lineups: [], referees: [], staff: [] }, version: null }, "the stored protocol is the «was»");
     const mark = await journalMark();
-    await withWrite({ actor: "admin", afterCommit: () => {} }, (writer) => writer.insert(schema.gameEvents, {
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, (writer) => writer.insert(schema.gameEvents, {
       gameId: derby.id, kind: "yellow", side: "away", playerId: null, playerName: "Kāds Cits", secondPlayerId: null, secondPlayerName: null,
       minute: 30, addedMinutes: null, second: null, sequence: 1, createdAt: START,
     }), world.main);
@@ -818,7 +819,7 @@ describe("guards of the answers", () => {
       const violaId = await addViola([violaRow({ id: "", date: "25.06.2026", time: "11:00" })]);
       await runOnce(world);
       const question = await onlyOpen("same_game");
-      await withWrite({ actor: "admin", afterCommit: () => {} }, async (writer) => {
+      await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, async (writer) => {
         await writer.insert(schema.gameSources, { gameId, sourceId: violaId, externalId: null, url: null, lastSeenAt: START, createdAt: START });
         await writer.update(schema.games, { id: gameId }, { startTime: "11:00" });
       }, world.main);
@@ -846,7 +847,7 @@ describe("guards of the answers", () => {
   for (const url of ["http://lff.lv/files/logo.png", "https://logos.example.net/logo.png"]) {
     test(`a logo address the connection may not use (${url}): the sync neither writes nor proposes it`, async () => {
       const [own] = await world.main.insert(schema.photos).values({ url: "/uploads/logos/izdomajums.png", createdAt: START }).returning();
-      await withWrite({ actor: "admin", afterCommit: () => {} }, (writer) => writer.update(schema.opponents, { id: world.sync.opponents.other }, { logoPhotoId: own.id }), world.main);
+      await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, (writer) => writer.update(schema.opponents, { id: world.sync.opponents.other }, { logoPhotoId: own.id }), world.main);
       blackPage([{ ...played, away: { ...CLUBS.opponent, logo: url } }, shared]);
       orangePage([shared, { ...orangeOnly, home: { ...CLUBS.otherOpponent, logo: url } }]);
       await runOnce(world);

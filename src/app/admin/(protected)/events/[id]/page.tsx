@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import { events, eventTeams, photos, venues } from "@/db/schema";
 import { copySourceId } from "@/lib/admin-copy";
 import { getEventTitleHints, getTeamGroups, getTeamOptions, getVenueOptions } from "@/lib/admin-form-hints";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadEventGallery } from "@/lib/gallery-server";
 import { getEventBorderStripe } from "@/lib/schedule-server";
 import type { SearchParamValue } from "@/lib/url-state";
@@ -45,6 +46,7 @@ export default async function AdminEventFormPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
+  await requireAdmin();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const [teamOptions, teamGroups, titles, venueOptions, borderStripe] = await Promise.all([
     getTeamOptions(),

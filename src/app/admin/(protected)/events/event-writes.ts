@@ -8,14 +8,12 @@ import {
 } from "@/lib/admin-content-write";
 import { parseEventInput } from "@/lib/admin-input/events";
 import { pickVenue } from "@/lib/admin-venue-choice";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 
 // Saves of the events screen, kept apart from the Server Actions so tests can run them. The place is a venue of the
 // directory: the typed name picks the venue it already is (its name or another spelling of it), and a name no venue
 // has creates a new one ("jauna vieta"). Photos work as for news: a new main photo or new gallery photos replace the
 // old ones, the "Noņemt" boxes unlink them; the photos and their files stay (plan §7, required change 7).
-
-type AfterCommit = () => void | Promise<void>;
 
 const UPLOAD_FOLDER = "events";
 
@@ -49,7 +47,7 @@ async function writeEventTeams(writer: AuditWriter, eventId: number, teamIds: re
 }
 
 /** Creates the event (eventId null) or saves its edit. */
-export async function saveEvent(eventId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function saveEvent(eventId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseEventInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   const [imageFile] = uploadedFiles(formData, "image");
@@ -67,7 +65,7 @@ export async function saveEvent(eventId: number | null, formData: FormData, afte
   const galleryUploads = imageFile ? uploads.slice(1) : uploads;
 
   const { teamIds, location, ...fields } = parsed;
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
+  return saveAsAdmin(uploads, by, async (writer) => {
     const venueId = await resolveVenue(writer, location);
     // A new photo wins over the "remove" box; neither keeps the current one.
     const photoId = imageUpload ? await photoIdFor(writer, imageUpload) : removeImage ? null : undefined;
@@ -90,8 +88,8 @@ export async function saveEvent(eventId: number | null, formData: FormData, afte
 }
 
 /** Deletes the event with its team links and gallery rows (each journaled); its venue, photos and files stay. */
-export async function deleteEvent(eventId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteEvent(eventId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: events.id }).from(events).where(eq(events.id, eventId));
     if (existing) await writer.remove(events, { id: eventId });
     return null;

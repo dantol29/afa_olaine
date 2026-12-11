@@ -6,15 +6,15 @@ import { db } from "@/db/client";
 import { entries, games, gameSources, opponents, sources, syncIgnoredGames, syncProposals } from "@/db/schema";
 import { formatFullDate } from "@/lib/date-display";
 import { ignoredNumberKey } from "@/lib/sync/keys";
-import type { AuditWriter } from "@/lib/write/audit-write";
-import { type ServiceWriter, withServiceWrite } from "@/lib/write/service-write";
-import type { Executor } from "@/lib/write/table-keys";
+import { type AuditWriter, withWrite } from "@/lib/write/audit-write";
+import type { ServiceWriter } from "@/lib/write/service-write";
+import { type Executor, toSnapshot } from "@/lib/write/table-keys";
 
 // The memory of games the admin deleted that the sync had brought (sync_ignored_games): by source type and the game's
 // number there, so a game shared by two connections of one type is one row. While a row is there, the sync neither
 // creates nor links a game for that number (group.ts, and the basis of a new game in apply.ts); the admin sees the
 // rows on Ielāde → Ieteikumi → Dzēstās spēles and «Atgriezt» removes one, so the next run creates the game again.
-// A link without a number cannot be remembered: such a game comes back. These are service rows, without the journal.
+// A link without a number cannot be remembered: such a game comes back. These are service rows: only the admin's «Atgriezt» is journalled.
 // Wherever a numbered link is written (a run linking a known game, a «yes, it is this game» answer), that number's row
 // is forgotten: the game exists again, and a later delete remembers it afresh. A new game is never created for a
 // remembered number, neither by a run (apply.ts) nor by an answer (proposals/answer.ts): the question is outdated.
@@ -106,10 +106,15 @@ export async function readIgnoredGames(executor: Executor = db): Promise<Ignored
   }).from(syncIgnoredGames).orderBy(desc(syncIgnoredGames.createdAt), desc(syncIgnoredGames.id));
 }
 
-/** «Atgriezt»: forgets one deleted game, so the next run creates it again. False when it was already forgotten. */
-export async function restoreIgnoredGame(id: number, database: Executor = db): Promise<boolean> {
-  return withServiceWrite(async (service) => {
-    const removed = await service.delete(syncIgnoredGames).where(eq(syncIgnoredGames.id, id)).returning({ id: syncIgnoredGames.id });
-    return removed.length > 0;
+/**
+ * «Atgriezt»: forgets one deleted game, so the next run creates it again, and journals who did it (the row itself is
+ * gone afterwards). False when it was already forgotten: nothing is written.
+ */
+export async function restoreIgnoredGame(id: number, userId: number, database: Executor = db): Promise<boolean> {
+  return withWrite({ actor: "admin", userId, afterCommit: () => {} }, async (writer) => {
+    const [removed] = await writer.service.delete(syncIgnoredGames).where(eq(syncIgnoredGames.id, id)).returning();
+    if (!removed) return false;
+    await writer.recordClick(syncIgnoredGames, { id }, "delete", toSnapshot(syncIgnoredGames, removed), null);
+    return true;
   }, database);
 }

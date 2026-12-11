@@ -15,6 +15,16 @@ export async function applySchema(database: typeof db = db): Promise<void> {
 
 const CREATED_AT = Date.UTC(2026, 0, 1);
 
+/** The person behind the admin writes of tests: the journal takes only a real admin_users row. */
+export const TEST_ADMIN_ID = 900;
+
+export async function insertTestAdmin(database: typeof db = db): Promise<void> {
+  await database.insert(schema.adminUsers).values({
+    id: TEST_ADMIN_ID, login: "test-admin", displayName: "Testa administrators", passwordHash: "unusable", role: "admin",
+    mustChangePassword: false, createdAt: CREATED_AT,
+  }).onConflictDoNothing();
+}
+
 /** The football sport row ('football'), created on first use. */
 export async function ensureSport(key: "football" | "futsal" = "football") {
   const [existing] = await db.select().from(schema.sports).where(sql`${schema.sports.key} = ${key}`);

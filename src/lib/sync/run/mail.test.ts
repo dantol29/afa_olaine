@@ -33,7 +33,7 @@ beforeEach(async () => {
 });
 
 async function begin(): Promise<RunHandle> {
-  const run = await startRun(harness.deps);
+  const run = await startRun(harness.deps, null);
   assert.ok(!("refused" in run));
   return run;
 }
@@ -116,7 +116,7 @@ describe("one letter per run", () => {
     assert.equal(harness.sent.length, 1);
     assert.deepEqual([(await mailRow(run.runId)).emailStatus, (await mailRow(run.runId)).status], ["reserved", "running"]);
 
-    const next = await startRun(harness.deps);
+    const next = await startRun(harness.deps, null);
     assert.ok(!("refused" in next));
     assert.deepEqual([(await mailRow(run.runId)).emailStatus, (await mailRow(run.runId)).status], ["unknown", "error"]);
     assert.equal(await deliverRunMail(harness.deps, run, { subject: "again", text: "again" }).catch((error: unknown) => error instanceof RunExpiredError ? "expired" : "other"), "expired");

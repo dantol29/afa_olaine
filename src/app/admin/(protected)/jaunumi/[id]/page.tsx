@@ -5,6 +5,7 @@ import { RecordCard } from "@/components/admin/record-card";
 import { db } from "@/db/client";
 import { articles, articleTeams, photos } from "@/db/schema";
 import { getAuthorOptions, getTeamGroups } from "@/lib/admin-form-hints";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadArticleGallery } from "@/lib/gallery-server";
 
 import { ArticleForm } from "./article-form";
@@ -39,6 +40,7 @@ export default async function AdminArticleFormPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
   const [teamGroups, authorOptions] = await Promise.all([getTeamGroups(), getAuthorOptions()]);
 

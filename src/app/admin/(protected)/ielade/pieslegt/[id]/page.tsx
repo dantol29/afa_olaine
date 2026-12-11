@@ -8,6 +8,7 @@ import { StartRunButton } from "@/components/admin/sync/run-all-button";
 import { RunRefresh } from "@/components/admin/sync/run-refresh";
 import { Busy } from "@/components/admin/spinner";
 import type { HelpKey } from "@/lib/admin-help-texts";
+import { requireAdmin } from "@/lib/admin-session";
 import { type ConnectionWizard, loadConnectionRows, loadConnectionWizard, loadQuestionBoard } from "@/lib/admin-sync-data";
 import { stepOfKind } from "@/lib/admin-sync/connect-steps";
 import { runHref } from "@/lib/admin-sync/run-href";
@@ -30,6 +31,7 @@ const gamesText = (count: number) => `${count} ${isOne(count) ? "spēle" : "spē
 type SearchParams = Record<string, string | string[] | undefined>;
 
 export default async function ConnectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
+  await requireAdmin();
   const sourceId = Number((await params).id);
   const query = await searchParams;
   const runId = typeof query.run === "string" && /^\d+$/.test(query.run) ? Number(query.run) : null;

@@ -25,7 +25,17 @@ npm run local:dev
   data, so your local edits are kept.
 - `local:dev` starts `next dev` (Turbopack, hot reload) and the mail sink.
 
-Admin: `http://localhost:3000/admin`, password `ADMIN_PASSWORD` from `.env.local`.
+Admin: `http://localhost:3000/admin`, the local owner `LOCAL_ADMIN_LOGIN` / `LOCAL_ADMIN_PASSWORD` from
+`scripts/local/env.local.example` (or your `.env.local`, if it sets them). `local:setup` adds that owner when it
+fills a new database; a rerun never resets the password. The owner adds and resets users on the admin screen
+«Lietotāji»; the command `scripts/admin-user.mjs` is for the first owner and for emergencies, for example:
+
+```bash
+node scripts/local/run.mjs node scripts/admin-user.mjs list
+```
+
+`ADMIN_PASSWORD` is no longer read and can be removed from an older `.env.local`. (On the old production the variable
+stays in the hosting settings until the switch and any rollback are over; see `docs/hosting.md`.)
 
 ## Data
 

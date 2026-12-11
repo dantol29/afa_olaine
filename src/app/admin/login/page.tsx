@@ -9,5 +9,5 @@ import { login } from "./actions";
 export default function AdminLoginPage() {
   const [state, formAction, pending] = useActionState(login, undefined);
 
-  return <AdminLoginView formAction={formAction} pending={pending} error={state?.error} />;
+  return <AdminLoginView formAction={formAction} pending={pending} error={state?.error} defaultLogin={state?.login} />;
 }

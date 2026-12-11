@@ -8,7 +8,7 @@ import { loadEntryRoster } from "@/lib/admin-sports-data";
 import type { Answers, RosterPlan } from "@/lib/preview/roster-plan";
 
 import { journalMark, journalSince, journalSummary } from "../../../../../test/admin-content";
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { previewEntryRoster, saveEntryRoster } from "./entry-roster-writes";
@@ -22,15 +22,17 @@ import { removeEntryRosterRow, saveEntryRosterRow } from "../../../../../test/ad
 
 let data: Dataset;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const NO_OPTIONS = { positionLetters: false, firstNumberIsRow: false };
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
 async function newEntry(name: string): Promise<number> {
-  const result = await createEntry(data.championships.league, formData({ name }), afterCommit);
+  const result = await createEntry(data.championships.league, formData({ name }), by);
   assert.ok("ok" in result, JSON.stringify(result));
   return result.ok.id;
 }
@@ -74,7 +76,7 @@ describe("an entry without connections and two namesakes (acceptance)", () => {
   test("unanswered rows are refused and nothing is saved", async () => {
     const entryId = await newEntry("AFA Olaine-4");
     const plan = await preview(entryId, paste);
-    const result = await saveEntryRoster(entryId, submission(paste, plan, {}), afterCommit);
+    const result = await saveEntryRoster(entryId, submission(paste, plan, {}), by);
     assert.ok("error" in result && /jāatbild/.test(result.error));
     assert.deepEqual(await rosterOf(entryId), []);
     assert.deepEqual(await serviceCounts(), { proposals: 0, runs: 0 });
@@ -87,7 +89,7 @@ describe("an entry without connections and two namesakes (acceptance)", () => {
     const result = await saveEntryRoster(entryId, submission(paste, plan, {
       [plan.rows[0].key]: { kind: "player", playerId: data.players.namesakeYounger },
       [plan.rows[1].key]: { kind: "new", name: "Pēteris Paraugs", birthdate: "05.05.2013", status: "external", approximateDate: true },
-    }), afterCommit);
+    }), by);
     assert.deepEqual(result, { ok: { createdPlayers: 1, added: 2, changed: 0, unchanged: 0 } });
 
     const rows = await rosterOf(entryId);
@@ -114,7 +116,7 @@ describe("an entry without connections and two namesakes (acceptance)", () => {
     const result = await saveEntryRoster(entryId, submission(paste, plan, {
       [plan.rows[0].key]: { kind: "player", playerId: data.players.namesakeOlder },
       [plan.rows[1].key]: { kind: "player", playerId: data.players.namesakeYounger },
-    }), afterCommit);
+    }), by);
     assert.ok("stale" in result);
     assert.deepEqual(result.stale.staleKeys.sort(), plan.rows.map((row) => row.key).sort());
     assert.deepEqual((await rosterOf(entryId)).map((row) => row.playerId), [data.players.namesakeOlder]);
@@ -133,7 +135,7 @@ describe("document formats and manual rows", () => {
     // The same text without the format flags would read other numbers and positions: the flags travel with the save.
     const result = await saveEntryRoster(entryId, submission(input, plan, {
       [plan.rows[1].key]: { kind: "new", name: "Ieva Jaunā", birthdate: "01.02.2012", status: "active", approximateDate: false },
-    }), afterCommit);
+    }), by);
     assert.deepEqual(result, { ok: { createdPlayers: 1, added: 2, changed: 0, unchanged: 0 } });
     assert.deepEqual((await rosterOf(entryId)).map((row) => [row.number, row.position]), [[null, "Vārtsargs"], [null, "Pussargs"]]);
   });
@@ -144,16 +146,16 @@ describe("document formats and manual rows", () => {
     const plan = await preview(entryId, input);
     assert.equal(plan.rows.length, 1);
     assert.equal(plan.rows[0].autoPlayerId, data.players.senior);
-    const result = await saveEntryRoster(entryId, submission(input, plan, {}), afterCommit);
+    const result = await saveEntryRoster(entryId, submission(input, plan, {}), by);
     assert.ok("ok" in result, JSON.stringify(result));
 
     const [row] = await rosterOf(entryId);
     assert.equal(row.position, "Pussargs");
-    const edited = await saveEntryRosterRow(row.id, formData({ number: "8", position: "Pussargs" }), afterCommit);
+    const edited = await saveEntryRosterRow(row.id, formData({ number: "8", position: "Pussargs" }), by);
     assert.ok("ok" in edited);
     const [after] = await rosterOf(entryId);
     assert.deepEqual([after.number, after.position], [8, "Pussargs"]);
-    assert.ok("error" in await saveEntryRosterRow(row.id, formData({ number: "8", position: "Libero" }), afterCommit));
+    assert.ok("error" in await saveEntryRosterRow(row.id, formData({ number: "8", position: "Libero" }), by));
   });
 
   test("a manual row with another position than the four is refused before the preview", async () => {
@@ -167,7 +169,7 @@ describe("document formats and manual rows", () => {
     await db.insert(schema.entryRosters).values({ entryId, playerId: data.players.goalkeeper, createdAt: Date.now() });
     const [row] = await rosterOf(entryId);
     const mark = await journalMark();
-    assert.ok("ok" in await removeEntryRosterRow(row.id, afterCommit));
+    assert.ok("ok" in await removeEntryRosterRow(row.id, by));
     assert.deepEqual(journalSummary(await journalSince(mark)), ["entry_rosters delete"]);
     assert.equal(await db.$count(schema.players, eq(schema.players.id, data.players.goalkeeper)), 1);
   });

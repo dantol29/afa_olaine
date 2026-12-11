@@ -8,7 +8,7 @@ import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import * as schema from "@/db/schema";
 import { PROTOCOL_REPLACED, withWrite, type WriteActor } from "@/lib/write/audit-write";
-import { applySchema, db } from "../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 import { type Dataset, insertDataset } from "../../../test/dataset";
 
 // Behaviour of the write layer against the invented dataset: every change of club data has its audit row with the
@@ -22,8 +22,8 @@ let data: Dataset;
 let lffSource: number;
 
 const noReset = () => {};
-const admin = { actor: "admin", afterCommit: noReset } as const;
-const sync = (sourceId: number) => ({ actor: "sync", sourceId, afterCommit: noReset }) as const;
+const admin = { actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset } as const;
+const sync = (sourceId: number) => ({ actor: "sync", sourceId, userId: null, afterCommit: noReset }) as const;
 
 async function auditRows() {
   const rows = await db.select().from(schema.auditLog).orderBy(asc(schema.auditLog.id));
@@ -44,6 +44,7 @@ async function countRows(table: SQLiteTable) {
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   const [source] = await db.insert(schema.sources)
     .values({ entryId: data.entries.first, type: "lff", isEnabled: true, createdAt: SEEN_AT })
@@ -258,7 +259,7 @@ describe("the merge mark", () => {
 describe("transaction", () => {
   test("an error rolls back data and log together and skips the cache reset", async () => {
     let resets = 0;
-    await assert.rejects(withWrite({ actor: "admin", afterCommit: () => { resets++; } }, async (writer) => {
+    await assert.rejects(withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => { resets++; } }, async (writer) => {
       await writer.insert(schema.venues, { name: "Atceltā halle", createdAt: SEEN_AT });
       await writer.update(schema.games, { id: data.games.derby }, { attendance: 120 });
       throw new Error("validation failed");
@@ -274,6 +275,7 @@ describe("transaction", () => {
     const seen: number[] = [];
     await withWrite({
       actor: "admin",
+      userId: TEST_ADMIN_ID,
       afterCommit: async () => {
         const rows = await db.select().from(schema.games).where(eq(schema.games.id, data.games.derby));
         seen.push(rows[0].attendance ?? -1);

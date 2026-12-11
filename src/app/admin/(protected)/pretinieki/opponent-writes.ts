@@ -17,7 +17,7 @@ import { countOpenRows, openProposalsReferring, outdateProposalsReferring } from
 import { parseMergeInput, parseOpponentInput } from "@/lib/admin-input/directory";
 import { foldForSearch } from "@/lib/admin-suggestions";
 import { isLogoManual } from "@/lib/sync/solve/history";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import { type Executor, tableName } from "@/lib/write/table-keys";
 
 // Saves of Pretinieki, kept apart from the Server Actions so tests can run them. An opponent belongs to one sport
@@ -25,8 +25,6 @@ import { type Executor, tableName } from "@/lib/write/table-keys";
 // that sport. A source number may be shared: an organiser may tell two squads of one club apart only by name ("… - 1"
 // and "… - 2"), so numbers are not checked against other opponents. The logo is a shared `photos` row: a new upload
 // or "Noņemt logo" only changes the link, the file stays; who set it last is read from the journal.
-
-type AfterCommit = () => void | Promise<void>;
 
 const UPLOAD_FOLDER = "clubs";
 
@@ -58,7 +56,7 @@ async function requireOpponent(executor: Executor, opponentId: number) {
 }
 
 /** Creates the opponent (opponentId null) or saves its card. */
-export async function saveOpponent(opponentId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number; sportId: number }>> {
+export async function saveOpponent(opponentId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number; sportId: number }>> {
   const parsed = parseOpponentInput(formData, opponentId === null);
   if (parsed.error !== undefined) return { error: parsed.error };
   const [logoFile] = uploadedFiles(formData, "logo");
@@ -70,7 +68,7 @@ export async function saveOpponent(opponentId: number | null, formData: FormData
     return { error: (error as Error).message };
   }
 
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
+  return saveAsAdmin(uploads, by, async (writer) => {
     // undefined leaves the link as it is; null unlinks; the photo row and its file stay either way.
     const logoPhotoId = uploads[0] ? await photoIdFor(writer, uploads[0]) : parsed.removeLogo ? null : undefined;
     if (opponentId === null) {
@@ -91,8 +89,8 @@ export async function saveOpponent(opponentId: number | null, formData: FormData
 }
 
 /** Deletes an opponent no game uses; such an opponent is merged into another instead. Its logo file stays. */
-export async function deleteOpponent(opponentId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteOpponent(opponentId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: opponents.id }).from(opponents).where(eq(opponents.id, opponentId));
     if (!existing) return null;
     await requireDeletable(writer, "opponent", opponentId);
@@ -101,10 +99,10 @@ export async function deleteOpponent(opponentId: number, afterCommit: AfterCommi
   });
 }
 
-export async function addOpponentAlias(opponentId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function addOpponentAlias(opponentId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseAliasInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const opponent = await requireOpponent(writer.tx, opponentId);
     if (parsed.kind === "name") {
       const taken = await opponentNamedLike(writer.tx, opponent.sportId, parsed.value, opponentId);
@@ -114,8 +112,8 @@ export async function addOpponentAlias(opponentId: number, formData: FormData, a
   });
 }
 
-export async function deleteOpponentAlias(aliasId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteOpponentAlias(aliasId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     await deleteOwnerAlias(writer, opponentAliases, aliasId);
     return null;
   });
@@ -201,10 +199,10 @@ async function moveOpponentRows(writer: AuditWriter, rows: OpponentMergeRows): P
  * questions that name the merged opponent, then deletes it, in one write. Refused when anything to move changed since
  * the admin's "Pārbaudīt".
  */
-export async function mergeOpponent(opponentId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ targetId: number }>> {
+export async function mergeOpponent(opponentId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ targetId: number }>> {
   const parsed = parseMergeInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const rows = await readMergeRows(writer.tx, opponentId, parsed.targetId);
     if (planOf(rows).version !== parsed.version) throw new AdminInputError(MERGE_STALE_MESSAGE);
     await moveOpponentRows(writer, rows);

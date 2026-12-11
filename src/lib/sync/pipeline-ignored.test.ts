@@ -18,6 +18,7 @@ import type { PageGame } from "../../../test/sync-pages";
 import {
   auditRows, createSyncWorld, dumpData, gameRows, proposalRows, protocolUrl, runOnce, runRows, setProtocol, setTeamPage, type SyncWorld,
 } from "../../../test/sync-run";
+import { TEST_ADMIN_ID } from "../../../test/db";
 
 // A game the sync created and the admin deleted is not created again (sync_ignored_games): real runs on invented LFF
 // pages. 9001 is Black's game against an opponent, 9002 the game of Black and Orange (one LFF number, two links), 9003
@@ -35,9 +36,9 @@ const gameOn = async (date: string) => (await gameRows(world.main)).filter((game
 const memory = () => world.main.select().from(schema.syncIgnoredGames).orderBy(asc(schema.syncIgnoredGames.id));
 const openProposals = async () => (await proposalRows(world.main)).filter((row) => row.status === "open");
 const deleteAsAdmin = (gameId: number, database = world.main) =>
-  withWrite({ actor: "admin", afterCommit: noReset }, (writer) => removeGame(writer, gameId), database);
+  withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, (writer) => removeGame(writer, gameId), database);
 const fetched = () => (world.harness.deps.fetcher as unknown as { requests: string[] }).requests;
-const answerOptions = () => ({ db: world.main, afterCommit: noReset, now: () => world.harness.clock });
+const answerOptions = () => ({ userId: TEST_ADMIN_ID, db: world.main, afterCommit: noReset, now: () => world.harness.clock });
 const later = () => {
   world.harness.clock += HOUR;
 };
@@ -95,7 +96,7 @@ describe("deleting a game the sync created", () => {
     assert.ok(!fetched().includes(protocolUrl(shared.protocol!)), "nothing is read for the deleted game");
     later();
     const [remembered] = await readIgnoredGames(world.main);
-    await handleRestoreIgnored(remembered.id, { db: world.main, afterCommit: noReset, createDeps: () => world.harness.deps });
+    await handleRestoreIgnored(remembered.id, { userId: TEST_ADMIN_ID, db: world.main, afterCommit: noReset, createDeps: () => world.harness.deps });
     fetched().length = 0;
     await runOnce(world);
     assert.ok(fetched().includes(protocolUrl(shared.protocol!)), "the created game's protocol is read");
@@ -107,14 +108,14 @@ describe("deleting a game the sync created", () => {
     assert.equal((await memory())[0].label.startsWith(formatFullDate(shared.date)), true);
     later();
     // The admin linked the number to another game by hand, then deleted that one too.
-    const other = await withWrite({ actor: "admin", afterCommit: noReset }, async (writer) => {
+    const other = await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, async (writer) => {
       const game = await writer.insert(schema.games, {
         homeEntryId: world.sync.entries.black, awayEntryId: world.sync.entries.orange, venueId: world.sync.venue, date: "2026-06-08", startTime: "12:00", createdAt: START,
       });
       await writer.insert(schema.gameSources, { gameId: game.id, sourceId: world.sync.sources.black, externalId: "9002", url: null, lastSeenAt: START, createdAt: START });
       return game;
     }, world.main);
-    await withWrite({ actor: "admin", afterCommit: noReset }, (writer) => removeGame(writer, other.id), world.main);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, (writer) => removeGame(writer, other.id), world.main);
     const rows = await memory();
     assert.equal(rows.length, 1);
     assert.equal(rows[0].label, `08.06.2026 12:00 ${CLUBS.black.name} — ${CLUBS.orange.name}`);
@@ -124,7 +125,7 @@ describe("deleting a game the sync created", () => {
     const [derby] = await gameOn(shared.date);
     await deleteAsAdmin(derby.id);
     // The admin made the game again by hand and linked Orange's number: the number is linked, so it is not dropped.
-    const manual = await withWrite({ actor: "admin", afterCommit: noReset }, async (writer) => {
+    const manual = await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, async (writer) => {
       const game = await writer.insert(schema.games, {
         homeEntryId: world.sync.entries.black, awayEntryId: world.sync.entries.orange, venueId: world.sync.venue, date: shared.date, startTime: "11:00", createdAt: START,
       });
@@ -149,7 +150,7 @@ describe("deleting a game the sync created", () => {
 
     // «Is it this game?» about a manual game, then the number remembered: «yes» links it and the row goes.
     await world.main.delete(schema.syncIgnoredGames);
-    const manual = await withWrite({ actor: "admin", afterCommit: noReset }, (writer) => writer.insert(schema.games, {
+    const manual = await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, (writer) => writer.insert(schema.games, {
       homeEntryId: world.sync.entries.black, awayOpponentId: world.sync.opponents.main, venueId: world.sync.venue, date: noTime.date, startTime: "15:30", createdAt: START,
     }), world.main);
     later();
@@ -167,10 +168,10 @@ describe("deleting a game the sync created", () => {
     await runOnce(world);
     later();
     const [remembered] = await readIgnoredGames(world.main);
-    const env: HandlerEnv = { db: world.main, afterCommit: noReset, createDeps: () => world.harness.deps };
+    const env: HandlerEnv = { userId: TEST_ADMIN_ID, db: world.main, afterCommit: noReset, createDeps: () => world.harness.deps };
     const before = (await auditRows(world.main)).length;
     assert.deepEqual(await handleRestoreIgnored(remembered.id, env), { ok: true, message: OUTCOME_TEXTS.restored });
-    assert.equal((await auditRows(world.main)).length, before, "no journal row");
+    assert.deepEqual((await auditRows(world.main)).slice(before).map((row) => [row.tableName, row.action, row.actorUserId]), [["sync_ignored_games", "delete", TEST_ADMIN_ID]], "who returned it");
     assert.deepEqual(await memory(), []);
     assert.equal((await handleRestoreIgnored(remembered.id, env)).message, OUTCOME_TEXTS.alreadyRestored);
     assert.equal((await handleRestoreIgnored("x", env)).message, OUTCOME_TEXTS.invalidIgnoredGame);
@@ -187,7 +188,7 @@ describe("deleting a game the sync created", () => {
   test("a manual game of that date and sides: no «is it this game?» while remembered, the question after «Atgriezt»", async () => {
     const [derby] = await gameOn(shared.date);
     await deleteAsAdmin(derby.id);
-    const manual = await withWrite({ actor: "admin", afterCommit: noReset }, (writer) => writer.insert(schema.games, {
+    const manual = await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, (writer) => writer.insert(schema.games, {
       homeEntryId: world.sync.entries.black, awayEntryId: world.sync.entries.orange, venueId: world.sync.venue,
       date: shared.date, startTime: "11:30", createdAt: START,
     }), world.main);
@@ -197,7 +198,7 @@ describe("deleting a game the sync created", () => {
 
     later();
     const [remembered] = await readIgnoredGames(world.main);
-    await handleRestoreIgnored(remembered.id, { db: world.main, afterCommit: noReset, createDeps: () => world.harness.deps });
+    await handleRestoreIgnored(remembered.id, { userId: TEST_ADMIN_ID, db: world.main, afterCommit: noReset, createDeps: () => world.harness.deps });
     await runOnce(world);
     const questions = (await openProposals()).filter((row) => row.kind === "same_game");
     assert.deepEqual(questions.map((row) => row.subjectKey), ["same:lff|9002"]);
@@ -221,7 +222,7 @@ describe("«Atgriezt» for a source without automatic loading", () => {
     await world.main.update(schema.sources).set({ isScheduled: false }).where(eq(schema.sources.id, world.sync.sources.orange));
     await deleteAsAdmin(game.id);
     const [remembered] = await readIgnoredGames(world.main);
-    await handleRestoreIgnored(remembered.id, { db: world.main, afterCommit: noReset, createDeps: () => world.harness.deps });
+    await handleRestoreIgnored(remembered.id, { userId: TEST_ADMIN_ID, db: world.main, afterCommit: noReset, createDeps: () => world.harness.deps });
     await runOnce(world);
     assert.deepEqual(await gameOn(orangeOnly.date), []);
     later();
@@ -232,12 +233,12 @@ describe("«Atgriezt» for a source without automatic loading", () => {
 
 describe("what is not remembered", () => {
   test("a game entered by hand, and a link without a number, write nothing", async () => {
-    const manual = await withWrite({ actor: "admin", afterCommit: noReset }, (writer) => writer.insert(schema.games, {
+    const manual = await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, (writer) => writer.insert(schema.games, {
       homeEntryId: world.sync.entries.black, awayOpponentId: world.sync.opponents.main, venueId: world.sync.venue,
       date: "2026-06-20", startTime: "10:00", createdAt: START,
     }), world.main);
     await deleteAsAdmin(manual.id);
-    const numberless = await withWrite({ actor: "admin", afterCommit: noReset }, async (writer) => {
+    const numberless = await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, async (writer) => {
       const game = await writer.insert(schema.games, {
         homeEntryId: world.sync.entries.black, awayOpponentId: world.sync.opponents.main, venueId: world.sync.venue,
         date: "2026-06-21", startTime: "10:00", createdAt: START,

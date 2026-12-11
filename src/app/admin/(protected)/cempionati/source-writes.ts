@@ -10,7 +10,7 @@ import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseSourceInput, type SourceLinkValue } from "@/lib/admin-input/sources";
 import { formatSince } from "@/lib/admin-sync/outcome";
 import { readRunningSince } from "@/lib/sync/run/runs";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 
 // Saves of an entry's Avoti, kept apart from the Server Actions so tests can run them. A connection is a type
 // (LFF, Viola) with the named links of that type and «Ielādēt automātiski» (read by the schedule; without it only by
@@ -18,8 +18,6 @@ import type { AuditWriter } from "@/lib/write/audit-write";
 // type is a new connection, so the history of the old one stays with it. Addresses may be corrected. A connection that
 // has worked is referenced by games, runs, proposals and the journal for good: it is taken off the schedule, never
 // deleted.
-
-type AfterCommit = () => void | Promise<void>;
 
 /** Makes the connection's links exactly `links`: changed addresses are updated, emptied optional links removed. */
 async function writeLinks(writer: AuditWriter, sourceId: number, links: readonly SourceLinkValue[]): Promise<void> {
@@ -34,10 +32,10 @@ async function writeLinks(writer: AuditWriter, sourceId: number, links: readonly
   }
 }
 
-export async function createSource(entryId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function createSource(entryId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseSourceInput(formData, null);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const [entry] = await writer.tx.select({ id: entries.id }).from(entries).where(eq(entries.id, entryId));
     if (!entry) throw new AdminInputError("Pieteikums nav atrasts.");
     const { id } = await writer.insert(sources, { entryId, type: parsed.type, isEnabled: true, isScheduled: parsed.isScheduled, createdAt: Date.now() });
@@ -53,8 +51,8 @@ export async function createSource(entryId: number, formData: FormData, afterCom
  * "read the protocol again" mark stays: it is the admin's own request, and a save by hand still does it. Returns how
  * many were closed.
  */
-export async function saveSource(sourceId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number; closed: number }>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function saveSource(sourceId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number; closed: number }>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [source] = await writer.tx.select().from(sources).where(eq(sources.id, sourceId));
     if (!source) throw new AdminInputError("Avots nav atrasts.");
     const parsed = parseSourceInput(formData, source.type);
@@ -79,8 +77,8 @@ export async function saveSource(sourceId: number, formData: FormData, afterComm
 }
 
 /** Deletes a connection that never worked (with its links). Already gone: nothing. */
-export async function deleteSource(sourceId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteSource(sourceId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: sources.id }).from(sources).where(eq(sources.id, sourceId));
     if (!existing) return null;
     await requireDeletable(writer, "source", sourceId);

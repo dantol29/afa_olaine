@@ -4,11 +4,13 @@ import { notFound } from "next/navigation";
 import { RecordCard } from "@/components/admin/record-card";
 import { db } from "@/db/client";
 import { clubPages } from "@/db/schema";
+import { requireAdmin } from "@/lib/admin-session";
 
 import { loadClubPageMedia } from "../club-page-writes";
 import { ClubPageForm } from "./club-page-form";
 
 export default async function AdminClubPageEditor({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+  await requireAdmin();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
   if (id === "new") return <ClubPageForm mode="create" />;
   const pageId = Number(id);

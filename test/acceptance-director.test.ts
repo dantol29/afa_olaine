@@ -29,12 +29,14 @@ import { loadAcademyTeams, loadFutsalTeams, loadMainTeam, loadPhotoUrls } from "
 import { getScheduleCards } from "@/lib/schedule-server";
 
 import { pngFile } from "./admin-content";
+import { signInAs } from "./admin-session";
 import { type Dataset, insertDataset } from "./dataset";
-import { applySchema, db } from "./db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "./db";
 import { formData } from "./form";
 import { addPosition, addRosterPlayer, saveGameEvent, saveLineupRow, saveRole, saveRosterRow } from "./admin-rows";
 
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const STADIUM = "Olaines pilsētas stadions";
 
@@ -42,6 +44,8 @@ let data: Dataset;
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
+  await signInAs();
   data = await insertDataset(db);
 });
 
@@ -51,13 +55,13 @@ function done<T>(result: { ok: T } | { error: string } | object): T {
 }
 
 const newPlayer = async (name: string, birthdate: string, fields: Record<string, string | File> = {}) =>
-  done<{ id: number }>(await savePlayer(null, formData({ name, birthdate, status: "active", isVisible: "on", ...fields }), afterCommit)).id;
+  done<{ id: number }>(await savePlayer(null, formData({ name, birthdate, status: "active", isVisible: "on", ...fields }), by)).id;
 
 const newTeam = async (sportId: number, name: string) =>
-  done<{ id: number }>(await saveTeam(null, formData({ name, sportId: String(sportId), gender: "male", sort: "5", isActive: "on" }), afterCommit)).id;
+  done<{ id: number }>(await saveTeam(null, formData({ name, sportId: String(sportId), gender: "male", sort: "5", isActive: "on" }), by)).id;
 
 const newEntry = async (championshipId: number, name: string) =>
-  done<{ id: number }>(await createEntry(championshipId, formData({ name }), afterCommit)).id;
+  done<{ id: number }>(await createEntry(championshipId, formData({ name }), by)).id;
 
 async function rosterRow(playerId: number, teamId: number, seasonId: number) {
   const [row] = await db.select().from(schema.teamRosters).where(and(
@@ -73,9 +77,9 @@ async function gameWithGoal(championshipId: number, entryId: number, playerId: n
     championshipId: String(championshipId), homeKind: "entry", homeEntryId: String(entryId), awayKind: "opponent",
     awayOpponentId: String(data.opponents.paraugciems), date, startTime: "12:00", venue: STADIUM, status: "normal",
     homeScore: "1", awayScore: "0",
-  }), afterCommit));
-  done(await saveLineupRow(game.id, formData({ side: "home", playerId: String(playerId) }), afterCommit));
-  done(await saveGameEvent(game.id, null, formData({ kind: "goal", side: "home", playerId: String(playerId), minute: "10" }), afterCommit));
+  }), by));
+  done(await saveLineupRow(game.id, formData({ side: "home", playerId: String(playerId) }), by));
+  done(await saveGameEvent(game.id, null, formData({ kind: "goal", side: "home", playerId: String(playerId), minute: "10" }), by));
   return game.id;
 }
 
@@ -90,7 +94,7 @@ describe("criterion 11.1: namesakes typed into an entry by the admin", () => {
     const input = { kind: "paste", text, options };
     const plan = done<RosterPlan>(await previewEntryRoster(entryId, input));
     const versions = Object.fromEntries(plan.rows.map((row) => [row.key, row.version]));
-    done(await saveEntryRoster(entryId, { input, answers: answer(plan), versions }, afterCommit));
+    done(await saveEntryRoster(entryId, { input, answers: answer(plan), versions }, by));
     return plan;
   }
 
@@ -128,11 +132,11 @@ describe("criterion 11.2: number, position and photo per team and in the profile
     const mainPhoto = (await loadPhotoUrls([player.photoId])).get(player.photoId!)!;
     const futsalU17 = await newTeam(data.sports.futsal, "U17");
 
-    done(await addRosterPlayer(data.teams.main, data.seasons.football, id, afterCommit));
+    done(await addRosterPlayer(data.teams.main, data.seasons.football, id, by));
     const mainRow = await rosterRow(id, data.teams.main, data.seasons.football);
-    done(await saveRosterRow(mainRow.id, formData({ number: "14", position: "Aizsargs", photo: pngFile(600, 800, "forma.png") }), afterCommit));
-    done(await addRosterPlayer(futsalU17, data.seasons.futsal, id, afterCommit));
-    done(await saveRosterRow((await rosterRow(id, futsalU17, data.seasons.futsal)).id, formData({ number: "", position: "Pussargs" }), afterCommit));
+    done(await saveRosterRow(mainRow.id, formData({ number: "14", position: "Aizsargs", photo: pngFile(600, 800, "forma.png") }), by));
+    done(await addRosterPlayer(futsalU17, data.seasons.futsal, id, by));
+    done(await saveRosterRow((await rosterRow(id, futsalU17, data.seasons.futsal)).id, formData({ number: "", position: "Pussargs" }), by));
 
     const mainCard = async () => (await loadMainTeam())?.players.find((card) => card.id === id);
     const rosterPhoto = (await mainCard())!.photoUrl;
@@ -145,7 +149,7 @@ describe("criterion 11.2: number, position and photo per team and in the profile
     const profile = await loadPlayerProfile(id);
     assert.deepEqual([profile?.number, profile?.photoUrl], [9, mainPhoto]);
 
-    done(await saveRosterRow(mainRow.id, formData({ number: "14", position: "Aizsargs", removePhoto: "on" }), afterCommit));
+    done(await saveRosterRow(mainRow.id, formData({ number: "14", position: "Aizsargs", removePhoto: "on" }), by));
     assert.equal((await mainCard())!.photoUrl, mainPhoto, "without a roster photo the main photo is shown");
   });
 });
@@ -153,10 +157,10 @@ describe("criterion 11.2: number, position and photo per team and in the profile
 describe("criterion 11.3: two roles of one person", () => {
   test("head coach of the main team and coach of U17: each team page its own role, the profile lists both", async () => {
     const u17 = await newTeam(data.sports.football, "U17 trenēšana");
-    const coachRole = done<{ id: number }>(await saveRole(null, formData({ name: "Treneris", sortOrder: "5" }), afterCommit)).id;
-    const person = done<{ id: number }>(await saveStaff(null, formData({ name: "Valdis Divamatis", status: "active", isVisible: "on" }), afterCommit)).id;
-    done(await addPosition(person, formData({ roleId: String(data.roles.headCoach), teamId: String(data.teams.main) }), afterCommit));
-    done(await addPosition(person, formData({ roleId: String(coachRole), teamId: String(u17) }), afterCommit));
+    const coachRole = done<{ id: number }>(await saveRole(null, formData({ name: "Treneris", sortOrder: "5" }), by)).id;
+    const person = done<{ id: number }>(await saveStaff(null, formData({ name: "Valdis Divamatis", status: "active", isVisible: "on" }), by)).id;
+    done(await addPosition(person, formData({ roleId: String(data.roles.headCoach), teamId: String(data.teams.main) }), by));
+    done(await addPosition(person, formData({ roleId: String(coachRole), teamId: String(u17) }), by));
 
     const roleOn = (staff: { id: number; role: string }[] | undefined) => staff?.find((card) => card.id === person)?.role;
     assert.equal(roleOn((await loadMainTeam())?.staff), "Galvenais treneris");
@@ -172,10 +176,10 @@ describe("criterion 11.4: a main team for each sport", () => {
     const adults = await newTeam(data.sports.futsal, "Futzāla pieaugušie");
     done(await saveSport(data.sports.futsal, formData({
       name: "Futzāls", mainTeamId: String(adults), currentSeasonId: String(data.seasons.futsal),
-    }), afterCommit));
+    }), by));
     done(await saveSport(data.sports.football, formData({
       name: "Futbols", mainTeamId: String(data.teams.main), currentSeasonId: String(data.seasons.football),
-    }), afterCommit));
+    }), by));
 
     const overview = await loadSportsOverview();
     assert.deepEqual(overview.map((sport) => [sport.key, sport.mainTeamId]), [["football", data.teams.main], ["futsal", adults]]);
@@ -198,7 +202,7 @@ describe("criterion 11.5: goals of two championships of one season", () => {
     const id = await newPlayer("Kristers Divturnīri", "08.08.2011");
     const cup = done<{ id: number }>(await saveChampionship(null, formData({
       name: "Parauga kauss", seasonId: String(data.seasons.football), playersPerSide: "11", periods: "2", periodMinutes: "35", isCurrent: "on",
-    }), afterCommit)).id;
+    }), by)).id;
     const cupEntry = await newEntry(cup, "AFA Olaine kausā");
 
     await gameWithGoal(data.championships.league, data.entries.first, id, 21);
@@ -214,8 +218,8 @@ describe("criterion 11.7: a friendly game with a goal", () => {
     const friendlies = done<{ id: number }>(await saveChampionship(null, formData({
       name: "Pārbaudes spēles 2026", seasonId: String(data.seasons.football), playersPerSide: "11", periods: "2", periodMinutes: "35",
       isFriendly: "on", isCurrent: "on",
-    }), afterCommit)).id;
-    const entry = done<{ id: number }>(await createFriendlyEntry(friendlies, formData({ name: "AFA Olaine pārbaudē" }), afterCommit)).id;
+    }), by)).id;
+    const entry = done<{ id: number }>(await createFriendlyEntry(friendlies, formData({ name: "AFA Olaine pārbaudē" }), by)).id;
     await gameWithGoal(data.championships.league, data.entries.first, id, 24);
     const gameId = await gameWithGoal(friendlies, entry, id, 23);
 
@@ -234,7 +238,7 @@ describe("criterion 11.6: from U15 to U17 with a new season", () => {
   test("U17 on the site in the new season; the past season in the admin still has him in U15", async () => {
     const id = await newPlayer("Emīls Pārcēlājs", "10.10.2010");
     const u17 = await newTeam(data.sports.football, "U17");
-    done(await addRosterPlayer(data.teams.footballU15, data.seasons.football, id, afterCommit));
+    done(await addRosterPlayer(data.teams.footballU15, data.seasons.football, id, by));
 
     const current = await db.select().from(schema.teamRosters).where(eq(schema.teamRosters.seasonId, data.seasons.football));
     const input = {
@@ -242,9 +246,9 @@ describe("criterion 11.6: from U15 to U17 with a new season", () => {
       moves: current.filter((row) => !row.hasLeft).map((row) => ({ rowId: row.id, targetTeamId: row.playerId === id ? u17 : row.teamId })),
     };
     const plan = done<{ version: string }>(await previewNewSeason(input));
-    done(await saveNewSeason({ input, version: plan.version }, afterCommit));
+    done(await saveNewSeason({ input, version: plan.version }, by));
     const [season] = await db.select().from(schema.seasons).where(and(eq(schema.seasons.sportId, data.sports.football), eq(schema.seasons.name, "2027")));
-    done(await makeSeasonCurrent(data.sports.football, season.id, afterCommit));
+    done(await makeSeasonCurrent(data.sports.football, season.id, by));
 
     const teamsOnSite = (await loadAcademyTeams()).filter((team) => team.players.some((card) => card.id === id)).map((team) => team.id);
     assert.deepEqual(teamsOnSite, [u17]);

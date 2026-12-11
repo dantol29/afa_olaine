@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 
 import { fileExists, journalMark, journalSince, journalSummary, pngFile } from "../../../../../test/admin-content";
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { deleteEvent, saveEvent } from "./event-writes";
@@ -16,6 +16,7 @@ import { deleteEvent, saveEvent } from "./event-writes";
 
 let data: Dataset;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 const FIELDS = { title: "Kluba sapulce", date: "2026-10-14", startTime: "18:00", endTime: "19:00", location: "Olaines pilsētas stadions" };
 
@@ -26,6 +27,7 @@ async function eventRow(eventId: number) {
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
@@ -35,7 +37,7 @@ describe("saveEvent", () => {
     const result = await saveEvent(null, formData({
       ...FIELDS, location: "  OLAINES pilsētas  stadions. ", teamIds: [String(data.teams.main), String(data.teams.footballU15)],
       image: pngFile(), gallery: [pngFile()],
-    }), afterCommit);
+    }), by);
     assert.ok("ok" in result);
     const journal = await journalSince(mark);
     assert.deepEqual(journalSummary(journal), [
@@ -48,7 +50,7 @@ describe("saveEvent", () => {
 
   test("a name no venue has creates the venue ('jauna vieta'), journaled; a similar but different name is a new venue", async () => {
     const mark = await journalMark();
-    const result = await saveEvent(null, formData({ ...FIELDS, location: "Olaines pilsētas stadions 2" }), afterCommit);
+    const result = await saveEvent(null, formData({ ...FIELDS, location: "Olaines pilsētas stadions 2" }), by);
     assert.ok("ok" in result);
     assert.deepEqual(journalSummary(await journalSince(mark)), ["venues create", "events create"]);
     const [venue] = await db.select().from(schema.venues).where(eq(schema.venues.id, (await eventRow(result.ok.id)).venueId));
@@ -58,7 +60,7 @@ describe("saveEvent", () => {
   test("an edit changes only what changed: unchanged teams are not rewritten, a removed team and photo are", async () => {
     const created = await saveEvent(null, formData({
       ...FIELDS, teamIds: [String(data.teams.main), String(data.teams.futsalU15)], image: pngFile(), gallery: [pngFile()],
-    }), afterCommit);
+    }), by);
     assert.ok("ok" in created);
     const event = await eventRow(created.ok.id);
     const [image] = await db.select().from(schema.photos).where(eq(schema.photos.id, event.photoId!));
@@ -68,7 +70,7 @@ describe("saveEvent", () => {
     const mark = await journalMark();
     const result = await saveEvent(event.id, formData({
       ...FIELDS, teamIds: [String(data.teams.main)], removeImage: "on", removeGallery: "on",
-    }), afterCommit);
+    }), by);
     assert.ok("ok" in result);
     const journal = await journalSince(mark);
     assert.deepEqual(journalSummary(journal), ["events update", "event_teams delete", "event_photos delete"]);
@@ -80,7 +82,7 @@ describe("saveEvent", () => {
 
   test("a team deleted meanwhile refuses the save; nothing is written", async () => {
     const mark = await journalMark();
-    const result = await saveEvent(null, formData({ ...FIELDS, teamIds: ["999"] }), afterCommit);
+    const result = await saveEvent(null, formData({ ...FIELDS, teamIds: ["999"] }), by);
     assert.deepEqual(result, { error: "Kāda no izvēlētajām komandām vairs nav atrodama." });
     assert.deepEqual(await journalSince(mark), []);
   });
@@ -88,13 +90,13 @@ describe("saveEvent", () => {
 
 describe("deleteEvent", () => {
   test("deletes the event with its team links and gallery rows, each journaled; venue, photos and files stay", async () => {
-    const created = await saveEvent(null, formData({ ...FIELDS, teamIds: [String(data.teams.main)], image: pngFile(), gallery: [pngFile()] }), afterCommit);
+    const created = await saveEvent(null, formData({ ...FIELDS, teamIds: [String(data.teams.main)], image: pngFile(), gallery: [pngFile()] }), by);
     assert.ok("ok" in created);
     const event = await eventRow(created.ok.id);
     const [image] = await db.select().from(schema.photos).where(eq(schema.photos.id, event.photoId!));
 
     const mark = await journalMark();
-    assert.deepEqual(await deleteEvent(event.id, afterCommit), { ok: null });
+    assert.deepEqual(await deleteEvent(event.id, by), { ok: null });
     const journal = await journalSince(mark);
     assert.deepEqual(journalSummary(journal), ["event_photos delete", "event_teams delete", "events delete"]);
     assert.ok(journal.every((row) => row.actor === "admin"));

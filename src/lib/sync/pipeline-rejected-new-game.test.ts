@@ -8,6 +8,7 @@ import { START } from "@/lib/sync/run/run-test-support";
 import { BLACK_TEAM_URL, CLUBS, ORANGE_TEAM_URL } from "../../../test/sync-database";
 import type { PageGame } from "../../../test/sync-pages";
 import { createSyncWorld, gameRows, proposalRows, runOnce, setTeamPage, type SyncWorld } from "../../../test/sync-run";
+import { TEST_ADMIN_ID } from "../../../test/db";
 
 // What «Noraidīt» of a question a new game waits for really means: the game is not created for as long as the source
 // says the same, and nothing is added by hand that answers the question.
@@ -33,11 +34,11 @@ const open = async () => (await proposalRows(world.main)).filter((row) => row.st
 async function reject(kind: string) {
   const row = (await proposalRows(world.main)).find((candidate) => candidate.kind === kind && candidate.status === "open");
   assert.ok(row, `an open ${kind}`);
-  const result = await rejectProposal({ proposalId: row.id, version: viewOf(row).version }, { db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
+  const result = await rejectProposal({ proposalId: row.id, version: viewOf(row).version }, { userId: TEST_ADMIN_ID, db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
   assert.deepEqual(result, { ok: true });
 }
 
-const answerOptions = () => ({ db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
+const answerOptions = () => ({ userId: TEST_ADMIN_ID, db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
 const rows = async (kind: string) => (await proposalRows(world.main)).filter((row) => row.kind === kind);
 
 /** The cards of the questions screen, as far as the «Noraidīt» window needs them. */

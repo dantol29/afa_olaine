@@ -9,6 +9,7 @@ import { HelpTip } from "@/components/admin/help-tip";
 import { loadSportOptions, loadTeamLabels, loadTeamOptions } from "@/lib/admin-club-data";
 import { countPlayers, loadPlayerList } from "@/lib/admin-player-data";
 import { parsePlayerListFilters } from "@/lib/admin-player-list";
+import { requireAdmin } from "@/lib/admin-session";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { type PersonStatus, STATUS_LABELS } from "@/lib/club-labels";
 
@@ -20,6 +21,7 @@ const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 bg-white p
 type SearchParams = { statuss?: string; redzams?: string; bez?: string; sports?: string; komanda?: string; visi?: string };
 
 export default async function AdminPlayersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await requireAdmin();
   const params = await searchParams;
   const filters = parsePlayerListFilters(params);
   const [players, everyone, sportOptions, teamOptions, teamLabels] = await Promise.all([

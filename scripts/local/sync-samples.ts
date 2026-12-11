@@ -156,7 +156,7 @@ async function main() {
     const started = Date.now();
     let later: (() => Promise<void>) | undefined;
     const requestsBefore = fetcher.requests.length;
-    const answer = await startSyncRun({ kind: "all" }, deps, runSync, (callback) => {
+    const answer = await startSyncRun({ kind: "all" }, null, deps, runSync, (callback) => {
       later = callback;
     });
     if (!("runId" in answer)) fail(`${label}: the run was refused (${Object.keys(answer).join(", ")} ${"refused" in answer ? answer.refused : ""})`);

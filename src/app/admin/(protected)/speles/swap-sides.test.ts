@@ -15,7 +15,7 @@ import { startSyncRun } from "@/lib/sync/run/start";
 import { withWrite } from "@/lib/write/audit-write";
 
 import { insertDataset } from "../../../../../test/dataset";
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { BLACK_TEAM_URL, CID, CLUBS, insertSyncData, PEOPLE, type SyncData } from "../../../../../test/sync-database";
 import { lffProtocolPage, lffTeamPage, type PageGame } from "../../../../../test/sync-pages";
 import { dumpData, proposalRows, runRows } from "../../../../../test/sync-run";
@@ -26,6 +26,7 @@ import { sidesVersion, swapGameSides } from "./game-writes";
 
 const HOUR = 60 * 60 * 1000;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const date = new Date(Date.now() - 3 * 24 * HOUR).toISOString().slice(0, 10);
 const COACH = "Andris Trenerītis";
 const played: PageGame = { id: "9301", date, time: "10:00", home: CLUBS.black, away: CLUBS.opponent, score: [2, 1], protocol: "/speles/game-9301/" };
@@ -56,7 +57,7 @@ function setPages() {
 async function run() {
   harness.clock = Math.max(harness.clock + 2 * HOUR, Date.now() + 1000);
   let later: (() => Promise<void>) | undefined;
-  await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => { later = callback; });
+  await startSyncRun({ kind: "all" }, null, harness.deps, runSync, (callback) => { later = callback; });
   await later?.();
   const last = (await runRows(db)).slice(-2);
   assert.deepEqual(last.map((row) => row.status), ["success", "success"], JSON.stringify(last.map((row) => row.errorText)));
@@ -71,12 +72,13 @@ const events = async () => (await db.select().from(schema.gameEvents).where(eq(s
 
 async function answer(subject: RegExp, playerId: number) {
   const row = (await openQuestions()).find((candidate) => subject.test(candidate.subjectKey))!;
-  const result = await applyProposal({ proposalId: row.id, version: viewOf(row).version, choice: { kind: "player", playerId } }, { afterCommit, db, now: () => Date.now() });
+  const result = await applyProposal({ proposalId: row.id, version: viewOf(row).version, choice: { kind: "player", playerId } }, { userId: TEST_ADMIN_ID, afterCommit, db, now: () => Date.now() });
   assert.deepEqual(result, { ok: true });
 }
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   const data = await insertDataset(db);
   sync = await insertSyncData(db, data);
   // One connection is enough here.
@@ -93,15 +95,15 @@ describe("swapping home and away of a game from a source", () => {
     gameId = (await db.select().from(schema.gameSources))[0].gameId;
     // One "who is it?" answered, one left open; a score the admin typed, the source's own one rejected.
     await answer(/\|event\|/, sync.players.orangePlayer);
-    await withWrite({ actor: "admin", afterCommit }, (writer) => writer.update(schema.games, { id: gameId }, { homeScore: 3 }), db);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit }, (writer) => writer.update(schema.games, { id: gameId }, { homeScore: 3 }), db);
     await run();
     const offered = (await openQuestions()).find((row) => row.subjectKey === `game:${gameId}|score`)!;
     assert.ok(offered, "the source's score is only offered");
-    assert.deepEqual(await rejectProposal({ proposalId: offered.id, version: viewOf(offered).version }, { afterCommit, db, now: () => Date.now() }), { ok: true });
+    assert.deepEqual(await rejectProposal({ proposalId: offered.id, version: viewOf(offered).version }, { userId: TEST_ADMIN_ID, afterCommit, db, now: () => Date.now() }), { ok: true });
     await run();
     const before = { events: await events(), states: await states() };
 
-    const result = await swapGameSides(gameId, sidesVersion(await game()), afterCommit);
+    const result = await swapGameSides(gameId, sidesVersion(await game()), by);
     assert.ok("ok" in result, JSON.stringify(result));
     const turned = await game();
     assert.deepEqual([turned.homeOpponentId, turned.awayEntryId, turned.homeScore, turned.awayScore], [sync.opponents.main, sync.entries.black, 1, 3]);
@@ -127,8 +129,8 @@ describe("swapping home and away of a game from a source", () => {
 
   test("turning back gives the first protocol; a screen of the old state is refused", async () => {
     const stale = sidesVersion(await game());
-    assert.ok("ok" in await swapGameSides(gameId, stale, afterCommit));
-    const again = await swapGameSides(gameId, stale, afterCommit);
+    assert.ok("ok" in await swapGameSides(gameId, stale, by));
+    const again = await swapGameSides(gameId, stale, by);
     assert.ok("error" in again && /pa šo laiku ir mainīta/.test(again.error));
     const stored = await dumpData(db);
     await run();
@@ -150,7 +152,7 @@ describe("what a swap turns", () => {
     ]);
     await db.insert(schema.gameReferees).values({ gameId: manual.id, name: "Gunārs Spriedums", roleText: "Galvenais tiesnesis", createdAt: at });
     const referees = await db.select().from(schema.gameReferees).where(eq(schema.gameReferees.gameId, manual.id));
-    assert.ok("ok" in await swapGameSides(manual.id, sidesVersion(manual), afterCommit));
+    assert.ok("ok" in await swapGameSides(manual.id, sidesVersion(manual), by));
     const rows = await db.select().from(schema.gameStaff).where(eq(schema.gameStaff.gameId, manual.id)).orderBy(asc(schema.gameStaff.id));
     assert.deepEqual(rows.map((row) => [row.side, row.roleText]), [["home", "Asistents"], ["away", "Galvenais treneris"]]);
     assert.deepEqual(await db.select().from(schema.gameReferees).where(eq(schema.gameReferees.gameId, manual.id)), referees);

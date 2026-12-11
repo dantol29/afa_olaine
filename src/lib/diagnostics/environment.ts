@@ -10,7 +10,6 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
   { name: "SITE_URL", kind: "setting" },
   { name: "TZ", kind: "setting" },
   { name: "NODE_ENV", kind: "setting" },
-  { name: "ADMIN_PASSWORD", kind: "secret" },
   { name: "SESSION_SECRET", kind: "secret" },
   { name: "CRON_SECRET", kind: "secret" },
   { name: "TURSO_AUTH_TOKEN", kind: "secret" },

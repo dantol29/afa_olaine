@@ -10,6 +10,7 @@ import { teams } from "@/db/schema";
 import { loadSportOptions, loadTeamCard, loadTeamLabels, loadTeamOptions, loadTeamPositions } from "@/lib/admin-club-data";
 import { loadCopySeasonChoices, loadRosterMemberships, loadRosterPlayerChoices, loadTeamRoster } from "@/lib/admin-player-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { requireAdmin } from "@/lib/admin-session";
 import { countTeamTabs } from "@/lib/admin-tab-counts";
 
 import { rosterVersion } from "../roster-writes";
@@ -30,6 +31,7 @@ export default async function AdminTeamCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string; sezona?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, { tab, sezona }] = await Promise.all([params, searchParams]);
   const sportOptions = await loadSportOptions();
 

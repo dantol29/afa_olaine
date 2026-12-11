@@ -7,15 +7,13 @@ import {
   photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
 import { parseSettingsInput } from "@/lib/admin-input/site-settings";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 
 // The save of the settings screen, kept apart from the Server Action so tests can run it. Two things are saved
 // together, each through the write layer: the footer details (the single site_settings row) and the homepage photo
 // (home_photos). The futsal page text is the futsal sport's description, edited only on the Sezonas screen.
 // The form still edits one homepage photo: a new one replaces the list, "Atjaunot noklusējuma attēlu" empties it; the
 // photos and their files stay (plan §7, required change 7).
-
-type AfterCommit = () => void | Promise<void>;
 
 /** The settings table holds one row, number 1. */
 export const SETTINGS_ID = 1;
@@ -32,7 +30,7 @@ async function writeHomepagePhoto(writer: AuditWriter, photoId: number | null) {
   if (photoId !== null && !keep) await writer.insert(homePhotos, { photoId, position: 0, createdAt: Date.now() });
 }
 
-export async function saveSiteSettings(formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<null>> {
+export async function saveSiteSettings(formData: FormData, by: AdminWrite): Promise<SaveResult<null>> {
   const parsed = parseSettingsInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   const [photoFile] = uploadedFiles(formData, "homepagePhoto");
@@ -45,7 +43,7 @@ export async function saveSiteSettings(formData: FormData, afterCommit: AfterCom
     return { error: (error as Error).message };
   }
 
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
+  return saveAsAdmin(uploads, by, async (writer) => {
     const now = Date.now();
     const [existing] = await writer.tx.select().from(siteSettings).where(eq(siteSettings.id, SETTINGS_ID));
     if (!existing) await writer.insert(siteSettings, { id: SETTINGS_ID, ...parsed, updatedAt: now });

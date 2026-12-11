@@ -6,6 +6,7 @@ import { TextLink } from "@/components/admin/text-link";
 import { ConnectStepBar } from "@/components/admin/sync/connect-step-bar";
 import { RunRefresh } from "@/components/admin/sync/run-refresh";
 import { SourceCheck } from "@/components/admin/sync/source-check";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadConnectionRows, loadConnectionWizard, loadRunningSince, loadSourceCheck } from "@/lib/admin-sync-data";
 import { formatClock } from "@/lib/admin-sync/outcome";
 import { isSaving, takeSaveRefusal } from "@/lib/sync/run/live-progress";
@@ -26,6 +27,7 @@ async function Check({ sourceId, wizardHref }: { sourceId: number; wizardHref?: 
 }
 
 export default async function SourceCheckPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const sourceId = Number((await params).id);
   const connection = (await loadConnectionRows()).find((row) => row.id === sourceId);
   if (!connection) notFound();

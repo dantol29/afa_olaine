@@ -10,7 +10,7 @@ import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { parseEntryInput, parseEntryMoveInput } from "@/lib/admin-input/championships";
 import { entryHasGames } from "@/lib/admin-sports-data";
 import { entryUsingAlias, sameEntryName } from "@/lib/entry-alias-owners";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
 // Saves of an entry's card (Čempionāti → pieteikums → Pamati), kept apart from the Server Actions so tests can run
@@ -18,8 +18,6 @@ import type { Executor } from "@/lib/write/table-keys";
 // one entry: the sync recognises our side by them (LFF gives our club one number for all championships of a sport,
 // so numbers are unique per championship, not in the whole database). Linked club teams may be of another sport than
 // the championship: that is a warning on the card, not a refusal. An entry with games stays in its championship.
-
-type AfterCommit = () => void | Promise<void>;
 
 async function requireEntry(executor: Executor, entryId: number) {
   const [entry] = await executor.select().from(entries).where(eq(entries.id, entryId));
@@ -44,12 +42,12 @@ function nameTakenMessage(otherName: string): string {
 export async function createEntry(
   championshipId: number,
   formData: FormData,
-  afterCommit: AfterCommit,
+  by: AdminWrite,
   { friendlyOnly = false }: { friendlyOnly?: boolean } = {},
 ): Promise<SaveResult<{ id: number; name: string }>> {
   const parsed = parseEntryInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const [championship] = await writer.tx.select({ id: championships.id, isFriendly: championships.isFriendly }).from(championships)
       .where(eq(championships.id, championshipId));
     if (!championship) throw new AdminInputError("Čempionāts nav atrasts.");
@@ -78,10 +76,10 @@ export async function writeTeamLinks(writer: AuditWriter, entryId: number, teamI
 }
 
 /** Pamati: the name and the linked club teams. */
-export async function saveEntry(entryId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function saveEntry(entryId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseEntryInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const entry = await requireEntry(writer.tx, entryId);
     const taken = await entryUsingAlias(writer.tx, entry.championshipId, { kind: "name", sourceType: null, value: parsed.name }, entryId);
     if (taken) throw new AdminInputError(nameTakenMessage(taken));
@@ -95,10 +93,10 @@ export async function saveEntry(entryId: number, formData: FormData, afterCommit
  * "Pārcelt uz citu čempionātu": only for an entry without games (its games belong to the championship it played in).
  * The name and every variant must be free in the target championship.
  */
-export async function moveEntry(entryId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function moveEntry(entryId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseEntryMoveInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const entry = await requireEntry(writer.tx, entryId);
     if (entry.championshipId === parsed.championshipId) return { id: entryId };
     if (await entryHasGames(writer.tx, entryId)) {
@@ -124,8 +122,8 @@ export async function moveEntry(entryId: number, formData: FormData, afterCommit
  * with it. A connection that ran is referenced by the journal for good, so such an entry is kept (its connection is
  * turned off instead).
  */
-export async function deleteEntry(entryId: number, afterCommit: AfterCommit): Promise<SaveResult<{ championshipId: number } | null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteEntry(entryId: number, by: AdminWrite): Promise<SaveResult<{ championshipId: number } | null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select().from(entries).where(eq(entries.id, entryId));
     if (!existing) return null;
     await requireDeletable(writer, "entry", entryId);
@@ -134,10 +132,10 @@ export async function deleteEntry(entryId: number, afterCommit: AfterCommit): Pr
   });
 }
 
-export async function addEntryAlias(entryId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function addEntryAlias(entryId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseAliasInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const entry = await requireEntry(writer.tx, entryId);
     const taken = await entryUsingAlias(writer.tx, entry.championshipId, parsed, entryId);
     if (taken) throw new AdminInputError(`Šajā čempionātā pieteikumam „${taken}” jau ir šāds variants.`);
@@ -145,8 +143,8 @@ export async function addEntryAlias(entryId: number, formData: FormData, afterCo
   });
 }
 
-export async function deleteEntryAlias(aliasId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteEntryAlias(aliasId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     await deleteOwnerAlias(writer, entryAliases, aliasId);
     return null;
   });

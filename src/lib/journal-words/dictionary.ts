@@ -106,6 +106,21 @@ function galleryWords(label: string, ownerColumn: string | null, ownerLabel = ""
 /** Not a table: the one row the move to schema 1.0.0 wrote (its lists and losses are for the programmer). */
 export const MIGRATION_TABLE = "database";
 
+/**
+ * The rows of a person's click on a service table (audit-write.ts CLICK_TABLES): they change no club data, so they have
+ * no field words, only what was clicked and what was done.
+ */
+export const CLICK_WORDS: Readonly<Record<string, {
+  label: string;
+  /** The heading reads "Label: name" instead of "Label № N". */
+  namedByLabel?: boolean;
+  done: (after: Readonly<Record<string, unknown>> | null) => string;
+}>> = {
+  sync_proposals: { label: "Ieteikums", done: (after) => (after?.status === "open" ? "atvērts no jauna" : "noraidīts") },
+  sync_runs: { label: "Ielāde", done: () => "palaista ar roku" },
+  sync_ignored_games: { label: "Dzēstā spēle", namedByLabel: true, done: () => "atgriezta ielādei" },
+};
+
 export const TABLE_WORDS: Readonly<Record<string, TableWords>> = {
   sports: {
     label: "Sporta veids", gender: "m",
@@ -325,5 +340,5 @@ export const TABLE_WORDS: Readonly<Record<string, TableWords>> = {
 /** The table's name for headings and the journal's «Tabula» filter. */
 export function journalTableLabel(table: string): string {
   if (table === MIGRATION_TABLE) return "Datubāze";
-  return TABLE_WORDS[table]?.label ?? table;
+  return TABLE_WORDS[table]?.label ?? CLICK_WORDS[table]?.label ?? table;
 }

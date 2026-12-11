@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { RecordCard } from "@/components/admin/record-card";
 import { db } from "@/db/client";
 import { partners, photos } from "@/db/schema";
+import { requireAdmin } from "@/lib/admin-session";
 
 import { PartnerForm } from "./partner-form";
 
@@ -14,6 +15,7 @@ export default async function AdminPartnerFormPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
 
   if (id === "new") {

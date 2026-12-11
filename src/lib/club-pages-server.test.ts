@@ -4,7 +4,7 @@ import { before, describe, test } from "node:test";
 import * as schema from "@/db/schema";
 import { loadMovedClubPageSlug, loadPublishedClubPage, loadPublishedClubPages } from "@/lib/club-pages-server";
 import { withWrite } from "@/lib/write/audit-write";
-import { applySchema, db } from "../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 
 // Club pages on schema 1.0.0 look as before (plan §7 "В"): the layout, the photos with alt and caption, and the
 // buttons now live in club_pages.layout, club_page_photos and club_page_actions instead of one media text.
@@ -13,6 +13,7 @@ const at = { createdAt: Date.UTC(2026, 0, 1), updatedAt: Date.UTC(2026, 2, 1) };
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   const page = (values: Partial<typeof schema.clubPages.$inferInsert> & { title: string; slug: string }) =>
     db.insert(schema.clubPages).values({ description: "Īsi.", body: "<p>Teksts.</p>", ...at, ...values }).returning();
   const [history] = await page({ title: "Vēsture", slug: "vesture", layout: "sidebar", displayOrder: 2 });
@@ -69,7 +70,7 @@ describe("club pages", () => {
 
 describe("a renamed club page", () => {
   const rename = (id: number, values: Partial<typeof schema.clubPages.$inferInsert>) =>
-    withWrite({ actor: "admin", afterCommit: () => {} }, (writer) => writer.update(schema.clubPages, { id }, values));
+    withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, (writer) => writer.update(schema.clubPages, { id }, values));
 
   test("every old address leads to the current one while the page is published", async () => {
     const [page] = await db.insert(schema.clubPages).values({ title: "Telpas", slug: "pirma", description: "Īsi.", body: "<p>.</p>", ...at }).returning();

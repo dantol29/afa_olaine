@@ -142,7 +142,7 @@ describe("the request log of a run", () => {
   });
 
   test("flush and prune of an expired run throw RunExpiredError and change nothing", async () => {
-    const run = await startRun(world.harness.deps);
+    const run = await startRun(world.harness.deps, null);
     assert.ok("runId" in run);
     const old = { runId: run.runId, startedAt: START - REQUEST_RETENTION_MS - 1, purpose: "list" as const, host: "lff.lv", path: "/old/", outcome: "ok" as const, durationMs: 1, createdAt: START };
     await world.main.insert(schema.syncRequests).values(old);
@@ -157,7 +157,7 @@ describe("the request log of a run", () => {
   });
 
   test("a request of the check keeps its own time when the save writes it later", async () => {
-    const run = await startRun(world.harness.deps);
+    const run = await startRun(world.harness.deps, null);
     assert.ok("runId" in run);
     const log = createRequestLog(world.harness.deps, run);
     log.observerFor(world.sync.sources.black)({

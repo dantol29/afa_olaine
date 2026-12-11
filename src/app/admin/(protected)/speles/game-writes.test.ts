@@ -14,7 +14,7 @@ import { rigaWallClockToUtc } from "@/lib/riga-time";
 import { loadVenueBookings } from "@/lib/venue-bookings";
 
 import { journalMark, journalSince, journalSummary } from "../../../../../test/admin-content";
-import { applySchema, db, insertEvent, insertVenue } from "../../../../../test/db";
+import { applySchema, db, insertEvent, insertVenue, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { GET as teamFeed } from "../../../kalendars/komanda/[file]/route";
@@ -28,6 +28,7 @@ import { saveGameEvent, saveLineupRow } from "../../../../../test/admin-rows";
 
 let data: Dataset;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 /** Dates a few days ahead, so a game stays inside the calendar feed's window whenever the test runs. */
 const days: string[] = [];
@@ -35,6 +36,7 @@ const STADIUM = "Olaines pilsētas stadions";
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   for (let offset = 20; offset < 40; offset++) days.push(toDateKey(new Date(Date.now() + offset * MS_PER_DAY)));
 });
@@ -48,7 +50,7 @@ function gameFields(overrides: Record<string, string> = {}): Record<string, stri
 }
 
 async function newGame(overrides: Record<string, string> = {}): Promise<number> {
-  const result = await saveGame(null, formData(gameFields(overrides)), afterCommit);
+  const result = await saveGame(null, formData(gameFields(overrides)), by);
   assert.ok("ok" in result, JSON.stringify(result));
   return result.ok.id;
 }
@@ -75,12 +77,12 @@ describe("manual game: create, edit, delete and the journal", () => {
     const mark = await journalMark();
     const id = await newGame({ date: days[1], round: "7. kārta", homeScore: "1", awayScore: "0" });
     const player = data.players.namesakeOlder;
-    const lineup = await saveLineupRow(id, formData({ side: "home", playerId: String(player), number: "9", isStarter: "1" }), afterCommit);
+    const lineup = await saveLineupRow(id, formData({ side: "home", playerId: String(player), number: "9", isStarter: "1" }), by);
     assert.ok("ok" in lineup, JSON.stringify(lineup));
-    const goal = await saveGameEvent(id, null, formData({ kind: "goal", side: "home", playerId: String(player), minute: "33" }), afterCommit);
+    const goal = await saveGameEvent(id, null, formData({ kind: "goal", side: "home", playerId: String(player), minute: "33" }), by);
     assert.ok("ok" in goal, JSON.stringify(goal));
 
-    const edited = await saveGame(id, formData(gameFields({ date: days[1], round: "7. kārta", homeScore: "2", awayScore: "0", attendance: "80" })), afterCommit);
+    const edited = await saveGame(id, formData(gameFields({ date: days[1], round: "7. kārta", homeScore: "2", awayScore: "0", attendance: "80" })), by);
     assert.ok("ok" in edited);
     const afterEdit = await journalSince(mark);
     assert.deepEqual(journalSummary(afterEdit), ["games create", "game_lineups create", "game_events create", "games update"]);
@@ -88,7 +90,7 @@ describe("manual game: create, edit, delete and the journal", () => {
     assert.deepEqual(afterEdit[3].after, { home_score: 2, attendance: 80 });
 
     const deleteMark = await journalMark();
-    assert.ok("ok" in await deleteGame(id, afterCommit));
+    assert.ok("ok" in await deleteGame(id, by));
     assert.deepEqual(journalSummary(await journalSince(deleteMark)), ["game_events delete", "game_lineups delete", "games delete"]);
     // The card's Vēsture tab reads the same rows: the game's own and those of its parts, the deleted ones too.
     const history = await loadRecordHistory(schema.games, id);
@@ -104,7 +106,7 @@ describe("manual game: create, edit, delete and the journal", () => {
     await db.insert(schema.gameSources).values({ gameId: id, sourceId: source.id, externalId: "9001", lastSeenAt: Date.now(), createdAt: Date.now() });
     assert.equal((await loadGameCard(id))?.sources.length, 1, "the card and the list warn from this");
     const mark = await journalMark();
-    assert.ok("ok" in await deleteGame(id, afterCommit));
+    assert.ok("ok" in await deleteGame(id, by));
     assert.equal(await db.$count(schema.gameSources, eq(schema.gameSources.gameId, id)), 0);
     // Its number is remembered, so the sync does not create it again; a service row, not in the journal.
     const remembered = await db.select().from(schema.syncIgnoredGames).where(eq(schema.syncIgnoredGames.externalId, "9001"));
@@ -118,34 +120,34 @@ describe("the header's checks", () => {
     const id = await newGame({ date: days[3] });
     assert.equal((await gameRow(id)).date, days[3]);
     for (const date of ["09.05.2026", "2026-5-9", "2026-02-30", "2026-13-01", ""]) {
-      const result = await saveGame(null, formData(gameFields({ date })), afterCommit);
+      const result = await saveGame(null, formData(gameFields({ date })), by);
       assert.ok("error" in result && /[Dd]atum/.test(result.error), `${date} -> ${JSON.stringify(result)}`);
     }
-    const badTime = await saveGame(null, formData(gameFields({ date: days[3], startTime: "25:00" })), afterCommit);
+    const badTime = await saveGame(null, formData(gameFields({ date: days[3], startTime: "25:00" })), by);
     assert.ok("error" in badTime && /laik/.test(badTime.error));
   });
 
   test("each side is an entry or an opponent, at least one is ours, entries and opponents fit the championship", async () => {
-    const twoOpponents = await saveGame(null, formData(gameFields({ homeKind: "opponent", homeOpponentId: String(data.opponents.paraugciems) })), afterCommit);
+    const twoOpponents = await saveGame(null, formData(gameFields({ homeKind: "opponent", homeOpponentId: String(data.opponents.paraugciems) })), by);
     assert.ok("error" in twoOpponents && /mūsu pieteikum/.test(twoOpponents.error));
-    const sameEntry = await saveGame(null, formData(gameFields({ awayKind: "entry", awayEntryId: String(data.entries.first) })), afterCommit);
+    const sameEntry = await saveGame(null, formData(gameFields({ awayKind: "entry", awayEntryId: String(data.entries.first) })), by);
     assert.ok("error" in sameEntry && /viens un tas pats/.test(sameEntry.error));
     const futsalOpponent = await db.insert(schema.opponents).values({ sportId: data.sports.futsal, name: "FK Zāle", createdAt: Date.now() }).returning();
-    const otherSport = await saveGame(null, formData(gameFields({ awayOpponentId: String(futsalOpponent[0].id) })), afterCommit);
+    const otherSport = await saveGame(null, formData(gameFields({ awayOpponentId: String(futsalOpponent[0].id) })), by);
     assert.ok("error" in otherSport && /sporta veida/.test(otherSport.error));
     const [other] = await db.insert(schema.championships).values({ seasonId: data.seasons.football, name: "Cits kauss", createdAt: Date.now() }).returning();
     const [otherEntry] = await db.insert(schema.entries).values({ championshipId: other.id, name: "AFA Olaine", createdAt: Date.now() }).returning();
-    const wrongChampionship = await saveGame(null, formData(gameFields({ awayKind: "entry", awayEntryId: String(otherEntry.id) })), afterCommit);
+    const wrongChampionship = await saveGame(null, formData(gameFields({ awayKind: "entry", awayEntryId: String(otherEntry.id) })), by);
     assert.ok("error" in wrongChampionship && /izvēlētajā čempionātā/.test(wrongChampionship.error));
   });
 
   test("scores, penalties and the format come as pairs; no database error reaches the form", async () => {
     const incomplete: Record<string, string>[] = [{ homeScore: "1" }, { homePenalties: "4" }, { periods: "2" }, { periodMinutes: "30" }, { playersPerSide: "6" }, { homeScore: "-1", awayScore: "0" }, { endTime: "12:00" }, { status: "won" }];
     for (const fields of incomplete) {
-      const result = await saveGame(null, formData(gameFields({ date: days[4], ...fields })), afterCommit);
+      const result = await saveGame(null, formData(gameFields({ date: days[4], ...fields })), by);
       assert.ok("error" in result, JSON.stringify(fields));
     }
-    const ok = await saveGame(null, formData(gameFields({ date: days[4], homeScore: "2", awayScore: "2", homePenalties: "4", awayPenalties: "3", extraTime: "on", periods: "2", periodMinutes: "30", playersPerSide: "9" })), afterCommit);
+    const ok = await saveGame(null, formData(gameFields({ date: days[4], homeScore: "2", awayScore: "2", homePenalties: "4", awayPenalties: "3", extraTime: "on", periods: "2", periodMinutes: "30", playersPerSide: "9" })), by);
     assert.ok("ok" in ok, JSON.stringify(ok));
     const row = await gameRow(ok.ok.id);
     assert.deepEqual([row.homePenalties, row.awayPenalties, row.extraTime, row.periods, row.periodMinutes, row.playersPerSide], [4, 3, true, 2, 30, 9]);
@@ -153,8 +155,8 @@ describe("the header's checks", () => {
 
   test("a side with our players in the protocol cannot be turned into an opponent", async () => {
     const id = await newGame({ date: days[5] });
-    await saveLineupRow(id, formData({ side: "home", playerId: String(data.players.namesakeOlder) }), afterCommit);
-    const refused = await saveGame(id, formData(gameFields({ date: days[5], homeKind: "opponent", homeOpponentId: String(data.opponents.paraugciems), awayKind: "entry", awayEntryId: String(data.entries.second) })), afterCommit);
+    await saveLineupRow(id, formData({ side: "home", playerId: String(data.players.namesakeOlder) }), by);
+    const refused = await saveGame(id, formData(gameFields({ date: days[5], homeKind: "opponent", homeOpponentId: String(data.opponents.paraugciems), awayKind: "entry", awayEntryId: String(data.entries.second) })), by);
     assert.ok("error" in refused && /protokolā ir mūsu/.test(refused.error));
     assert.equal((await gameRow(id)).homeEntryId, data.entries.first);
   });
@@ -162,22 +164,22 @@ describe("the header's checks", () => {
 
 describe("friendly game without an entry", () => {
   test("the entry is made from the game form (name and teams), the game is then saved on it", async () => {
-    const created = await saveChampionship(null, formData({ name: "Draudzības spēles 2026", seasonId: String(data.seasons.football), playersPerSide: "7", periods: "2", periodMinutes: "25", isFriendly: "on", isCurrent: "on" }), afterCommit);
+    const created = await saveChampionship(null, formData({ name: "Draudzības spēles 2026", seasonId: String(data.seasons.football), playersPerSide: "7", periods: "2", periodMinutes: "25", isFriendly: "on", isCurrent: "on" }), by);
     assert.ok("ok" in created);
     const championshipId = created.ok.id;
     const mark = await journalMark();
-    const entry = await createFriendlyEntry(championshipId, formData({ name: "AFA Olaine U15", teamIds: [String(data.teams.footballU15)] }), afterCommit);
+    const entry = await createFriendlyEntry(championshipId, formData({ name: "AFA Olaine U15", teamIds: [String(data.teams.footballU15)] }), by);
     assert.ok("ok" in entry, JSON.stringify(entry));
     assert.equal(entry.ok.name, "AFA Olaine U15");
     assert.deepEqual(journalSummary(await journalSince(mark)), ["entries create", "entry_teams create"]);
 
-    const game = await saveGame(null, formData(gameFields({ championshipId: String(championshipId), homeEntryId: String(entry.ok.id), date: days[6] })), afterCommit);
+    const game = await saveGame(null, formData(gameFields({ championshipId: String(championshipId), homeEntryId: String(entry.ok.id), date: days[6] })), by);
     assert.ok("ok" in game, JSON.stringify(game));
     assert.equal((await gameRow(game.ok.id)).homeEntryId, entry.ok.id);
   });
 
   test("an entry is made on the spot only in a friendly championship", async () => {
-    const refused = await createFriendlyEntry(data.championships.league, formData({ name: "Jauns pieteikums" }), afterCommit);
+    const refused = await createFriendlyEntry(data.championships.league, formData({ name: "Jauns pieteikums" }), by);
     assert.ok("error" in refused && /draudzības spēļu čempionātā/.test(refused.error));
     assert.equal(await db.$count(schema.entries, eq(schema.entries.name, "Jauns pieteikums")), 0);
   });
@@ -192,11 +194,11 @@ describe("a goal for a player outside the entry (friendly)", () => {
     const rosterBefore = await db.$count(schema.entryRosters, eq(schema.entryRosters.entryId, entry.id));
     const guest = data.players.senior;
 
-    const outside = await saveGameEvent(id, null, formData({ kind: "goal", side: "home", playerId: String(guest), minute: "10" }), afterCommit);
+    const outside = await saveGameEvent(id, null, formData({ kind: "goal", side: "home", playerId: String(guest), minute: "10" }), by);
     assert.ok("error" in outside && /Vispirms pievienojiet viņu spēles sastāvam/.test(outside.error));
 
-    assert.ok("ok" in await saveLineupRow(id, formData({ side: "home", playerId: String(guest), number: "10" }), afterCommit));
-    const goal = await saveGameEvent(id, null, formData({ kind: "goal", side: "home", playerId: String(guest), minute: "10" }), afterCommit);
+    assert.ok("ok" in await saveLineupRow(id, formData({ side: "home", playerId: String(guest), number: "10" }), by));
+    const goal = await saveGameEvent(id, null, formData({ kind: "goal", side: "home", playerId: String(guest), minute: "10" }), by);
     assert.ok("ok" in goal, JSON.stringify(goal));
 
     const [event] = await db.select().from(schema.gameEvents).where(eq(schema.gameEvents.id, goal.ok.id));
@@ -217,7 +219,7 @@ describe("the actual end of a game", () => {
     const booking = (await loadVenueBookings(date, date)).find((row) => row.key === `game-${id}`);
     assert.deepEqual([booking?.startTime, booking?.endTime], ["10:00", "11:20"]);
 
-    assert.ok("ok" in await saveGame(id, formData(gameFields({ date, startTime: "10:00", endTime: "" })), afterCommit));
+    assert.ok("ok" in await saveGame(id, formData(gameFields({ date, startTime: "10:00", endTime: "" })), by));
     assert.equal((await gameRow(id)).endTime, null);
     // The championship plays 2 × 35 minutes with a break: 85 minutes.
     assert.match(await feedBlock(id), new RegExp(`DTSTART:${utc(date, "10:00")}\r\nDTEND:${utc(date, "11:25")}\r\n`));
@@ -227,9 +229,9 @@ describe("the actual end of a game", () => {
 
   test("an end that makes the game longer than six hours is a typing slip and is refused", async () => {
     const date = days[19];
-    const slip = await saveGame(null, formData(gameFields({ date, startTime: "18:00", endTime: "17:50" })), afterCommit);
+    const slip = await saveGame(null, formData(gameFields({ date, startTime: "18:00", endTime: "17:50" })), by);
     assert.ok("error" in slip && /stundas pēc sākuma/.test(slip.error), JSON.stringify(slip));
-    assert.ok("ok" in await saveGame(null, formData(gameFields({ date, startTime: "18:00", endTime: "23:59" })), afterCommit), "just under six hours is allowed");
+    assert.ok("ok" in await saveGame(null, formData(gameFields({ date, startTime: "18:00", endTime: "23:59" })), by), "just under six hours is allowed");
   });
 
   test("an end earlier than the start is a game past midnight", async () => {
@@ -245,15 +247,15 @@ describe("a game and an event at one venue", () => {
     const date = days[10];
     await insertEvent({ title: "Kluba sapulce", date, startTime: "12:30", endTime: "14:00", venueId: data.venues.stadium }, []);
 
-    const refused = await saveGame(null, formData(gameFields({ date, startTime: "12:00" })), afterCommit);
+    const refused = await saveGame(null, formData(gameFields({ date, startTime: "12:00" })), by);
     assert.ok("error" in refused && /Kluba sapulce/.test(refused.error));
     assert.deepEqual("clashes" in refused ? refused.clashes.map((clash) => [clash.kind, clash.title]) : [], [["event", "Kluba sapulce"]]);
 
-    const anyway = await saveGame(null, formData(gameFields({ date, startTime: "12:00", saveAnyway: "on" })), afterCommit);
+    const anyway = await saveGame(null, formData(gameFields({ date, startTime: "12:00", saveAnyway: "on" })), by);
     assert.ok("ok" in anyway, JSON.stringify(anyway));
 
     const similar = await insertVenue({ name: "Olaines pilsētas stadions (rezerves laukums)" });
-    const free = await saveGame(null, formData(gameFields({ date, startTime: "12:00", venue: similar.name })), afterCommit);
+    const free = await saveGame(null, formData(gameFields({ date, startTime: "12:00", venue: similar.name })), by);
     assert.ok("ok" in free, JSON.stringify(free));
   });
 
@@ -261,12 +263,12 @@ describe("a game and an event at one venue", () => {
     const date = days[11];
     await newGame({ date, startTime: "10:00" });
     // The first ends at 11:25: 11:00 runs into it.
-    const close = await saveGame(null, formData(gameFields({ date, startTime: "11:00", awayOpponentId: String(data.opponents.paraugciems) })), afterCommit);
+    const close = await saveGame(null, formData(gameFields({ date, startTime: "11:00", awayOpponentId: String(data.opponents.paraugciems) })), by);
     assert.ok("error" in close && "clashes" in close && close.clashes.length === 1);
-    const cancelled = await saveGame(null, formData(gameFields({ date, startTime: "11:00", status: "cancelled" })), afterCommit);
+    const cancelled = await saveGame(null, formData(gameFields({ date, startTime: "11:00", status: "cancelled" })), by);
     assert.ok("ok" in cancelled);
     // 11:30 needs no half-hour break after a game of the same championship.
-    const later = await saveGame(null, formData(gameFields({ date, startTime: "11:30" })), afterCommit);
+    const later = await saveGame(null, formData(gameFields({ date, startTime: "11:30" })), by);
     assert.ok("ok" in later, JSON.stringify(later));
   });
 
@@ -274,17 +276,17 @@ describe("a game and an event at one venue", () => {
     const date = days[15];
     await insertEvent({ title: "Turnīrs", date, startTime: "12:00", endTime: "14:00", venueId: data.venues.stadium }, []);
     const id = await newGame({ date, startTime: "12:30", saveAnyway: "on" });
-    const score = await saveGame(id, formData(gameFields({ date, startTime: "12:30", homeScore: "1", awayScore: "0" })), afterCommit);
+    const score = await saveGame(id, formData(gameFields({ date, startTime: "12:30", homeScore: "1", awayScore: "0" })), by);
     assert.ok("ok" in score, JSON.stringify(score));
-    const elsewhere = await saveGame(id, formData(gameFields({ date, startTime: "13:00" })), afterCommit);
+    const elsewhere = await saveGame(id, formData(gameFields({ date, startTime: "13:00" })), by);
     assert.ok("error" in elsewhere && "clashes" in elsewhere && elsewhere.clashes.length === 1);
-    const moved = await saveGame(id, formData(gameFields({ date: days[16], startTime: "13:00" })), afterCommit);
+    const moved = await saveGame(id, formData(gameFields({ date: days[16], startTime: "13:00" })), by);
     assert.ok("ok" in moved, JSON.stringify(moved));
   });
 
   test("editing a game does not clash with itself", async () => {
     const id = await newGame({ date: days[12], startTime: "10:00" });
-    const again = await saveGame(id, formData(gameFields({ date: days[12], startTime: "10:00", round: "2. kārta" })), afterCommit);
+    const again = await saveGame(id, formData(gameFields({ date: days[12], startTime: "10:00", round: "2. kārta" })), by);
     assert.ok("ok" in again, JSON.stringify(again));
   });
 

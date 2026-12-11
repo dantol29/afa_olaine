@@ -1,5 +1,5 @@
 import { loadMenuCounts } from "@/lib/admin-menu-counts";
-import { requireAdminSession } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-session";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +8,6 @@ export const dynamic = "force-dynamic";
  * admin screen to another does not render again: the menu asks here on every change of screen and after a save.
  */
 export async function GET() {
-  await requireAdminSession();
+  await requireAdmin();
   return Response.json(await loadMenuCounts(), { headers: { "cache-control": "no-store" } });
 }

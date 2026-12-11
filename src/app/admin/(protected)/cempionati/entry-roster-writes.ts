@@ -13,14 +13,13 @@ import {
 } from "@/lib/preview/roster-plan";
 import { previewRoster, type RosterTarget, saveRosterPreview } from "@/lib/preview/roster-save";
 import { versionOf } from "@/lib/preview/version";
+import type { AdminWrite } from "@/lib/write/audit-write";
 
 // An entry's roster (Pieteikums), kept apart from the Server Actions so tests can run it. "Ielīmēt tekstu" and
 // "Pievienot manuāli" both go through the shared preview (src/lib/preview/roster-save.ts): such input has no
 // connection, so no question is stored anywhere; every "Kas tas ir?" is answered before saving and the save is the
 // admin's, so the number and position of these rows count as the admin's own edit. Numbers and positions are also
 // edited, and rows removed, right in the roster: collected there and saved together.
-
-type AfterCommit = () => void | Promise<void>;
 
 function entryTarget(entryId: number): RosterTarget {
   return {
@@ -59,12 +58,12 @@ export async function previewEntryRoster(entryId: number, raw: unknown): Promise
 }
 
 /** "Saglabāt": all or nothing, as the admin. A row whose basis changed since the preview comes back "novecojis". */
-export async function saveEntryRoster(entryId: number, raw: unknown, afterCommit: AfterCommit): Promise<PreviewSaveResult> {
+export async function saveEntryRoster(entryId: number, raw: unknown, by: AdminWrite): Promise<PreviewSaveResult> {
   const parsed = parseEntryRosterSubmission(raw);
   if ("error" in parsed) return parsed;
   const { input, answers, versions } = parsed.submission;
   const { lines, origin } = linesOf(input);
-  return saveRosterPreview({ target: entryTarget(entryId), lines, origin, answers, versions, afterCommit });
+  return saveRosterPreview({ target: entryTarget(entryId), lines, origin, answers, versions, by });
 }
 
 /** What the Sastāvs tab shows of a roster row and may change. */
@@ -74,8 +73,8 @@ export const entryRosterVersion = (row: { number: number | null; position: strin
  * "Saglabāt izmaiņas" of an entry's roster (row kind "r"): numbers and positions, and players taken out (their games
  * and goals stay). Players are added through the preview only.
  */
-export function saveEntryRosterChanges(entryId: number, formData: FormData, afterCommit: AfterCommit): Promise<BatchSaveResult> {
-  return saveBatch(formData, ["r"], afterCommit, async (writer) => {
+export function saveEntryRosterChanges(entryId: number, formData: FormData, by: AdminWrite): Promise<BatchSaveResult> {
+  return saveBatch(formData, ["r"], by, async (writer) => {
     await entryTarget(entryId).requireOwner(writer.tx);
     const find = async (id: number) => {
       const [row] = await writer.tx.select().from(entryRosters).where(and(eq(entryRosters.id, id), eq(entryRosters.entryId, entryId)));

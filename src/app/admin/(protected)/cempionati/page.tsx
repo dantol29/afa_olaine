@@ -5,6 +5,7 @@ import { DeleteAction } from "@/components/admin/delete-action";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadChampionshipList } from "@/lib/admin-sports-data";
 import { sourceTypeLabel } from "@/lib/source-types";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,7 @@ type Championship = Awaited<ReturnType<typeof loadChampionshipList>>[number]["se
 type Entry = Championship["entries"][number];
 
 export default async function AdminChampionshipsPage() {
+  await requireAdmin();
   const groups = await loadChampionshipList();
   // One «?» for all the tables of the page, on the first one.
   const firstSeasonId = groups.flatMap((group) => group.seasons)[0]?.id;

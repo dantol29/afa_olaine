@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   CalendarDays,
+  CircleUserRound,
   FileText,
   Goal,
   Handshake,
@@ -25,6 +26,7 @@ import {
   Swords,
   Trophy,
   UserRound,
+  UserRoundCog,
   UsersRound,
   X,
   type LucideIcon,
@@ -34,12 +36,14 @@ import {
 import { CountLabel } from "@/components/admin/count-label";
 import { RUN_GOING_ATTRIBUTE } from "@/components/admin/sync/run-refresh";
 import { MENU_COUNTS_PATH, type MenuCounts } from "@/lib/admin-menu-types";
+import { PASSWORD_PATH } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/admin/login/actions";
 
 const HOME_HREF = "/admin";
 
-type NavItem = { href: string; label: string; icon: LucideIcon };
+/** `ownerOnly` items are left out of the others' menu; their screens refuse on their own (requireOwner). */
+type NavItem = { href: string; label: string; icon: LucideIcon; ownerOnly?: boolean };
 
 // Grouped as in the admin map; groups whose screens are not built yet are left out until they are.
 const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
@@ -85,7 +89,8 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
     label: "Serviss",
     items: [
       { href: "/admin/zurnals", label: "Žurnāls", icon: History },
-      { href: "/admin/diagnostika", label: "Diagnostika", icon: DatabaseBackup },
+      { href: "/admin/lietotaji", label: "Lietotāji", icon: UserRoundCog, ownerOnly: true },
+      { href: "/admin/diagnostika", label: "Diagnostika", icon: DatabaseBackup, ownerOnly: true },
     ],
   },
 ];
@@ -131,7 +136,7 @@ function MenuMark({ href, counts }: { href: string; counts: MenuCounts }) {
   return <CountLabel count={counts.lists[name]} isCapped={name === "speles" && counts.areGamesCapped} hideZero className="ml-auto" />;
 }
 
-function SidebarContent({ counts, onNavigate }: { counts: MenuCounts | null; onNavigate?: () => void }) {
+function SidebarContent({ counts, isOwner, onNavigate }: { counts: MenuCounts | null; isOwner: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
 
   return (
@@ -153,7 +158,7 @@ function SidebarContent({ counts, onNavigate }: { counts: MenuCounts | null; onN
               {group.label && (
                 <span className="mt-4 px-4 font-heading text-xs uppercase tracking-[0.18em] text-white/35">{group.label}</span>
               )}
-              {group.items.map((item) => {
+              {group.items.filter((item) => isOwner || !item.ownerOnly).map((item) => {
                 // Every admin path starts with the home path, so home is active only on itself.
                 const isActive = item.href === HOME_HREF ? pathname === HOME_HREF : pathname.startsWith(item.href);
                 const Icon = item.icon;
@@ -181,6 +186,7 @@ function SidebarContent({ counts, onNavigate }: { counts: MenuCounts | null; onN
       </div>
       <div className="mt-8 border-t border-white/15 pt-6">
         <AdminLink href="/" onClick={onNavigate} className="mb-4 flex items-center justify-between px-4 font-heading text-sm uppercase text-white/55 transition-colors hover:text-white">Atvērt mājaslapu<ArrowUpRight className="size-4" aria-hidden="true" /></AdminLink>
+        <AdminLink href={PASSWORD_PATH} onClick={onNavigate} className="mb-4 flex items-center justify-between px-4 font-heading text-sm uppercase text-white/55 transition-colors hover:text-white">Mans konts<CircleUserRound className="size-4" aria-hidden="true" /></AdminLink>
         <form action={logout}>
           <button
             type="submit"
@@ -195,7 +201,7 @@ function SidebarContent({ counts, onNavigate }: { counts: MenuCounts | null; onN
   );
 }
 
-export function AdminSidebar({ stamp }: { stamp: number }) {
+export function AdminSidebar({ stamp, isOwner }: { stamp: number; isOwner: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const counts = useMenuCounts(pathname, stamp);
@@ -225,7 +231,7 @@ export function AdminSidebar({ stamp }: { stamp: number }) {
 
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col justify-between overflow-y-auto border-r border-white/15 bg-[#111] p-6 lg:flex">
-        <SidebarContent counts={counts} />
+        <SidebarContent counts={counts} isOwner={isOwner} />
       </aside>
 
       {/* Mobile slide-out menu */}
@@ -244,7 +250,7 @@ export function AdminSidebar({ stamp }: { stamp: number }) {
             >
               <X className="h-5 w-5" />
             </button>
-            <SidebarContent counts={counts} onNavigate={() => setOpen(false)} />
+            <SidebarContent counts={counts} isOwner={isOwner} onNavigate={() => setOpen(false)} />
           </div>
         </div>
       )}

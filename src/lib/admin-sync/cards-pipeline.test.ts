@@ -11,6 +11,7 @@ import { START } from "@/lib/sync/run/run-test-support";
 import { BLACK_TEAM_URL, ORANGE_TEAM_URL } from "../../../test/sync-database";
 import type { PageEvent, PageGame } from "../../../test/sync-pages";
 import { CLUBS, createSyncWorld, runOnce, setProtocol, setTeamPage, type SyncWorld } from "../../../test/sync-run";
+import { TEST_ADMIN_ID } from "../../../test/db";
 
 // The cards built from questions the real pipeline leaves open (invented names), so the card builder is tested
 // against the shapes the sync really stores.
@@ -24,7 +25,7 @@ const lookups: CardLookups = {
   connectionNames: { 1: "LFF · Black", 2: "LFF · Orange" }, connectionInfo: { 1: { sportId: 1, championshipId: 1, enabled: true }, 2: { sportId: 1, championshipId: 1, enabled: true } },
   gameLabels: {}, venueNames: {}, personCandidates: {}, sidePlayers: {},
 };
-const options = () => ({ db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
+const options = () => ({ userId: TEST_ADMIN_ID, db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
 const cards = async () => buildCards(await readOpenProposals(world.main), QUESTION_KINDS, lookups);
 
 beforeEach(async () => {
@@ -84,7 +85,7 @@ describe("an unknown opponent seen by two connections", () => {
 
   test("«Izveidot visus jaunos» creates the name once and settles the other connection's copy; the games appear on the next run", async () => {
     const views = await openOpponents();
-    const env = { db: world.main, now: () => world.harness.clock, afterCommit: () => {}, createDeps: () => world.harness.deps };
+    const env = { userId: TEST_ADMIN_ID, db: world.main, now: () => world.harness.clock, afterCommit: () => {}, createDeps: () => world.harness.deps };
     const outcome = await handleCreateAll({ items: views.map((view) => ({ proposalId: view.id, version: view.version })) }, env);
     assert.deepEqual([outcome.ok, outcome.message], [true, OUTCOME_TEXTS.createdAll(1)]);
     assert.deepEqual(await Promise.all(views.map((view) => statusOf(view.id))), ["applied", "outdated"]);

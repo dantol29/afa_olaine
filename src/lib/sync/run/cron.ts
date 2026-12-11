@@ -43,7 +43,7 @@ function givenSecret(request: Request): string | null {
 export async function handleCronSync(request: Request, env: CronEnv): Promise<Response> {
   const given = givenSecret(request);
   if (!env.secret || given === null || !sameSecret(given, env.secret)) return respond(CRON_STATUS.unauthorized, { error: "Unauthorized" });
-  const result = await startSyncRun({ kind: "all" }, env.createDeps(), runSync, env.schedule);
+  const result = await startSyncRun({ kind: "all" }, null, env.createDeps(), runSync, env.schedule);
   if ("runId" in result) return respond(CRON_STATUS.started, { status: "started", runId: result.runId });
   switch (result.refused) {
     case "running": return respond(CRON_STATUS.running, { status: "running", since: new Date(result.since).toISOString() });

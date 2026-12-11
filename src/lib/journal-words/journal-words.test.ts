@@ -5,14 +5,14 @@ import { eq, getTableColumns } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 
 import * as schema from "@/db/schema";
-import { withWrite } from "@/lib/write/audit-write";
+import { CLICK_TABLES, withWrite } from "@/lib/write/audit-write";
 import { SERVICE_TABLES } from "@/lib/write/service-write";
 import { type Executor, SCHEMA_TABLES, tableName } from "@/lib/write/table-keys";
 
-import { applySchema, db } from "../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 import { type Dataset, insertDataset } from "../../../test/dataset";
 import { headline, type JournalChange, type JournalEntry, lineText } from "./describe";
-import { MIGRATION_TABLE, TABLE_WORDS } from "./dictionary";
+import { CLICK_WORDS, journalTableLabel, MIGRATION_TABLE, TABLE_WORDS } from "./dictionary";
 import { loadJournalEntries } from "./lookup";
 
 // The journal in plain words: nothing the journal can hold is left without a word, and rows written by the real write
@@ -25,6 +25,11 @@ const LOGGED = SCHEMA_TABLES.filter((table) => !UNLOGGED.has(tableName(table)));
 describe("the dictionary covers the schema", () => {
   test("every table the journal can hold has words, and no other table does", () => {
     assert.deepEqual(Object.keys(TABLE_WORDS).sort(), LOGGED.map(tableName).sort());
+  });
+
+  test("every table a click is journaled on has its words", () => {
+    assert.deepEqual(Object.keys(CLICK_WORDS).sort(), CLICK_TABLES.map(tableName).sort());
+    assert.deepEqual(CLICK_TABLES.map((table) => journalTableLabel(tableName(table))), ["Ieteikums", "Ielāde", "Dzēstā spēle"]);
   });
 
   test("every column has a label or is marked hidden, and no listed column is gone from the schema", () => {
@@ -53,7 +58,7 @@ describe("the dictionary covers the schema", () => {
 });
 
 let data: Dataset;
-const admin = { actor: "admin" as const, afterCommit: () => {} };
+const admin = { actor: "admin" as const, userId: TEST_ADMIN_ID, afterCommit: () => {} };
 
 async function lastId(): Promise<number> {
   const rows = await db.select({ id: schema.auditLog.id }).from(schema.auditLog);
@@ -86,6 +91,7 @@ const GAME = "AFA Olaine — FK Paraugciems, 09.05.2026";
 describe("rows of real writes", () => {
   before(async () => {
     await applySchema();
+    await insertTestAdmin();
     data = await insertDataset(db);
   });
 
@@ -223,6 +229,28 @@ describe("rows of real writes", () => {
     // Nothing known about the record: it keeps its number.
     assert.equal((await read([row({ table: "venues", recordKey: "999", before: { address: null }, after: { address: "Parauga iela 2" } })]))[0].what, "Vieta № 999");
     assert.equal((await read([row({ table: "site_settings", before: { phone: "+371 20000000" }, after: { phone: "+371 00000000" } })]))[0].what, "Iestatījumi");
+  });
+
+  test("a person's clicks on the sync say what was clicked and what was done", async () => {
+    const [source] = await db.insert(schema.sources).values({ entryId: 1, type: "viola", isEnabled: true, createdAt: 1 }).returning();
+    const [proposal] = await db.insert(schema.syncProposals).values({
+      sourceId: source.id, kind: "unknown_venue", subjectKey: "venue:x", message: "Vieta nav zināma", lastSeenAt: 1, createdAt: 1,
+    }).returning();
+    const click = (table: string, recordKey: string, action: JournalChange["action"], before: Record<string, unknown> | null, after: Record<string, unknown> | null) =>
+      row({ table, recordKey, action, before, after });
+    assert.deepEqual(await read([
+      click("sync_proposals", String(proposal.id), "update", { status: "open" }, { status: "rejected" }),
+      click("sync_proposals", "999", "update", { status: "rejected" }, { status: "open" }),
+      click("sync_runs", "7", "create", null, { status: "running", started_at: 1 }),
+      click("sync_runs", "8", "create", null, { status: "running", started_at: 1, source_ids: [source.id] }),
+      click("sync_ignored_games", "3", "delete", { label: "2026-05-12 18:00 A — B", source_type: "lff", external_id: "5" }, null),
+    ]), [
+      { what: `Ieteikums № ${proposal.id}`, context: "Vieta nav zināma", action: "noraidīts", lines: [] },
+      { what: "Ieteikums № 999", context: null, action: "atvērts no jauna", lines: [] },
+      { what: "Ielāde № 7", context: null, action: "palaista ar roku", lines: ["Pieslēgumi: visi"] },
+      { what: "Ielāde № 8", context: null, action: "palaista ar roku", lines: ["Pieslēgumi: Viola · AFA Olaine"] },
+      { what: "Dzēstā spēle: 2026-05-12 18:00 A — B", context: null, action: "atgriezta ielādei", lines: [] },
+    ]);
   });
 
   test("an event of the protocol names the player, the kind with its time and the side", async () => {

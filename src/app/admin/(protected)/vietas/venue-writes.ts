@@ -13,15 +13,13 @@ import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
 import { countOpenRows, openProposalsReferring, outdateProposalsReferring } from "@/lib/admin-merge/proposals";
 import { parseMergeInput, parseVenueInput } from "@/lib/admin-input/directory";
 import { isSameVenue } from "@/lib/venue";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
 // Saves of Vietas, kept apart from the Server Actions so tests can run them. A venue's name is unique in the whole
 // database, and so is every spelling of it: two names that differ only in case, punctuation or spacing are one venue
 // (src/lib/venue.ts), so the second is refused with a pointer to "Apvienot ar…". A venue number in a source belongs
 // to one venue (the database has the same unique index).
-
-type AfterCommit = () => void | Promise<void>;
 
 /** Another venue already called `name` (by its name or a name variant); null — the name is free. */
 async function venueNamedLike(executor: Executor, name: string, exceptVenueId: number | null): Promise<string | null> {
@@ -46,10 +44,10 @@ async function requireVenue(executor: Executor, venueId: number) {
 }
 
 /** Creates the venue (venueId null) or saves its card. */
-export async function saveVenue(venueId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function saveVenue(venueId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseVenueInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const taken = await venueNamedLike(writer.tx, parsed.name, venueId);
     if (taken) throw new AdminInputError(takenMessage(taken));
     if (venueId === null) {
@@ -64,8 +62,8 @@ export async function saveVenue(venueId: number | null, formData: FormData, afte
 }
 
 /** Deletes a venue no game or event uses; such a venue is merged into another instead. Already gone: nothing. */
-export async function deleteVenue(venueId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteVenue(venueId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: venues.id }).from(venues).where(eq(venues.id, venueId));
     if (!existing) return null;
     await requireDeletable(writer, "venue", venueId);
@@ -74,10 +72,10 @@ export async function deleteVenue(venueId: number, afterCommit: AfterCommit): Pr
   });
 }
 
-export async function addVenueAlias(venueId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function addVenueAlias(venueId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseAliasInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     await requireVenue(writer.tx, venueId);
     if (parsed.kind === "name") {
       const taken = await venueNamedLike(writer.tx, parsed.value, venueId);
@@ -92,8 +90,8 @@ export async function addVenueAlias(venueId: number, formData: FormData, afterCo
   });
 }
 
-export async function deleteVenueAlias(aliasId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteVenueAlias(aliasId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     await deleteOwnerAlias(writer, venueAliases, aliasId);
     return null;
   });
@@ -156,10 +154,10 @@ async function moveVenueRows(writer: AuditWriter, rows: VenueMergeRows): Promise
  * name the merged venue, then deletes it, in one write. Refused when anything to move changed since the admin's
  * "Pārbaudīt".
  */
-export async function mergeVenue(venueId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ targetId: number }>> {
+export async function mergeVenue(venueId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ targetId: number }>> {
   const parsed = parseMergeInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const rows = await readMergeRows(writer.tx, venueId, parsed.targetId);
     if (planOf(rows).version !== parsed.version) throw new AdminInputError(MERGE_STALE_MESSAGE);
     await moveVenueRows(writer, rows);

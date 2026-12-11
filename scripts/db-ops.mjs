@@ -26,6 +26,8 @@
 // Each set holds app.db (a consistent copy made with VACUUM INTO, the source opened read-only), uploads.tar.gz (the
 // photos, one file, because the account is short of inodes) and manifest.json (role, real paths, sizes and SHA-256
 // of the source and the copy, the photo inventory and every path written).
+// A database copy holds the password hashes of the admin users, so the copies folder, its sets and their files are
+// readable by the account only, and an installed database is writable by it only.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -54,6 +56,10 @@ export const KEEP_BACKUPS = 10;
 export const SNAPSHOT_KINDS = ["t0", "release", "return"];
 export const OPERATIONS = ["backup", ...SNAPSHOT_KINDS];
 export const SET_FOLDER_NAME = /^(backup|t0|release|return)-\d{8}-\d{6}$/;
+const PRIVATE_FOLDER = 0o700;
+const PRIVATE_FILE = 0o600;
+/** What an installed photo gets: the web server serves it. */
+const PHOTO_FILE = 0o644;
 /** The live site may be writing while T0 is taken; wait for its lock instead of failing at once. */
 const BUSY_TIMEOUT_MS = 10_000;
 const SET_NAME = SET_FOLDER_NAME;
@@ -273,8 +279,14 @@ function rotateBackups(copies) {
 }
 
 function makeReadOnly(folder) {
-  for (const name of readdirSync(folder)) chmodSync(path.join(folder, name), 0o444);
-  chmodSync(folder, 0o555);
+  for (const name of readdirSync(folder)) chmodSync(path.join(folder, name), 0o400);
+  chmodSync(folder, 0o500);
+}
+
+/** The copies folder, also one made before its sets held password hashes. */
+function ensureCopiesFolder(copies) {
+  mkdirSync(copies, { recursive: true, mode: PRIVATE_FOLDER });
+  chmodSync(copies, PRIVATE_FOLDER);
 }
 
 /** The role's canonical paths, refusing an unknown role and a local run outside the project folder. */
@@ -299,10 +311,10 @@ export function runOperation({ operation, role, env = process.env, home = os.hom
   const photos = inventoryUploads(paths.uploads);
 
   // All checks passed: the first write is the copies folder itself.
-  mkdirSync(paths.copies, { recursive: true });
+  ensureCopiesFolder(paths.copies);
   const setFolder = path.join(paths.copies, `${operation}-${timestamp(now)}`);
   if (existsSync(setFolder) || isLink(setFolder)) throw new Refused([`${setFolder} already exists; it is never replaced. Run again in a second.`]);
-  mkdirSync(setFolder); // not recursive: an existing set with this name is never reused
+  mkdirSync(setFolder, PRIVATE_FOLDER); // not recursive: an existing set with this name is never reused
   try {
     return writeSet({ operation, role, now, paths, photos, setFolder });
   } catch (error) {
@@ -344,6 +356,8 @@ function writeSet({ operation, role, now, paths, photos, setFolder }) {
   };
   delete manifest.copy.database.path;
   writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`, { flag: "wx" });
+  // VACUUM INTO and tar create their files with the shell's default permissions.
+  for (const file of targets.slice(1)) chmodSync(file, PRIVATE_FILE);
 
   if (SNAPSHOT_KINDS.includes(operation)) makeReadOnly(setFolder);
   const removed = operation === "backup" ? rotateBackups(paths.copies) : [];
@@ -430,19 +444,19 @@ function findPhotoConflicts(files, uploads) {
 }
 
 function writeInstallState(paths, state) {
-  mkdirSync(paths.copies, { recursive: true });
+  ensureCopiesFolder(paths.copies);
   const file = path.join(paths.copies, INSTALL_STATE_FILE);
   writeFileSync(`${file}.partial`, `${JSON.stringify({ format: FORMAT_VERSION, ...state }, null, 2)}\n`);
   renameSync(`${file}.partial`, file);
 }
 
-function copyThroughTemporaryName(source, target) {
+function copyThroughTemporaryName(source, target, mode) {
   mkdirSync(path.dirname(target), { recursive: true });
   const partial = `${target}.installing`;
   rmSync(partial, { force: true });
   copyFileSync(source, partial);
   // A snapshot's files are read-only and a copy keeps that; the site must be able to write to what is installed.
-  chmodSync(partial, 0o644);
+  chmodSync(partial, mode);
   renameSync(partial, target);
 }
 
@@ -514,7 +528,7 @@ export function installSet({ setFolder, role, expectSha256, appStopped = false, 
       removedServiceFiles.push(paths.database + suffix);
     }
   }
-  copyThroughTemporaryName(path.join(realSet, "app.db"), paths.database);
+  copyThroughTemporaryName(path.join(realSet, "app.db"), paths.database, PRIVATE_FILE);
 
   let copied = 0;
   let skipped = 0;
@@ -531,7 +545,7 @@ export function installSet({ setFolder, role, expectSha256, appStopped = false, 
           skipped += 1;
           continue;
         }
-        copyThroughTemporaryName(source, target);
+        copyThroughTemporaryName(source, target, PHOTO_FILE);
         copied += 1;
       }
     } finally {

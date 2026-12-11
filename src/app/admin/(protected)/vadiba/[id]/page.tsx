@@ -7,6 +7,7 @@ import { HelpTip } from "@/components/admin/help-tip";
 import { staff } from "@/db/schema";
 import { loadPlayerChoices, loadRoles, loadStaffCard, loadTeamOptions } from "@/lib/admin-club-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { requireAdmin } from "@/lib/admin-session";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { nameKey } from "@/lib/player-import";
 
@@ -42,6 +43,7 @@ export default async function AdminStaffCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
 
   if (id === "new") return <StaffForm mode="create" players={await playerChoices(null, "")} />;

@@ -9,6 +9,10 @@ import type { Client } from "@libsql/client";
 export const MASKING_STATEMENTS: readonly string[] = [
   // Login attempt counters: keys hold addresses of visitors.
   "DELETE FROM admin_login_limits",
+  // Who signs in: names, addresses and password hashes. The rows stay, the journal points to them by number. First to
+  // a stand-in longer than any real login, so a person whose login is "user-<number of another>" does not collide.
+  "UPDATE admin_users SET login = 'masked.' || id || '.' || replace(hex(zeroblob(40)), '0', 'x')",
+  "UPDATE admin_users SET login = 'user-' || id, display_name = 'Lietotājs ' || id, email = NULL, password_hash = ''",
   // The club's contact address.
   "UPDATE site_settings SET email = ''",
   // An answer of the mail server can quote an address.

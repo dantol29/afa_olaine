@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { TableScroll } from "@/components/admin/table-scroll";
 import { TEXT_LINK_CLASS, TextLink } from "@/components/admin/text-link";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadEntryCard, loadEntrySources } from "@/lib/admin-sports-data";
 import { loadHomeStandingsLink, readEntryStandings } from "@/lib/league-standings-server";
 import { STANDINGS_LINK_NAME } from "@/lib/rules/home-championship";
@@ -19,6 +20,7 @@ export default async function EntryStandingsTestPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ avots?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, { avots }] = await Promise.all([params, searchParams]);
   const entryId = Number(id);
   if (!Number.isSafeInteger(entryId)) notFound();

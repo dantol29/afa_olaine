@@ -17,7 +17,7 @@ import { upsertProposal } from "@/lib/sync/proposals/store";
 import { readConnections, readKnownGame } from "@/lib/sync/snapshot";
 import { draft } from "@/lib/sync/solve/game";
 import { isEmptyProtocol } from "@/lib/sync/solve/protocol";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
 import { writeTeamLinks } from "../cempionati/entry-writes";
@@ -45,8 +45,6 @@ import { writeTeamLinks } from "../cempionati/entry-writes";
 //   connection may have created it), so the move would leave two copies of one game for the admin to resolve.
 // Every row is the admin's, with the merge mark of the opponent (write/merge-mark.ts), except a new entry (the admin's
 // own choice of a record).
-
-type AfterCommit = () => void | Promise<void>;
 
 export const OUR_ENTRY_STALE_MESSAGE = "Kopš pārbaudes dati mainījušies — pārbaudiet vēlreiz, kas tiks mainīts.";
 
@@ -326,11 +324,11 @@ async function writeRows(writer: AuditWriter, rows: OurEntryRows, championshipId
 
 /** "Saglabāt": the whole change in one write, refused when anything it relies on changed since "Pārbaudīt". */
 export async function saveOurEntry(
-  opponentId: number, formData: FormData, afterCommit: AfterCommit,
+  opponentId: number, formData: FormData, by: AdminWrite,
 ): Promise<SaveResult<{ entryId: number; opponentRemoved: boolean; rereads: number }>> {
   const parsed = parseOurEntryInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const now = Date.now();
     const rows = await readRows(writer.tx, opponentId, parsed.target, now);
     if (planOf(rows).version !== parsed.version) throw new AdminInputError(OUR_ENTRY_STALE_MESSAGE);

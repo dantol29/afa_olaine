@@ -7,7 +7,7 @@ import * as schema from "@/db/schema";
 import { loadAttention } from "@/lib/admin-attention";
 
 import { journalMark, journalSince, journalSummary } from "../../../../../test/admin-content";
-import { applySchema, db, insertTeam } from "../../../../../test/db";
+import { applySchema, db, insertTeam, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import {
   buildWizardPlan, makeSeasonCurrent, NO_CURRENT_SEASON_MESSAGE, OUTDATED_PLAN_MESSAGE, previewNewSeason, saveNewSeason,
@@ -23,6 +23,7 @@ let u17: number;
 let leftPlayer: number;
 let pastRowsBefore: Awaited<ReturnType<typeof rosterOf>>;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 type Move = { rowId: number; targetTeamId: number | null };
 
@@ -59,7 +60,7 @@ async function plan(input: unknown): Promise<WizardPlan> {
 }
 
 async function save(input: unknown, version: string) {
-  return saveNewSeason({ input, version }, afterCommit);
+  return saveNewSeason({ input, version }, by);
 }
 
 /** The draft season 2027 of football with the current rosters carried in; made when missing, so a test does not rely on an earlier one. */
@@ -74,6 +75,7 @@ async function ensureDraft() {
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   u17 = (await insertTeam({ sportId: data.sports.football, name: "U17", sort: 2 })).id;
   const [player] = await db.insert(schema.players).values({
@@ -214,7 +216,7 @@ describe("another team: U15 → U17", () => {
       const freshLine = fresh.lines.find((line) => line.playerId === data.players.goalkeeper)!;
       assert.deepEqual([freshLine.rowId, freshLine.outcome, freshLine.carried?.number], [goalkeeperU15.id, "create", 1]);
 
-      assert.ok("ok" in await saveNewSeason({ input: { sportId: data.sports.football, season: { kind: "draft", seasonId: season.id }, moves }, version: shown.version }, afterCommit));
+      assert.ok("ok" in await saveNewSeason({ input: { sportId: data.sports.football, season: { kind: "draft", seasonId: season.id }, moves }, version: shown.version }, by));
       assert.equal((await rosterOf(season.id)).filter((row) => row.playerId === data.players.namesakeOlder && row.teamId === u17).length, 1);
 
       // Saved into an empty season, the row of the same team (U15, number 1) is what the new row starts from, not the main team's 31.
@@ -368,7 +370,7 @@ describe("making the draft current", () => {
     const season = await ensureDraft();
     await insertTeam({ sportId: data.sports.football, name: "U19", sort: 3 });
     const mark = await journalMark();
-    const result = await makeSeasonCurrent(data.sports.football, season.id, afterCommit);
+    const result = await makeSeasonCurrent(data.sports.football, season.id, by);
     assert.deepEqual(result, { ok: { emptyTeams: ["U19"] } });
     const [sport] = await db.select().from(schema.sports).where(eq(schema.sports.id, data.sports.football));
     assert.equal(sport.currentSeasonId, season.id);
@@ -378,17 +380,17 @@ describe("making the draft current", () => {
     assert.ok(!(await loadAttention()).hints.find((group) => group.key === "draftSeason")?.items.some((item) => item.key === String(season.id)));
     // The old season is now a past season: its rows are still there.
     assert.equal((await rosterOf(data.seasons.football)).length > 0, true);
-    assert.deepEqual(await makeSeasonCurrent(data.sports.football, season.id, afterCommit), { error: "Šī sezona jau ir pašreizējā." });
+    assert.deepEqual(await makeSeasonCurrent(data.sports.football, season.id, by), { error: "Šī sezona jau ir pašreizējā." });
     // And it cannot be switched back to: only a draft may become current.
-    const back = await makeSeasonCurrent(data.sports.football, data.seasons.football, afterCommit);
+    const back = await makeSeasonCurrent(data.sports.football, data.seasons.football, by);
     assert.ok("error" in back);
     assert.match(back.error, /tikai melnraksta sezona/);
   });
 
   test("a season of another sport and a broken id are refused", async () => {
-    const result = await makeSeasonCurrent(data.sports.football, data.seasons.futsal, afterCommit);
+    const result = await makeSeasonCurrent(data.sports.football, data.seasons.futsal, by);
     assert.deepEqual(result, { error: "Sezona nav atrasta šajā sporta veidā." });
-    const broken = await makeSeasonCurrent(data.sports.football, 1.5, afterCommit);
+    const broken = await makeSeasonCurrent(data.sports.football, 1.5, by);
     assert.ok("error" in broken);
   });
 });

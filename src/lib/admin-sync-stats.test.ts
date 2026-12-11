@@ -48,7 +48,7 @@ describe("sync statistics", () => {
     harness.deps.fetcher = createMapFetcher(pages);
     const gamesBefore = (await db.select().from(schema.games)).length;
     let later: (() => Promise<void>) | undefined;
-    await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
+    await startSyncRun({ kind: "all" }, null, harness.deps, runSync, (callback) => {
       later = callback;
     });
     await later!();

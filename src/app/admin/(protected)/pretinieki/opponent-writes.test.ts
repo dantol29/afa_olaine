@@ -7,7 +7,7 @@ import * as schema from "@/db/schema";
 import { lastSetterOf } from "@/lib/admin-record-history";
 
 import { pngFile } from "../../../../../test/admin-content";
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { addOpponentAlias, deleteOpponent, mergeOpponent, planOpponentMerge, saveOpponent } from "./opponent-writes";
@@ -17,21 +17,23 @@ import { addOpponentAlias, deleteOpponent, mergeOpponent, planOpponentMerge, sav
 
 let data: Dataset;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
 async function newOpponent(name: string, sportId = data.sports.football, extra: Record<string, string | File> = {}): Promise<number> {
-  const result = await saveOpponent(null, formData({ name, sportId: String(sportId), ...extra }), afterCommit);
+  const result = await saveOpponent(null, formData({ name, sportId: String(sportId), ...extra }), by);
   assert.ok("ok" in result, JSON.stringify(result));
   return result.ok.id;
 }
 
 describe("opponent card", () => {
   test("a name is unique within its sport only", async () => {
-    const same = await saveOpponent(null, formData({ name: "fk paraugciems", sportId: String(data.sports.football) }), afterCommit);
+    const same = await saveOpponent(null, formData({ name: "fk paraugciems", sportId: String(data.sports.football) }), by);
     assert.ok("error" in same && /Apvienot ar/.test(same.error));
     await newOpponent("FK Paraugciems", data.sports.futsal);
   });
@@ -39,17 +41,17 @@ describe("opponent card", () => {
   // What «Jauns pretinieks» of the game form relies on (speles/actions.ts createGameOpponent).
   test("a name another opponent of the sport has as a variant is refused too", async () => {
     const owner = await newOpponent("Variantu klubs");
-    assert.ok("ok" in await addOpponentAlias(owner, formData({ kind: "name", value: "VK Paraugs" }), afterCommit));
-    const taken = await saveOpponent(null, formData({ name: "vk paraugs", sportId: String(data.sports.football) }), afterCommit);
+    assert.ok("ok" in await addOpponentAlias(owner, formData({ kind: "name", value: "VK Paraugs" }), by));
+    const taken = await saveOpponent(null, formData({ name: "vk paraugs", sportId: String(data.sports.football) }), by);
     assert.ok("error" in taken && /„Variantu klubs”/.test(taken.error), JSON.stringify(taken));
   });
 
   test("two squads of one club may share the source number", async () => {
     const first = await newOpponent("Parauga skola - 1");
     const second = await newOpponent("Parauga skola - 2");
-    assert.ok("ok" in await addOpponentAlias(first, formData({ kind: "external_id", sourceType: "lff", value: "321" }), afterCommit));
-    assert.ok("ok" in await addOpponentAlias(second, formData({ kind: "external_id", sourceType: "lff", value: "321" }), afterCommit));
-    const sameName = await addOpponentAlias(second, formData({ kind: "name", value: "Parauga skola - 1" }), afterCommit);
+    assert.ok("ok" in await addOpponentAlias(first, formData({ kind: "external_id", sourceType: "lff", value: "321" }), by));
+    assert.ok("ok" in await addOpponentAlias(second, formData({ kind: "external_id", sourceType: "lff", value: "321" }), by));
+    const sameName = await addOpponentAlias(second, formData({ kind: "name", value: "Parauga skola - 1" }), by);
     assert.ok("error" in sameName);
   });
 
@@ -57,7 +59,7 @@ describe("opponent card", () => {
     const id = await newOpponent("Logo klubs", data.sports.football, { logo: pngFile(200, 200) });
     assert.equal(await lastSetterOf(schema.opponents, id, "logo_photo_id"), "admin");
     const [withLogo] = await db.select().from(schema.opponents).where(eq(schema.opponents.id, id));
-    await saveOpponent(id, formData({ name: "Logo klubs", removeLogo: "on" }), afterCommit);
+    await saveOpponent(id, formData({ name: "Logo klubs", removeLogo: "on" }), by);
     const [without] = await db.select().from(schema.opponents).where(eq(schema.opponents.id, id));
     assert.equal(without.logoPhotoId, null);
     assert.equal(await db.$count(schema.photos, eq(schema.photos.id, withLogo.logoPhotoId!)), 1);
@@ -66,14 +68,14 @@ describe("opponent card", () => {
   test("a rename keeps the old name as a variant; a change of case does not", async () => {
     const id = await newOpponent("Vecais klubs");
     const variants = async () => (await db.select().from(schema.opponentAliases).where(eq(schema.opponentAliases.ownerId, id))).map((row) => row.value);
-    assert.ok("ok" in await saveOpponent(id, formData({ name: "VECAIS KLUBS" }), afterCommit));
+    assert.ok("ok" in await saveOpponent(id, formData({ name: "VECAIS KLUBS" }), by));
     assert.deepEqual(await variants(), []);
-    assert.ok("ok" in await saveOpponent(id, formData({ name: "Jaunais klubs" }), afterCommit));
+    assert.ok("ok" in await saveOpponent(id, formData({ name: "Jaunais klubs" }), by));
     assert.deepEqual(await variants(), ["VECAIS KLUBS"]);
   });
 
   test("an opponent with games is not deleted", async () => {
-    const result = await deleteOpponent(data.opponents.paraugciems, afterCommit);
+    const result = await deleteOpponent(data.opponents.paraugciems, by);
     assert.ok("error" in result && /spēles: 1/.test(result.error));
   });
 });
@@ -93,7 +95,7 @@ describe("Apvienot ar…", () => {
     const plan = await planOpponentMerge(duplicate, data.opponents.paraugciems, db);
     assert.ok("ok" in plan);
     assert.equal(plan.ok.games, 1);
-    const result = await mergeOpponent(duplicate, formData({ targetId: String(data.opponents.paraugciems), version: plan.ok.version }), afterCommit);
+    const result = await mergeOpponent(duplicate, formData({ targetId: String(data.opponents.paraugciems), version: plan.ok.version }), by);
     assert.ok("ok" in result, JSON.stringify(result));
 
     const [game] = await db.select().from(schema.games).where(eq(schema.games.id, data.games.homeWin));

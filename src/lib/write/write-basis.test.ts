@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { withWrite } from "@/lib/write/audit-write";
 import { BasisChangedError, readLastAuditId } from "@/lib/write/write-basis";
-import { applySchema, db } from "../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 import { type Dataset, insertDataset } from "../../../test/dataset";
 
 // The sync decides on what it read and writes later. In between the admin may edit the game or one of its parts,
@@ -14,13 +14,14 @@ import { type Dataset, insertDataset } from "../../../test/dataset";
 
 const NOW = Date.UTC(2026, 5, 1, 12);
 const noReset = () => {};
-const admin = { actor: "admin", afterCommit: noReset } as const;
+const admin = { actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset } as const;
 
 let data: Dataset;
 let sourceId: number;
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   [{ id: sourceId }] = await db.insert(schema.sources)
     .values({ entryId: data.entries.first, type: "lff", isEnabled: true, createdAt: NOW })
@@ -45,7 +46,7 @@ async function decide() {
 }
 
 function syncWrite(basis: Awaited<ReturnType<typeof decide>>, startTime: string) {
-  return withWrite({ actor: "sync", sourceId, afterCommit: noReset }, async (writer) => {
+  return withWrite({ actor: "sync", sourceId, userId: null, afterCommit: noReset }, async (writer) => {
     await writer.checkBasis(basis);
     await writer.update(schema.games, { id: data.games.derby }, { startTime });
   });
@@ -99,7 +100,7 @@ describe("basis of a write", () => {
     const basis = await decide();
     await withWrite(admin, (writer) => writer.update(schema.games, { id: data.games.derby }, { round: "7. kārta" }));
     const logRows = (await db.select().from(schema.auditLog)).length;
-    await refusal(withWrite({ actor: "sync", sourceId, afterCommit: noReset }, async (writer) => {
+    await refusal(withWrite({ actor: "sync", sourceId, userId: null, afterCommit: noReset }, async (writer) => {
       await writer.insert(schema.venues, { name: "Pagaidu halle", createdAt: NOW });
       await writer.checkBasis(basis);
     }));

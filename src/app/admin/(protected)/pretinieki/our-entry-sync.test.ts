@@ -11,7 +11,7 @@ import { createHarness, type Harness } from "@/lib/sync/run/run-test-support";
 import { startSyncRun } from "@/lib/sync/run/start";
 import { withWrite } from "@/lib/write/audit-write";
 import { insertDataset, type Dataset } from "../../../../../test/dataset";
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { formData } from "../../../../../test/form";
 import { BLACK_TEAM_URL, CID, CLUBS, insertSyncData, ORANGE_TEAM_URL, PEOPLE, type SyncData } from "../../../../../test/sync-database";
 import { lffProtocolPage, lffTeamPage, type PageClub, type PageEvent, type PageGame } from "../../../../../test/sync-pages";
@@ -30,6 +30,7 @@ import { OUR_ENTRY_STALE_MESSAGE, type OurEntryPlan, planOurEntry, saveOurEntry 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 const WHITE: PageClub = { name: "AFA Parauga White", clubId: "1009" };
 const GREY: PageClub = { name: "AFA Parauga Grey", clubId: "1010" };
@@ -78,7 +79,7 @@ function setPages() {
 
 async function runOnce() {
   let later: (() => Promise<void>) | undefined;
-  const answer = await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
+  const answer = await startSyncRun({ kind: "all" }, null, harness.deps, runSync, (callback) => {
     later = callback;
   });
   assert.ok("runId" in answer, JSON.stringify(answer));
@@ -133,11 +134,12 @@ const setBlackEnabled = (isEnabled: boolean) => db.update(schema.sources).set({ 
 const save = (opponentId: number, entryId: number | null, name: string, version: string, teamIds: number[] = []) => {
   const data = formData({ championshipId: String(sync.championship), entryId: entryId === null ? "" : String(entryId), name, version });
   for (const teamId of teamIds) data.append("teamIds", String(teamId));
-  return saveOurEntry(opponentId, data, afterCommit);
+  return saveOurEntry(opponentId, data, by);
 };
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   sync = await insertSyncData(db, data);
   const at = { createdAt: Date.UTC(2026, 0, 1) };
@@ -173,7 +175,7 @@ describe("«Tā ir mūsu komanda» between runs of the sync", () => {
     // The opponents' names are text in the protocols.
     assert.deepEqual(await eventsOf(old.id!), [["home", null, WHITE_PLAYER.name, 15], ["home", null, "Nezināmais Baltais", 55]]);
     const [goal] = await db.select().from(schema.gameEvents).where(eq(schema.gameEvents.gameId, (await gameOf(manual.id!)).id));
-    await withWrite({ actor: "admin", afterCommit }, (writer) => writer.update(schema.gameEvents, { id: goal.id }, { minute: 21 }), db);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit }, (writer) => writer.update(schema.gameEvents, { id: goal.id }, { minute: 21 }), db);
     assert.deepEqual(await openProposals(), []);
   });
 
@@ -209,7 +211,7 @@ describe("«Tā ir mūsu komanda» between runs of the sync", () => {
 
   test("stale screen: a game edited in another tab after «Pārbaudīt» refuses the save, nothing is written", async () => {
     const plan = await planOk(whiteOpponent, null, WHITE.name);
-    await withWrite({ actor: "admin", afterCommit }, (writer) => writer.update(schema.games, { id: plan.games[0].id }, { notes: "Pārcelta no rīta" }), db);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit }, (writer) => writer.update(schema.games, { id: plan.games[0].id }, { notes: "Pārcelta no rīta" }), db);
     const from = await lastAuditId();
     assert.deepEqual(await save(whiteOpponent, null, WHITE.name, plan.version), { error: OUR_ENTRY_STALE_MESSAGE });
     assert.deepEqual(await journalSince(from), []);

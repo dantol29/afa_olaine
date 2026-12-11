@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import type { BatchResult } from "@/lib/admin-batch-fields";
 import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
 import { savedHref } from "@/lib/admin-saved";
-import { requireAdminSession } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-session";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
@@ -44,29 +44,29 @@ function resetRosterPages() {
 type FormState = { error?: string; message?: string } | undefined;
 
 export async function createTeam(_prevState: FormState, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveTeam(null, formData, resetTeamPages);
+  const user = await requireAdmin();
+  const result = await saveTeam(null, formData, { userId: user.id, afterCommit: resetTeamPages });
   if ("error" in result) return result;
   redirect(savedHref(`/admin/komandas/${result.ok.id}`));
 }
 
 export async function updateTeam(id: number, _prevState: FormState, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveTeam(id, formData, resetTeamPages);
+  const user = await requireAdmin();
+  const result = await saveTeam(id, formData, { userId: user.id, afterCommit: resetTeamPages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/komandas"));
 }
 
 export async function deleteTeam(id: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await deleteTeamRow(id, resetTeamPages);
+  const user = await requireAdmin();
+  const result = await deleteTeamRow(id, { userId: user.id, afterCommit: resetTeamPages });
   return "error" in result ? result : {};
 }
 
 /** "Saglabāt izmaiņas" of a team's roster. */
 export async function saveRosterChanges(teamId: number, seasonId: number, formData: FormData): Promise<BatchResult> {
-  await requireAdminSession();
-  const result = await saveRosterChangeRows(teamId, seasonId, formData, resetRosterPages);
+  const user = await requireAdmin();
+  const result = await saveRosterChangeRows(teamId, seasonId, formData, { userId: user.id, afterCommit: resetRosterPages });
   return "error" in result ? result : {};
 }
 
@@ -77,31 +77,31 @@ function placementSummary(counts: Record<Placement, number>): string {
 
 /** "Pārcelt" or "Pievienot" of the ticked players. */
 export async function placeTickedPlayers(teamId: number, seasonId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await placeTickedRows(teamId, seasonId, formData, resetRosterPages);
+  const user = await requireAdmin();
+  const result = await placeTickedRows(teamId, seasonId, formData, { userId: user.id, afterCommit: resetRosterPages });
   return "error" in result ? result : { message: placementSummary(result.ok) };
 }
 
 export async function copyRoster(teamId: number, seasonId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await copyRosterRows(teamId, seasonId, formData, resetRosterPages);
+  const user = await requireAdmin();
+  const result = await copyRosterRows(teamId, seasonId, formData, { userId: user.id, afterCommit: resetRosterPages });
   return "error" in result ? result : { message: placementSummary(result.ok) };
 }
 
 /** "Importēt sarakstu" → "Pārbaudīt": the plan of the pasted text; nothing is written. */
 export async function previewRosterImport(teamId: number, seasonId: number, text: string) {
-  await requireAdminSession();
+  await requireAdmin();
   return buildRosterImportPlan(teamId, seasonId, text);
 }
 
 /** "Importēt sarakstu" → "Saglabāt": the pasted text with the admin's answers and the row versions shown. */
 export async function saveRosterImport(teamId: number, seasonId: number, submission: unknown): Promise<RosterImportResult> {
-  await requireAdminSession();
-  return saveRosterImportRows(teamId, seasonId, submission, resetRosterPages);
+  const user = await requireAdmin();
+  return saveRosterImportRows(teamId, seasonId, submission, { userId: user.id, afterCommit: resetRosterPages });
 }
 
 /** Asked before the delete is confirmed; reads only. */
 export async function checkTeamDelete(id: number): Promise<string | null> {
-  await requireAdminSession();
+  await requireAdmin();
   return currentDeleteBlocker("team", id);
 }

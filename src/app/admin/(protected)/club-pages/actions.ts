@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { parsePreviewInput } from "@/lib/admin-input/club-pages";
 import { savedHref } from "@/lib/admin-saved";
-import { requireAdminSession } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-session";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
@@ -21,27 +21,27 @@ function resetClubPages() {
 }
 
 export async function createClubPage(_previous: { error?: string } | undefined, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveClubPage(null, formData, resetClubPages);
+  const user = await requireAdmin();
+  const result = await saveClubPage(null, formData, { userId: user.id, afterCommit: resetClubPages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/club-pages"));
 }
 
 export async function updateClubPage(id: number, _previous: { error?: string } | undefined, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveClubPage(id, formData, resetClubPages);
+  const user = await requireAdmin();
+  const result = await saveClubPage(id, formData, { userId: user.id, afterCommit: resetClubPages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/club-pages"));
 }
 
 export async function deleteClubPage(id: number): Promise<{ error?: string }> {
-  await requireAdminSession();
-  const result = await deleteClubPageRow(id, resetClubPages);
+  const user = await requireAdmin();
+  const result = await deleteClubPageRow(id, { userId: user.id, afterCommit: resetClubPages });
   return "error" in result ? result : {};
 }
 
 /** The text and buttons of «Priekšskatīt», cleaned on the server. Nothing is written. */
 export async function prepareClubPagePreview(body: string, actionButtons: string) {
-  await requireAdminSession();
+  await requireAdmin();
   return parsePreviewInput(String(body), String(actionButtons));
 }

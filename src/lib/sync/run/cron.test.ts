@@ -9,6 +9,7 @@ import { withWrite } from "@/lib/write/audit-write";
 import { START } from "@/lib/sync/run/run-test-support";
 import { BLACK_TEAM_URL, ORANGE_TEAM_URL } from "../../../../test/sync-database";
 import { CLUBS, createSyncWorld, setTeamPage, type SyncWorld } from "../../../../test/sync-run";
+import { TEST_ADMIN_ID } from "../../../../test/db";
 
 // The schedule's address with fake dependencies: the secret check, the answer at once, the refusals.
 
@@ -106,7 +107,7 @@ describe("start", () => {
   test("the database busy with another process: 503, and the holder still commits", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    const holder = withWrite({ actor: "admin", afterCommit: () => {} }, async (writer) => {
+    const holder = withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, async (writer) => {
       await writer.insert(venues, { name: "Held venue", createdAt: START });
       await gate;
     }, world.other);

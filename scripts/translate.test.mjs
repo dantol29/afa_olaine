@@ -406,6 +406,7 @@ function addContent(file) {
       VALUES (5, 'Example Partner', '/uploads/partners/p.png', 300, 200, 'sm', 1, 'https://example.lv', 1);
     INSERT INTO polls (id, question, created_at) VALUES (3, 'Best?', 1);
     INSERT INTO poll_options (id, poll_id, label, votes, created_at) VALUES (1, 3, 'Yes', 4, 1);
+    INSERT INTO admin_login_limits (key, count, reset_at) VALUES ('ip:203.0.113.7', 2, 4102444800000);
   `);
   database.close();
 }
@@ -522,8 +523,12 @@ test("the translation carries every value over, keeps public numbers and counter
     ]);
 
     // One journal row for the migration, carrying the losses so they survive a lost report.
-    const [journal] = all("SELECT actor, table_name, record_key, action, after_json FROM audit_log");
+    const [journal] = all("SELECT actor, actor_user_id, table_name, record_key, action, after_json FROM audit_log");
     assert.equal(journal.actor, "system");
+    assert.equal(journal.actor_user_id, null);
+    // Nobody can sign in yet, and the visitor address of the old attempt counter stayed behind.
+    assert.deepEqual(all("SELECT * FROM admin_users"), []);
+    assert.deepEqual(all("SELECT * FROM admin_login_limits"), []);
     assert.equal(JSON.parse(journal.after_json).losses.length, 6);
     assert.deepEqual(all("SELECT question FROM polls"), [{ question: "Best?" }]);
     database.close();
@@ -599,6 +604,9 @@ test("a table whose records were all deleted keeps its counter; the owner's list
     const changed = new DatabaseSync(work.database);
     changed.exec("UPDATE club_pages SET updated_at = 1800000000000 WHERE id = 2");
     assert.match(reconcile(changed, { ...context, losses: report.translated.losses }).join(), /club page 2/);
+    // Nor does a translation that carried an attempt counter (a visitor's address) along.
+    changed.exec("INSERT INTO admin_login_limits (key, count, reset_at) VALUES ('ip:203.0.113.7', 1, 4102444800000)");
+    assert.match(reconcile(changed, { ...context, losses: report.translated.losses }).join(), /sign-in tables/);
     changed.close();
   } finally { work.cleanup(); }
 });

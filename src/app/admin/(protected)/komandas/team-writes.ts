@@ -9,6 +9,7 @@ import {
 } from "@/lib/admin-content-write";
 import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseTeamInput } from "@/lib/admin-input/teams";
+import type { AdminWrite } from "@/lib/write/audit-write";
 
 // Saves of a team's card (Komandas → Pamati), kept apart from the Server Actions so tests can run them. The group
 // photo is a shared `photos` row: a new upload or "Noņemt foto" only changes the team's link, so a player or person
@@ -16,12 +17,10 @@ import { parseTeamInput } from "@/lib/admin-input/teams";
 // rosters or entry links keeps its sport, because a roster's season must be of the team's sport and an entry's
 // games show in the team's calendar.
 
-type AfterCommit = () => void | Promise<void>;
-
 const UPLOAD_FOLDER = "clubs";
 
 /** Creates the team (teamId null) or saves its card. */
-export async function saveTeam(teamId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function saveTeam(teamId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseTeamInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   const [photoFile] = uploadedFiles(formData, "photo");
@@ -34,7 +33,7 @@ export async function saveTeam(teamId: number | null, formData: FormData, afterC
   }
 
   const { removePhoto, ...fields } = parsed;
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
+  return saveAsAdmin(uploads, by, async (writer) => {
     await requireSport(writer, fields.sportId);
     const [sameName] = await writer.tx.select({ id: teams.id }).from(teams)
       .where(and(eq(teams.sportId, fields.sportId), eq(teams.name, fields.name), teamId === null ? undefined : ne(teams.id, teamId)));
@@ -66,8 +65,8 @@ export async function saveTeam(teamId: number | null, formData: FormData, afterC
  * Deletes a team nothing refers to (rosters, positions, entries, events, articles, games through entries). A team
  * with history is marked inactive instead. Its group photo and file stay. Already gone: nothing.
  */
-export async function deleteTeam(teamId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteTeam(teamId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId));
     if (!existing) return null;
     await requireDeletable(writer, "team", teamId);

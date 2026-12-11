@@ -5,7 +5,7 @@ import path from "node:path";
 import { createDatabase } from "@olaine/database/client";
 
 import type { MailMessage, RunDeps, SyncCheckpoint } from "@/lib/sync/run/deps";
-import { applySchema, db as memoryDatabase } from "../../../../test/db";
+import { applySchema, db as memoryDatabase, insertTestAdmin } from "../../../../test/db";
 import { insertDataset } from "../../../../test/dataset";
 
 // Shared set-up of the run tests: a real database file (two clients on it show races and the write queue), a clock
@@ -23,6 +23,7 @@ export async function createFileDatabases() {
   const other = createDatabase({ url }) as Database;
   await applySchema(main);
   const data = await insertDataset(main);
+  await insertTestAdmin(main);
   return { main, other, data };
 }
 

@@ -97,10 +97,12 @@ export async function continueRun(run: RunHandle, scope: RunScope, deps: RunDeps
 /**
  * Takes the lock and hands the work to `schedule` (Next's `after`), so the caller answers at once with the run
  * number. A refusal says why: another run is going (since when), the database is busy with another process, or the
- * one connection asked for is turned off.
+ * one connection asked for is turned off. `startedBy`: the person who started it by hand, null for the schedule; the
+ * rows the run itself writes name nobody either way.
  */
 export async function startSyncRun(
   scope: RunScope,
+  startedBy: number | null,
   deps: RunDeps,
   work: RunWork,
   schedule: Schedule = (callback) => after(callback),
@@ -111,7 +113,7 @@ export async function startSyncRun(
       .where(and(inArray(sources.id, [...byHand]), eq(sources.isEnabled, true))).limit(1);
     if (rows.length === 0) return { refused: "disabled" };
   }
-  const run = await startRun(deps);
+  const run = await startRun(deps, startedBy, byHand);
   if ("refused" in run) return run;
   // At once, so the run's page never takes a run that is only waiting for its turn for one cut off by a restart.
   startProgress(run.runId);

@@ -6,6 +6,7 @@ import { PersonPhoto } from "@/components/admin/person-photo";
 import { DeleteAction } from "@/components/admin/delete-action";
 import { TextLink } from "@/components/admin/text-link";
 import { countStaffTabs, loadRoles, loadStaffList } from "@/lib/admin-club-data";
+import { requireAdmin } from "@/lib/admin-session";
 import { STATUS_LABELS } from "@/lib/club-labels";
 
 import { checkStaffDelete, deleteStaff } from "./actions";
@@ -23,6 +24,7 @@ function positionLabel(position: { teamLabel: string | null; role: { name: strin
 }
 
 export default async function AdminStaffPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  await requireAdmin();
   const active = (await searchParams).tab === "lomas" ? "lomas" : "cilveki";
   const counted = await countStaffTabs();
 

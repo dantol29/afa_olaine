@@ -4,7 +4,7 @@ import { eq, getTableColumns, sql } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
-import { auditLog, games, gameSources } from "@/db/schema";
+import { auditLog, games, gameSources, syncIgnoredGames, syncProposals, syncRuns } from "@/db/schema";
 import { unmovableColumns } from "@/lib/admin-merge/references";
 import { MERGE_INTO_KEY, MERGE_MARK_KEY, type MergeMark } from "@/lib/write/merge-mark";
 import { isServiceTable, serviceWriter, type ServiceWriter } from "@/lib/write/service-write";
@@ -22,11 +22,30 @@ import { enqueueWrite } from "@/lib/write/write-queue";
 // Photo files are never deleted here: deleting a `photos` row (or anything pointing at one) leaves the file on disk.
 // Only the clean-up of a failed upload removes a file, outside this layer.
 
-/** Who writes: the admin, the sync on behalf of one connection, or the system (migration, seed). */
+/**
+ * Who writes: the admin, the sync on behalf of one connection, or the system (migration, seed). `userId` is the person
+ * behind the write: always for the admin; for the sync only when it applies a person's answer (null: the background).
+ * It is passed down explicitly, so a write that forgets it does not compile.
+ */
 export type WriteActor =
-  | { actor: "admin" }
-  | { actor: "sync"; sourceId: number }
+  | { actor: "admin"; userId: number }
+  | { actor: "sync"; sourceId: number; userId: number | null }
   | { actor: "system" };
+
+/** Another actor of the same transaction; the person stays the one of the writer it is taken from. */
+export type ActorSwitch = { actor: "admin" } | { actor: "sync"; sourceId: number };
+
+/** Who saves in the admin, and the cache reset of the saving action (see WriteContext). */
+export type AdminWrite = { userId: number; afterCommit: () => void | Promise<void> };
+
+/**
+ * Service tables whose changes are journalled when a person makes them by a click that changes no club data (reject and
+ * reopen a proposal, start a run, return a deleted game). The background's work on them is never journalled. A click
+ * row's values never name a club record (no game_id and the like): the histories and the sync's "set by hand" rules
+ * find rows by those columns.
+ */
+export const CLICK_TABLES = [syncProposals, syncRuns, syncIgnoredGames] as const;
+export type ClickTable = (typeof CLICK_TABLES)[number];
 
 export type WriteContext = WriteActor & {
   /**
@@ -105,6 +124,7 @@ function createBaseWriter(tx: Executor, actor: WriteActor) {
       createdAt: Date.now(),
       actor: actor.actor,
       actorSourceId,
+      actorUserId: actor.actor === "system" ? null : actor.userId,
       tableName: tableName(table),
       recordKey: key,
       action,
@@ -206,6 +226,13 @@ function createBaseWriter(tx: Executor, actor: WriteActor) {
     await log(table, recordKey(table, key), "update", values, values);
   }
 
+  /** The journal row of a person's click on a service table, in the transaction that makes the change (CLICK_TABLES). */
+  async function recordClick(table: ClickTable, key: { id: number }, action: "create" | "update" | "delete", before: Snapshot | null, after: Snapshot | null) {
+    if (!(CLICK_TABLES as readonly SQLiteTable[]).includes(table)) throw new Error(`${tableName(table)} has no click rows in the journal.`);
+    if (actor.actor !== "admin") throw new Error("Only a person's click is journalled on a service table.");
+    await log(table, recordKey(table, key), action, before, after);
+  }
+
   return {
     /** The open transaction, for reads that must see this write's own changes. */
     tx,
@@ -216,6 +243,7 @@ function createBaseWriter(tx: Executor, actor: WriteActor) {
     remove,
     replaceProtocol,
     recordSet,
+    recordClick,
     /** Re-reads the basis of the decision inside this transaction; throws BasisChangedError on a difference. */
     checkBasis: <T extends SQLiteTable>(basis: WriteBasis<T>) => checkBasis(tx, basis),
   };
@@ -228,11 +256,17 @@ export type AuditWriter = BaseWriter & {
    * The same transaction written as another actor: an answer to a sync question, given by the admin, writes the club
    * data as the sync of its connection, and only what the admin typed in (a new player, cancelling a game) as the admin.
    */
-  as: (other: WriteActor) => AuditWriter;
+  as: (other: ActorSwitch) => AuditWriter;
 };
 
 function createWriter(tx: Executor, actor: WriteActor): AuditWriter {
-  return { ...createBaseWriter(tx, actor), as: (other) => createWriter(tx, other) };
+  const as = (other: ActorSwitch) => {
+    const userId = actor.actor === "system" ? null : actor.userId;
+    if (other.actor === "sync") return createWriter(tx, { ...other, userId });
+    if (userId === null) throw new Error("A write as the admin needs the person: this writer has none.");
+    return createWriter(tx, { actor: "admin", userId });
+  };
+  return { ...createBaseWriter(tx, actor), as };
 }
 
 /**

@@ -9,7 +9,7 @@ import {
   type Answers, buildRosterPlan, type PreviewLine, type PreviewSaveCounts, type PreviewSaveResult, resolvePlan, type ResolvedRow,
   type RosterFields, type RosterPlan, type RosterRowState, type RosterScope, type RowOrigin,
 } from "@/lib/preview/roster-plan";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
 // Building and saving the offline preview of a roster typed or pasted by the admin, whichever roster it fills: a club
@@ -19,8 +19,6 @@ import type { Executor } from "@/lib/write/table-keys";
 // writes only when every row's version still matches what the admin saw and every row is answered. Everything is
 // written as the admin: the new players (hidden, as the admin typed them) and the roster rows. Players found on file
 // are not changed.
-
-type AfterCommit = () => void | Promise<void>;
 
 /** The roster a preview fills: how its rows are read, added and changed. */
 export type RosterTarget = {
@@ -112,11 +110,11 @@ export async function saveRosterPreview(input: {
   origin: RowOrigin;
   answers: Answers;
   versions: Readonly<Record<string, string>>;
-  afterCommit: AfterCommit;
+  by: AdminWrite;
 }): Promise<PreviewSaveResult> {
-  const { target, lines, origin, answers, versions, afterCommit } = input;
+  const { target, lines, origin, answers, versions, by } = input;
   try {
-    return await saveAsAdmin([], afterCommit, async (writer) => {
+    return await saveAsAdmin([], by, async (writer) => {
       const plan = await buildPlan(writer.tx, target, lines, origin);
       const staleKeys = staleRowKeys(plan, versions);
       if (staleKeys.length > 0) throw new PreviewStaleError(plan, staleKeys);

@@ -7,7 +7,7 @@ import { auditLog } from "@/db/schema";
 import { MERGE_INTO_KEY, MERGE_MARK_KEY } from "@/lib/write/merge-mark";
 import { type Executor, keyColumns, type Snapshot, toSnapshot } from "@/lib/write/table-keys";
 
-import { describeJournal, type JournalChange, type JournalEntry } from "./describe";
+import { clickedSources, describeJournal, type JournalChange, type JournalEntry } from "./describe";
 import { MIGRATION_TABLE } from "./dictionary";
 import { namingRefs, pairKeyData, type RecordRef, type Records, refId, refOf, TABLES_BY_NAME } from "./names";
 
@@ -71,6 +71,7 @@ export async function loadJournalRecords(changes: readonly JournalChange[], exec
   for (const change of changes) {
     want({ table: change.table, key: change.recordKey });
     rowRefs(change).forEach(want);
+    clickedSources(change).forEach((id) => want({ table: "sources", key: String(id) }));
     // Pair-keyed links are named by the records of their key.
     const pairData = pairKeyData(change.table, change.recordKey);
     if (pairData) namingRefs(change.table, pairData).forEach(want);

@@ -7,7 +7,7 @@ import * as schema from "@/db/schema";
 import { type AttentionGroup, ATTENTION_GROUP_LIMIT, countUrgentAttention, loadAttention, SCORELESS_LIST_LIMIT } from "@/lib/admin-attention";
 
 import { saveChampionship } from "../app/admin/(protected)/cempionati/championship-writes";
-import { applySchema, db } from "../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 import { formData } from "../../test/form";
 import { type Dataset, insertDataset } from "../../test/dataset";
 
@@ -25,6 +25,7 @@ let sessionGames: number[] = [];
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
@@ -219,7 +220,7 @@ describe("played games without a score", () => {
     const save = (isScoreless: boolean) => saveChampionship(championship.id, formData({
       name: championship.name, seasonId: String(championship.seasonId), playersPerSide: "11", periods: "2", periodMinutes: "35", sortOrder: "1",
       isCurrent: "on", ...(isScoreless ? { isScoreless: "on" } : {}),
-    }), () => {});
+    }), { userId: TEST_ADMIN_ID, afterCommit: () => {} });
     const saved = await save(true);
     assert.ok("ok" in saved, JSON.stringify(saved));
     const attention = await loadAttention(BEFORE_DERBY);

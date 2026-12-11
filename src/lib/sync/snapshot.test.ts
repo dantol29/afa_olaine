@@ -6,7 +6,7 @@ import { readSyncSnapshot } from "@/lib/sync/snapshot";
 import { canonicalProtocol } from "@/lib/sync/solve/protocol";
 import { withWrite } from "@/lib/write/audit-write";
 import { insertDataset, type Dataset } from "../../../test/dataset";
-import { applySchema, db } from "../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 
 // The snapshot in the plan's own shapes: what the database holds after a write must read back exactly as the plan
 // would build it (flags as booleans, null for nothing, events with their sequence), or every repeat run would "change"
@@ -20,10 +20,11 @@ let gameId: number;
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   [{ id: sourceId }] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "lff", isEnabled: true, isScheduled: true, createdAt: T0 }).returning();
   await db.insert(schema.sourceLinks).values({ sourceId, name: "team", url: "https://lff.lv/klubi/x-1003/?cid=5003", createdAt: T0 });
-  gameId = await withWrite({ actor: "sync", sourceId, afterCommit: noReset }, async (writer) => {
+  gameId = await withWrite({ actor: "sync", sourceId, userId: null, afterCommit: noReset }, async (writer) => {
     const game = await writer.insert(schema.games, {
       homeEntryId: data.entries.first, awayOpponentId: data.opponents.paraugciems, venueId: data.venues.stadium,
       date: "2026-07-04", startTime: "10:00", homeScore: 1, awayScore: 0, createdAt: T0,
@@ -37,7 +38,7 @@ before(async () => {
     });
     return game.id;
   }, db);
-  await withWrite({ actor: "admin", afterCommit: noReset }, (writer) => writer.update(schema.games, { id: gameId }, { startTime: "10:30" }), db);
+  await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset }, (writer) => writer.update(schema.games, { id: gameId }, { startTime: "10:30" }), db);
   await db.insert(schema.syncProposals).values({
     sourceId, gameId, kind: "unknown_person", subjectKey: `who:game:${gameId}|event|main|home|h|0`, message: "Kas tas ir?",
     afterJson: JSON.stringify({ content: {}, answer: { personId: data.players.goalkeeper, side: null } }), status: "applied", lastSeenAt: T0, createdAt: T0,

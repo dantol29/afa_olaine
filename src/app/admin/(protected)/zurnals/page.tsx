@@ -1,9 +1,10 @@
 import { AdminLink } from "@/components/admin/admin-link";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { HelpTip } from "@/components/admin/help-tip";
-import { JournalLines, JournalSubject } from "@/components/admin/journal-words";
-import { ACTOR_LABELS, formatJournalTime } from "@/lib/admin-journal-format";
-import { JOURNAL_PAGE_SIZE, loadConnectionNames, loadJournal, loadJournalTables, parseJournalFilters } from "@/lib/admin-journal";
+import { JournalLines, JournalSubject, JournalWho } from "@/components/admin/journal-words";
+import { ACTOR_LABELS, formatJournalTime, whoOf } from "@/lib/admin-journal-format";
+import { JOURNAL_PAGE_SIZE, loadAdminNames, loadConnectionNames, loadJournal, loadJournalTables, parseJournalFilters } from "@/lib/admin-journal";
+import { requireAdmin } from "@/lib/admin-session";
 import { headline } from "@/lib/journal-words/describe";
 import { journalTableLabel, MIGRATION_TABLE } from "@/lib/journal-words/dictionary";
 import { loadJournalEntries } from "@/lib/journal-words/lookup";
@@ -13,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { PeriodFilter } from "../speles/period-filter";
 import { RecordFilter } from "./record-filter";
 
-// Žurnāls: every change of club data, newest first. The filters are plain form fields sent by "Rādīt" (GET), so a
+// Žurnāls: every change of club data and every click on the sync, newest first. The filters are plain form fields sent by "Rādīt" (GET), so a
 // filtered journal has its own address; "Rādīt vēl" continues after the last row shown.
 
 const FIELD_CLASS = "mt-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
@@ -24,9 +25,10 @@ function whoValue(filters: ReturnType<typeof parseJournalFilters>): string {
 }
 
 export default async function AdminJournalPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireAdmin();
   const params = await searchParams;
   const filters = parseJournalFilters(params);
-  const [{ rows, hasMore }, tables, connections] = await Promise.all([loadJournal(filters), loadJournalTables(), loadConnectionNames()]);
+  const [{ rows, hasMore }, tables, connections, people] = await Promise.all([loadJournal(filters), loadJournalTables(), loadConnectionNames(), loadAdminNames()]);
   const words = await loadJournalEntries(rows);
   // The filtered table is offered even without a row, or the list would show «visas» while the filter says otherwise.
   const tableChoices = [...new Set([...tables, ...(filters.table ? [filters.table] : [])])]
@@ -89,10 +91,7 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
             {rows.map((row, index) => (
               <tr key={row.id} className="border-b border-slate-100 align-top last:border-0">
                 <td className="whitespace-nowrap p-4 text-slate-500">{formatJournalTime(row.createdAt)}</td>
-                <td className="p-4 text-slate-500">
-                  {ACTOR_LABELS[row.actor]}
-                  {row.connection && <span className="block text-xs">{row.connection}</span>}
-                </td>
+                <td className="p-4 text-slate-500"><JournalWho {...whoOf(row, people, row.connection)} /></td>
                 <td className="p-4">
                   <JournalSubject
                     entry={words[index]}

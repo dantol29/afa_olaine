@@ -6,7 +6,7 @@ import { disableTypes, imageSize } from "image-size";
 
 import { articlePhotos, clubPagePhotos, eventPhotos, photos } from "@/db/schema";
 import { deleteUploadedPhoto, EXTENSION_BY_MIME_TYPE, saveUploadedPhoto } from "@/lib/uploads";
-import { type AuditWriter, withWrite } from "@/lib/write/audit-write";
+import { type AdminWrite, type AuditWriter, withWrite } from "@/lib/write/audit-write";
 
 // What the content screens of the admin (news, events, club pages, partners, settings) share when they save:
 // uploaded files become `photos` rows, galleries are rows pointing at them, and every change goes through the write
@@ -92,17 +92,17 @@ export async function photoIdFor(writer: AuditWriter, upload: StoredUpload): Pro
 }
 
 /**
- * Runs `work` in one admin write (journaled; `afterCommit` resets the public pages once it is committed). When it
+ * Runs `work` in one write of the person `by.userId` (journaled; `by.afterCommit` resets the public pages once it is committed). When it
  * fails, the files stored for it are removed, since nothing points at them; an AdminInputError becomes the form's
  * message, any other error goes on.
  */
 export async function saveAsAdmin<T>(
   uploads: readonly StoredUpload[],
-  afterCommit: () => void | Promise<void>,
+  by: AdminWrite,
   work: (writer: AuditWriter) => Promise<T>,
 ): Promise<SaveResult<T>> {
   try {
-    return { ok: await withWrite({ actor: "admin", afterCommit }, work) };
+    return { ok: await withWrite({ actor: "admin", ...by }, work) };
   } catch (error) {
     await discardUploads(uploads);
     if (error instanceof BatchRefusedError) return { error: error.message, rowErrors: error.rowErrors };

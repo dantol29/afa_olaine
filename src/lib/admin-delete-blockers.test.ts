@@ -13,15 +13,18 @@ import { deleteStaff } from "@/app/admin/(protected)/vadiba/staff-writes";
 import { deleteVenue } from "@/app/admin/(protected)/vietas/venue-writes";
 
 import { journalMark, journalSince } from "../../test/admin-content";
-import { applySchema, db } from "../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 import { type Dataset, insertDataset } from "../../test/dataset";
+import type { AdminWrite } from "@/lib/write/audit-write";
+
 import { type DeletableKind, deleteBlocker } from "./admin-delete-blockers";
 import { deleteRole } from "../../test/admin-rows";
 
 // What a screen says before "yes" is what the write refuses with: one rule per kind of record.
 
 const afterCommit = () => {};
-const WRITES: Record<DeletableKind, (id: number, done: () => void) => Promise<object>> = {
+const by = { userId: TEST_ADMIN_ID, afterCommit };
+const WRITES: Record<DeletableKind, (id: number, done: AdminWrite) => Promise<object>> = {
   sport: deleteSport, season: deleteSeason, championship: deleteChampionship, entry: deleteEntry, source: deleteSource,
   team: deleteTeam, player: deletePlayer, staff: deleteStaff, role: deleteRole, venue: deleteVenue, opponent: deleteOpponent,
 };
@@ -33,6 +36,7 @@ let workedEntry: number;
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   const at = { createdAt: 1 };
   const [game] = await db.select().from(schema.games).limit(1);
@@ -59,7 +63,7 @@ describe("deleteBlocker and the write say the same", () => {
       const blocker = await deleteBlocker(db, kind, used[kind]);
       assert.match(blocker ?? "", /nevar dzēst/);
       const mark = await journalMark();
-      assert.deepEqual(await WRITES[kind](used[kind], afterCommit), { error: blocker });
+      assert.deepEqual(await WRITES[kind](used[kind], by), { error: blocker });
       assert.deepEqual(await journalSince(mark), []);
     });
   }
@@ -67,19 +71,19 @@ describe("deleteBlocker and the write say the same", () => {
   test("a sport's main team", async () => {
     const blocker = await deleteBlocker(db, "team", data.teams.main);
     assert.match(blocker ?? "", /pamatkomanda/);
-    assert.deepEqual(await deleteTeam(data.teams.main, afterCommit), { error: blocker });
+    assert.deepEqual(await deleteTeam(data.teams.main, by), { error: blocker });
   });
 
   test("an entry whose connection has worked", async () => {
     const blocker = await deleteBlocker(db, "entry", workedEntry);
     assert.match(blocker ?? "", /^Pieteikumu nevar dzēst: .*avots jau ir strādājis/);
-    assert.deepEqual(await deleteEntry(workedEntry, afterCommit), { error: blocker });
+    assert.deepEqual(await deleteEntry(workedEntry, by), { error: blocker });
   });
 
   test("a record nothing refers to has no blocker, and neither has one already gone", async () => {
     const [venue] = await db.insert(schema.venues).values({ name: "Tukšais laukums", createdAt: 1 }).returning();
     assert.equal(await deleteBlocker(db, "venue", venue.id), null);
-    assert.ok("ok" in await deleteVenue(venue.id, afterCommit));
+    assert.ok("ok" in await deleteVenue(venue.id, by));
     assert.equal(await deleteBlocker(db, "venue", venue.id), null);
   });
 });

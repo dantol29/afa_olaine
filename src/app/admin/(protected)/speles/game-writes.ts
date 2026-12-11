@@ -10,7 +10,7 @@ import { versionOf } from "@/lib/preview/version";
 import { isGamePlayed } from "@/lib/rules/time";
 import { rememberDeletedGame } from "@/lib/sync/ignored-games";
 import { turnedProposal } from "@/lib/sync/proposals/swap-sides";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
 import { createEntry } from "../cempionati/entry-writes";
@@ -21,7 +21,6 @@ import { resolveVenue } from "../events/event-writes";
 // championship, and an opponent to the sport of that championship. The place is a venue of the directory (a typed name
 // picks the venue it already is, otherwise a new one is made). The game's protocol is edited in protocol-writes.ts.
 
-type AfterCommit = () => void | Promise<void>;
 type Game = typeof games.$inferSelect;
 
 export type GameSaveResult = SaveResult<{ id: number }> | { error: string; clashes: GameClash[] };
@@ -106,11 +105,11 @@ async function requireProtocolFitsSides(executor: Executor, gameId: number, colu
  * same venue (less than half an hour apart counts) is refused with what it clashes with, and saved when the same form is
  * sent again with `saveAnyway` ("Saglabāt tik un tā").
  */
-export async function saveGame(gameId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<GameSaveResult> {
+export async function saveGame(gameId: number | null, formData: FormData, by: AdminWrite): Promise<GameSaveResult> {
   const parsed = parseGameInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   let clashes: GameClash[] = [];
-  const result = await saveAsAdmin([], afterCommit, async (writer) => {
+  const result = await saveAsAdmin([], by, async (writer) => {
     const existing = gameId === null ? null : await requireGame(writer.tx, gameId);
     const { championship, columns } = await resolveSides(writer.tx, parsed);
     if (gameId !== null) await requireProtocolFitsSides(writer.tx, gameId, columns);
@@ -139,10 +138,10 @@ export async function saveGame(gameId: number | null, formData: FormData, afterC
 
 /** The score of a game that has none yet (quick entry on the admin home). Nothing else of the game is touched; a game
  *  that already has a score is refused, so an old form cannot overwrite a newer entry. */
-export async function saveQuickScore(gameId: number, formData: FormData, afterCommit: AfterCommit, now: number = Date.now()): Promise<SaveResult<null>> {
+export async function saveQuickScore(gameId: number, formData: FormData, by: AdminWrite, now: number = Date.now()): Promise<SaveResult<null>> {
   const parsed = parseQuickScore(formData);
   if ("error" in parsed) return parsed;
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const game = await requireGame(writer.tx, gameId);
     if (!isGamePlayed(game, now)) throw new AdminInputError("Rezultātu var ievadīt tikai notikušai spēlei (ne atceltai, ne pārceltai, ne vēl nesāktai).");
     if (game.homeScore !== null) throw new AdminInputError("Spēlei jau ir rezultāts. Atveriet spēli, lai to labotu.");
@@ -164,8 +163,8 @@ export function sidesVersion(game: Pick<Game, "homeEntryId" | "homeOpponentId" |
  * have none). The changes are the admin's in the journal, so the load keeps them; the sync's stored questions and
  * answers about the game are turned with it (sync/proposals/swap-sides.ts).
  */
-export async function swapGameSides(gameId: number, expectedVersion: string, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function swapGameSides(gameId: number, expectedVersion: string, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const game = await requireGame(writer.tx, gameId);
     if (sidesVersion(game) !== expectedVersion) throw new AdminInputError("Spēle pa šo laiku ir mainīta. Pārlādējiet lapu un mēģiniet vēlreiz.");
     await writer.update(games, { id: gameId }, {
@@ -217,8 +216,8 @@ export async function removeGame(writer: AuditWriter, gameId: number): Promise<v
   await writer.remove(games, { id: gameId });
 }
 
-export async function deleteGame(gameId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer: AuditWriter) => {
+export async function deleteGame(gameId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer: AuditWriter) => {
     await removeGame(writer, gameId);
     return null;
   });
@@ -226,6 +225,6 @@ export async function deleteGame(gameId: number, afterCommit: AfterCommit): Prom
 
 /** The entry for "Izveidot pieteikumu" in the game form: only in a friendly championship, where the club's team has
  *  no entry yet. The game itself is saved by the form afterwards. */
-export async function createFriendlyEntry(championshipId: number, formData: FormData, afterCommit: AfterCommit) {
-  return createEntry(championshipId, formData, afterCommit, { friendlyOnly: true });
+export async function createFriendlyEntry(championshipId: number, formData: FormData, by: AdminWrite) {
+  return createEntry(championshipId, formData, by, { friendlyOnly: true });
 }

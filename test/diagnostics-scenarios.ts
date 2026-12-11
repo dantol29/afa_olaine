@@ -51,7 +51,7 @@ export async function seedAcceptanceScenarios(fixture: DiagnosticsFixture): Prom
     homeEntryId: sync.entries.black, awayOpponentId: sync.opponents.main, venueId: sync.venue, date: "2026-05-03", startTime: "12:00", ...created,
   }).returning())).id;
   await database.insert(schema.gameSources).values({ gameId: timeGame, sourceId: sync.sources.black, externalId: "910002", lastSeenAt: at("2026-05-01", "06:00"), ...created });
-  await withWrite({ actor: "admin", afterCommit }, (writer) => writer.update(schema.games, { id: timeGame }, { startTime: "14:00" }), database);
+  await withWrite({ actor: "admin", userId: fixture.adminIds[0], afterCommit }, (writer) => writer.update(schema.games, { id: timeGame }, { startTime: "14:00" }), database);
   // The write layer stamps the journal row with the real clock: date it as the story says, before the sync's read.
   await database.update(schema.auditLog).set({ createdAt: at("2026-05-01", "12:00") })
     .where(and(eq(schema.auditLog.tableName, "games"), eq(schema.auditLog.recordKey, String(timeGame))));

@@ -11,7 +11,7 @@ import { findBlockingReferences } from "@/lib/admin-references";
 import { loadMergedPlayerId } from "@/lib/public-profile-data";
 import { withWrite } from "@/lib/write/audit-write";
 
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { mergedProfilePaths, mergePlayers, planPlayerMerge } from "./player-merge-writes";
@@ -23,6 +23,7 @@ import { mergedProfilePaths, mergePlayers, planPlayerMerge } from "./player-merg
 
 let data: Dataset;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const at = { createdAt: Date.UTC(2026, 0, 1) };
 let serial = 0;
 
@@ -50,7 +51,7 @@ async function planOf(a: number, b: number): Promise<PlayerMergePlan> {
 }
 
 async function merge(a: number, b: number, plan: PlayerMergePlan, fields: Record<string, string> = {}) {
-  return mergePlayers(a, formData({ mergedId: String(b), version: plan.version, ...fields }), afterCommit);
+  return mergePlayers(a, formData({ mergedId: String(b), version: plan.version, ...fields }), by);
 }
 
 const lastAuditId = async () => (await db.select().from(schema.auditLog).orderBy(asc(schema.auditLog.id))).at(-1)?.id ?? 0;
@@ -66,6 +67,7 @@ const lineupRowsOf = (playerId: number) => db.select().from(schema.gameLineups).
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
@@ -136,7 +138,7 @@ describe("player merge: every reference moves", () => {
   test("a plan made stale by a new goal of B in another tab is refused; nothing is written", async () => {
     const { a, b } = await pair();
     const plan = await planOf(a, b);
-    await withWrite({ actor: "admin", afterCommit }, (writer) => writer.insert(schema.gameEvents, { gameId: data.games.derby, kind: "goal", side: "home", playerId: b, createdAt: Date.now() }), db);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit }, (writer) => writer.insert(schema.gameEvents, { gameId: data.games.derby, kind: "goal", side: "home", playerId: b, createdAt: Date.now() }), db);
     const from = await lastAuditId();
     const refused = await merge(a, b, plan);
     assert.ok("error" in refused && refused.error === MERGE_STALE_MESSAGE);
@@ -159,7 +161,7 @@ describe("player merge: every reference moves", () => {
     await db.run(sql.raw(`CREATE TRIGGER refuse_merged BEFORE DELETE ON players WHEN old.id = ${b} BEGIN SELECT RAISE(ABORT, 'test refusal'); END`));
     let calls = 0;
     try {
-      await assert.rejects(mergePlayers(a, formData({ mergedId: String(b), version: plan.version }), () => { calls += 1; }), (error: Error) => /test refusal/.test(String((error.cause as Error | undefined)?.message ?? error.message)));
+      await assert.rejects(mergePlayers(a, formData({ mergedId: String(b), version: plan.version }), { userId: TEST_ADMIN_ID, afterCommit: () => { calls += 1; } }), (error: Error) => /test refusal/.test(String((error.cause as Error | undefined)?.message ?? error.message)));
     } finally {
       await db.run(sql.raw("DROP TRIGGER refuse_merged"));
     }
@@ -171,11 +173,11 @@ describe("player merge: every reference moves", () => {
     const { a, b } = await pair();
     const plan = await planOf(a, b);
     let calls = 0;
-    const result = await mergePlayers(a, formData({ mergedId: String(b), version: plan.version }), () => { calls += 1; });
+    const result = await mergePlayers(a, formData({ mergedId: String(b), version: plan.version }), { userId: TEST_ADMIN_ID, afterCommit: () => { calls += 1; } });
     assert.ok("ok" in result);
     assert.equal(calls, 1);
     assert.deepEqual(mergedProfilePaths(a, b), [`/speletaji/${a}`, `/speletaji/${b}`]);
-    const refused = await mergePlayers(a, formData({ mergedId: String(b), version: plan.version }), () => { calls += 1; });
+    const refused = await mergePlayers(a, formData({ mergedId: String(b), version: plan.version }), { userId: TEST_ADMIN_ID, afterCommit: () => { calls += 1; } });
     assert.ok("error" in refused);
     assert.equal(calls, 1, "a refused merge resets nothing");
   });
@@ -233,7 +235,7 @@ describe("player merge: unique conflicts", () => {
     // B's row: the admin typed the position, the number came from the migration (system).
     const [rowB] = await withWrite({ actor: "system", afterCommit }, (writer) => writer.insert(schema.entryRosters, { entryId: data.entries.second, playerId: b, number: 3, createdAt: Date.now() }), db)
       .then((row) => [row]);
-    await withWrite({ actor: "admin", afterCommit }, (writer) => writer.update(schema.entryRosters, { id: rowB.id }, { position: "Aizsargs" }), db);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit }, (writer) => writer.update(schema.entryRosters, { id: rowB.id }, { position: "Aizsargs" }), db);
     const [source] = await db.insert(schema.sources).values({ entryId: data.entries.second, type: "lff", isEnabled: false, ...at }).returning();
     const question = (rowId: number) => ({
       sourceId: source.id, kind: "manual_differs", subjectKey: `entryroster:${rowId}|position`, message: "?", beforeJson: "\"x\"", afterJson: "\"y\"",
@@ -270,7 +272,7 @@ describe("player merge: unique conflicts", () => {
     await db.insert(schema.entryRosters).values({ entryId: data.entries.second, playerId: a, ...at });
     const [rowB] = await db.insert(schema.entryRosters).values({ entryId: data.entries.second, playerId: b, ...at }).returning();
     const [source] = await db.insert(schema.sources).values({ entryId: data.entries.second, type: "lff", isEnabled: false, ...at }).returning();
-    await withWrite({ actor: "sync", sourceId: source.id, afterCommit }, (writer) => writer.update(schema.entryRosters, { id: rowB.id }, { position: "Uzbrucējs" }), db);
+    await withWrite({ actor: "sync", sourceId: source.id, userId: null, afterCommit }, (writer) => writer.update(schema.entryRosters, { id: rowB.id }, { position: "Uzbrucējs" }), db);
     const plan = await planOf(a, b);
     assert.ok("ok" in await merge(a, b, plan, { [`conflict:${plan.conflicts[0].key}`]: "a", confirmed: "on" }));
     assert.equal((await entryRowsOf(a))[0].position, null);

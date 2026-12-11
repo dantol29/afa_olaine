@@ -7,6 +7,7 @@ import { SyncStatsPanel } from "@/components/admin/sync/stats-panel";
 import { HelpTip } from "@/components/admin/help-tip";
 import { type AttentionGroup, type AttentionGroupKey, loadAttention } from "@/lib/admin-attention";
 import type { HelpKey } from "@/lib/admin-help-texts";
+import { requireAdmin } from "@/lib/admin-session";
 import { countOpenProposals, loadConnectionRows, loadScheduledSources, loadSyncStats } from "@/lib/admin-sync-data";
 import { countsText, formatRunTime, statusLabel } from "@/lib/admin-sync/run-format";
 import { sourceTypeLabel } from "@/lib/source-types";
@@ -67,6 +68,7 @@ function Groups({ heading, groups, urgent }: { heading: string; groups: Attentio
 }
 
 export default async function AdminHomePage() {
+  await requireAdmin();
   const [{ warnings, hints, gamesWithoutScore, hiddenScorelessCount }, connections, open, stats, scheduled] = await Promise.all([
     loadAttention(), loadConnectionRows(), countOpenProposals(), loadSyncStats(), loadScheduledSources(),
   ]);

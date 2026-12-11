@@ -11,7 +11,7 @@ const render = (text: string) => load(renderToStaticMarkup(createElement(HelpTex
 
 test("every help text is drawn whole, with no markup left in it", () => {
   const keys = Object.keys(HELP_TEXTS) as HelpKey[];
-  assert.equal(keys.length, 201);
+  assert.equal(keys.length, 202);
   for (const key of keys) {
     const text: string = HELP_TEXTS[key];
     const $ = render(text);

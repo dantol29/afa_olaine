@@ -10,7 +10,7 @@ import { runSync } from "@/lib/sync/pipeline";
 import { createHarness, type Harness } from "@/lib/sync/run/run-test-support";
 import { startSyncRun } from "@/lib/sync/run/start";
 import { insertDataset } from "../../../test/dataset";
-import { applySchema, db } from "../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 import { formData } from "../../../test/form";
 import { BLACK_TEAM_URL, CID, CLUBS, insertSyncData, ORANGE_TEAM_URL, PEOPLE, type SyncData } from "../../../test/sync-database";
 import { lffProtocolPage, lffTeamPage, type PageGame, type PageReport } from "../../../test/sync-pages";
@@ -23,6 +23,7 @@ import { proposalRows, protocolUrl, runRows } from "../../../test/sync-run";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const rigaDate = (time: number) => new Date(time).toLocaleDateString("sv-SE", { timeZone: "Europe/Riga" });
 
 const played: PageGame = {
@@ -42,7 +43,7 @@ const pages: Record<string, MapPage> = {};
 async function nextRun() {
   harness.clock = Math.max(harness.clock, Date.now()) + HOUR;
   let later: (() => Promise<void>) | undefined;
-  const answer = await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
+  const answer = await startSyncRun({ kind: "all" }, null, harness.deps, runSync, (callback) => {
     later = callback;
   });
   assert.ok("runId" in answer, JSON.stringify(answer));
@@ -56,6 +57,7 @@ const lineup = async () => (await db.select().from(schema.gameLineups).where(eq(
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   const data = await insertDataset(db);
   sync = await insertSyncData(db, data);
   harness = createHarness(db);
@@ -79,7 +81,7 @@ describe("merging two people of one line-up", () => {
     assert.ok("ok" in plan, JSON.stringify(plan));
     assert.ok(plan.ok.warnings.some((warning) => warning.startsWith("Abi vienā spēlē")));
     const choices = Object.fromEntries(plan.ok.conflicts.map((conflict) => [`conflict:${conflict.key}`, "a"]));
-    const result = await mergePlayers(sync.players.striker, formData({ mergedId: String(sync.players.midfielder), version: plan.ok.version, confirmed: "on", ...choices }), afterCommit);
+    const result = await mergePlayers(sync.players.striker, formData({ mergedId: String(sync.players.midfielder), version: plan.ok.version, confirmed: "on", ...choices }), by);
     assert.ok("ok" in result, JSON.stringify(result));
     assert.deepEqual((await lineup()).map((row) => [row.playerId, row.number]), [[sync.players.striker, 9]]);
   });

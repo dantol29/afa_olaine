@@ -8,6 +8,7 @@ import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { GAME_LIST_LIMIT, loadGameFilterChoices, loadGameList, parseGameListFilters } from "@/lib/admin-games-data";
 import { copyHref } from "@/lib/admin-copy";
+import { requireAdmin } from "@/lib/admin-session";
 import { teamWithSport } from "@/lib/club-labels";
 import { formatFullDate } from "@/lib/date-display";
 import { sourceTypeLabel } from "@/lib/source-types";
@@ -24,6 +25,7 @@ const STATUS_LABELS: Record<string, string> = { normal: "Normāla", cancelled: "
 const FIELD_CLASS = "mt-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 
 export default async function AdminGamesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireAdmin();
   const filters = parseGameListFilters(await searchParams);
   const [{ rows, isTruncated }, choices] = await Promise.all([loadGameList(filters), loadGameFilterChoices(filters.showAll)]);
   const sports = [...new Set(choices.teams.map((team) => team.sportName))];

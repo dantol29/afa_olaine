@@ -1,7 +1,17 @@
 import { TextLink } from "@/components/admin/text-link";
 import { type ChangeLine, headline, type JournalEntry } from "@/lib/journal-words/describe";
 
-// The «Ko» and «Izmaiņas» cells of a journal table, the same on the journal, a card's «Vēsture» and a run's page.
+// The «Kas», «Ko» and «Izmaiņas» cells of a journal table, the same on the journal, a card's «Vēsture» and a run's page.
+
+/** Who: the name, and below it what the row says besides (admin-journal-format.ts whoOf). */
+export function JournalWho({ name, note }: { name: string; note: string | null }) {
+  return (
+    <>
+      {name}
+      {note && <span className="block text-xs">{note}</span>}
+    </>
+  );
+}
 
 /** What changed: the record's name in words, then where it belongs and what was done. `href` makes the name a link. */
 export function JournalSubject({ entry, href }: { entry: JournalEntry; href?: string }) {

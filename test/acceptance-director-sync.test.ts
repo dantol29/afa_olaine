@@ -19,7 +19,7 @@ import { createHarness, type Harness, START } from "@/lib/sync/run/run-test-supp
 import { startSyncRun } from "@/lib/sync/run/start";
 
 import { type Dataset, insertDataset } from "./dataset";
-import { applySchema, db } from "./db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "./db";
 import { formData } from "./form";
 import { lffTeamUrl } from "./sync-builders";
 import { BLACK_TEAM_URL, CID, CLUBS, insertSyncData, ORANGE_TEAM_URL, PEOPLE, type SyncData } from "./sync-database";
@@ -35,6 +35,7 @@ const pages: Record<string, MapPage> = {};
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   sync = await insertSyncData(db, data);
   harness = createHarness(db);
@@ -45,7 +46,7 @@ before(async () => {
 async function run(sourceId: number) {
   harness.clock += HOUR;
   let later: (() => Promise<void>) | undefined;
-  const answer = await startSyncRun({ kind: "source", sourceId }, harness.deps, runSync, (callback) => {
+  const answer = await startSyncRun({ kind: "source", sourceId }, null, harness.deps, runSync, (callback) => {
     later = callback;
   });
   assert.ok("runId" in answer, JSON.stringify(answer));
@@ -67,7 +68,7 @@ const openQuestions = async (sourceId: number) => (await db.select().from(schema
 
 async function answer(proposalId: number, choice: Choice) {
   const [row] = await db.select().from(schema.syncProposals).where(eq(schema.syncProposals.id, proposalId));
-  assert.deepEqual(await applyProposal({ proposalId, version: proposalVersion(row), choice }, { db, afterCommit: () => {}, now: () => harness.clock }), { ok: true });
+  assert.deepEqual(await applyProposal({ proposalId, version: proposalVersion(row), choice }, { userId: TEST_ADMIN_ID, db, afterCommit: () => {}, now: () => harness.clock }), { ok: true });
 }
 
 const newPlayer = (name: string, birthdate: string): Choice => ({ kind: "newPlayer", name, birthdate, status: "external", approximateDate: false });
@@ -110,13 +111,13 @@ describe("criterion 11.1: two new namesakes on one LFF team page", () => {
 describe("criterion 11.1: one protocol line of an entry whose roster was typed by hand", () => {
   /** A new entry of the championship whose roster the admin types in: the one player on file with this name. */
   async function typedEntry(entryName: string, player: { id: number; name: string; birthdate: string }) {
-    const created = await createEntry(sync.championship, formData({ name: entryName }), () => {});
+    const created = await createEntry(sync.championship, formData({ name: entryName }), { userId: TEST_ADMIN_ID, afterCommit: () => {} });
     assert.ok("ok" in created, JSON.stringify(created));
     const input = { kind: "manual", rows: [{ name: player.name, birthdate: player.birthdate.split("-").reverse().join("."), number: null, position: null }] };
     const plan = await previewEntryRoster(created.ok.id, input);
     assert.ok("ok" in plan, JSON.stringify(plan));
     const versions = Object.fromEntries(plan.ok.rows.map((row) => [row.key, row.version]));
-    const saved = await saveEntryRoster(created.ok.id, { input, answers: {}, versions }, () => {});
+    const saved = await saveEntryRoster(created.ok.id, { input, answers: {}, versions }, { userId: TEST_ADMIN_ID, afterCommit: () => {} });
     assert.ok("ok" in saved, JSON.stringify(saved));
     assert.deepEqual(await rosterOf(created.ok.id), [player.id]);
     return created.ok.id;

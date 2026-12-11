@@ -7,7 +7,7 @@ import * as schema from "@/db/schema";
 import { loadAttention } from "@/lib/admin-attention";
 
 import { journalMark, journalSince } from "../../../../../test/admin-content";
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { saveQuickScore } from "./game-writes";
@@ -18,10 +18,12 @@ import { saveQuickScore } from "./game-writes";
 let data: Dataset;
 let resets = 0;
 const afterCommit = () => { resets += 1; };
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const AFTER_ALL = Date.UTC(2027, 0, 1, 12);
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
@@ -29,7 +31,7 @@ describe("quick score", () => {
   test("saves both numbers under the admin, logs only the score and takes the game off the home's list", async () => {
     assert.ok((await loadAttention(AFTER_ALL)).gamesWithoutScore.some((game) => game.id === data.games.derby));
     const mark = await journalMark();
-    const result = await saveQuickScore(data.games.derby, formData({ homeScore: "3", awayScore: "1" }), afterCommit);
+    const result = await saveQuickScore(data.games.derby, formData({ homeScore: "3", awayScore: "1" }), by);
     assert.deepEqual(result, { ok: null });
     assert.equal(resets, 1, "the caches are reset after the commit");
 
@@ -44,7 +46,7 @@ describe("quick score", () => {
 
   test("a game that already has a score is refused and stays as it is", async () => {
     const mark = await journalMark();
-    assert.deepEqual(await saveQuickScore(data.games.derby, formData({ homeScore: "0", awayScore: "0" }), afterCommit), {
+    assert.deepEqual(await saveQuickScore(data.games.derby, formData({ homeScore: "0", awayScore: "0" }), by), {
       error: "Spēlei jau ir rezultāts. Atveriet spēli, lai to labotu.",
     });
     assert.deepEqual(await journalSince(mark), []);
@@ -56,9 +58,9 @@ describe("quick score", () => {
       date: "2026-05-30", startTime: "15:00", createdAt: 1,
     }).returning();
     const mark = await journalMark();
-    assert.deepEqual(await saveQuickScore(game.id, formData({ homeScore: "2", awayScore: "" }), afterCommit), { error: "Norādiet abu pušu rezultātu." });
-    assert.match((await saveQuickScore(game.id, formData({ homeScore: "-1", awayScore: "0" }), afterCommit) as { error: string }).error, /veselam skaitlim/);
-    assert.match((await saveQuickScore(game.id, formData({ homeScore: "x", awayScore: "0" }), afterCommit) as { error: string }).error, /veselam skaitlim/);
+    assert.deepEqual(await saveQuickScore(game.id, formData({ homeScore: "2", awayScore: "" }), by), { error: "Norādiet abu pušu rezultātu." });
+    assert.match((await saveQuickScore(game.id, formData({ homeScore: "-1", awayScore: "0" }), by) as { error: string }).error, /veselam skaitlim/);
+    assert.match((await saveQuickScore(game.id, formData({ homeScore: "x", awayScore: "0" }), by) as { error: string }).error, /veselam skaitlim/);
     assert.deepEqual(await journalSince(mark), []);
   });
 
@@ -69,7 +71,7 @@ describe("quick score", () => {
     const mark = await journalMark();
     const now = Date.UTC(2026, 5, 1);
     for (const game of [cancelled, upcoming]) {
-      assert.match((await saveQuickScore(game.id, formData({ homeScore: "1", awayScore: "0" }), afterCommit, now) as { error: string }).error, /tikai notikušai spēlei/);
+      assert.match((await saveQuickScore(game.id, formData({ homeScore: "1", awayScore: "0" }), by, now) as { error: string }).error, /tikai notikušai spēlei/);
     }
     assert.deepEqual(await journalSince(mark), []);
   });

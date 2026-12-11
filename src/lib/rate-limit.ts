@@ -1,16 +1,28 @@
 import "server-only";
 
-import { lte, sql } from "drizzle-orm";
+import { eq, inArray, lte, sql } from "drizzle-orm";
 
+import { db } from "@/db/client";
 import { adminLoginLimits } from "@/db/schema";
+import { loginLimitKey } from "@/lib/admin-credentials.mjs";
 import { type ServiceWriter, withServiceWrite } from "@/lib/write/service-write";
+import type { Executor } from "@/lib/write/table-keys";
 
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_IP_ATTEMPTS = 3;
-const MAX_ACCOUNT_ATTEMPTS = 12;
+const MAX_ADDRESS_ATTEMPTS = 5;
+const MAX_LOGIN_ATTEMPTS = 10;
+
+/** Whose attempts are counted: the client's address and the login it names. */
+export type AttemptSource = { address: string; login: string };
 
 // A service table: written through the service module, without the audit log; each check is one transaction, so
-// concurrent logins and the background sync take turns in the write queue.
+// concurrent logins and the background sync take turns in the write queue. It holds fingerprints (HMAC), never an
+// address or a typed login.
+
+function keysOf({ address, login }: AttemptSource) {
+  const secret = process.env.SESSION_SECRET;
+  return { address: loginLimitKey("ip", address, secret), login: loginLimitKey("login", login, secret) };
+}
 
 async function recordAttempt(service: ServiceWriter, key: string): Promise<number> {
   const now = Date.now();
@@ -28,21 +40,27 @@ async function recordAttempt(service: ServiceWriter, key: string): Promise<numbe
   return row.count;
 }
 
-/** Reserve an attempt before comparing the password, so concurrent requests
- * cannot all pass a separate read-then-write check. The account-wide bucket
- * runs first, limiting distributed guesses and bounding IP-row growth. */
-export function checkRateLimit(ip: string): Promise<boolean> {
+/**
+ * Reserve an attempt before comparing a password, so concurrent requests cannot all pass a separate read-then-write
+ * check. The address is counted first: once it is refused it adds nothing to the login's count, so one address cannot
+ * keep somebody's login blocked by hammering it.
+ */
+export function reserveLoginAttempt(source: AttemptSource, database: Executor = db): Promise<boolean> {
+  const keys = keysOf(source);
   return withServiceWrite(async (service) => {
-    const accountCount = await recordAttempt(service, "admin-account");
-    if (accountCount > MAX_ACCOUNT_ATTEMPTS) return false;
-
     await service.delete(adminLoginLimits).where(lte(adminLoginLimits.resetAt, Date.now()));
-    const ipCount = await recordAttempt(service, `ip:${ip}`);
-    return ipCount <= MAX_IP_ATTEMPTS;
-  });
+    if ((await recordAttempt(service, keys.address)) > MAX_ADDRESS_ATTEMPTS) return false;
+    return (await recordAttempt(service, keys.login)) <= MAX_LOGIN_ATTEMPTS;
+  }, database);
 }
 
-export async function resetRateLimit(ip: string): Promise<void> {
-  await withServiceWrite((service) =>
-    service.delete(adminLoginLimits).where(sql`${adminLoginLimits.key} IN ('admin-account', ${`ip:${ip}`})`));
+/** After a right password, inside the transaction that accepts it. */
+export async function clearLoginAttempts(service: ServiceWriter, source: AttemptSource): Promise<void> {
+  const keys = keysOf(source);
+  await service.delete(adminLoginLimits).where(inArray(adminLoginLimits.key, [keys.address, keys.login]));
+}
+
+/** A password reset lifts that login's lockout; the counter of a network address keeps running. */
+export async function clearLoginLockout(service: ServiceWriter, login: string): Promise<void> {
+  await service.delete(adminLoginLimits).where(eq(adminLoginLimits.key, loginLimitKey("login", login, process.env.SESSION_SECRET)));
 }

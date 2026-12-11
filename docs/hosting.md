@@ -1,9 +1,9 @@
 # Hosting: how AFA Olaine and FK Olaine run on the cPanel account
 
 Both sites run on one cPanel account as Node.js applications (CloudLinux "Setup Node.js App", Phusion Passenger,
-`server.js` → `next start`). This file is the same in both repositories. Paths are relative to the account's home
-folder (`~`). Facts marked *checked* were seen on the server on the date given; values of secrets are never written
-here.
+`server.js` → `next start`). This is AFA's copy; FK keeps its own, and facts about the shared server (limits, paths)
+are corrected in both. Paths are relative to the account's home folder (`~`). Facts marked *checked* were
+seen on the server on the date given; values of secrets are never written here.
 
 ## Where things are
 
@@ -57,6 +57,11 @@ Set only in **Setup Node.js App** of each site. There are no `.env` files in the
   `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_USER`, `TURSO_DATABASE_URL`, `UPLOADS_DIR`. FK also sets `NODE_ENV=production`.
   From database 1.0.0 AFA also needs `NOTIFY_EMAIL`: the address of the sync's technical letters (without it none
   are sent).
+- `ADMIN_PASSWORD`: from database 1.0.0 AFA no longer reads it (each person has an own login, see `docs/admin-users.md`);
+  FK still does. On the old AFA production the variable stays in the settings until the switch and any rollback are
+  over: the previous release cannot be signed in to without it.
+- `SESSION_SECRET` signs the admin sessions and the login-attempt counters; AFA's test and production sites must have
+  different values. Changing it signs everybody out.
 - `SHARED_CALENDAR_SECRET` (both) and `AFA_CALENDAR_URL` (FK) are left over from the calendar exchange between the
   sites, which was removed in November 2026. No code reads them; they can be deleted from the settings.
 - `SITE_ADMIN_ONLY=1` (AFA, from the new database version on): "admin only" maintenance mode. Only a signed-in admin
@@ -177,6 +182,8 @@ links to other folders, and otherwise refuses. It needs only Node, so it can als
   record, made from this site's database and matching its hashes. Nothing runs it on a schedule.
 - `t0|release|return --role …`: the same, as a snapshot that is never rotated or replaced (read-only files). `release`
   and `return` need the application stopped.
+- A database copy holds the admin users' password hashes: the copies folder, its sets and their files are readable by
+  the hosting account only, and an installed database is `0600`. Keep them that way when copying a set elsewhere.
 - `verify <set>`: checks a set against its manifest.
 - `install <set> --role … --expect <database SHA-256> --app-stopped`: puts a set in place of the site's database and
   photos (see "Rolling back"). It refuses while the site runs (`ps`), when the hash is not the one printed when the set

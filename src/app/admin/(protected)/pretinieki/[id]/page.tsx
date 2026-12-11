@@ -10,6 +10,7 @@ import { opponents } from "@/db/schema";
 import { loadTeamOptions } from "@/lib/admin-club-data";
 import { loadOurEntryChoices } from "@/lib/admin-our-entry-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadOpponentCard, loadSportTabs } from "@/lib/admin-sports-data";
 
 import { addOpponentAlias, deleteOpponentAlias, mergeOpponent, planOpponentMerge, planOurEntry, saveOurEntry } from "../actions";
@@ -31,6 +32,7 @@ export default async function AdminOpponentCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string; veids?: string; cempionats?: string; pieteikums?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, { tab, veids, cempionats, pieteikums }] = await Promise.all([params, searchParams]);
   if (id === "new") return <OpponentForm mode="create" sports={await loadSportTabs()} sportId={Number(veids) || null} />;
 

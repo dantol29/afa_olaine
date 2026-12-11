@@ -9,9 +9,11 @@ import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { db } from "@/db/client";
 import { clubPages } from "@/db/schema";
+import { requireAdmin } from "@/lib/admin-session";
 import { deleteClubPage } from "./actions";
 
 export default async function AdminClubPagesPage() {
+  await requireAdmin();
   const pages = await db.select().from(clubPages).orderBy(asc(clubPages.displayOrder), asc(clubPages.title));
   return (
     <div>

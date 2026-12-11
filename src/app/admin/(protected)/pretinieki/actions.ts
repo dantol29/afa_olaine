@@ -8,8 +8,8 @@ import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
 import type { MergePlan } from "@/lib/admin-directory-write";
 import { parseOurEntryTarget } from "@/lib/admin-input/our-entry";
 import { savedHref } from "@/lib/admin-saved";
+import { requireAdmin } from "@/lib/admin-session";
 import { MANUAL_SOURCE_HINT } from "@/lib/admin-sync/manual-source-hint";
-import { requireAdminSession } from "@/lib/auth";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
@@ -33,46 +33,46 @@ function resetOpponentPages() {
 type FormState = { error?: string; message?: string } | undefined;
 
 export async function createOpponent(_prevState: FormState, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveOpponent(null, formData, resetOpponentPages);
+  const user = await requireAdmin();
+  const result = await saveOpponent(null, formData, { userId: user.id, afterCommit: resetOpponentPages });
   if ("error" in result) return result;
   redirect(savedHref(`/admin/pretinieki/${result.ok.id}`));
 }
 
 export async function updateOpponent(id: number, _prevState: FormState, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveOpponent(id, formData, resetOpponentPages);
+  const user = await requireAdmin();
+  const result = await saveOpponent(id, formData, { userId: user.id, afterCommit: resetOpponentPages });
   if ("error" in result) return result;
   redirect(savedHref(`/admin/pretinieki?veids=${result.ok.sportId}`));
 }
 
 export async function deleteOpponent(id: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await deleteOpponentRow(id, resetOpponentPages);
+  const user = await requireAdmin();
+  const result = await deleteOpponentRow(id, { userId: user.id, afterCommit: resetOpponentPages });
   return "error" in result ? result : {};
 }
 
 export async function addOpponentAlias(opponentId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await addOpponentAliasRow(opponentId, formData, resetOpponentPages);
+  const user = await requireAdmin();
+  const result = await addOpponentAliasRow(opponentId, formData, { userId: user.id, afterCommit: resetOpponentPages });
   return "error" in result ? result : {};
 }
 
 export async function deleteOpponentAlias(aliasId: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await deleteOpponentAliasRow(aliasId, resetOpponentPages);
+  const user = await requireAdmin();
+  const result = await deleteOpponentAliasRow(aliasId, { userId: user.id, afterCommit: resetOpponentPages });
   return "error" in result ? result : {};
 }
 
 /** "Apvienot ar…" → "Pārbaudīt": what the merge moves; nothing is written. */
 export async function planOpponentMerge(opponentId: number, targetId: number): Promise<{ ok: MergePlan } | { error: string }> {
-  await requireAdminSession();
+  await requireAdmin();
   return planOpponentMergeRows(opponentId, targetId, db);
 }
 
 export async function mergeOpponent(opponentId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await mergeOpponentRows(opponentId, formData, resetOpponentPages);
+  const user = await requireAdmin();
+  const result = await mergeOpponentRows(opponentId, formData, { userId: user.id, afterCommit: resetOpponentPages });
   if ("error" in result) return result;
   redirect(savedHref(`/admin/pretinieki/${result.ok.targetId}`));
 }
@@ -81,7 +81,7 @@ export async function mergeOpponent(opponentId: number, _prevState: FormState, f
 export async function planOurEntry(
   opponentId: number, input: { championshipId: string; entryId: string; name: string; teamIds: string[] },
 ): Promise<{ ok: OurEntryPlan } | { error: string }> {
-  await requireAdminSession();
+  await requireAdmin();
   const parsed = parseOurEntryTarget(input);
   if (parsed.error !== undefined) return { error: parsed.error };
   return planOurEntryRows(opponentId, parsed.target, db);
@@ -89,8 +89,8 @@ export async function planOurEntry(
 
 /** "Tā ir mūsu komanda" → "Saglabāt". A deleted opponent leads to the entry's card; a kept one stays on its card. */
 export async function saveOurEntry(opponentId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await saveOurEntryRows(opponentId, formData, resetOpponentPages);
+  const user = await requireAdmin();
+  const result = await saveOurEntryRows(opponentId, formData, { userId: user.id, afterCommit: resetOpponentPages });
   if ("error" in result) return result;
   if (result.ok.opponentRemoved) redirect(savedHref(`/admin/cempionati/pieteikums/${result.ok.entryId}`));
   return {
@@ -102,6 +102,6 @@ export async function saveOurEntry(opponentId: number, _prevState: FormState, fo
 
 /** Asked before the delete is confirmed; reads only. */
 export async function checkOpponentDelete(id: number): Promise<string | null> {
-  await requireAdminSession();
+  await requireAdmin();
   return currentDeleteBlocker("opponent", id);
 }

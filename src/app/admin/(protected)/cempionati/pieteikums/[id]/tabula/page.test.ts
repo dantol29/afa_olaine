@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import * as schema from "@/db/schema";
 
+import { signInAs } from "../../../../../../../../test/admin-session";
 import { insertDataset, type Dataset } from "../../../../../../../../test/dataset";
 import { applySchema, db } from "../../../../../../../../test/db";
 import { mockFetch, OTRA_LIGA_STANDINGS_URL, readLffFixture } from "../../../../../../../../test/lff";
@@ -18,6 +19,7 @@ let sourceId: number;
 
 before(async () => {
   await applySchema();
+  await signInAs();
   data = await insertDataset(db);
   const [source] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "lff", createdAt: AT }).returning();
   sourceId = source.id;

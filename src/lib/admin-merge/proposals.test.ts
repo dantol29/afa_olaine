@@ -8,14 +8,14 @@ import { removeMergedRecord } from "@/lib/admin-merge/merge-write";
 import { openProposalsReferring, outdateProposalsReferring, rewriteAnswers } from "@/lib/admin-merge/proposals";
 import { withWrite } from "@/lib/write/audit-write";
 import { insertDataset, type Dataset } from "../../../test/dataset";
-import { applySchema, db } from "../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 
 // The shared pieces of a merge on the database: which proposal rows they change and which they leave, and the last
 // step refusing while anything still points at the merged record. Every name is invented.
 
 const T0 = Date.UTC(2026, 0, 2);
 const NOW = Date.UTC(2026, 5, 1);
-const admin = { actor: "admin", afterCommit: () => {} } as const;
+const admin = { actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} } as const;
 let data: Dataset;
 let sourceId: number;
 const people = { merged: 0, kept: 0, staffMember: 0 };
@@ -33,6 +33,7 @@ const answerOf = async (id: number) => JSON.parse((await rowOf(id)).afterJson!).
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   [{ id: sourceId }] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "lff", isEnabled: true, isScheduled: true, createdAt: T0 }).returning();
   const player = async (name: string) => (await db.insert(schema.players).values({ name, birthdate: "2012-02-02", status: "active", isVisible: true, createdAt: T0 }).returning())[0].id;

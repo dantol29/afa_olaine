@@ -3,8 +3,9 @@ import "server-only";
 import { and, asc, desc, eq, gte, lt, type SQL } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { auditLog, entries, sources } from "@/db/schema";
+import { adminUsers, auditLog, entries, sources } from "@/db/schema";
 import { isIsoDate } from "@/lib/admin-input/games";
+import type { AdminName } from "@/lib/admin-journal-format";
 import type { HistoryRow } from "@/lib/admin-record-history";
 import { sourceTypeLabel } from "@/lib/source-types";
 import { addWallClockMinutes, rigaInstant } from "@/lib/rules/time";
@@ -59,7 +60,7 @@ export function parseJournalFilters(rawParams: Record<string, string | string[] 
 }
 
 export type JournalRow = HistoryRow & {
-  /** "LFF · AFA Olaine" for a row of the background, else null. */
+  /** "LFF · AFA Olaine" for a row of the sync, else null. */
   connection: string | null;
 };
 
@@ -87,6 +88,8 @@ export async function loadJournal(filters: JournalFilters): Promise<{ rows: Jour
       id: row.id,
       createdAt: row.createdAt,
       actor: row.actor,
+      userId: row.actorUserId,
+      sourceId: row.actorSourceId,
       table: row.tableName,
       recordKey: row.recordKey,
       action: row.action,
@@ -95,6 +98,12 @@ export async function loadJournal(filters: JournalFilters): Promise<{ rows: Jour
       connection: row.actorSourceId === null ? null : connections.get(row.actorSourceId) ?? `avots ${row.actorSourceId}`,
     })),
   };
+}
+
+/** The people of the journal by number. Only what is shown: never the password hash or the rest of the account. */
+export async function loadAdminNames(): Promise<Map<number, AdminName>> {
+  const rows = await db.select({ id: adminUsers.id, displayName: adminUsers.displayName, isActive: adminUsers.isActive }).from(adminUsers);
+  return new Map(rows.map((row) => [row.id, { displayName: row.displayName, isActive: row.isActive }]));
 }
 
 /** Connections by number: "LFF · AFA Olaine" (type and the entry they belong to). */

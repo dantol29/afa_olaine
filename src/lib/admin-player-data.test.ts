@@ -11,7 +11,7 @@ import {
 } from "@/lib/admin-player-data";
 import { parsePlayerListFilters } from "@/lib/admin-player-list";
 
-import { applySchema, db } from "../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 import { type Dataset, insertDataset } from "../../test/dataset";
 import { formData } from "../../test/form";
 import { addRosterPlayer } from "../../test/admin-rows";
@@ -21,19 +21,21 @@ import { addRosterPlayer } from "../../test/admin-rows";
 
 let data: Dataset;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
 test("a player created without a team is in 'bez komandas' until a roster row is added", async () => {
-  const created = await savePlayer(null, formData({ name: "Zane Bezkomandas", birthdate: "03.03.2013.", status: "active", isVisible: "on" }), afterCommit);
+  const created = await savePlayer(null, formData({ name: "Zane Bezkomandas", birthdate: "03.03.2013.", status: "active", isVisible: "on" }), by);
   assert.ok("ok" in created);
   const withoutTeam = async () => (await loadPlayerList(parsePlayerListFilters({ bez: "1" }))).map((player) => player.id);
   assert.deepEqual(await withoutTeam(), [created.ok.id]);
 
-  assert.ok("ok" in await addRosterPlayer(data.teams.footballU15, data.seasons.football, created.ok.id, afterCommit));
+  assert.ok("ok" in await addRosterPlayer(data.teams.footballU15, data.seasons.football, created.ok.id, by));
   assert.deepEqual(await withoutTeam(), []);
   const [listed] = (await loadPlayerList(parsePlayerListFilters({}))).filter((player) => player.id === created.ok.id);
   assert.deepEqual(listed.currentTeams, ["U15 (Futbols)"], "a name used in both sports gets its sport");

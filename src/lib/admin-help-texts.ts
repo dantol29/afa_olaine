@@ -3,6 +3,10 @@
 // (drawn by components/admin/help-tip.tsx).
 
 export const HELP_TEXTS = {
+  "users.temporaryPassword":
+    "Pagaidu paroli izdomā mājaslapa un parāda **tikai vienu reizi** — nodojiet to cilvēkam uzreiz. Pirmajā ieiešanā viņam tā jānomaina uz savu.\n" +
+    "\n" +
+    "Ja parole pazaudēta, nospiediet «Atiestatīt paroli»: būs jauna pagaidu parole, un cilvēks tiks izrakstīts visās ierīcēs.",
   "ielade.questionsAndSuggestions":
     "Ko ielāde (spēļu lasīšana no LFF un Viola) nevar izlemt pati.\n" +
     "\n" +
@@ -824,11 +828,11 @@ export const HELP_TEXTS = {
   "journal.table":
     "Visu datu izmaiņu vēsture.\n" +
     "\n" +
-    "- **admins** — administrators; **fons** — ielāde (arī jūsu atbildes, kas ieraksta avota datus); **sistēma** — datubāzes pārcelšana.\n" +
+    "- **Kas** — cilvēks, kurš mainīja vai nospieda pogu. **atbilde ielādei** — viņa atbilde, kas ieraksta avota datus; **fons** — ielāde pati; **sistēma** — datubāzes pārcelšana.\n" +
     "- **izveidots** vai **pievienots** — jaunais ieraksts ar aizpildītajiem laukiem; **mainīts** — kas bija → kas kļuva; **dzēsts** vai **noņemts** — ieraksts, kāds tas bija.\n" +
     "- Tehniskos laukus nerāda.\n" +
     "\n" +
-    "Ielādes jautājumi, ielāžu vēsture un «Atgriezt» šeit nav — tie ir sadaļā Ielāde.",
+    "Šeit ir arī ielādes jautājuma noraidīšana un atvēršana no jauna, ielādes palaišana ar roku un «Atgriezt». Paši jautājumi un ielāžu gaita ir sadaļā Ielāde.",
   "journal.filters":
     "Filtri, lai atrastu vajadzīgo izmaiņu.\n" +
     "\n" +

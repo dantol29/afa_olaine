@@ -12,7 +12,7 @@ import { deletePartner } from "@/app/admin/(protected)/partners/partner-writes";
 import * as schema from "@/db/schema";
 
 import { placeFile, servedStatus } from "../../test/admin-content";
-import { applySchema, db } from "../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 import { type Dataset, insertDataset } from "../../test/dataset";
 import { formData } from "../../test/form";
 
@@ -46,25 +46,27 @@ test("photo files are deleted only by the clean-up of a failed upload", () => {
 let data: Dataset;
 const SHARED_URL = "/uploads/players/paraugs-a.png";
 const noReset = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit: noReset };
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   placeFile(SHARED_URL);
 });
 
 test("deleting an article, event, club page and partner that share a player's photo leaves the photo readable", async () => {
-  const event = await saveEvent(null, formData({ title: "Sapulce", date: "2026-10-14", startTime: "18:00", endTime: "19:00", location: "Olaines pilsētas stadions" }), noReset);
-  const page = await saveClubPage(null, formData({ title: "Vēsture", slug: "vesture", description: "Apraksts", body: "<p>Teksts</p>", actionButtons: "[]" }), noReset);
+  const event = await saveEvent(null, formData({ title: "Sapulce", date: "2026-10-14", startTime: "18:00", endTime: "19:00", location: "Olaines pilsētas stadions" }), by);
+  const page = await saveClubPage(null, formData({ title: "Vēsture", slug: "vesture", description: "Apraksts", body: "<p>Teksts</p>", actionButtons: "[]" }), by);
   assert.ok("ok" in event && "ok" in page);
   await db.insert(schema.eventPhotos).values({ eventId: event.ok.id, photoId: data.photos.shared, position: 0, createdAt: 1 });
   await db.insert(schema.clubPagePhotos).values({ clubPageId: page.ok.id, photoId: data.photos.shared, position: 0, createdAt: 1 });
   const [partner] = await db.insert(schema.partners).values({ name: "Kopīgs", photoId: data.photos.shared, createdAt: 1 }).returning();
 
-  await deleteArticle(data.articles.seasonStart, noReset);
-  await deleteEvent(event.ok.id, noReset);
-  await deleteClubPage(page.ok.id, noReset);
-  await deletePartner(partner.id, noReset);
+  await deleteArticle(data.articles.seasonStart, by);
+  await deleteEvent(event.ok.id, by);
+  await deleteClubPage(page.ok.id, by);
+  await deletePartner(partner.id, by);
 
   assert.equal(await db.$count(schema.photos, eq(schema.photos.id, data.photos.shared)), 1, "the photo row stays");
   const [player] = await db.select().from(schema.players).where(eq(schema.players.id, data.players.namesakeOlder));

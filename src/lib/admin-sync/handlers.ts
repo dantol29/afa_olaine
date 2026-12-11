@@ -26,6 +26,8 @@ import type { Executor } from "@/lib/write/table-keys";
 // them on a test database with recording dependencies.
 
 export type HandlerEnv = {
+  /** The signed-in person, so the environment is built for each request. */
+  userId: number;
   db?: Executor;
   now?: () => number;
   /** The public cache reset after a committed answer. */
@@ -36,7 +38,7 @@ export type HandlerEnv = {
   schedule?: Schedule;
 };
 
-const answerOptions = (env: HandlerEnv) => ({ afterCommit: env.afterCommit, db: env.db, now: env.now });
+const answerOptions = (env: HandlerEnv) => ({ userId: env.userId, afterCommit: env.afterCommit, db: env.db, now: env.now });
 
 /** "31.05.2026, AFA Olaine – FK Paraugciems" of the games whose question an answer left open. */
 async function gameNames(env: HandlerEnv, leftOpen: readonly LeftOpen[] | undefined): Promise<string[]> {
@@ -91,7 +93,7 @@ export async function handleCreateAll(input: unknown, env: HandlerEnv): Promise<
 export async function handleStartRun(env: HandlerEnv): Promise<ActionOutcome> {
   const deps = env.createDeps();
   const sourceIds = (await readConnections(deps.db)).filter(isInScheduledRun).map((conn) => conn.sourceId);
-  const outcome = startOutcome(await startSyncRun({ kind: "all" }, deps, runSync, env.schedule), "all", env.now?.());
+  const outcome = startOutcome(await startSyncRun({ kind: "all" }, env.userId, deps, runSync, env.schedule), "all", env.now?.());
   return outcome.ok ? { ...outcome, sourceIds } : outcome;
 }
 
@@ -103,14 +105,14 @@ export async function handleLoadWaiting(env: HandlerEnv): Promise<ActionOutcome>
   const waiting = await loadWaitingGames(deps.db);
   if (!waiting) return { ok: false, stale: true, message: NOTHING_WAITS_TEXT };
   const scope = { kind: "sources" as const, sourceIds: waiting.sourceIds };
-  const outcome = startOutcome(await startSyncRun(scope, deps, runSync, env.schedule), "all", env.now?.());
+  const outcome = startOutcome(await startSyncRun(scope, env.userId, deps, runSync, env.schedule), "all", env.now?.());
   return outcome.ok ? { ...outcome, sourceIds: waiting.sourceIds } : outcome;
 }
 
 /** «Izveidot spēles» and «Ielādēt vēlreiz» of the connect steps: a run by hand of that one connection. */
 export async function handleLoadSource(input: unknown, env: HandlerEnv): Promise<ActionOutcome> {
   if (typeof input !== "number" || !Number.isSafeInteger(input)) return { ok: false, message: OUTCOME_TEXTS.invalidSource };
-  const outcome = startOutcome(await startSyncRun({ kind: "sources", sourceIds: [input] }, env.createDeps(), runSync, env.schedule), "all", env.now?.());
+  const outcome = startOutcome(await startSyncRun({ kind: "sources", sourceIds: [input] }, env.userId, env.createDeps(), runSync, env.schedule), "all", env.now?.());
   return outcome.ok ? { ...outcome, sourceIds: [input] } : outcome;
 }
 
@@ -144,15 +146,15 @@ async function saveCheck({ sourceId, fingerprint }: { sourceId: number; fingerpr
   if (loaded.state === "error") return { ok: false, message: OUTCOME_TEXTS.unreadSource(loaded.error) };
   if (loaded.preview.fingerprint !== fingerprint) return { ok: false, stale: true, message: OUTCOME_TEXTS.stalePreview };
   const scope = { kind: "source" as const, sourceId, prepared: { read: loaded.read, fingerprint, requests: loaded.requests } };
-  const outcome = startOutcome(await startSyncRun(scope, deps, runSync, env.schedule), "source", env.now?.());
+  const outcome = startOutcome(await startSyncRun(scope, env.userId, deps, runSync, env.schedule), "source", env.now?.());
   return outcome.ok ? { ...outcome, sourceIds: [sourceId] } : outcome;
 }
 
-/** «Atgriezt» of a deleted game: forgets it, so the next run creates it again. A service write, without the journal. */
+/** «Atgriezt» of a deleted game: forgets it, so the next run creates it again. */
 export async function handleRestoreIgnored(input: unknown, env: HandlerEnv): Promise<ActionOutcome> {
   const id = parseIgnoredGameId(input);
   if (id === null) return { ok: false, message: OUTCOME_TEXTS.invalidIgnoredGame };
-  return (await restoreIgnoredGame(id, env.db))
+  return (await restoreIgnoredGame(id, env.userId, env.db))
     ? { ok: true, message: OUTCOME_TEXTS.restored }
     : { ok: false, stale: true, message: OUTCOME_TEXTS.alreadyRestored };
 }

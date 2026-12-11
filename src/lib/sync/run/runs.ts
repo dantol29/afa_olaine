@@ -5,6 +5,7 @@ import { and, asc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { syncRuns } from "@/db/schema";
 import type { RunClock } from "@/lib/sync/run/deps";
 import { WRITE_RIGHT_MS } from "@/lib/sync/run/limits";
+import { type AuditWriter, withWrite } from "@/lib/write/audit-write";
 import { withServiceWrite } from "@/lib/write/service-write";
 import type { Executor } from "@/lib/write/table-keys";
 import { isBusyError } from "@/lib/write/write-queue";
@@ -54,30 +55,44 @@ export function wholeRunAlive(runId: number, now: number) {
   return and(eq(syncRuns.id, runId), isNull(syncRuns.sourceId), alive(now));
 }
 
+/** The lock itself, inside the caller's write transaction. */
+async function lockRun(service: AuditWriter["service"], tx: Executor, clock: RunClock): Promise<StartRunResult> {
+  // The clock is read after the queue wait, inside the transaction, so the hour is counted from the real moment.
+  const now = clock.now();
+  const [fresh] = await tx.select({ startedAt: syncRuns.startedAt }).from(syncRuns)
+    .where(and(isNull(syncRuns.sourceId), alive(now))).limit(1);
+  if (fresh) return { refused: "running", since: fresh.startedAt };
+
+  await service.update(syncRuns)
+    .set({
+      status: "error",
+      finishedAt: now,
+      errorText: STUCK_RUN_TEXT,
+      emailStatus: sql`CASE WHEN ${syncRuns.emailStatus} = 'reserved' THEN 'unknown' ELSE ${syncRuns.emailStatus} END`,
+    })
+    .where(eq(syncRuns.status, "running"));
+  const [created] = await service.insert(syncRuns).values({ status: "running", startedAt: now, createdAt: now }).returning({ id: syncRuns.id });
+  return { runId: created.id, startedAt: now };
+}
+
 /**
  * Takes the lock in one write transaction: a fresh running whole-run row refuses; otherwise every stuck running
  * row (of runs and of connections) is closed as an error, a letter that was only reserved becomes unknown, and the
  * new whole-run row is created. SQLITE_BUSY (another process writes) is a refusal, not an exception.
+ * `startedBy`: the person who pressed the button (null: the schedule); their start is journalled in the same
+ * transaction, with the connections asked for (`sourceIds`; null: the whole schedule).
  */
-export async function startRun(clock: RunClock): Promise<StartRunResult> {
+export async function startRun(clock: RunClock, startedBy: number | null, sourceIds: readonly number[] | null = null): Promise<StartRunResult> {
   try {
-    return await withServiceWrite(async (service, tx) => {
-      // The clock is read after the queue wait, inside the transaction, so the hour is counted from the real moment.
-      const now = clock.now();
-      const [fresh] = await tx.select({ startedAt: syncRuns.startedAt }).from(syncRuns)
-        .where(and(isNull(syncRuns.sourceId), alive(now))).limit(1);
-      if (fresh) return { refused: "running" as const, since: fresh.startedAt };
-
-      await service.update(syncRuns)
-        .set({
-          status: "error",
-          finishedAt: now,
-          errorText: STUCK_RUN_TEXT,
-          emailStatus: sql`CASE WHEN ${syncRuns.emailStatus} = 'reserved' THEN 'unknown' ELSE ${syncRuns.emailStatus} END`,
-        })
-        .where(eq(syncRuns.status, "running"));
-      const [created] = await service.insert(syncRuns).values({ status: "running", startedAt: now, createdAt: now }).returning({ id: syncRuns.id });
-      return { runId: created.id, startedAt: now };
+    if (startedBy === null) return await withServiceWrite((service, tx) => lockRun(service, tx, clock), clock.db);
+    return await withWrite({ actor: "admin", userId: startedBy, afterCommit: () => {} }, async (writer) => {
+      const run = await lockRun(writer.service, writer.tx, clock);
+      if ("runId" in run) {
+        await writer.recordClick(syncRuns, { id: run.runId }, "create", null, {
+          status: "running", started_at: run.startedAt, ...(sourceIds === null ? {} : { source_ids: sourceIds }),
+        });
+      }
+      return run;
     }, clock.db);
   } catch (error) {
     if (isBusyError(error)) return { refused: "busy" };

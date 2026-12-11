@@ -5,10 +5,12 @@ import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { loadSportsOverview } from "@/lib/admin-club-data";
+import { requireAdmin } from "@/lib/admin-session";
 
 import { checkSeasonDelete, checkSportDelete, deleteSeason, deleteSport } from "./actions";
 
 export default async function AdminSeasonsPage() {
+  await requireAdmin();
   const sportRows = await loadSportsOverview();
 
   return (

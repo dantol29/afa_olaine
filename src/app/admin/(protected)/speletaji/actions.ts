@@ -7,7 +7,7 @@ import { db } from "@/db/client";
 import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
 import type { PlayerMergePlan } from "@/lib/admin-merge/player-merge-plan";
 import { savedHref } from "@/lib/admin-saved";
-import { requireAdminSession } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-session";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
@@ -30,34 +30,34 @@ function resetPlayerPages() {
 type FormState = { error?: string } | undefined;
 
 export async function createPlayer(_prevState: FormState, formData: FormData) {
-  await requireAdminSession();
-  const result = await savePlayer(null, formData, resetPlayerPages);
+  const user = await requireAdmin();
+  const result = await savePlayer(null, formData, { userId: user.id, afterCommit: resetPlayerPages });
   if ("error" in result) return result;
   redirect(savedHref(`/admin/speletaji/${result.ok.id}`));
 }
 
 export async function updatePlayer(id: number, _prevState: FormState, formData: FormData) {
-  await requireAdminSession();
-  const result = await savePlayer(id, formData, resetPlayerPages);
+  const user = await requireAdmin();
+  const result = await savePlayer(id, formData, { userId: user.id, afterCommit: resetPlayerPages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/speletaji"));
 }
 
 export async function deletePlayer(id: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await deletePlayerRow(id, resetPlayerPages);
+  const user = await requireAdmin();
+  const result = await deletePlayerRow(id, { userId: user.id, afterCommit: resetPlayerPages });
   return "error" in result ? result : {};
 }
 
 export async function addAlias(playerId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await addPlayerAlias(playerId, formData, resetPlayerPages);
+  const user = await requireAdmin();
+  const result = await addPlayerAlias(playerId, formData, { userId: user.id, afterCommit: resetPlayerPages });
   return "error" in result ? result : {};
 }
 
 export async function deleteAlias(aliasId: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await deletePlayerAlias(aliasId, resetPlayerPages);
+  const user = await requireAdmin();
+  const result = await deletePlayerAlias(aliasId, { userId: user.id, afterCommit: resetPlayerPages });
   return "error" in result ? result : {};
 }
 
@@ -77,22 +77,22 @@ type MergeFormState = { error?: string; plan?: PlayerMergePlan } | undefined;
 
 /** "Apvienot spēlētājus" → "Pārbaudīt": what merging `mergedId` into `keptId` does; nothing is written. */
 export async function planPlayerMerge(keptId: number, mergedId: number): Promise<{ ok: PlayerMergePlan } | { error: string }> {
-  await requireAdminSession();
+  await requireAdmin();
   return planPlayerMergeRows(keptId, mergedId, db);
 }
 
 export async function mergePlayers(
   keptId: number, _prevState: MergeFormState, formData: FormData,
 ): Promise<MergeFormState> {
-  await requireAdminSession();
+  const user = await requireAdmin();
   const mergedId = Number(formData.get("mergedId"));
-  const result = await mergePlayerRows(keptId, formData, () => resetMergedPlayerPages(keptId, mergedId));
+  const result = await mergePlayerRows(keptId, formData, { userId: user.id, afterCommit: () => resetMergedPlayerPages(keptId, mergedId) });
   if ("error" in result) return result;
   redirect(savedHref(`/admin/speletaji/${keptId}`));
 }
 
 /** Asked before the delete is confirmed; reads only. */
 export async function checkPlayerDelete(id: number): Promise<string | null> {
-  await requireAdminSession();
+  await requireAdmin();
   return currentDeleteBlocker("player", id);
 }

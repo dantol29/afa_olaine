@@ -4,6 +4,7 @@ import { ProposalsBoard } from "@/components/admin/sync/proposals-board";
 import { RunButton } from "@/components/admin/sync/run-button";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
+import { requireAdmin } from "@/lib/admin-session";
 import { CLOSED_LIMIT, countClosedLists, countOpenProposals, loadClosedProposals, loadSuggestionBoard } from "@/lib/admin-sync-data";
 import { KIND_TITLES } from "@/lib/admin-sync/cards";
 import { MANUAL_SOURCE_HINT } from "@/lib/admin-sync/manual-source-hint";
@@ -26,6 +27,7 @@ const LISTS = [
 ] as const;
 
 export default async function SuggestionsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  await requireAdmin();
   const { tab } = await searchParams;
   const active = LISTS.find((list) => list.key === tab)?.key ?? "atverti";
   const [open, other] = await Promise.all([countOpenProposals(), countClosedLists()]);

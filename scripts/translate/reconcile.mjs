@@ -237,7 +237,9 @@ export function reconcile(database, { reference, answersFile, pairs, losses }) {
       if (!ISO_DATE.test(row.value)) problems.push(`${tableName} ${row.id} ${column}: "${row.value}" is not YYYY-MM-DD.`);
     }
   }
-  expect("journal", all("SELECT actor, table_name, action FROM audit_log"), [{ actor: "system", table_name: "database", action: "update" }]);
+  expect("journal", all("SELECT actor, actor_user_id, table_name, action FROM audit_log"), [{ actor: "system", actor_user_id: null, table_name: "database", action: "update" }]);
+  // Nobody can sign in yet and no visitor's address came along.
+  expect("sign-in tables", all("SELECT (SELECT COUNT(*) FROM admin_users) AS users, (SELECT COUNT(*) FROM admin_login_limits) AS attempts")[0], { users: 0, attempts: 0 });
   const leftovers = all("SELECT type, name FROM sqlite_master WHERE name LIKE 'old\\_%' ESCAPE '\\' OR sql LIKE '%old\\_%' ESCAPE '\\'");
   if (leftovers.length > 0) problems.push(`Traces of the old schema: ${leftovers.map((row) => `${row.type} ${row.name}`).join(", ")}.`);
   return problems;

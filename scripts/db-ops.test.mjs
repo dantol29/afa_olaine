@@ -132,6 +132,10 @@ describe("backup", () => {
     assert.equal(manifest.copy.database.sha256, sha256(path.join(copies, set, "app.db")));
     assert.equal(manifest.copy.database.integrity, "ok");
     assert.equal(manifest.copy.uploads.files, 2);
+    // The copy holds password hashes: only the account may read it.
+    assert.equal(lstatSync(copies).mode & 0o777, 0o700);
+    assert.equal(lstatSync(path.join(copies, set)).mode & 0o777, 0o700);
+    for (const name of readdirSync(path.join(copies, set))) assert.equal(lstatSync(path.join(copies, set, name)).mode & 0o777, 0o600, name);
 
     const copy = new DatabaseSync(path.join(copies, set, "app.db"), { readOnly: true });
     assert.equal(copy.prepare("SELECT name FROM players").get().name, "test");
@@ -140,6 +144,16 @@ describe("backup", () => {
 
     const verified = run({ PATH: process.env.PATH }, ["verify", path.join(copies, set)]);
     assert.equal(verified.status, 0, verified.stderr);
+  });
+
+  test("a copies folder made earlier is closed to others by the next copy", () => {
+    const home = makeAccount("old-copies");
+    const copies = path.join(home, "afa_olaine_test-backups");
+    mkdirSync(copies, { recursive: true });
+    chmodSync(copies, 0o755);
+    const result = run(siteEnv(home, TEST_APP), ["backup", "--role", "test"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(lstatSync(copies).mode & 0o777, 0o700);
   });
 
   test("keeps the newest backups and never touches snapshots or other entries", () => {
@@ -258,8 +272,8 @@ describe("snapshots", () => {
     const copies = path.join(home, "afa_olaine-backups");
     const t0 = readdirSync(copies).find((name) => name.startsWith("t0-"));
     const t0Folder = path.join(copies, t0);
-    assert.equal(lstatSync(t0Folder).mode & 0o777, 0o555);
-    for (const name of readdirSync(t0Folder)) assert.equal(lstatSync(path.join(t0Folder, name)).mode & 0o777, 0o444, name);
+    assert.equal(lstatSync(t0Folder).mode & 0o777, 0o500);
+    for (const name of readdirSync(t0Folder)) assert.equal(lstatSync(path.join(t0Folder, name)).mode & 0o777, 0o400, name);
     const t0Hash = treeHash(t0Folder);
     const backup = run(siteEnv(home, PROD_APP), ["backup", "--role", "prod"]);
     assert.equal(backup.status, 0, backup.stderr);
@@ -343,6 +357,8 @@ describe("install", () => {
     const installed = new DatabaseSync(path.join(testData(home), "app.db"));
     installed.exec("CREATE TABLE written_after_install (id INTEGER); DROP TABLE written_after_install;");
     installed.close();
+    assert.equal(lstatSync(path.join(testData(home), "app.db")).mode & 0o777, 0o600);
+    assert.equal(lstatSync(path.join(testUploads(home), "partners", "prod.png")).mode & 0o777, 0o644, "the web server reads photos");
   });
 
   test("refusals change nothing on the target", async () => {

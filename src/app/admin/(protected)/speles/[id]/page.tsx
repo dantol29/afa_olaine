@@ -14,6 +14,7 @@ import { games } from "@/db/schema";
 import { loadClubPlayerChoices, loadGameCard, loadGameFormChoices, loadStaffChoices, type GameCard } from "@/lib/admin-games-data";
 import { copiedGameValues, copySourceId } from "@/lib/admin-copy";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { requireAdmin } from "@/lib/admin-session";
 import { formatFullDate } from "@/lib/date-display";
 import { sourceTypeLabel } from "@/lib/source-types";
 import { cn } from "@/lib/utils";
@@ -77,6 +78,7 @@ export default async function AdminGameCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string; kopija?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const { tab } = query;
   if (id === "new") {

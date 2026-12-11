@@ -21,7 +21,7 @@ import { countOpenRows, openProposalsReferring, outdateProposalsReferring, rewri
 import { openProtocolProposalsNaming, rewriteProtocolProposals } from "@/lib/admin-merge/protocol-proposals";
 import { readEntryRosterHistory } from "@/lib/sync/solve/history";
 import type { ProposalKind } from "@/lib/sync/types";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import { type Executor, tableName } from "@/lib/write/table-keys";
 
 // "Apvienot spēlētājus" (Spēlētāji → card of A): player B, a duplicate of the same person, is merged into A. The plan
@@ -35,8 +35,6 @@ import { type Executor, tableName } from "@/lib/write/table-keys";
 // 5. the sync's applied answers naming B name A; open questions about a deleted entry roster row are closed;
 // 6. B is deleted, once nothing points at it.
 // The public profile /speletaji/B then answers "not found": no redirect.
-
-type AfterCommit = () => void | Promise<void>;
 
 const GONE_MESSAGE = "Spēlētājs, ko apvienot, vairs nav atrasts (varbūt jau apvienots).";
 
@@ -276,11 +274,11 @@ async function writeMerge(writer: AuditWriter, rows: PlayerMergeRows, plan: Play
  * the admin's "Pārbaudīt", when a conflict has no choice, or a warning is not confirmed.
  */
 export async function mergePlayers(
-  keptId: number, formData: FormData, afterCommit: AfterCommit,
+  keptId: number, formData: FormData, by: AdminWrite,
 ): Promise<SaveResult<{ keptId: number; mergedId: number }> & { plan?: PlayerMergePlan }> {
   const parsed = parsePlayerMergeInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  const result = await saveAsAdmin([], afterCommit, async (writer) => {
+  const result = await saveAsAdmin([], by, async (writer) => {
     const rows = await readMergeRows(writer.tx, keptId, parsed.mergedId);
     const plan = planPlayerMergeOf(rows);
     if (plan.version !== parsed.version) throw new AdminInputError(MERGE_STALE_MESSAGE);

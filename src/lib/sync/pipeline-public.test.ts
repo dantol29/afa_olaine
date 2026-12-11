@@ -41,7 +41,7 @@ describe("a pulled game on the public side", () => {
     harness.deps.fetcher = createMapFetcher(pages);
 
     let later: (() => Promise<void>) | undefined;
-    const answer = await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
+    const answer = await startSyncRun({ kind: "all" }, null, harness.deps, runSync, (callback) => {
       later = callback;
     });
     assert.ok("runId" in answer);

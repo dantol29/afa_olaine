@@ -49,6 +49,8 @@ type AfterCommit = () => void | Promise<void>;
 type PersonStatus = (typeof players.$inferInsert)["status"];
 
 export type AnswerOptions = {
+  /** The person who answers; every journal row of the answer carries them. */
+  userId: number;
   /** The public cache reset of the calling Server Action (see audit-write.ts `afterCommit`). */
   afterCommit: AfterCommit;
   db?: Executor;
@@ -945,6 +947,7 @@ async function answerOne(writer: AuditWriter, proposalId: number, version: strin
   if (action.mode === "reject") {
     // Only the status: `after_json` is what the sync compares a new draft with, so it must stay as the admin saw it.
     await closeAs(writer, proposalId, "rejected", now);
+    await writer.recordClick(syncProposals, { id: proposalId }, "update", { status: "open" }, { status: "rejected" });
     return { ok: true };
   }
   if (!conn.enabled) refuse("disabled");
@@ -1035,7 +1038,7 @@ function refusalOf(error: unknown): Exclude<AnswerResult, { ok: true } | { stale
 
 async function inTransaction<Result>(options: AnswerOptions, work: (writer: AuditWriter, now: number) => Promise<Result>): Promise<Result> {
   const now = (options.now ?? Date.now)();
-  return withWrite({ actor: "admin", afterCommit: options.afterCommit }, (writer) => work(writer, now), options.db ?? db);
+  return withWrite({ actor: "admin", userId: options.userId, afterCommit: options.afterCommit }, (writer) => work(writer, now), options.db ?? db);
 }
 
 type AnswerInput = { proposalId: number; version: string; samePerson?: readonly SeenQuestion[] };
@@ -1163,6 +1166,7 @@ export async function reopenProposal(input: { proposalId: number; version: strin
       // The question was asked again meanwhile (the source's content changed): that one stands.
       if (open) continue;
       await writer.service.update(syncProposals).set({ status: "open", resolvedAt: null, lastSeenAt: now }).where(eq(syncProposals.id, item.id));
+      await writer.recordClick(syncProposals, { id: item.id }, "update", { status: "rejected" }, { status: "open" });
     }
     return { ok: true };
   });

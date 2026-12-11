@@ -12,6 +12,7 @@ import { loadTeamOptions } from "@/lib/admin-club-data";
 import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
 import { loadUnfinishedConnections } from "@/lib/admin-sync-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { requireAdmin } from "@/lib/admin-session";
 import { loadEntryCard, loadEntryGames, loadEntryRoster, loadEntrySources, loadMoveChoices, loadUnlinkedEntryTeams } from "@/lib/admin-sports-data";
 import { countEntryTabs } from "@/lib/admin-tab-counts";
 
@@ -38,6 +39,7 @@ export default async function AdminEntryCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
   const entryId = Number(id);
   if (!Number.isSafeInteger(entryId)) notFound();

@@ -7,7 +7,7 @@ import { db } from "@/db/client";
 import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
 import type { MergePlan } from "@/lib/admin-directory-write";
 import { savedHref } from "@/lib/admin-saved";
-import { requireAdminSession } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-session";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
@@ -31,52 +31,52 @@ function resetVenuePages() {
 type FormState = { error?: string } | undefined;
 
 export async function createVenue(_prevState: FormState, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveVenue(null, formData, resetVenuePages);
+  const user = await requireAdmin();
+  const result = await saveVenue(null, formData, { userId: user.id, afterCommit: resetVenuePages });
   if ("error" in result) return result;
   redirect(savedHref(`/admin/vietas/${result.ok.id}`));
 }
 
 export async function updateVenue(id: number, _prevState: FormState, formData: FormData) {
-  await requireAdminSession();
-  const result = await saveVenue(id, formData, resetVenuePages);
+  const user = await requireAdmin();
+  const result = await saveVenue(id, formData, { userId: user.id, afterCommit: resetVenuePages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/vietas"));
 }
 
 export async function deleteVenue(id: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await deleteVenueRow(id, resetVenuePages);
+  const user = await requireAdmin();
+  const result = await deleteVenueRow(id, { userId: user.id, afterCommit: resetVenuePages });
   return "error" in result ? result : {};
 }
 
 export async function addVenueAlias(venueId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await addVenueAliasRow(venueId, formData, resetVenuePages);
+  const user = await requireAdmin();
+  const result = await addVenueAliasRow(venueId, formData, { userId: user.id, afterCommit: resetVenuePages });
   return "error" in result ? result : {};
 }
 
 export async function deleteVenueAlias(aliasId: number): Promise<FormState> {
-  await requireAdminSession();
-  const result = await deleteVenueAliasRow(aliasId, resetVenuePages);
+  const user = await requireAdmin();
+  const result = await deleteVenueAliasRow(aliasId, { userId: user.id, afterCommit: resetVenuePages });
   return "error" in result ? result : {};
 }
 
 /** "Apvienot ar…" → "Pārbaudīt": what the merge moves; nothing is written. */
 export async function planVenueMerge(venueId: number, targetId: number): Promise<{ ok: MergePlan } | { error: string }> {
-  await requireAdminSession();
+  await requireAdmin();
   return planVenueMergeRows(venueId, targetId, db);
 }
 
 export async function mergeVenue(venueId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdminSession();
-  const result = await mergeVenueRows(venueId, formData, resetVenuePages);
+  const user = await requireAdmin();
+  const result = await mergeVenueRows(venueId, formData, { userId: user.id, afterCommit: resetVenuePages });
   if ("error" in result) return result;
   redirect(savedHref(`/admin/vietas/${result.ok.targetId}`));
 }
 
 /** Asked before the delete is confirmed; reads only. */
 export async function checkVenueDelete(id: number): Promise<string | null> {
-  await requireAdminSession();
+  await requireAdmin();
   return currentDeleteBlocker("venue", id);
 }

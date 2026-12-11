@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 
 import { journalMark, journalSince, journalSummary } from "../../../../../test/admin-content";
-import { applySchema, db, insertEvent } from "../../../../../test/db";
+import { applySchema, db, insertEvent, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { addVenueAlias, deleteVenue, mergeVenue, planVenueMerge, saveVenue } from "./venue-writes";
@@ -16,40 +16,42 @@ import { addVenueAlias, deleteVenue, mergeVenue, planVenueMerge, saveVenue } fro
 
 let data: Dataset;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 
 async function newVenue(name: string): Promise<number> {
-  const result = await saveVenue(null, formData({ name, address: "" }), afterCommit);
+  const result = await saveVenue(null, formData({ name, address: "" }), by);
   assert.ok("ok" in result, JSON.stringify(result));
   return result.ok.id;
 }
 
 describe("venue card", () => {
   test("another spelling of an existing name is refused, with a pointer to the merge", async () => {
-    const result = await saveVenue(null, formData({ name: "olaines pilsētas  stadions.", address: "" }), afterCommit);
+    const result = await saveVenue(null, formData({ name: "olaines pilsētas  stadions.", address: "" }), by);
     assert.ok("error" in result && /Apvienot ar/.test(result.error));
     const variant = await newVenue("Sporta nams");
-    await addVenueAlias(variant, formData({ kind: "name", value: "Sporta nams \"Parauga\"" }), afterCommit);
-    const byVariant = await saveVenue(null, formData({ name: "sporta nams parauga", address: "" }), afterCommit);
+    await addVenueAlias(variant, formData({ kind: "name", value: "Sporta nams \"Parauga\"" }), by);
+    const byVariant = await saveVenue(null, formData({ name: "sporta nams parauga", address: "" }), by);
     assert.ok("error" in byVariant);
   });
 
   test("a venue number belongs to one venue", async () => {
     const first = await newVenue("Numura vieta A");
     const second = await newVenue("Numura vieta B");
-    assert.ok("ok" in await addVenueAlias(first, formData({ kind: "external_id", sourceType: "lff", value: "77" }), afterCommit));
-    const taken = await addVenueAlias(second, formData({ kind: "external_id", sourceType: "lff", value: "77" }), afterCommit);
+    assert.ok("ok" in await addVenueAlias(first, formData({ kind: "external_id", sourceType: "lff", value: "77" }), by));
+    const taken = await addVenueAlias(second, formData({ kind: "external_id", sourceType: "lff", value: "77" }), by);
     assert.ok("error" in taken && /citai vietai/.test(taken.error));
   });
 
   test("a venue in use is not deleted; an unused one is", async () => {
-    const used = await deleteVenue(data.venues.stadium, afterCommit);
+    const used = await deleteVenue(data.venues.stadium, by);
     assert.ok("error" in used && /spēles: 2/.test(used.error));
-    assert.ok("ok" in await deleteVenue(await newVenue("Neizmantotā"), afterCommit));
+    assert.ok("ok" in await deleteVenue(await newVenue("Neizmantotā"), by));
   });
 });
 
@@ -57,7 +59,7 @@ describe("a rename keeps the old name", () => {
   const variants = async (ownerId: number) => (await db.select().from(schema.venueAliases).where(eq(schema.venueAliases.ownerId, ownerId)))
     .map((row) => [row.kind, row.sourceType, row.value]);
   const rename = async (id: number, name: string) => {
-    const result = await saveVenue(id, formData({ name, address: "" }), afterCommit);
+    const result = await saveVenue(id, formData({ name, address: "" }), by);
     assert.ok("ok" in result, JSON.stringify(result));
   };
 
@@ -67,7 +69,7 @@ describe("a rename keeps the old name", () => {
     await rename(id, "Jaunais laukums");
     assert.deepEqual(await variants(id), [["name", null, "Vecais laukums"]]);
     assert.deepEqual(journalSummary(await journalSince(mark)), ["venues update", "venue_aliases create"]);
-    assert.ok("error" in await saveVenue(null, formData({ name: "vecais laukums", address: "" }), afterCommit));
+    assert.ok("error" in await saveVenue(null, formData({ name: "vecais laukums", address: "" }), by));
   });
 
   test("another spelling of the same name adds nothing; renaming back leaves no variant equal to the name", async () => {
@@ -86,14 +88,14 @@ describe("Apvienot ar…", () => {
     const [game] = await db.select().from(schema.games).where(eq(schema.games.id, data.games.derby));
     await db.update(schema.games).set({ venueId: duplicate }).where(eq(schema.games.id, game.id));
     const event = await insertEvent({ venueId: duplicate });
-    await addVenueAlias(duplicate, formData({ kind: "external_id", sourceType: "lff", value: "901" }), afterCommit);
+    await addVenueAlias(duplicate, formData({ kind: "external_id", sourceType: "lff", value: "901" }), by);
 
     const plan = await planVenueMerge(duplicate, data.venues.stadium, db);
     assert.ok("ok" in plan);
     assert.deepEqual([plan.ok.games, plan.ok.events, plan.ok.aliases], [1, 1, 1]);
 
     const mark = await journalMark();
-    const merged = await mergeVenue(duplicate, formData({ targetId: String(data.venues.stadium), version: plan.ok.version }), afterCommit);
+    const merged = await mergeVenue(duplicate, formData({ targetId: String(data.venues.stadium), version: plan.ok.version }), by);
     assert.deepEqual(merged, { ok: { targetId: data.venues.stadium } });
     const [movedGame] = await db.select().from(schema.games).where(eq(schema.games.id, game.id));
     const [movedEvent] = await db.select().from(schema.events).where(eq(schema.events.id, event.id));
@@ -111,7 +113,7 @@ describe("Apvienot ar…", () => {
     const plan = await planVenueMerge(duplicate, data.venues.stadium, db);
     assert.ok("ok" in plan);
     await insertEvent({ venueId: duplicate });
-    const refused = await mergeVenue(duplicate, formData({ targetId: String(data.venues.stadium), version: plan.ok.version }), afterCommit);
+    const refused = await mergeVenue(duplicate, formData({ targetId: String(data.venues.stadium), version: plan.ok.version }), by);
     assert.ok("error" in refused && /mainījušies/.test(refused.error));
     assert.equal(await db.$count(schema.venues, eq(schema.venues.id, duplicate)), 1);
   });

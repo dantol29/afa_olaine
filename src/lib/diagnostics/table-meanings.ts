@@ -38,7 +38,7 @@ export const TABLE_MEANINGS: Readonly<Record<string, string>> = {
   sync_runs: "Sync run history: a whole-run row (source_id empty) followed by one row per connection read.",
   sync_requests: "Log of every HTTP request a run made to a source page: only how it went, never the page text.",
   sync_ignored_games: "Games the admin deleted that the sync must not create again (source type + game number).",
-  audit_log: "Journal of changes of club data made through the site (admin and sync): who, table, record, before and after. Migrated or seeded data has no creation rows.",
+  audit_log: "Journal of changes of club data made through the site (admin and sync) and of a person's clicks on sync tables: who (actor and the person's number in admin_users), table, record, before and after. Migrated or seeded data has no creation rows.",
   articles: "News articles.",
   events: "Club events (not games).",
   article_teams: "Which teams a news article is about.",
@@ -49,5 +49,6 @@ export const TABLE_MEANINGS: Readonly<Record<string, string>> = {
   site_settings: "Single row: club details of the footer and header links. The email is blanked in this export.",
   polls: "Home page poll cards.",
   poll_options: "Options of a poll with the vote counts.",
+  admin_users: "People who sign in to the admin: login, name, email, password hash, role.",
   admin_login_limits: "Login attempt counters of the admin. Emptied in this export.",
 };

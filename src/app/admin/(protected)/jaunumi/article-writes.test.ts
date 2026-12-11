@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 
 import { brokenImageFile, fileExists, filesIn, journalMark, journalSince, journalSummary, placeFile, pngFile } from "../../../../../test/admin-content";
-import { applySchema, db } from "../../../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData, withFields } from "../../../../../test/form";
 import { deleteArticle, saveArticle } from "./article-writes";
@@ -19,6 +19,7 @@ let resets = 0;
 const afterCommit = () => {
   resets += 1;
 };
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 const FIELDS = {
   title: "Jauna sezona",
@@ -36,6 +37,7 @@ async function photoUrl(photoId: number) {
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   placeFile("/uploads/players/paraugs-a.png");
   placeFile("/uploads/news/sezonas-sakums.jpg");
@@ -48,7 +50,7 @@ describe("saveArticle", () => {
     const result = await saveArticle(null, formData({
       ...FIELDS, authorStaffId: String(data.staff.coach),
       image: pngFile(1600, 900), highlights: [pngFile(), pngFile()],
-    }), afterCommit);
+    }), by);
     assert.ok("ok" in result);
     const journal = await journalSince(mark);
     assert.deepEqual(journalSummary(journal), [
@@ -67,7 +69,7 @@ describe("saveArticle", () => {
 
   test("a new article without a cover is refused before anything is stored", async () => {
     const mark = await journalMark();
-    assert.deepEqual(await saveArticle(null, formData(FIELDS), afterCommit), { error: "Attēls ir obligāts." });
+    assert.deepEqual(await saveArticle(null, formData(FIELDS), by), { error: "Attēls ir obligāts." });
     assert.deepEqual(await journalSince(mark), []);
   });
 
@@ -76,7 +78,7 @@ describe("saveArticle", () => {
     const mark = await journalMark();
     const result = await saveArticle(articleId, formData({
       ...FIELDS, image: pngFile(), removeHighlights: "on",
-    }), afterCommit);
+    }), by);
     assert.ok("ok" in result);
     // No team is ticked in this save, so the dataset article's team link goes too.
     assert.deepEqual(journalSummary(await journalSince(mark)), ["photos create", "articles update", "article_teams delete", "article_photos delete"]);
@@ -94,7 +96,7 @@ describe("saveArticle", () => {
       title: article.title, excerpt: article.excerpt, date: article.date, category: article.category, body: article.body,
       authorStaffId: article.authorStaffId === null ? "" : String(article.authorStaffId),
       teamIds: [String(data.teams.footballU15)],
-    })), afterCommit);
+    })), by);
     assert.ok("ok" in result);
     assert.deepEqual(await journalSince(mark), []);
   });
@@ -102,11 +104,11 @@ describe("saveArticle", () => {
   test("several teams of two sports: each link journaled; unticking one removes only it; none makes the article club-wide", async () => {
     const teamsOf = async (id: number) => (await db.select().from(schema.articleTeams).where(eq(schema.articleTeams.articleId, id))).map((row) => row.teamId).sort();
     const both = [data.teams.footballU15, data.teams.futsalU15];
-    const created = await saveArticle(null, formData({ ...FIELDS, title: "Divas komandas", teamIds: both.map(String), image: pngFile() }), afterCommit);
+    const created = await saveArticle(null, formData({ ...FIELDS, title: "Divas komandas", teamIds: both.map(String), image: pngFile() }), by);
     assert.ok("ok" in created);
     assert.deepEqual(await teamsOf(created.ok.id), [...both].sort());
 
-    const resave = (teamIds: number[]) => saveArticle(created.ok.id, formData({ ...FIELDS, title: "Divas komandas", teamIds: teamIds.map(String) }), afterCommit);
+    const resave = (teamIds: number[]) => saveArticle(created.ok.id, formData({ ...FIELDS, title: "Divas komandas", teamIds: teamIds.map(String) }), by);
     let mark = await journalMark();
     assert.ok("ok" in await resave([data.teams.futsalU15]));
     assert.deepEqual(journalSummary(await journalSince(mark)), ["article_teams delete"]);
@@ -118,7 +120,7 @@ describe("saveArticle", () => {
 
     assert.ok("ok" in await resave([data.teams.footballU15, data.teams.futsalU15]));
     mark = await journalMark();
-    assert.deepEqual(await deleteArticle(created.ok.id, afterCommit), { ok: null });
+    assert.deepEqual(await deleteArticle(created.ok.id, by), { ok: null });
     assert.deepEqual(journalSummary(await journalSince(mark)), ["article_teams delete", "article_teams delete", "articles delete"]);
     assert.deepEqual(await teamsOf(created.ok.id), []);
   });
@@ -126,7 +128,7 @@ describe("saveArticle", () => {
   test("a refused gallery file: nothing is saved and this request's stored files are removed; old files stay", async () => {
     const before = filesIn("articles");
     const mark = await journalMark();
-    const result = await saveArticle(null, formData({ ...FIELDS, image: pngFile(), highlights: [pngFile(), brokenImageFile()] }), afterCommit);
+    const result = await saveArticle(null, formData({ ...FIELDS, image: pngFile(), highlights: [pngFile(), brokenImageFile()] }), by);
     assert.deepEqual(result, { error: "Neizdevās nolasīt attēla izmērus." });
     assert.deepEqual(filesIn("articles"), before);
     assert.deepEqual(await journalSince(mark), []);
@@ -135,7 +137,7 @@ describe("saveArticle", () => {
   test("a failed write (author deleted meanwhile) rolls back and removes the new file", async () => {
     const before = filesIn("articles");
     const mark = await journalMark();
-    const result = await saveArticle(null, formData({ ...FIELDS, authorStaffId: "999", image: pngFile() }), afterCommit);
+    const result = await saveArticle(null, formData({ ...FIELDS, authorStaffId: "999", image: pngFile() }), by);
     assert.deepEqual(result, { error: "Izvēlētais autors vairs nav atrodams." });
     assert.deepEqual(filesIn("articles"), before);
     assert.deepEqual(await journalSince(mark), []);
@@ -145,12 +147,12 @@ describe("saveArticle", () => {
 describe("deleteArticle", () => {
   test("deleting an article whose gallery shares a photo with a player: rows journaled, the photo and its file stay", async () => {
     // A fresh article with the dataset's shared photo in its gallery, as the dataset article had.
-    const created = await saveArticle(null, formData({ ...FIELDS, title: "Kopīgs foto", image: pngFile() }), afterCommit);
+    const created = await saveArticle(null, formData({ ...FIELDS, title: "Kopīgs foto", image: pngFile() }), by);
     assert.ok("ok" in created);
     await db.insert(schema.articlePhotos).values({ articleId: created.ok.id, photoId: data.photos.shared, position: 0, createdAt: 1 });
 
     const mark = await journalMark();
-    assert.deepEqual(await deleteArticle(created.ok.id, afterCommit), { ok: null });
+    assert.deepEqual(await deleteArticle(created.ok.id, by), { ok: null });
     const journal = await journalSince(mark);
     assert.deepEqual(journalSummary(journal), ["article_photos delete", "articles delete"]);
     assert.ok(journal.every((row) => row.actor === "admin" && row.after === null));
@@ -163,7 +165,7 @@ describe("deleteArticle", () => {
 
   test("an article already deleted elsewhere is nothing to do", async () => {
     const mark = await journalMark();
-    assert.deepEqual(await deleteArticle(9999, afterCommit), { ok: null });
+    assert.deepEqual(await deleteArticle(9999, by), { ok: null });
     assert.deepEqual(await journalSince(mark), []);
   });
 });

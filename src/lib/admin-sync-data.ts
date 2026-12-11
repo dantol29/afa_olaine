@@ -357,13 +357,13 @@ export async function loadRunDetail(runId: number | null, now: number = Date.now
   const going = run.status === "running" && run.startedAt > now - WRITE_RIGHT_MS;
   const live = going ? readProgress(run.id) : null;
   if (sourceIds.length === 0) return { run, sourceRows, changes: [], hasMoreChanges: false, going, sourceIds, live };
-  // The run's own writes: the background (the sync) of its connections between its start and its end. Answers the
-  // admin gives are journalled as the connection's sync too, but outside this window.
+  // The run's own writes: the background (the sync) of its connections between its start and its end. A person's
+  // answers are journalled as the connection's sync too and may fall inside the window, but they carry the person.
   const found = await db.select().from(auditLog).where(and(
-    eq(auditLog.actor, "sync"), inArray(auditLog.actorSourceId, sourceIds), gte(auditLog.createdAt, run.startedAt), lte(auditLog.createdAt, run.finishedAt ?? now),
+    eq(auditLog.actor, "sync"), isNull(auditLog.actorUserId), inArray(auditLog.actorSourceId, sourceIds), gte(auditLog.createdAt, run.startedAt), lte(auditLog.createdAt, run.finishedAt ?? now),
   )).orderBy(asc(auditLog.id)).limit(RUN_CHANGES_LIMIT + 1);
   const changes = found.slice(0, RUN_CHANGES_LIMIT).map((row): JournalRow => ({
-    id: row.id, createdAt: row.createdAt, actor: row.actor, table: row.tableName, recordKey: row.recordKey, action: row.action,
+    id: row.id, createdAt: row.createdAt, actor: row.actor, userId: row.actorUserId, sourceId: row.actorSourceId, table: row.tableName, recordKey: row.recordKey, action: row.action,
     before: row.beforeJson ? JSON.parse(row.beforeJson) as Record<string, unknown> : null,
     after: row.afterJson ? JSON.parse(row.afterJson) as Record<string, unknown> : null,
     connection: row.actorSourceId === null ? null : names.get(row.actorSourceId) ?? `avots ${row.actorSourceId}`,

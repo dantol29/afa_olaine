@@ -6,11 +6,13 @@ import { DeleteAction } from "@/components/admin/delete-action";
 import { AdminSearch } from "@/components/admin/admin-search";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
+import { requireAdmin } from "@/lib/admin-session";
 import { getPartnersForAdmin } from "@/lib/partners-server";
 
 import { deletePartner } from "./actions";
 
 export default async function AdminPartnersPage() {
+  await requireAdmin();
   const rows = await getPartnersForAdmin();
 
   return (

@@ -13,7 +13,7 @@ import { createHarness, type Harness } from "@/lib/sync/run/run-test-support";
 import { startSyncRun } from "@/lib/sync/run/start";
 import { withWrite } from "@/lib/write/audit-write";
 import { insertDataset } from "../../../test/dataset";
-import { applySchema, db } from "../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 import { formData } from "../../../test/form";
 import { BLACK_TEAM_URL, CID, CLUBS, insertSyncData, ORANGE_TEAM_URL, PEOPLE, type SyncData } from "../../../test/sync-database";
 import { lffProtocolPage, lffTeamPage, type PageEvent, type PageGame } from "../../../test/sync-pages";
@@ -29,6 +29,7 @@ import { dumpData, proposalRows, protocolUrl, runRows } from "../../../test/sync
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 const rigaDate = (time: number) => new Date(time).toLocaleDateString("sv-SE", { timeZone: "Europe/Riga" });
 
 /** Played yesterday morning: inside the 48-hour window, so a new protocol version replaces the stored one. */
@@ -59,7 +60,7 @@ function setPages(events: PageEvent[]) {
 
 async function runOnce() {
   let later: (() => Promise<void>) | undefined;
-  const answer = await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
+  const answer = await startSyncRun({ kind: "all" }, null, harness.deps, runSync, (callback) => {
     later = callback;
   });
   assert.ok("runId" in answer, JSON.stringify(answer));
@@ -83,6 +84,7 @@ const homeScorers = async () => (await db.select().from(schema.gameEvents)
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   const data = await insertDataset(db);
   sync = await insertSyncData(db, data);
   kept = sync.players.midfielder;
@@ -91,7 +93,7 @@ before(async () => {
   harness.deps.fetcher = createMapFetcher(pages);
   setPages(goals);
   // The duplicate the admin made by hand, with a guessed date and a row of their own in Black's roster.
-  duplicate = await withWrite({ actor: "admin", afterCommit }, async (writer) => {
+  duplicate = await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit }, async (writer) => {
     const row = await writer.insert(schema.players, { name: "Dublis Izdomāts", birthdate: "2011-01-01", adminNote: "datums aptuvens", status: "active", isVisible: false, createdAt: Date.now() });
     await writer.insert(schema.entryRosters, { entryId: sync.entries.black, playerId: row.id, number: 8, createdAt: Date.now() });
     return row.id;
@@ -104,7 +106,7 @@ describe("merging a duplicate player between runs of the sync", () => {
     const [question] = (await openProposals()).filter((row) => row.kind === "unknown_person");
     assert.ok(question, "asked");
     const answer = await applyProposal({ proposalId: question.id, version: proposalVersion(question), choice: { kind: "player", playerId: duplicate } },
-      { db, afterCommit, now: () => harness.clock });
+      { userId: TEST_ADMIN_ID, db, afterCommit, now: () => harness.clock });
     assert.deepEqual(answer, { ok: true });
     assert.deepEqual(await homeScorers(), [sync.players.striker, duplicate].sort());
   });
@@ -117,7 +119,7 @@ describe("merging a duplicate player between runs of the sync", () => {
     assert.deepEqual(plan.ok.warnings.map((warning) => warning.split(" (")[0]), ["Abi vienā pieteikumā"], "the guessed date is no sign of two people");
     const result = await mergePlayers(kept, formData({
       mergedId: String(duplicate), version: plan.ok.version, [`conflict:${plan.ok.conflicts[0].key}`]: "a", confirmed: "on",
-    }), afterCommit);
+    }), by);
     assert.deepEqual(result, { ok: { keptId: kept, mergedId: duplicate } });
     assert.deepEqual(await homeScorers(), [sync.players.striker, kept].sort());
     const [row] = await db.select().from(schema.entryRosters).where(and(eq(schema.entryRosters.entryId, sync.entries.black), eq(schema.entryRosters.playerId, kept)));

@@ -15,6 +15,7 @@ import {
 } from "../../../test/sync-run";
 import { BLACK_TEAM_URL, CID, ORANGE_TEAM_URL } from "../../../test/sync-database";
 import { readSyncFixture } from "../../../test/sync-fixtures";
+import { TEST_ADMIN_ID } from "../../../test/db";
 
 // The pipeline end to end on invented LFF pages: read every connection, decide, write in the background. The clock is
 // START (2026-06-01, 12:00 in Riga): game 9001 started the day before (inside the 48-hour window), 9002 and 9003 are
@@ -375,7 +376,7 @@ describe("an opponent's logo from the LFF list", () => {
     assert.deepEqual(logged.map((row) => [row.action, row.actor]), [["update", "sync"], ["update", "sync"]], "both opponents got their logo");
 
     const [own] = await world.main.insert(schema.photos).values({ url: "/uploads/logos/izdomajums.png", createdAt: START }).returning();
-    await withWrite({ actor: "admin", afterCommit: () => {} }, (writer) => writer.update(schema.opponents, { id: world.sync.opponents.main }, { logoPhotoId: own.id }), world.other);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, (writer) => writer.update(schema.opponents, { id: world.sync.opponents.main }, { logoPhotoId: own.id }), world.other);
     world.harness.clock += HOUR;
     await runOnce(world);
     assert.equal(await logo(), "/uploads/logos/izdomajums.png", "the admin's logo stays");

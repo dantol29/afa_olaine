@@ -13,14 +13,12 @@ import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { parseOptionalInteger } from "@/lib/admin-input/sports";
 import { parsePositionInput, parseRoleInput, parseStaffInput } from "@/lib/admin-input/staff";
 import { versionOf } from "@/lib/preview/version";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 
 // Saves of the Vadība screen, kept apart from the Server Actions so tests can run them: a person's card, their
 // positions (role + team, or the whole club) and name variants, and the roles. The photo is a shared `photos` row:
 // a new upload or "Noņemt foto" only changes this person's link, the file stays. "Also a player" links one player to
 // at most one person; a different name or birthdate is only a hint, never corrected here.
-
-type AfterCommit = () => void | Promise<void>;
 
 const UPLOAD_FOLDER = "coaches";
 
@@ -48,7 +46,7 @@ async function requirePlayerLink(writer: AuditWriter, staffId: number | null, pl
 }
 
 /** Creates the person (staffId null) or saves their card. */
-export async function saveStaff(staffId: number | null, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function saveStaff(staffId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseStaffInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   const [photoFile] = uploadedFiles(formData, "photo");
@@ -61,7 +59,7 @@ export async function saveStaff(staffId: number | null, formData: FormData, afte
   }
 
   const { removePhoto, ...fields } = parsed;
-  return saveAsAdmin(uploads, afterCommit, async (writer) => {
+  return saveAsAdmin(uploads, by, async (writer) => {
     if (staffId !== null) await requireStaff(writer, staffId);
     if (fields.playerId !== null) await requirePlayerLink(writer, staffId, fields.playerId);
     // undefined leaves the link as it is; null unlinks; the photo row and its file stay either way.
@@ -77,8 +75,8 @@ export async function saveStaff(staffId: number | null, formData: FormData, afte
  * Deletes a person nothing refers to (game protocols, article authors); their positions and name variants go with
  * them, each journaled. Their photo and its file stay. Already gone: nothing.
  */
-export async function deleteStaff(staffId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteStaff(staffId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: staff.id }).from(staff).where(eq(staff.id, staffId));
     if (!existing) return null;
     await requireDeletable(writer, "staff", staffId);
@@ -133,8 +131,8 @@ async function changePositionRole(writer: AuditWriter, positionId: number, formD
 export const positionVersion = (row: { roleId: number; teamId: number | null }) => versionOf([row.roleId, row.teamId]);
 
 /** "Saglabāt izmaiņas" of a person's Amati tab (row kind "p"). */
-export function savePositionChanges(staffId: number, formData: FormData, afterCommit: AfterCommit): Promise<BatchSaveResult> {
-  return saveBatch(formData, ["p"], afterCommit, async (writer) => {
+export function savePositionChanges(staffId: number, formData: FormData, by: AdminWrite): Promise<BatchSaveResult> {
+  return saveBatch(formData, ["p"], by, async (writer) => {
     await requireStaff(writer, staffId);
     return {
       rows: {
@@ -153,19 +151,19 @@ export function savePositionChanges(staffId: number, formData: FormData, afterCo
 }
 
 /** Adds a name variant or a source number. A number belongs to one person of its source type. */
-export async function addAlias(staffId: number, formData: FormData, afterCommit: AfterCommit): Promise<SaveResult<{ id: number }>> {
+export async function addAlias(staffId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseAliasInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
 
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     await requireStaff(writer, staffId);
     return insertPersonAlias(writer, staffAliases, staffId, parsed, "Šis avota numurs jau piesaistīts citam cilvēkam.");
   });
 }
 
 /** Removes a wrong variant (the place to fix a mistaken match). */
-export async function deleteAlias(aliasId: number, afterCommit: AfterCommit): Promise<SaveResult<null>> {
-  return saveAsAdmin([], afterCommit, async (writer) => {
+export async function deleteAlias(aliasId: number, by: AdminWrite): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer) => {
     const [existing] = await writer.tx.select({ id: staffAliases.id }).from(staffAliases).where(eq(staffAliases.id, aliasId));
     if (existing) await writer.remove(staffAliases, { id: aliasId });
     return null;
@@ -191,8 +189,8 @@ export const roleVersion = (row: { name: string; sortOrder: number | null }) => 
  * "Saglabāt izmaiņas" of Vadība → Lomas (row kind "r"). A role that only moved arrives with its number alone; the
  * arrows number the roles 1, 2, 3… in the shown order. A role used by positions is not deleted.
  */
-export function saveRoleChanges(formData: FormData, afterCommit: AfterCommit): Promise<BatchSaveResult> {
-  return saveBatch(formData, ["r"], afterCommit, async (writer) => ({
+export function saveRoleChanges(formData: FormData, by: AdminWrite): Promise<BatchSaveResult> {
+  return saveBatch(formData, ["r"], by, async (writer) => ({
     readOrder: () => writer.tx.select({ id: staffRoles.id, place: staffRoles.sortOrder }).from(staffRoles),
     rows: {
       r: {

@@ -13,6 +13,7 @@
     "db:studio": "drizzle-kit studio",
     "build:translate": "node scripts/translate/build.mjs",
     "db:migrate": "node scripts/db-migrate.mjs",
+    "admin:user": "node scripts/admin-user.mjs",
     "local:setup": "node scripts/local/run.mjs node scripts/db-migrate.mjs --new-install && node scripts/local/run.mjs tsx scripts/local/seed.mjs",
     "local:dev": "node scripts/local/run.mjs --with-mail-sink next dev",
     "local:sync": "node scripts/local/run.mjs node scripts/local/sync.mjs",

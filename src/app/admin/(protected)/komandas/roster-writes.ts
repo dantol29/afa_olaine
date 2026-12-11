@@ -12,7 +12,7 @@ import {
 import { parseNewRosterPlayerInput, parseRequiredId, parseRosterRowInput, parseRowIds } from "@/lib/admin-input/players";
 import { isAllowedPosition } from "@/lib/player-positions";
 import { versionOf } from "@/lib/preview/version";
-import type { AuditWriter } from "@/lib/write/audit-write";
+import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
 // Saves of the Komandas → Sastāvs tab, kept apart from the Server Actions so tests can run them. A roster row is one
@@ -21,8 +21,6 @@ import type { Executor } from "@/lib/write/table-keys";
 // that a row marked "aizgājis" gets the mark cleared (the player came back). New rows from a move or a copy have no
 // number, position or photo: the admin takes them from the profile where they fit. Photos are shared `photos` rows;
 // replacing, unlinking or removing a row leaves the file.
-
-type AfterCommit = () => void | Promise<void>;
 
 const UPLOAD_FOLDER = "players";
 
@@ -108,7 +106,7 @@ export const rosterVersion = (row: Pick<RosterRow, "number" | "position" | "phot
  * photos are stored before the transaction and deleted again if the save is refused.
  */
 export async function saveRosterChanges(
-  teamId: number, seasonId: number, formData: FormData, afterCommit: AfterCommit,
+  teamId: number, seasonId: number, formData: FormData, by: AdminWrite,
 ): Promise<BatchSaveResult> {
   const photos = (parseBatch(formData, ["r"])?.updated ?? []).flatMap((row) => {
     const [file] = uploadedFiles(row.data, "photo");
@@ -125,7 +123,7 @@ export async function saveRosterChanges(
   }
   const uploadOf = new Map(photos.map(({ id }, index) => [id, uploads[index]]));
 
-  return saveBatch(formData, ["r"], afterCommit, async (writer) => {
+  return saveBatch(formData, ["r"], by, async (writer) => {
     await requireTeamSeason(writer.tx, teamId, seasonId);
     const find = async (id: number) => {
       const [row] = await writer.tx.select().from(teamRosters)
@@ -167,7 +165,7 @@ export async function saveRosterChanges(
  * also plays futsal): that sport has its own seasons, so they go into its current one.
  */
 export async function placeTickedRows(
-  teamId: number, seasonId: number, formData: FormData, afterCommit: AfterCommit,
+  teamId: number, seasonId: number, formData: FormData, by: AdminWrite,
 ): Promise<SaveResult<Record<Placement, number>>> {
   const keep = formData.get("keep") === "on";
   const rows = parseRowIds(formData);
@@ -175,7 +173,7 @@ export async function placeTickedRows(
   const target = parseRequiredId(formData.get("targetTeamId"), keep ? "Jāizvēlas komanda, kurai pievienot." : "Jāizvēlas komanda, uz kuru pārcelt.");
   if (target.error !== undefined) return { error: target.error };
 
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     const { team } = await requireTeamSeason(writer.tx, teamId, seasonId);
     const targetTeam = await requireTeam(writer.tx, target.id);
     if (targetTeam.id === team.id) throw new AdminInputError("Jāizvēlas cita komanda.");
@@ -204,14 +202,14 @@ export async function placeTickedRows(
  * "aizgājis" stay behind) are placed into this roster by the group rule.
  */
 export async function copyRoster(
-  teamId: number, seasonId: number, formData: FormData, afterCommit: AfterCommit,
+  teamId: number, seasonId: number, formData: FormData, by: AdminWrite,
 ): Promise<SaveResult<Record<Placement, number>>> {
   const source = parseRequiredId(formData.get("sourceTeamId"), "Jāizvēlas komanda, no kuras kopēt.");
   if (source.error !== undefined) return { error: source.error };
   const sourceSeason = parseRequiredId(formData.get("sourceSeasonId"), "Jāizvēlas sezona, no kuras kopēt.");
   if (sourceSeason.error !== undefined) return { error: sourceSeason.error };
 
-  return saveAsAdmin([], afterCommit, async (writer) => {
+  return saveAsAdmin([], by, async (writer) => {
     await requireTeamSeason(writer.tx, teamId, seasonId);
     await requireTeamSeason(writer.tx, source.id, sourceSeason.id);
     // Carrying this team's own roster into another season is the new season, where number, position and photo are

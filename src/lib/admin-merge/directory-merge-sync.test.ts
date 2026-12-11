@@ -14,7 +14,7 @@ import { startSyncRun } from "@/lib/sync/run/start";
 import type { ProposalKind } from "@/lib/sync/types";
 import { withWrite } from "@/lib/write/audit-write";
 import { insertDataset, type Dataset } from "../../../test/dataset";
-import { applySchema, db } from "../../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 import { formData } from "../../../test/form";
 import { BLACK_TEAM_URL, CID, CLUBS, insertSyncData, ORANGE_TEAM_URL, PEOPLE, type SyncData } from "../../../test/sync-database";
 import { lffTeamPage, type PageClub, type PageGame } from "../../../test/sync-pages";
@@ -29,6 +29,7 @@ import { dumpData, proposalRows, runRows } from "../../../test/sync-run";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const afterCommit = () => {};
+const by = { userId: TEST_ADMIN_ID, afterCommit };
 
 /** A second spelling the database holds as its own venue / opponent: the duplicates to merge. */
 const DUPLICATE_VENUE = "Parauga sporta laukums";
@@ -61,7 +62,7 @@ function setPages(blackGames: PageGame[]) {
 
 async function runOnce() {
   let later: (() => Promise<void>) | undefined;
-  const answer = await startSyncRun({ kind: "all" }, harness.deps, runSync, (callback) => {
+  const answer = await startSyncRun({ kind: "all" }, null, harness.deps, runSync, (callback) => {
     later = callback;
   });
   assert.ok("runId" in answer, JSON.stringify(answer));
@@ -95,6 +96,7 @@ const lastAuditId = async () => (await db.select().from(schema.auditLog).orderBy
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
   sync = await insertSyncData(db, data);
   const at = { createdAt: Date.UTC(2026, 0, 1) };
@@ -123,7 +125,7 @@ describe("merging a venue and an opponent the sync uses, then the next runs", ()
     assert.ok("ok" in plan);
     assert.deepEqual([plan.ok.games, plan.ok.proposals], [1, 1]);
     const from = await lastAuditId();
-    const merged = await mergeVenue(duplicateVenue, formData({ targetId: String(sync.venue), version: plan.ok.version }), afterCommit);
+    const merged = await mergeVenue(duplicateVenue, formData({ targetId: String(sync.venue), version: plan.ok.version }), by);
     assert.deepEqual(merged, { ok: { targetId: sync.venue } });
     assert.equal((await gameOf("9101")).venueId, sync.venue);
     const journal = await mergeJournal(duplicateVenue, from);
@@ -138,7 +140,7 @@ describe("merging a venue and an opponent the sync uses, then the next runs", ()
     assert.ok("ok" in plan);
     assert.deepEqual([plan.ok.games, plan.ok.proposals], [1, 1]);
     const from = await lastAuditId();
-    const merged = await mergeOpponent(duplicateOpponent, formData({ targetId: String(sync.opponents.main), version: plan.ok.version }), afterCommit);
+    const merged = await mergeOpponent(duplicateOpponent, formData({ targetId: String(sync.opponents.main), version: plan.ok.version }), by);
     assert.deepEqual(merged, { ok: { targetId: sync.opponents.main } });
     assert.equal((await gameOf("9103")).awayOpponentId, sync.opponents.main);
     assert.ok((await mergeJournal(duplicateOpponent, from)).every((row) => row.actor === "admin" && row.merge));
@@ -176,7 +178,7 @@ describe("merging a venue and an opponent the sync uses, then the next runs", ()
 
   test("control: the admin's own (unmarked) change of the venue makes it manual, and the source's value is only proposed", async () => {
     const game = await gameOf("9101");
-    await withWrite({ actor: "admin", afterCommit }, (writer) => writer.update(schema.games, { id: game.id }, { venueId: sync.venue }), db);
+    await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit }, (writer) => writer.update(schema.games, { id: game.id }, { venueId: sync.venue }), db);
     await nextRun();
     assert.equal((await gameOf("9101")).venueId, sync.venue);
     assert.deepEqual(names((await openProposals()).filter((row) => row.kind === "manual_differs")), [`manual_differs game:${game.id}|venueId`]);

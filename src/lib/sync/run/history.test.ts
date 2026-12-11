@@ -43,7 +43,7 @@ describe("identical errors in a row", () => {
   test("the history lists runs newest first with their connection rows; a connection's identical errors collapse", async () => {
     const runIds: number[] = [];
     for (let index = 0; index < 3; index++) {
-      const run = await startRun(harness.deps);
+      const run = await startRun(harness.deps, null);
       assert.ok(!("refused" in run));
       runIds.push(run.runId);
       const source = await beginSourceRun(harness.deps, run, sourceId);

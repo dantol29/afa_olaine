@@ -8,6 +8,7 @@ import { HelpTip } from "@/components/admin/help-tip";
 import { db } from "@/db/client";
 import { championships } from "@/db/schema";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { requireAdmin } from "@/lib/admin-session";
 import { championshipHasGames, loadChampionshipCard, loadSeasonChoices } from "@/lib/admin-sports-data";
 import { sourceTypeLabel } from "@/lib/source-types";
 
@@ -27,6 +28,7 @@ export default async function AdminChampionshipCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string; sezona?: string }>;
 }) {
+  await requireAdmin();
   const [{ id }, { tab, sezona }] = await Promise.all([params, searchParams]);
   const seasons = await loadSeasonChoices();
   if (id === "new") return <ChampionshipForm mode="create" seasons={seasons} seasonId={Number(sezona) || null} />;

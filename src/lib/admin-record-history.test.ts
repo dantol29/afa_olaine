@@ -7,20 +7,21 @@ import * as schema from "@/db/schema";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { withWrite } from "@/lib/write/audit-write";
 
-import { applySchema, db } from "../../test/db";
+import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 import { type Dataset, insertDataset } from "../../test/dataset";
 
 // The Vēsture tab finds the rows that belong to a record without being deleted with it: a player's and a team's roster
 // rows, an entry's roster, connections and their links. A row whose update changed only its number still names its
 // owners, so it shows too.
 
-const admin = { actor: "admin", afterCommit: () => {} } as const;
+const admin = { actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} } as const;
 const AT = Date.UTC(2026, 0, 1);
 
 let data: Dataset;
 
 before(async () => {
   await applySchema();
+  await insertTestAdmin();
   data = await insertDataset(db);
 });
 

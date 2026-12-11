@@ -11,7 +11,7 @@ import { adminLoginLimits, auditLog, venues } from "@/db/schema";
 import { withWrite } from "@/lib/write/audit-write";
 import { serviceWriter, withServiceWrite } from "@/lib/write/service-write";
 import { isBusyError, NestedWriteError } from "@/lib/write/write-queue";
-import { applySchema, db as memoryDatabase } from "../../../test/db";
+import { applySchema, db as memoryDatabase, TEST_ADMIN_ID, insertTestAdmin } from "../../../test/db";
 
 // Two writers in one process on a real file (the in-memory test database cannot show the problem): without the
 // queue the second write transaction fails at once with SQLITE_BUSY; with it the writers take turns.
@@ -20,7 +20,7 @@ type Database = typeof memoryDatabase;
 const CREATED_AT = Date.UTC(2026, 0, 1);
 const LIMIT_RESET_AT = Date.UTC(2026, 0, 2);
 const noReset = () => {};
-const admin = { actor: "admin", afterCommit: noReset } as const;
+const admin = { actor: "admin", userId: TEST_ADMIN_ID, afterCommit: noReset } as const;
 
 let directory: string;
 const databases: Database[] = [];
@@ -45,7 +45,9 @@ async function venueNames(database: Database) {
 
 before(async () => {
   directory = mkdtempSync(path.join(tmpdir(), "write-queue-"));
-  await applySchema(openDatabase());
+  const database = openDatabase();
+  await applySchema(database);
+  await insertTestAdmin(database);
 });
 
 after(() => rmSync(directory, { recursive: true, force: true }));

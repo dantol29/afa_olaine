@@ -13,6 +13,7 @@ import { START } from "@/lib/sync/run/run-test-support";
 import { BLACK_TEAM_URL, CLUBS } from "../../../test/sync-database";
 import type { PageGame } from "../../../test/sync-pages";
 import { createSyncWorld, gameRows, proposalRows, runOnce, setProtocol, setTeamPage, type SyncWorld } from "../../../test/sync-run";
+import { TEST_ADMIN_ID } from "../../../test/db";
 
 const HOUR = 60 * 60 * 1000;
 const strange = (id: string, date: string, name: string, clubId: string): PageGame =>
@@ -22,7 +23,7 @@ const second = strange("9031", "2026-06-28", "Citi Svešie", "2998");
 
 let world: SyncWorld;
 const black = () => ({ kind: "source" as const, sourceId: world.sync.sources.black });
-const options = () => ({ db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
+const options = () => ({ userId: TEST_ADMIN_ID, db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
 const open = async () => (await proposalRows(world.main)).filter((row) => row.status === "open" && row.kind === "unknown_opponent");
 const input = (row: Parameters<typeof proposalVersion>[0] & { id: number }) => ({ proposalId: row.id, version: proposalVersion(row) });
 

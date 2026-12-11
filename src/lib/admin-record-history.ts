@@ -20,6 +20,10 @@ export type HistoryRow = {
   id: number;
   createdAt: number;
   actor: "admin" | "sync" | "system";
+  /** The person behind the row (admin_users); null for the background and the system. */
+  userId: number | null;
+  /** The connection of a sync row. */
+  sourceId: number | null;
   table: string;
   recordKey: string;
   action: "create" | "update" | "delete";
@@ -64,6 +68,8 @@ export async function loadRecordHistory(table: SQLiteTable, id: number): Promise
     id: row.id,
     createdAt: row.createdAt,
     actor: row.actor as HistoryRow["actor"],
+    userId: row.actorUserId,
+    sourceId: row.actorSourceId,
     table: row.tableName,
     recordKey: row.recordKey,
     action: row.action as HistoryRow["action"],

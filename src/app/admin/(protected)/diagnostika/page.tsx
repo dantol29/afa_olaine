@@ -1,16 +1,18 @@
 import { HelpTip } from "@/components/admin/help-tip";
+import { requireOwner } from "@/lib/admin-session";
 // Serviss → Diagnostika: one button, a masked copy of the database with a manifest, for finding out what went wrong
 // without access to the site. A plain link, no `download` attribute: the address answers with a file (its
 // Content-Disposition makes the browser save it) or, when refused, with a text that must be seen.
-export default function AdminDiagnosticsPage() {
+export default async function AdminDiagnosticsPage() {
+  await requireOwner();
   return (
     <div>
       <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Diagnostika</h1>
       <section className="rounded-xl bg-white p-6 shadow-sm">
         <p className="mb-3 text-sm text-slate-600">
           Zip fails ar datubāzes kopiju (<code>app.db</code>) un aprakstu (<code>MANIFEST.md</code>, <code>manifest.json</code>): tabulas,
-          pēdējās ielādes, atvērtie jautājumi, pieprasījumu kopsavilkums, kā lasīt. No kopijas ir izņemts e-pasta adreses lauks
-          un pieteikšanās mēģinājumi; paroļu un atslēgu failā nav.
+          pēdējās ielādes, atvērtie jautājumi, pieprasījumu kopsavilkums, kā lasīt. No kopijas ir izņemts e-pasta adreses lauks,
+          pieteikšanās mēģinājumi un lietotāju vārdi, e-pasti un paroļu dati; paroļu un atslēgu failā nav.
         </p>
         <p className="mb-5 rounded-lg bg-club-gray-light p-3 text-sm font-semibold text-club-red">
           Fails satur bērnu personas datus (vārdus, dzimšanas datumus). Nevienam to nesūtiet.

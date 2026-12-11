@@ -13,6 +13,7 @@ import { START } from "@/lib/sync/run/run-test-support";
 import { BLACK_TEAM_URL, ORANGE_TEAM_URL } from "../../../test/sync-database";
 import type { PageGame } from "../../../test/sync-pages";
 import { CLUBS, createSyncWorld, runRows, setTeamPage, type SyncWorld } from "../../../test/sync-run";
+import { TEST_ADMIN_ID } from "../../../test/db";
 
 // The thin layer under the Server Actions: parse, call the sync with fake dependencies, turn into a message.
 
@@ -29,7 +30,7 @@ beforeEach(async () => {
   scheduled = [];
   setTeamPage(world, BLACK_TEAM_URL, CLUBS.black, [stranger]);
   setTeamPage(world, ORANGE_TEAM_URL, CLUBS.orange, []);
-  env = { db: world.main, now: () => world.harness.clock, afterCommit: () => { resets += 1; }, createDeps: () => world.harness.deps, schedule: (callback) => { scheduled.push(callback); } };
+  env = { userId: TEST_ADMIN_ID, db: world.main, now: () => world.harness.clock, afterCommit: () => { resets += 1; }, createDeps: () => world.harness.deps, schedule: (callback) => { scheduled.push(callback); } };
 });
 
 describe("starting a run", () => {

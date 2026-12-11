@@ -2,7 +2,7 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 
-import { requireAdminSession } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-session";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
@@ -19,8 +19,8 @@ export async function updateSiteSettings(
   _prevState: { error?: string; success?: boolean } | undefined,
   formData: FormData,
 ): Promise<{ error?: string; success?: boolean }> {
-  await requireAdminSession();
-  const result = await saveSiteSettings(formData, resetSettingsPages);
+  const user = await requireAdmin();
+  const result = await saveSiteSettings(formData, { userId: user.id, afterCommit: resetSettingsPages });
   if ("error" in result) return result;
   return { success: true };
 }

@@ -14,8 +14,9 @@ import { createDatabase } from "@olaine/database/client";
 import { SCHEMA_STATEMENTS } from "@olaine/database/schema-sql";
 import { REMOVED_TABLES } from "@olaine/database/schema-checks";
 
+import { passwordProblem, verifyPassword } from "../src/lib/admin-credentials.mjs";
 import { runMigration } from "./db-migrate.mjs";
-import { seedDatabase } from "./local/seed.mjs";
+import { ensureLocalOwner, localOwnerSettings, seedDatabase } from "./local/seed.mjs";
 import { runTranslate } from "./translate/cli.mjs";
 import { findSchemaPackage } from "./translate/package-path.mjs";
 import { buildQuestions } from "./translate/questions.mjs";
@@ -202,4 +203,33 @@ test("admin_login_limits is created only by the package's schema statements, nev
   for (const folder of ["src", "scripts"]) walk(path.join(projectRoot, folder));
   assert.deepEqual(found, []);
   assert.ok(!existsSync(path.join(projectRoot, "scripts", "migrate-futsal.mjs")));
+});
+
+test("local:setup adds the owner of the admin once, with the example's made-up values, and a rerun keeps it", async () => {
+  const dir = scratch("database-commands-owner-");
+  try {
+    const file = path.join(dir, "app.db");
+    await localSetup(file, dir);
+    const settings = localOwnerSettings({});
+    assert.equal(passwordProblem(settings.password, settings.login), null, "the example's password meets the rules");
+    assert.deepEqual(localOwnerSettings({ LOCAL_ADMIN_LOGIN: " Mine ", LOCAL_ADMIN_PASSWORD: "Zils-kalns-77" }), { login: "mine", password: "Zils-kalns-77" });
+
+    const database = createDatabase({ url: `file:${file}` });
+    try {
+      await assert.rejects(ensureLocalOwner(database, { login: "local-owner", password: "weak" }), /was not added/);
+      assert.equal(await ensureLocalOwner(database, settings), true);
+      const first = readAll(file).rows.admin_users;
+      assert.equal(first.length, 1);
+      assert.deepEqual([first[0].login, first[0].role, first[0].must_change_password, first[0].is_active], [settings.login, "owner", 0, 1]);
+      assert.equal(await verifyPassword(settings.password, first[0].password_hash), true);
+
+      assert.equal(await ensureLocalOwner(database, settings), false);
+      assert.equal(await ensureLocalOwner(database, { login: "another", password: "Zils-kalns-77" }), false, "never a second owner");
+      assert.deepEqual(readAll(file).rows.admin_users, first);
+    } finally {
+      database.$client.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

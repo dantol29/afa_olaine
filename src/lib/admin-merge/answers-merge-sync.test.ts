@@ -15,6 +15,7 @@ import type { PageEvent, PageGame } from "../../../test/sync-pages";
 import {
   CLUBS, createSyncWorld, dumpData, gameRows, proposalRows, runOnce, runRows, setProtocol, setTeamPage, type SyncWorld,
 } from "../../../test/sync-run";
+import { TEST_ADMIN_ID } from "../../../test/db";
 
 // An applied "who is it?" answer names a player; the sync puts that player into every later version of the game's
 // protocol. Merging that player away must point the answer at the player that stays, or the next replacement of the
@@ -57,14 +58,14 @@ beforeEach(async () => {
   const [question] = (await proposalRows(world.main)).filter((row) => row.status === "open" && row.kind === "unknown_person");
   assert.ok(question, "the run asks who the unnamed scorer is");
   const answer = await applyProposal({ proposalId: question.id, version: proposalVersion(question), choice: { kind: "player", playerId: duplicate } },
-    { db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
+    { userId: TEST_ADMIN_ID, db: world.main, afterCommit: () => {}, now: () => world.harness.clock });
   assert.deepEqual(answer, { ok: true });
 });
 
 /** The player merge's moves, as the shared pieces give them: every row marked, then the answers, the removal. */
 async function mergeDuplicate(options: { rewrite: boolean }) {
   const mark = mergeMarkOf(duplicate);
-  await withWrite({ actor: "admin", afterCommit: () => {} }, async (writer) => {
+  await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, async (writer) => {
     for (const event of await writer.tx.select().from(schema.gameEvents).where(eq(schema.gameEvents.playerId, duplicate))) {
       await writer.update(schema.gameEvents, { id: event.id }, { playerId: kept }, { mark });
     }

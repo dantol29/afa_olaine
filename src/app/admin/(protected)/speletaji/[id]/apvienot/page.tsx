@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { TextLink } from "@/components/admin/text-link";
 import { loadPlayerCard, loadRosterPlayerChoices } from "@/lib/admin-player-data";
+import { requireAdmin } from "@/lib/admin-session";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { STATUS_LABELS } from "@/lib/club-labels";
 
@@ -10,6 +11,7 @@ import { PlayerMergeForm } from "./player-merge-form";
 
 /** "Apvienot spēlētājus" from the card of the player that stays (A): pick the duplicate (B), check, merge. */
 export default async function AdminPlayerMergePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const { id } = await params;
   const playerId = Number(id);
   if (!Number.isSafeInteger(playerId)) notFound();
