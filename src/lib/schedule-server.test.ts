@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
 import { splitSchedule } from "@/lib/schedule";
-import { FRIENDLY_LEAGUE, getScheduleCards } from "@/lib/schedule-server";
+import { FRIENDLY_LEAGUE, getCalendarCards, getGamesPageCards, getScheduleCards } from "@/lib/schedule-server";
 import { insertDataset, type Dataset } from "../../test/dataset";
 import { applySchema, db, insertEvent } from "../../test/db";
 
@@ -142,5 +142,35 @@ describe("game cards", () => {
   test("read nothing the public must not see: the admin's notes stay out of the cards", async () => {
     await db.update(schema.games).set({ notes: "Slepena piezīme" }).where(eq(schema.games.id, data.games.homeWin));
     assert.ok(!JSON.stringify(await cards(HOME_WIN_START)).includes("Slepena piezīme"));
+  });
+});
+
+describe("the pages that load one year", () => {
+  const now = new Date(Date.UTC(2027, 2, 1));
+  let old: number;
+  before(async () => {
+    old = (await db.insert(schema.games)
+      .values({ homeEntryId: data.entries.first, awayOpponentId: data.opponents.paraugciems, venueId: data.venues.stadium, date: "2024-06-01", startTime: "11:00", homeScore: 1, awayScore: 0, ...at })
+      .returning())[0].id;
+  });
+  const gameIds = (entries: Awaited<ReturnType<typeof cards>>) => entries.flatMap((entry) => (entry.kind === "game" ? [entry.game.id] : []));
+
+  test("/speles opens on the latest year with games and loads only the asked one", async () => {
+    const latest = await getGamesPageCards(now, null, null);
+    assert.equal(latest.year, 2026);
+    assert.deepEqual(latest.pastYears.map((item) => item.year), [2026, 2024]);
+    assert.ok(!gameIds(latest.past).includes(old) && gameIds(latest.past).includes(data.games.homeWin));
+    const asked = await getGamesPageCards(now, null, "2024");
+    assert.deepEqual([asked.year, gameIds(asked.past)], [2024, [old]]);
+  });
+
+  test("/kalendars loads the shown year, and its filter lists the same teams in any year", async () => {
+    const earlier = await getCalendarCards(now, 2024);
+    assert.deepEqual(gameIds(earlier.entries), [old]);
+    const current = await getCalendarCards(now, 2026);
+    assert.ok(!gameIds(current.entries).includes(old));
+    assert.deepEqual(earlier.teamOptions, current.teamOptions);
+    assert.deepEqual(earlier.years.map((item) => item.year), current.years.map((item) => item.year));
+    assert.ok(current.years.some((item) => item.year === 2024), "the year list offers what is not loaded");
   });
 });

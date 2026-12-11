@@ -6,7 +6,7 @@ import { CLUB_CREST, getClubSchedule, type ClubEvent, type ClubGame } from "@/li
 import { clubDisplay, FRIENDLY_LEAGUE, MONTHS } from "@/lib/games";
 import { getLogoBorderStripe } from "@/lib/logo-color";
 import { hasEventEnded, hasGameStarted, isGamePlayed } from "@/lib/rules/time";
-import { buildSchedule, type ScheduleEvent, type ScheduleFilterTeam } from "@/lib/schedule";
+import { buildSchedule, calendarYearRange, parseScheduleTeamParam, yearIndex, yearsOfTeam, pickPastYear, scheduleTeamOptions, splitSchedule, type ScheduleEvent, type ScheduleFilterTeam } from "@/lib/schedule";
 
 // The cards of /speles, /kalendars and the homepage block, built from the shown games and the events. "Upcoming or
 // past" is decided here for the moment of the request, by Riga time (plan §6, required change 11): a game is a result
@@ -95,9 +95,37 @@ function eventCard(event: ClubEvent, now: Date): ScheduleEvent {
   };
 }
 
-/** Every shown game (with its card stripes) and event, merged chronologically, and the club's teams for the filter. */
-export async function getScheduleCards(now: Date): Promise<{ entries: ScheduleCardEntry[]; teams: ScheduleFilterTeam[] }> {
+/** Shown games (with their card stripes) and events, merged chronologically, and the club's teams for the filter.
+ *  `keep` limits what gets a card; without it, everything. */
+export async function getScheduleCards(now: Date, keep: { game?: (game: ClubGame) => boolean; event?: (event: ClubEvent) => boolean } = {}): Promise<{ entries: ScheduleCardEntry[]; teams: ScheduleFilterTeam[] }> {
   const schedule = await getClubSchedule();
-  const games = await Promise.all(schedule.games.map((game) => gameCard(game, now)));
-  return { entries: buildSchedule(games, schedule.events.map((event) => eventCard(event, now))), teams: schedule.teams };
+  const games = await Promise.all(schedule.games.filter(keep.game ?? (() => true)).map((game) => gameCard(game, now)));
+  const events = schedule.events.filter(keep.event ?? (() => true)).map((event) => eventCard(event, now));
+  return { entries: buildSchedule(games, events), teams: schedule.teams };
+}
+
+/** /speles: every upcoming game, and the past games of one year only (events are not listed there). */
+export async function getGamesPageCards(now: Date, teamParam: string | null, yearParam: string | null) {
+  const schedule = await getClubSchedule();
+  const played = (game: ClubGame) => isGamePlayed(game, now);
+  const pastYears = yearIndex(schedule.games.filter(played));
+  const year = pickPastYear(yearsOfTeam(pastYears, parseScheduleTeamParam(teamParam, schedule.teams)), yearParam);
+  const { entries, teams } = await getScheduleCards(now, {
+    game: (game) => !played(game) || Number(game.date.slice(0, 4)) === year,
+    event: () => false,
+  });
+  return { ...splitSchedule(entries), teams, teamOptions: scheduleTeamOptions(schedule.games, teams), pastYears, year };
+}
+
+/** /kalendars: the games and events of the shown month's year; the filter still lists every team with any of them. */
+export async function getCalendarCards(now: Date, year: number) {
+  const schedule = await getClubSchedule();
+  const { from, to } = calendarYearRange(year);
+  const { entries, teams } = await getScheduleCards(now, {
+    game: (game) => game.date >= from && game.date <= to,
+    event: (event) => event.date <= to && (event.endDate ?? event.date) >= from,
+  });
+  // An event without teams is for everyone, so its year counts for every team.
+  const years = yearIndex([...schedule.games, ...schedule.events.map((event) => ({ date: event.date, teams: event.teams.length > 0 ? event.teams : teams }))]);
+  return { entries, teams, teamOptions: scheduleTeamOptions([...schedule.games, ...schedule.events], teams), years };
 }

@@ -23,7 +23,8 @@ export const URL_PARAM_CHANGE_EVENT = "url-param-change";
 /** Writes one param into the address bar without navigating. Browser only. */
 export function replaceSearchParam(name: string, value: string | null): void {
   const { pathname, search, hash } = window.location;
-  window.history.replaceState(window.history.state, "", withSearchParam(`${pathname}${search}${hash}`, name, value));
+  // Null state, not the router's own: Next then learns the new address, so a navigation or refresh keeps it.
+  window.history.replaceState(null, "", withSearchParam(`${pathname}${search}${hash}`, name, value));
   window.dispatchEvent(new Event(URL_PARAM_CHANGE_EVENT));
 }
 

@@ -3,6 +3,11 @@ import { describe, test } from "node:test";
 
 import {
   buildSchedule,
+  calendarMonthKey,
+  calendarYearRange,
+  yearIndex,
+  yearsOfTeam,
+  pickPastYear,
   filterScheduleByTeam,
   parseScheduleTeamParam,
   pickHomeEntries,
@@ -44,6 +49,7 @@ function event(id: number, rawDate: string, startTime: string, team: typeof MAIN
 }
 
 const keys = (entries: { key: string }[]) => entries.map((entry) => entry.key);
+const withTeams = (entries: ReturnType<typeof buildSchedule<ScheduleGameFields>>) => entries.map((entry) => (entry.kind === "game" ? entry.game : entry.event));
 
 describe("buildSchedule", () => {
   test("merges games and events by date and start time", () => {
@@ -101,7 +107,7 @@ describe("filterScheduleByTeam", () => {
     assert.deepEqual(keys(filterScheduleByTeam(shared, WU8.id)), ["event-3"]);
     assert.deepEqual(keys(filterScheduleByTeam(shared, U10.id)), ["event-3"]);
     assert.deepEqual(keys(filterScheduleByTeam(shared, MAIN.id)), []);
-    assert.deepEqual(options(scheduleTeamOptions(shared, CLUB_TEAMS)), [{ id: 7, name: "WU8" }, { id: 9, name: "U10" }]);
+    assert.deepEqual(options(scheduleTeamOptions(withTeams(shared), CLUB_TEAMS)), [{ id: 7, name: "WU8" }, { id: 9, name: "U10" }]);
   });
 
   test("shows a game of several teams under each of them, and a game of no team only without a team chosen", () => {
@@ -118,7 +124,7 @@ describe("scheduleTeamOptions", () => {
       [game(1, "2026-12-01", "12:00", MAIN), game(2, "2026-12-02", "12:00", U10), game(3, "2026-12-09", "12:00", MAIN)],
       [event(1, "2026-12-03", "12:00", WU8), event(2, "2026-12-04", "12:00", null)],
     );
-    assert.deepEqual(options(scheduleTeamOptions(entries, CLUB_TEAMS)), [{ id: 7, name: "WU8" }, { id: 9, name: "U10" }, { id: 1, name: "2. liga" }]);
+    assert.deepEqual(options(scheduleTeamOptions(withTeams(entries), CLUB_TEAMS)), [{ id: 7, name: "WU8" }, { id: 9, name: "U10" }, { id: 1, name: "2. liga" }]);
   });
 
   // Plan §6: two U15 of different sports and a game of two of our entries.
@@ -127,7 +133,7 @@ describe("scheduleTeamOptions", () => {
     const futsalU15 = { id: 30, name: "U15", sort: 0 };
     const teams: ScheduleFilterTeam[] = [{ ...footballU15, sport: "Futbols", isActive: true }, { ...futsalU15, sport: "Futzāls", isActive: true }];
     const entries = buildSchedule([game(1, "2026-12-01", "12:00", [footballU15]), game(2, "2026-12-02", "12:00", futsalU15)], []);
-    assert.deepEqual(scheduleTeamOptions(entries, teams).map((team) => [team.id, team.name, team.sport]), [[20, "U15", "Futbols"], [30, "U15", "Futzāls"]]);
+    assert.deepEqual(scheduleTeamOptions(withTeams(entries), teams).map((team) => [team.id, team.name, team.sport]), [[20, "U15", "Futbols"], [30, "U15", "Futzāls"]]);
     assert.deepEqual(keys(filterScheduleByTeam(entries, footballU15.id)), ["game-1"]);
     assert.deepEqual(keys(filterScheduleByTeam(entries, futsalU15.id)), ["game-2"]);
   });
@@ -136,7 +142,7 @@ describe("scheduleTeamOptions", () => {
     const former = { id: 40, name: "U17", sort: 3 };
     const teams: ScheduleFilterTeam[] = [...CLUB_TEAMS, { ...former, sport: "Futbols", isActive: false }];
     const entries = buildSchedule([game(1, "2026-12-01", "12:00", former), game(2, "2026-12-02", "12:00", U10)], []);
-    assert.deepEqual(options(scheduleTeamOptions(entries, teams)), [{ id: 9, name: "U10" }]);
+    assert.deepEqual(options(scheduleTeamOptions(withTeams(entries), teams)), [{ id: 9, name: "U10" }]);
     assert.equal(parseScheduleTeamParam("40", teams), 40);
     assert.deepEqual(keys(filterScheduleByTeam(entries, parseScheduleTeamParam("40", teams))), ["game-1"]);
     assert.equal(parseScheduleTeamParam("41", teams), null);
@@ -173,5 +179,38 @@ describe("pickHomeEntries", () => {
   test("shows the main team's game even when it is the only entry", () => {
     const { upcoming } = splitSchedule(buildSchedule([game(1, "2026-12-12", "14:00", MAIN)], []));
     assert.deepEqual(keys(pickHomeEntries(upcoming, 3)), ["game-1"]);
+  });
+});
+
+describe("years of past games", () => {
+  const index = yearIndex([
+    { date: "2024-05-01", teams: [MAIN] },
+    { date: "2026-03-01", teams: [U10, MAIN] },
+    { date: "2026-09-01", teams: [] },
+    { date: "2025-12-31", teams: [U10] },
+  ]);
+
+  test("lists the years with games, the latest first, and only a team's own with a team chosen", () => {
+    assert.deepEqual(yearsOfTeam(index, null), [2026, 2025, 2024]);
+    assert.deepEqual(yearsOfTeam(index, MAIN.id), [2026, 2024]);
+    assert.deepEqual(yearsOfTeam(index, WU8.id), []);
+  });
+
+  test("shows the asked year when it is offered, otherwise the latest with games", () => {
+    assert.equal(pickPastYear([2026, 2024], "2024"), 2024);
+    for (const value of [null, "2025", "2030", "abc", ""]) assert.equal(pickPastYear([2026, 2024], value), 2026, String(value));
+    assert.equal(pickPastYear([], "2026"), null);
+  });
+});
+
+describe("the month of the calendar", () => {
+  test("is the chosen day's, else the asked one, else today's", () => {
+    assert.equal(calendarMonthKey("2025-03-04", "2024-01", "2026-12-11"), "2025-03");
+    assert.equal(calendarMonthKey(null, "2024-01", "2026-12-11"), "2024-01");
+    for (const month of [null, "2024-13", "2024", "x"]) assert.equal(calendarMonthKey("nonsense", month, "2026-12-11"), "2026-12", String(month));
+  });
+
+  test("loads its year with the neighbouring days the January and December grids show", () => {
+    assert.deepEqual(calendarYearRange(2026), { from: "2025-12-25", to: "2027-01-07" });
   });
 });

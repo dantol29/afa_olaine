@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { auditLog, championships, entries, gameEvents, games, players, seasons, sports, staff, staffPositions, staffRoles, teamRosters, teams } from "@/db/schema";
+import { auditLog, championships, entries, entryRosters, gameEvents, games, players, seasons, sports, staff, staffPositions, staffRoles, teamRosters, teams } from "@/db/schema";
 import { loadPhotoUrls } from "@/lib/public-team-data";
 import { profileDetails } from "@/lib/rules/player-display";
 import { PLAYER_GOAL_KINDS, playerGoals } from "@/lib/rules/player-stats";
@@ -26,7 +26,11 @@ export type PlayerProfile = {
   birthdate: string;
   nationality: string | null;
   photoUrl: string | null;
+  /** Goals of the current seasons, all sports together. */
   goals: number;
+  /** The same by sport, for the sports the player plays this season: in a team's roster, in a championship entry, or
+   *  with a goal there. */
+  sportGoals: { sportKey: string; goals: number }[];
   isFormer: boolean;
 };
 
@@ -40,18 +44,35 @@ export type StaffProfile = {
   isFormer: boolean;
 };
 
-/** Goals from the event feed; a game's championship (friendly or not) is the one of its entries. */
-async function loadPlayerGoals(playerId: number): Promise<number> {
-  const events = await db.select({ gameId: gameEvents.gameId, kind: gameEvents.kind, playerId: gameEvents.playerId })
-    .from(gameEvents)
-    .where(and(eq(gameEvents.playerId, playerId), inArray(gameEvents.kind, [...PLAYER_GOAL_KINDS])));
-  if (events.length === 0) return 0;
-  const eventGames = await db.select({ id: games.id, status: games.status, isFriendly: championships.isFriendly })
+type CurrentSport = { key: string; currentSeasonId: number | null };
+
+/** Goals from the event feed, of each sport's current season only (the director's rule); a game's championship, and
+ *  with it the season and "friendly", is the one of its entries. */
+async function loadPlayerGoals(playerId: number, currentSports: readonly CurrentSport[]): Promise<Pick<PlayerProfile, "goals" | "sportGoals">> {
+  const seasonIds = [...currentSeasonIds(currentSports)];
+  const [events, inTeams, inEntries] = await Promise.all([
+    db.select({ gameId: gameEvents.gameId, kind: gameEvents.kind, playerId: gameEvents.playerId })
+      .from(gameEvents)
+      .where(and(eq(gameEvents.playerId, playerId), inArray(gameEvents.kind, [...PLAYER_GOAL_KINDS]))),
+    db.select({ seasonId: teamRosters.seasonId }).from(teamRosters)
+      .where(and(eq(teamRosters.playerId, playerId), eq(teamRosters.hasLeft, false), inArray(teamRosters.seasonId, seasonIds))),
+    db.select({ seasonId: championships.seasonId }).from(entryRosters)
+      .innerJoin(entries, eq(entries.id, entryRosters.entryId))
+      .innerJoin(championships, eq(championships.id, entries.championshipId))
+      .where(and(eq(entryRosters.playerId, playerId), inArray(championships.seasonId, seasonIds))),
+  ]);
+  const eventGames = events.length === 0 ? [] : await db.select({ id: games.id, status: games.status, isFriendly: championships.isFriendly, seasonId: championships.seasonId })
     .from(games)
     .innerJoin(entries, eq(entries.id, sql`coalesce(${games.homeEntryId}, ${games.awayEntryId})`))
     .innerJoin(championships, eq(championships.id, entries.championshipId))
-    .where(inArray(games.id, [...new Set(events.map((event) => event.gameId))]));
-  return playerGoals(playerId, events, eventGames);
+    .where(and(inArray(games.id, [...new Set(events.map((event) => event.gameId))]), inArray(championships.seasonId, seasonIds)));
+  const joined = new Set([...inTeams, ...inEntries].map((row) => row.seasonId));
+  const sportGoals = currentSports.flatMap(({ key, currentSeasonId }) => {
+    if (currentSeasonId === null) return [];
+    const goals = playerGoals(playerId, events, eventGames.filter((game) => game.seasonId === currentSeasonId));
+    return goals > 0 || joined.has(currentSeasonId) ? [{ sportKey: key, goals }] : [];
+  });
+  return { goals: playerGoals(playerId, events, eventGames), sportGoals };
 }
 
 /** Roster rows as the profile photo rule needs them (rules/player-display). */
@@ -92,11 +113,11 @@ export async function loadPlayerProfile(id: number): Promise<PlayerProfile | nul
   const [player] = await db.select().from(players).where(and(eq(players.id, id), eq(players.isVisible, true)));
   if (!player) return null;
 
-  const [rosters, allSports, goals] = await Promise.all([
+  const [rosters, allSports] = await Promise.all([
     selectProfileRosters(eq(teamRosters.playerId, id)),
-    db.select({ currentSeasonId: sports.currentSeasonId }).from(sports),
-    loadPlayerGoals(id),
+    db.select({ key: sports.key, currentSeasonId: sports.currentSeasonId }).from(sports).orderBy(sports.id),
   ]);
+  const scored = await loadPlayerGoals(id, allSports);
   const shown = profileDetails(player, rosters, currentSeasonIds(allSports));
   const urls = await loadPhotoUrls([shown.photoId]);
 
@@ -108,7 +129,7 @@ export async function loadPlayerProfile(id: number): Promise<PlayerProfile | nul
     birthdate: player.birthdate,
     nationality: player.nationality,
     photoUrl: shown.photoId === null ? null : urls.get(shown.photoId) ?? null,
-    goals,
+    ...scored,
     isFormer: player.status === "former",
   };
 }

@@ -5,8 +5,8 @@ import { SiteEnding } from "@/components/site-ending";
 import { SiteHeader } from "@/components/site-header";
 import { PublicCalendar } from "@/components/public-calendar";
 import { toDateKey } from "@/lib/calendar";
-import { CALENDAR_DATE_PARAM } from "@/lib/schedule";
-import { getEventBorderStripe, getScheduleCards } from "@/lib/schedule-server";
+import { CALENDAR_DATE_PARAM, CALENDAR_MONTH_PARAM, calendarMonthKey } from "@/lib/schedule";
+import { getCalendarCards, getEventBorderStripe } from "@/lib/schedule-server";
 import { getSiteUrl } from "@/lib/site-url";
 import { TEAM_FILTER_PARAM, firstSearchParam, type SearchParamValue } from "@/lib/url-state";
 
@@ -21,7 +21,11 @@ export const metadata = pageMetadata({
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<Record<string, SearchParamValue>> }) {
   const params = await searchParams;
   const now = new Date();
-  const [{ entries, teams }, eventBorderStripe] = await Promise.all([getScheduleCards(now), getEventBorderStripe()]);
+  const todayKey = toDateKey(now);
+  const initialDate = firstSearchParam(params[CALENDAR_DATE_PARAM]) ?? null;
+  const initialMonth = firstSearchParam(params[CALENDAR_MONTH_PARAM]) ?? null;
+  const year = Number(calendarMonthKey(initialDate, initialMonth, todayKey).slice(0, 4));
+  const [{ entries, teams, teamOptions, years }, eventBorderStripe] = await Promise.all([getCalendarCards(now, year), getEventBorderStripe()]);
 
   return (
     <main className="min-h-screen bg-[#050505] text-white">
@@ -30,10 +34,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <PublicCalendar
         entries={entries}
         teams={teams}
+        teamOptions={teamOptions}
+        year={year}
+        years={years}
         eventBorderStripe={eventBorderStripe}
-        todayKey={toDateKey(now)}
+        todayKey={todayKey}
         initialTeam={firstSearchParam(params[TEAM_FILTER_PARAM]) ?? null}
-        initialDate={firstSearchParam(params[CALENDAR_DATE_PARAM]) ?? null}
+        initialDate={initialDate}
+        initialMonth={initialMonth}
         siteUrl={getSiteUrl()}
       />
       <SiteEnding />

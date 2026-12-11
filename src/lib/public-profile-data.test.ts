@@ -41,6 +41,7 @@ test("a visible player's profile: main number and position, main photo, goals fr
     nationality: null,
     photoUrl: "/uploads/players/paraugs-a.png",
     goals: 2,
+    sportGoals: [{ sportKey: "football", goals: 2 }, { sportKey: "futsal", goals: 0 }],
     isFormer: false,
   });
   assert.equal((await loadPlayerProfile(data.players.namesakeYounger))?.goals, 0, "the namesake has his own record and no goals");
@@ -57,6 +58,25 @@ test("goals leave out friendlies and cancelled games", async () => {
     { gameId: cancelled.id, kind: "goal", side: "home", playerId: data.players.namesakeOlder, ...at },
   ]);
   assert.equal((await loadPlayerProfile(data.players.namesakeOlder))?.goals, 2);
+});
+
+test("goals are of the current season only: after the switch the count starts anew", async () => {
+  const [football] = await db.select().from(schema.sports).where(eq(schema.sports.currentSeasonId, data.seasons.football));
+  const [next] = await db.insert(schema.seasons).values({ sportId: football.id, name: "2027", sortOrder: 9, ...at }).returning();
+  await db.update(schema.sports).set({ currentSeasonId: next.id }).where(eq(schema.sports.id, football.id));
+  assert.equal((await loadPlayerProfile(data.players.namesakeOlder))?.goals, 0);
+  await db.update(schema.sports).set({ currentSeasonId: data.seasons.football }).where(eq(schema.sports.id, football.id));
+  await db.delete(schema.seasons).where(eq(schema.seasons.id, next.id));
+  assert.equal((await loadPlayerProfile(data.players.namesakeOlder))?.goals, 2);
+});
+
+test("two sports: a number for each; a former player has no goals tile", async () => {
+  const player = (await loadPlayerProfile(data.players.namesakeOlder))!;
+  const html = (profile: typeof player) => renderToStaticMarkup(createElement(PlayerProfileContent, { player: profile }));
+  const both = load(html({ ...player, sportGoals: [{ sportKey: "football", goals: 2 }, { sportKey: "futsal", goals: 0 }] })).text();
+  assert.match(both, /2futbolā0futzālāGūtie vārti šosezon/);
+  assert.match(load(html({ ...player, sportGoals: player.sportGoals.slice(0, 1) })).text(), /2Gūtie vārti šosezon/, "one sport: the number alone");
+  assert.doesNotMatch(html({ ...player, isFormer: true }), /Gūtie vārti/);
 });
 
 test("criterion 7: a hidden player has no profile; a visible former player keeps it, marked", async () => {

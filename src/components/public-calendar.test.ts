@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { load } from "cheerio";
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import type { ScheduleEvent, ScheduleFilterTeam } from "@/lib/schedule";
 import { PublicCalendar } from "./public-calendar";
@@ -18,15 +19,21 @@ const event: ScheduleEvent = {
 };
 
 function page(initialTeam: string | null) {
-  return load(renderToStaticMarkup(createElement(PublicCalendar, {
+  const calendar = createElement(PublicCalendar, {
     entries: [{ kind: "event", key: "event-1", event }],
     teams: [active, inactive],
+    teamOptions: [active],
+    year: 2026,
+    years: [{ year: 2026, teamIds: [active.id] }],
+    initialMonth: null,
     todayKey: "2026-12-10",
     initialTeam,
     initialDate: null,
     eventBorderStripe: "none",
     siteUrl: "https://example.lv",
-  })));
+  });
+  // The page asks the router for another year's games; a server render only needs one to be there.
+  return load(renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: {} as AppRouterInstance }, calendar)));
 }
 
 test("a chosen team gets its calendar subscription, with no word about trainings", () => {

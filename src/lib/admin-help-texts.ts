@@ -208,7 +208,7 @@ export const HELP_TEXTS = {
   "game.eventKind":
     "Kas notika. No veida atkarīgs, ko ieskaita.\n" +
     "\n" +
-    "- **Vārti, no 11 m, no 10 m** — skaitās rezultāta pārbaudē un **spēlētāja profilā** (ja spēlētājs izvēlēts no saraksta, spēle «Normāla» vai «Tehniskais rezultāts» un nav draudzības).\n" +
+    "- **Vārti, no 11 m, no 10 m** — skaitās rezultāta pārbaudē un **spēlētāja profilā** (ja spēlētājs izvēlēts no saraksta, spēle «Normāla» vai «Tehniskais rezultāts» un nav draudzības). Profilā skaita tikai **pašreizējās sezonas** vārtus, futbolu un futzālu atsevišķi; bijušam spēlētājam vārtu nerāda.\n" +
     "- **Pašgols** — skaitās tās puses rezultātā, pie kuras ierakstīts; profilā neskaitās.\n" +
     "- **Neizdevies soda sitiens, kartītes, Maiņa** — tikai protokolā.",
   "game.eventSide":
@@ -572,7 +572,7 @@ export const HELP_TEXTS = {
     "\n" +
     "Ņem **aktīvo** komandu sastāvus bez «aizgājis». «tā pati komanda» pārnes numuru, pozīciju un foto; cita komanda — tukša rinda; «nekur» — nepārnes. Bijušo vai slēpto pārnest var, bet mājaslapa viņu nerādīs. Pie vārda ir dzimšanas gads; **«par vecu»** — izvēlētajā komandā (piem., U15) šajā sezonā spēlētājs būtu par vecu. Tas ir tikai brīdinājums. Līdz 5. solim mājaslapā nekas nemainās.",
   "wizard.makeCurrent":
-    "Pēdējais solis: mājaslapa sāk rādīt šīs sezonas sastāvus visām sporta veida komandām. Komandām ar tukšu sastāvu spēlētāju nebūs; ja futbola pamatkomandas sastāvs tukšs, sākumlapas bloks pazūd. Vecās rindas paliek vēsturē.",
+    "Pēdējais solis: mājaslapa sāk rādīt šīs sezonas sastāvus visām sporta veida komandām. Komandām ar tukšu sastāvu spēlētāju nebūs; ja futbola pamatkomandas sastāvs tukšs, sākumlapas bloks pazūd. Vecās rindas paliek vēsturē. Spēlētāju profilos vārtu skaits sākas no jauna.",
   "connect.steps":
     "Jauna avota pieslēgšana pa soļiem:\n" +
     "- **Saite** — pārbaude un «Saglabāt»;\n" +

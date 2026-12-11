@@ -9,6 +9,49 @@ type ScheduleTeam = { id: number; name: string; sort: number };
 /** The chosen day of /kalendars, `?datums=YYYY-MM-DD`. */
 export const CALENDAR_DATE_PARAM = "datums";
 
+/** The year of the past games on /speles, `?gads=YYYY`. */
+export const PAST_YEAR_PARAM = "gads";
+/** The shown month of /kalendars, `?menesis=YYYY-MM`; a chosen day names its month itself. */
+export const CALENDAR_MONTH_PARAM = "menesis";
+
+/** A year of the lists, and the teams that have something in it. */
+export type YearTeams = { year: number; teamIds: number[] };
+
+/** The years of the dated items, the latest first. */
+export function yearIndex(items: readonly { date: string; teams: readonly { id: number }[] }[]): YearTeams[] {
+  const years = new Map<number, Set<number>>();
+  for (const item of items) {
+    const year = Number(item.date.slice(0, 4));
+    const teamIds = years.get(year) ?? new Set<number>();
+    for (const team of item.teams) teamIds.add(team.id);
+    years.set(year, teamIds);
+  }
+  return [...years].sort(([a], [b]) => b - a).map(([year, teamIds]) => ({ year, teamIds: [...teamIds] }));
+}
+
+/** The years offered with a team chosen (null: all games): only those the team has games in. */
+export function yearsOfTeam(index: readonly YearTeams[], teamId: number | null): number[] {
+  return index.filter((item) => teamId === null || item.teamIds.includes(teamId)).map((item) => item.year);
+}
+
+/** The shown year: the asked one when it is offered, otherwise the latest with games; null without past games.
+ *  Server and browser decide it by this one rule, so they never disagree about what to load. */
+export function pickPastYear(years: readonly number[], value: string | null | undefined): number | null {
+  return years.find((year) => String(year) === value) ?? years[0] ?? null;
+}
+
+/** The month /kalendars shows, "YYYY-MM": the chosen day's, else the asked one, else today's. */
+export function calendarMonthKey(day: string | null | undefined, month: string | null | undefined, todayKey: string): string {
+  const chosen = parseDateKeyParam(day);
+  if (chosen) return chosen.slice(0, 7);
+  return month && parseDateKeyParam(`${month}-01`) ? month : todayKey.slice(0, 7);
+}
+
+/** The days /kalendars loads for a year: the year and a week on each side, which its January and December grids show. */
+export function calendarYearRange(year: number): { from: string; to: string } {
+  return { from: `${year - 1}-12-25`, to: `${year + 1}-01-07` };
+}
+
 /** A YYYY-MM-DD value that is a real calendar date, or null. */
 export function parseDateKeyParam(value: string | null | undefined): string | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -112,8 +155,8 @@ export function filterScheduleByTeam<Game extends ScheduleGameFields>(entries: r
 
 /** The filter's list: active teams that have a game or an event, in the order of `teams` (by sport, then the admin
  *  team order). */
-export function scheduleTeamOptions(entries: readonly ScheduleEntry<ScheduleGameFields>[], teams: readonly ScheduleFilterTeam[]): ScheduleFilterTeam[] {
-  const used = new Set(entries.flatMap((entry) => (entry.kind === "game" ? entry.game.teams : entry.event.teams).map((team) => team.id)));
+export function scheduleTeamOptions(items: readonly { teams: readonly { id: number }[] }[], teams: readonly ScheduleFilterTeam[]): ScheduleFilterTeam[] {
+  const used = new Set(items.flatMap((item) => item.teams.map((team) => team.id)));
   return teams.filter((team) => team.isActive && used.has(team.id));
 }
 

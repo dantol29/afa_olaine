@@ -19,7 +19,7 @@ export function countsForStatistics(game: StatisticsGame): boolean {
   return COUNTED_STATUSES.has(game.status) && !game.isFriendly;
 }
 
-/** Goals of every player with at least one, over all seasons and sports. An event of a game not in `allGames` is not
+/** Goals of every player with at least one, over the games passed (the profile passes the current seasons' games). An event of a game not in `allGames` is not
  *  counted: the caller passes the games the events belong to. */
 export function goalsByPlayer(
   events: readonly StatisticsEvent[],

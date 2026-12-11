@@ -21,10 +21,8 @@ import { withSearchParam } from "@/lib/url-state";
 
 const TAB_PARAM = "jautajumi";
 const SAVE_CLASS = "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
-/**
- * With no state of its own, `replaceState` is taken over by Next's router: the address keeps the tab when the page is
- * read again after a save. (`replaceSearchParam` keeps the router's state, which hides the change from it.)
- */
+/** With no state of its own, `replaceState` is taken over by Next's router: the address keeps the tab when the page is
+ *  read again after a save. */
 function selectTab(key: string) {
   const { pathname, search, hash } = window.location;
   window.history.replaceState(null, "", withSearchParam(`${pathname}${search}${hash}`, TAB_PARAM, key));

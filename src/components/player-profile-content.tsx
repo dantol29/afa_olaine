@@ -1,14 +1,17 @@
+import type { ReactNode } from "react";
+
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight, House, UserRound } from "lucide-react";
 
+import { FOOTBALL_SPORT_KEY, FUTSAL_SPORT_KEY } from "@/lib/club-paths";
 import { formatFullDate } from "@/lib/date-display";
 import type { PlayerProfile, StaffProfile } from "@/lib/public-profile-data";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { FORMER_PLAYER_NOTE } from "@/lib/rules/player-display";
 import { formerStaffNote } from "@/lib/rules/staff-role";
 
-type ProfileStat = { value: string | number; label: string; wide?: boolean };
+type ProfileStat = { value: ReactNode; label: string; wide?: boolean };
 type PersonProfile = { name: string; number: number | null; subtitle: string | null; note?: string; photoUrl: string | null; stats: ProfileStat[]; descriptionHtml?: string | null };
 
 /** A stored "YYYY-MM-DD" birthdate as "DD.MM.YYYY."; anything else is shown as stored. */
@@ -26,6 +29,24 @@ function nationalityLabel(value: string | null): string {
     : nationality;
 }
 
+/** "in football", "in futsal" in Latvian; the club has no other sport. */
+const SPORT_PLACE: Record<string, string> = { [FOOTBALL_SPORT_KEY]: "futbolā", [FUTSAL_SPORT_KEY]: "futzālā" };
+
+/** One number; with two sports, a number for each. */
+function goalsValue(player: PlayerProfile): ReactNode {
+  if (player.sportGoals.length < 2) return player.goals;
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-[0.8em] gap-y-1">
+      {player.sportGoals.map((sport) => (
+        <span key={sport.sportKey}>
+          {sport.goals}
+          <small className="ml-1 text-[10px] font-normal text-white/65 sm:ml-2 sm:text-base">{SPORT_PLACE[sport.sportKey] ?? sport.sportKey}</small>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function PlayerProfileContent({ player }: { player: PlayerProfile }) {
   return (
     <PersonProfileContent
@@ -36,7 +57,8 @@ export function PlayerProfileContent({ player }: { player: PlayerProfile }) {
         note: player.isFormer ? FORMER_PLAYER_NOTE : undefined,
         photoUrl: player.photoUrl,
         stats: [
-          { value: player.goals, label: "Gūtie vārti" },
+          // A former player plays no current season: the tile would always say zero.
+          ...(player.isFormer ? [] : [{ value: goalsValue(player), label: "Gūtie vārti šosezon" }]),
           { value: formatBirthdate(player.birthdate), label: "Dzimšanas datums" },
           { value: nationalityLabel(player.nationality), label: "Pilsonība", wide: true },
         ],
