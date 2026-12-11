@@ -397,7 +397,7 @@ describe("install", () => {
     assert.equal(existsSync(path.join(home, "afa_olaine_test-backups", "install-state.json")), false);
   });
 
-  test("install passes an idle process of the test site only by its exact number", async () => {
+  test("install passes an idle process of the application only by its exact number", async () => {
     const home = makeAccount("install-lingering");
     const t0 = makeSnapshot(home, PROD_APP, "prod", "t0");
     const env = siteEnv(home, TEST_APP);
@@ -410,14 +410,20 @@ describe("install", () => {
     // Another number, or a second process of the application, stops the installation before anything is written.
     assert.throws(() => installSet({ ...options, lingeringPid: 41, processEntries: () => [{ pid: 40, args: appLine }] }), /does not match/);
     assert.throws(() => installSet({ ...options, lingeringPid: 41, processEntries: () => [{ pid: 41, args: appLine }, { pid: 42, args: appLine }] }), /does not match/);
-    // Prod never passes a running process.
-    assert.throws(() => installSet({ ...options, role: "prod", env: siteEnv(home, PROD_APP), processes: () => [`Passenger NodeApp: ${path.join(home, PROD_APP)}`], lingeringPid: 41 }), /for the test site only/);
+    // Prod passes a running process by its exact number too, and refuses any other, or none at all.
+    const prodLine = `Passenger NodeApp: ${path.join(home, PROD_APP)}`;
+    const prodOptions = { ...options, setFolder: t0.folder, role: "prod", env: siteEnv(home, PROD_APP), processes: () => [prodLine] };
+    assert.throws(() => installSet({ ...prodOptions, lingeringPid: 51, processEntries: () => [{ pid: 50, args: prodLine }] }), /does not match/);
+    assert.throws(() => installSet(prodOptions), /still running/);
     assert.equal(watched(), before);
 
     const report = installSet({ ...options, lingeringPid: 41, processEntries: () => [{ pid: 41, args: appLine }] });
     assert.equal(report.lingeringProcess.pid, 41);
     assert.match(report.lingeringProcess.notice, /different process number/);
     assert.equal(sha256(path.join(testData(home), "app.db")), t0.sha);
+
+    const prodReport = installSet({ ...prodOptions, expectSha256: t0.sha, lingeringPid: 51, processEntries: () => [{ pid: 51, args: prodLine }] });
+    assert.equal(prodReport.lingeringProcess.pid, 51);
   });
 
   test("a link inside the photos folder or a set that is not this site's is refused", () => {

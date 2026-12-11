@@ -19,9 +19,9 @@
 // - install: puts a set in place of the role's database and photos (a rollback installs the return- set). The
 //   application must be stopped. Photos already present with the same content are kept; one with other content stops
 //   the installation before anything is written. install-state.json in the copies folder says started/complete;
-//   check-install reports an interrupted installation by the inventory. --lingering-pid is for the test site only:
-//   after Stop App Passenger may keep one idle process of the application for a long time; naming its exact number lets
-//   the installation go on, and any other process of the application still stops it.
+//   check-install reports an interrupted installation by the inventory. --lingering-pid: after Stop App Passenger may
+//   keep one idle process of the application for a long time; naming its exact number lets the installation go on, and
+//   any other process of the application still stops it. On prod use it only when waiting did not help.
 // - compare: in the window, the return point against T0, row by row and photo by photo. Only what the old site's
 //   background jobs write is allowed (LFF games and scores, goals of an existing player and team, new LFF logos, job
 //   statuses, login limits); anything else is a manual change the prepared database lacks: stop. Reads only.
@@ -515,8 +515,6 @@ export function installSet({ setFolder, role, expectSha256, appStopped = false, 
   if (paths.role !== "local" && processes().some((line) => isRunningApp(line, paths.appRoot))) {
     if (lingeringPid === null) {
       problems.push(`The application ${paths.appRoot} is still running (ps). Stop it in Setup Node.js App first.`);
-    } else if (paths.role !== "test") {
-      problems.push("--lingering-pid is for the test site only: on prod wait until the process ends.");
     } else {
       const running = processEntries().filter((entry) => isRunningApp(entry.args, paths.appRoot));
       if (running.length === 0 || running.some((entry) => entry.pid !== lingeringPid)) {
