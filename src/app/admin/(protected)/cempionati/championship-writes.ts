@@ -1,8 +1,8 @@
 import "server-only";
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, like, ne } from "drizzle-orm";
 
-import { championships, seasons } from "@/db/schema";
+import { championships, photos, seasons } from "@/db/schema";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
@@ -15,7 +15,7 @@ import type { AdminWrite } from "@/lib/write/audit-write";
 // Saves of a championship's card (Čempionāti), kept apart from the Server Actions so tests can run them. The name is
 // unique within the season. A championship with games keeps its season: the season decides the sport and the
 // "current" view of every game in it, so a wrong season is fixed with a new championship. The logo is a shared
-// `photos` row: a new upload or "Noņemt logo" only changes the link, the file stays.
+// `photos` row: a new upload, an already stored logo or "Noņemt logo" only changes the link, the file stays.
 
 const UPLOAD_FOLDER = "leagues";
 
@@ -42,8 +42,17 @@ export async function saveChampionship(championshipId: number | null, formData: 
       throw new AdminInputError("Šajā sezonā jau ir čempionāts ar šādu nosaukumu.");
     }
 
+    // An already stored league logo, linked as it is: no second copy of the file.
+    let chosenPhotoId: number | undefined;
+    const chosen = Number(formData.get("existingLogoId") || 0);
+    if (chosen && !uploads[0]) {
+      const [photo] = await writer.tx.select({ id: photos.id }).from(photos)
+        .where(and(eq(photos.id, chosen), like(photos.url, `/uploads/${UPLOAD_FOLDER}/%`)));
+      if (!photo) throw new AdminInputError("Izvēlētais logo nav atrasts.");
+      chosenPhotoId = photo.id;
+    }
     // undefined leaves the link as it is; null unlinks; the photo row and its file stay either way.
-    const logoPhotoId = uploads[0] ? await photoIdFor(writer, uploads[0]) : removeLogo ? null : undefined;
+    const logoPhotoId = uploads[0] ? await photoIdFor(writer, uploads[0]) : chosenPhotoId ?? (removeLogo ? null : undefined);
     if (championshipId === null) {
       const { id } = await writer.insert(championships, { ...fields, logoPhotoId: logoPhotoId ?? null, createdAt: Date.now() });
       return { id };

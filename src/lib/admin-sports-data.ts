@@ -2,7 +2,7 @@ import "server-only";
 
 import { countCards } from "@/lib/admin-sync/cards";
 import { readOpenProposals } from "@/lib/sync/proposals/answer";
-import { and, asc, count, desc, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, like, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
@@ -230,6 +230,23 @@ function compareSortOrder(a: number | null, b: number | null): number {
   if (a === null) return 1;
   if (b === null) return -1;
   return a - b;
+}
+
+/** The league logos already stored, to link one again without uploading it; `usedBy` is empty for one nothing has yet. */
+export async function loadLeagueLogoChoices() {
+  const rows = await db.select({ id: photos.id, url: photos.url, championship: championships.name, season: seasons.name })
+    .from(photos)
+    .leftJoin(championships, eq(championships.logoPhotoId, photos.id))
+    .leftJoin(seasons, eq(seasons.id, championships.seasonId))
+    .where(like(photos.url, "/uploads/leagues/%"))
+    .orderBy(asc(photos.id), asc(championships.id));
+  const choices = new Map<number, { id: number; url: string; usedBy: string[] }>();
+  for (const row of rows) {
+    const choice = choices.get(row.id) ?? { id: row.id, url: row.url, usedBy: [] };
+    if (row.championship) choice.usedBy.push(`${row.championship} ${row.season}`);
+    choices.set(row.id, choice);
+  }
+  return [...choices.values()];
 }
 
 export async function loadChampionshipCard(championshipId: number) {

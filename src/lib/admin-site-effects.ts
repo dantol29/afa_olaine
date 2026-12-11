@@ -66,6 +66,7 @@ export const SITE_EFFECTS = {
     periods: REGULATION,
     periodMinutes: REGULATION,
     logo: CHAMPIONSHIP_LOGO,
+    existingLogoId: CHAMPIONSHIP_LOGO,
     removeLogo: CHAMPIONSHIP_LOGO,
   },
   entry: {

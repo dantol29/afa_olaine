@@ -25,14 +25,16 @@ type Championship = {
   sortOrder: number | null;
 };
 type SeasonChoice = { id: number; name: string; sportName: string };
+type LogoChoice = { id: number; url: string; usedBy: string[] };
 
 const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 const LOGO_SIZE = 96;
 
 export function ChampionshipForm(
-  props:
+  props: { logos: LogoChoice[] } & (
     | { mode: "create"; seasons: SeasonChoice[]; seasonId: number | null }
-    | { mode: "edit"; championship: Championship; seasons: SeasonChoice[]; hasGames: boolean },
+    | { mode: "edit"; championship: Championship; seasons: SeasonChoice[]; hasGames: boolean }
+  ),
 ) {
   const action = props.mode === "create" ? createChampionship : updateChampionship.bind(null, props.championship.id);
   const championship = props.mode === "edit" ? props.championship : null;
@@ -42,6 +44,7 @@ export function ChampionshipForm(
     effects: championship ? (changes) => siteEffectLines("championship", changes) : undefined,
   });
   const seasonId = championship?.seasonId ?? (props.mode === "create" ? props.seasonId : null);
+  const otherLogos = props.logos.filter((logo) => logo.url !== championship?.logoUrl);
 
   return (
     <form ref={formRef} onSubmit={onSubmit} className="max-w-md">
@@ -123,6 +126,29 @@ export function ChampionshipForm(
           accept="image/*"
           className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
         />
+        {otherLogos.length > 0 && (
+          <fieldset className="mt-3">
+            <legend className="text-sm text-club-navy">Vai izvēlies jau augšupielādētu (ja izvēlēts arī fails, ņem failu)</legend>
+            <div className="mt-1.5 flex flex-wrap items-end gap-4">
+              <label className="flex items-center gap-2 text-sm text-club-navy">
+                <input type="radio" name="existingLogoId" value="" data-change-label="Logo" data-change-text="" defaultChecked />
+                neizvēlēties
+              </label>
+              {otherLogos.map((logo) => {
+                const name = logo.usedBy.join(", ") || "vēl nevienam";
+                return (
+                  <label key={logo.id} className="flex flex-col items-center gap-1 text-xs text-slate-500">
+                    <Image src={logo.url} alt="" width={LOGO_SIZE} height={LOGO_SIZE} className="size-20 object-contain" />
+                    <span className="flex max-w-32 items-center gap-1.5">
+                      <input type="radio" name="existingLogoId" value={logo.id} data-change-label="Logo" data-change-text={`jau augšupielādēts (${name})`} />
+                      {name}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
         {championship?.logoUrl && (
           <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
             <input type="checkbox" name="removeLogo" />

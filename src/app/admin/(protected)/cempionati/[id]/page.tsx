@@ -9,7 +9,7 @@ import { db } from "@/db/client";
 import { championships } from "@/db/schema";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { requireAdmin } from "@/lib/admin-session";
-import { championshipHasGames, loadChampionshipCard, loadSeasonChoices } from "@/lib/admin-sports-data";
+import { championshipHasGames, loadChampionshipCard, loadLeagueLogoChoices, loadSeasonChoices } from "@/lib/admin-sports-data";
 import { sourceTypeLabel } from "@/lib/source-types";
 
 import { ChampionshipForm } from "./championship-form";
@@ -31,7 +31,7 @@ export default async function AdminChampionshipCardPage({
   await requireAdmin();
   const [{ id }, { tab, sezona }] = await Promise.all([params, searchParams]);
   const seasons = await loadSeasonChoices();
-  if (id === "new") return <ChampionshipForm mode="create" seasons={seasons} seasonId={Number(sezona) || null} />;
+  if (id === "new") return <ChampionshipForm mode="create" seasons={seasons} seasonId={Number(sezona) || null} logos={await loadLeagueLogoChoices()} />;
 
   const championshipId = Number(id);
   if (!Number.isSafeInteger(championshipId)) notFound();
@@ -56,7 +56,7 @@ export default async function AdminChampionshipCardPage({
           count: candidate.key === "pieteikumi" ? championship.entries.length : undefined,
         }))}
       />
-      {active === "pamati" && <ChampionshipForm mode="edit" championship={championship} seasons={seasons} hasGames={await championshipHasGames(db, championship.id)} />}
+      {active === "pamati" && <ChampionshipForm mode="edit" championship={championship} seasons={seasons} hasGames={await championshipHasGames(db, championship.id)} logos={await loadLeagueLogoChoices()} />}
       {active === "pieteikumi" && (
         <section aria-label="Pieteikumi">
           <TableScroll>
