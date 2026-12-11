@@ -24,7 +24,7 @@
   "dependencies": {
     "@base-ui/react": "^1.7.0",
     "@libsql/client": "^0.18.0",
-    "@olaine/database": "npm:@dantol29/database@0.1.5",
+    "@olaine/database": "npm:@dantol29/database@1.0.0-rc.1",
     "@tailwindcss/postcss": "^4",
     "@tiptap/extension-table": "3.31.3",
     "@tiptap/extensions": "^3.31.3",
