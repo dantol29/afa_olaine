@@ -375,6 +375,7 @@ describe("install", () => {
       ["prod's routine backup", ["install", backup, "--role", "test", "--expect", t0.sha, "--app-stopped"], /only t0- snapshots may be installed on test/],
       ["decoy set", ["install", path.join(home, "decoy", "backup-20200101-000000"), "--role", "test", "--expect", t0.sha, "--app-stopped"], /is not a set this site may install/],
       ["prod's settings for role test", ["install", t0.folder, "--role", "prod", "--expect", t0.sha, "--app-stopped"], /needs the environment/],
+      ["process number that is not a number", ["install", t0.folder, "--role", "test", "--expect", t0.sha, "--app-stopped", "--lingering-pid", "abc"], /needs a process number/],
     ];
     for (const [label, args, message] of cases) {
       const result = run(env, args);
@@ -394,6 +395,29 @@ describe("install", () => {
     rmSync(path.join(testUploads(home), "partners", "prod.png"));
     assert.equal(watched(), before);
     assert.equal(existsSync(path.join(home, "afa_olaine_test-backups", "install-state.json")), false);
+  });
+
+  test("install passes an idle process of the test site only by its exact number", async () => {
+    const home = makeAccount("install-lingering");
+    const t0 = makeSnapshot(home, PROD_APP, "prod", "t0");
+    const env = siteEnv(home, TEST_APP);
+    const { installSet } = await import(bundleScript);
+    const appLine = `Passenger NodeApp: ${path.join(home, TEST_APP)}`;
+    const options = { setFolder: t0.folder, role: "test", expectSha256: t0.sha, appStopped: true, env, home, cwd: root, processes: () => [appLine] };
+    const watched = () => [testData(home), testUploads(home), path.join(home, "afa_olaine-backups")].map(treeHash).join();
+    const before = watched();
+
+    // Another number, or a second process of the application, stops the installation before anything is written.
+    assert.throws(() => installSet({ ...options, lingeringPid: 41, processEntries: () => [{ pid: 40, args: appLine }] }), /does not match/);
+    assert.throws(() => installSet({ ...options, lingeringPid: 41, processEntries: () => [{ pid: 41, args: appLine }, { pid: 42, args: appLine }] }), /does not match/);
+    // Prod never passes a running process.
+    assert.throws(() => installSet({ ...options, role: "prod", env: siteEnv(home, PROD_APP), processes: () => [`Passenger NodeApp: ${path.join(home, PROD_APP)}`], lingeringPid: 41 }), /for the test site only/);
+    assert.equal(watched(), before);
+
+    const report = installSet({ ...options, lingeringPid: 41, processEntries: () => [{ pid: 41, args: appLine }] });
+    assert.equal(report.lingeringProcess.pid, 41);
+    assert.match(report.lingeringProcess.notice, /different process number/);
+    assert.equal(sha256(path.join(testData(home), "app.db")), t0.sha);
   });
 
   test("a link inside the photos folder or a set that is not this site's is refused", () => {

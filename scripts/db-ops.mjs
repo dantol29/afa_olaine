@@ -9,7 +9,7 @@
 // Usage:
 //   node db-ops.mjs backup|t0|release|return --role prod|test|local
 //   node db-ops.mjs verify <set folder>
-//   node db-ops.mjs install <set folder> --role prod|test|local --expect <database SHA-256> --app-stopped
+//   node db-ops.mjs install <set folder> --role prod|test|local --expect <database SHA-256> --app-stopped [--lingering-pid <pid>]
 //   node db-ops.mjs check-install --role prod|test|local
 //   node db-ops.mjs compare <t0 set> <later set of the same site>
 //
@@ -19,7 +19,9 @@
 // - install: puts a set in place of the role's database and photos (a rollback installs the return- set). The
 //   application must be stopped. Photos already present with the same content are kept; one with other content stops
 //   the installation before anything is written. install-state.json in the copies folder says started/complete;
-//   check-install reports an interrupted installation by the inventory.
+//   check-install reports an interrupted installation by the inventory. --lingering-pid is for the test site only:
+//   after Stop App Passenger may keep one idle process of the application for a long time; naming its exact number lets
+//   the installation go on, and any other process of the application still stops it.
 // - compare: in the window, the return point against T0, row by row and photo by photo. Only what the old site's
 //   background jobs write is allowed (LFF games and scores, goals of an existing player and team, new LFF logos, job
 //   statuses, login limits); anything else is a manual change the prepared database lacks: stop. Reads only.
@@ -388,9 +390,17 @@ export const INSTALL_STATE_FILE = "install-state.json";
 
 /** Command lines of the account's processes; a running site shows as "Passenger NodeApp: <application folder>". */
 export function listProcesses() {
-  const result = spawnSync("ps", ["-u", os.userInfo().username, "-o", "args="], { encoding: "utf8" });
+  return listProcessEntries().map((entry) => entry.args);
+}
+
+/** The same processes with their numbers: [{ pid, args }]. */
+export function listProcessEntries() {
+  const result = spawnSync("ps", ["-u", os.userInfo().username, "-o", "pid=,args="], { encoding: "utf8" });
   if (result.error || result.status !== 0) throw new Error(`ps failed: ${result.error?.message ?? result.stderr.trim()}`);
-  return result.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
+  return result.stdout.split("\n").flatMap((line) => {
+    const match = /^\s*(\d+)\s+(.+)$/.exec(line);
+    return match ? [{ pid: Number(match[1]), args: match[2].trim() }] : [];
+  });
 }
 
 /** Sets one site may take from the other: prod's T0 goes to the test site, the test site's release goes to prod. */
@@ -497,12 +507,24 @@ function findInstallProblems(paths, manifest) {
  * application stopped. Throws Refused when nothing was written; any later failure leaves install-state.json at
  * "started", which check-install reports.
  */
-export function installSet({ setFolder, role, expectSha256, appStopped = false, env = process.env, home = os.homedir(), cwd = process.cwd(), now = new Date(), processes = listProcesses }) {
+export function installSet({ setFolder, role, expectSha256, appStopped = false, lingeringPid = null, env = process.env, home = os.homedir(), cwd = process.cwd(), now = new Date(), processes = listProcesses, processEntries = listProcessEntries }) {
   const { paths, realHome } = resolveRole(role, home, cwd);
   const problems = findTargetProblems(paths, { env, home: realHome, operation: "install" });
   if (!appStopped) problems.push("Stop the application in Setup Node.js App, then run again with --app-stopped.");
+  let lingering = null;
   if (paths.role !== "local" && processes().some((line) => isRunningApp(line, paths.appRoot))) {
-    problems.push(`The application ${paths.appRoot} is still running (ps). Stop it in Setup Node.js App first.`);
+    if (lingeringPid === null) {
+      problems.push(`The application ${paths.appRoot} is still running (ps). Stop it in Setup Node.js App first.`);
+    } else if (paths.role !== "test") {
+      problems.push("--lingering-pid is for the test site only: on prod wait until the process ends.");
+    } else {
+      const running = processEntries().filter((entry) => isRunningApp(entry.args, paths.appRoot));
+      if (running.length === 0 || running.some((entry) => entry.pid !== lingeringPid)) {
+        problems.push(`--lingering-pid ${lingeringPid} does not match the processes of ${paths.appRoot} (found: ${running.map((entry) => entry.pid).join(", ") || "none"}).`);
+      } else {
+        lingering = lingeringPid;
+      }
+    }
   }
   const sourceProblems = findSourceProblems(path.resolve(cwd, setFolder ?? ""), paths, realHome);
   problems.push(...sourceProblems);
@@ -563,8 +585,11 @@ export function installSet({ setFolder, role, expectSha256, appStopped = false, 
     removedServiceFiles,
     photos: { path: paths.uploads, copied, alreadyPresent: skipped },
     state: path.join(paths.copies, INSTALL_STATE_FILE),
+    ...(lingering === null ? {} : { lingeringProcess: { pid: lingering, notice: LINGERING_NOTICE } }),
   };
 }
+
+const LINGERING_NOTICE = "The idle process of the application is not replaced by the install and may still hold the old database file. Before Start App: send it `kill -TERM <pid>`, then check with ps that the application now has a different process number (Passenger starts a new one, which reads the installed database). Press Start App only after that: a process with the old number would serve the replaced file and its saves would be lost.";
 
 /** Whether the last installation for the role finished and still matches its set; an empty list means it does. */
 export function checkInstall({ role, home = os.homedir(), cwd = process.cwd() }) {
@@ -760,6 +785,12 @@ function optionValue(args, name) {
   return index === -1 ? undefined : args[index + 1];
 }
 
+function parseLingeringPid(value) {
+  if (value === undefined) return null;
+  if (!/^[1-9]\d*$/.test(value)) throw new Refused(["--lingering-pid needs a process number (the first column of ps -o pid,args)."]);
+  return Number(value);
+}
+
 function main(argv) {
   const [command, ...rest] = argv;
   if (command === "verify") {
@@ -796,7 +827,7 @@ function main(argv) {
     }
     if (command === "install") {
       try {
-        const report = installSet({ setFolder: rest[0], role, expectSha256: optionValue(rest, "--expect"), appStopped: rest.includes("--app-stopped") });
+        const report = installSet({ setFolder: rest[0], role, expectSha256: optionValue(rest, "--expect"), appStopped: rest.includes("--app-stopped"), lingeringPid: parseLingeringPid(optionValue(rest, "--lingering-pid")) });
         console.log(JSON.stringify(report, null, 2));
         return 0;
       } catch (error) {
