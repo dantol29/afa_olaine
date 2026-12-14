@@ -17,7 +17,7 @@ Kārlis Andris Bērzs Nr 35
 [08/11/2026, 13:56:52] Jānis Treneris AFA Olaine: AIZSARGI
 
 Toms Egle Nr 3
-Kristians Sergejs Ozols
+Testis Sergejs Ozols
 Rihards Kļava
 
 Ozols Nr 30   27.06.2006
@@ -51,7 +51,7 @@ describe("parseRoster", () => {
     );
     // The message time is not a birthdate.
     assert.ok(lines.every((line) => line.birthdate !== "08.11.2026."));
-    assert.equal(byName.get("Kristians Sergejs Ozols")?.number, null);
+    assert.equal(byName.get("Testis Sergejs Ozols")?.number, null);
     assert.equal(byName.get("Ozols")?.birthdate, "27.06.2006.");
     assert.equal(byName.get("Ozols")?.number, 30);
     assert.equal(byName.get("Kļava")?.birthdate, "24.01.2008.");
@@ -117,7 +117,7 @@ describe("one line, one row", () => {
   });
 
   test("builds the same name key in any order", () => {
-    assert.equal(nameKey("Černovs Kristians"), nameKey("kristians cernovs"));
+    assert.equal(nameKey("Paraugs Testis"), nameKey("testis paraugs"));
   });
 });
 

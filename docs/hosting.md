@@ -53,18 +53,16 @@ the next request, which then takes a few seconds longer.
 
 Set only in **Setup Node.js App** of each site. There are no `.env` files in the application folders (*checked*).
 
-- Both sites: `ADMIN_PASSWORD`, `CRON_SECRET`, `NODE_AUTH_TOKEN`, `SESSION_SECRET`, `SITE_URL`, `SMTP_HOST`,
-  `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_USER`, `TURSO_DATABASE_URL`, `UPLOADS_DIR`. FK also sets `NODE_ENV=production`.
-  From database 1.0.0 AFA also needs `NOTIFY_EMAIL`: the address of the sync's technical letters (without it none
-  are sent).
-- `ADMIN_PASSWORD`: from database 1.0.0 AFA no longer reads it (each person has an own login, see `docs/admin-users.md`);
-  FK still does. On the old AFA production the variable stays in the settings until the switch and any rollback are
-  over: the previous release cannot be signed in to without it.
+- Both sites: `CRON_SECRET`, `NODE_AUTH_TOKEN`, `SESSION_SECRET`, `SITE_URL`, `SMTP_HOST`,
+  `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_USER`, `TURSO_DATABASE_URL`, `UPLOADS_DIR`. FK also sets `NODE_ENV=production` and `ADMIN_PASSWORD`.
+  AFA also needs `NOTIFY_EMAIL`: the address of the sync's technical letters (without it none are sent).
+- `ADMIN_PASSWORD`: only FK reads it. AFA does not (each person has an own login, see `docs/admin-users.md`); it can be
+  deleted from AFA's settings.
 - `SESSION_SECRET` signs the admin sessions and the login-attempt counters; AFA's test and production sites must have
   different values. Changing it signs everybody out.
 - `SHARED_CALENDAR_SECRET` (both) and `AFA_CALENDAR_URL` (FK) are left over from the calendar exchange between the
   sites, which was removed in November 2026. No code reads them; they can be deleted from the settings.
-- `SITE_ADMIN_ONLY=1` (AFA, from the new database version on): "admin only" maintenance mode. Only a signed-in admin
+- `SITE_ADMIN_ONLY=1` (AFA): "admin only" maintenance mode. Only a signed-in admin
   sees the site (public pages, photos, calendar, admin area). A guest gets a plain 503 "Apkope" page everywhere except
   the login page; `/api/cron/*` answers 503 for everyone, so scheduled jobs do nothing. Checked before the database is
   opened. To turn it on, add the variable and restart the application; to turn it off, delete it and restart. Any
@@ -150,16 +148,18 @@ nothing is sent. Only a server named `localhost`, `127.0.0.1` or `::1` may stay 
 - **Run it in the background**, so a closed or reloaded terminal page does not cut it off, and follow the output:
 
   ```bash
-  nohup npm run build:hosting > ~/deploy-<site>.out 2>&1 & sleep 2; tail --pid=$! -f ~/deploy-<site>.out
+  BUILD_HEAP_MB=1536 nohup npm run build:hosting > ~/deploy-<site>.out 2>&1 & sleep 2; tail --pid=$! -f ~/deploy-<site>.out
   ```
+
+  Every hosting build command carries `BUILD_HEAP_MB=1536` (see "Memory settings").
 
   The output stops by itself when the build ends (`--pid`); Ctrl+C stops only the output, not the build;
   `tail -40 ~/deploy-<site>.out` shows the result later.
 - **Memory settings.** Both sites' `next.config.ts` use the same low-memory profile (`cpus: 1`,
   `webpackMemoryOptimizations`, `webpackBuildWorker`, `staticGenerationMaxConcurrency: 1`,
   `staticGenerationMinPagesPerWorker: 50`) and turn Webpack's filesystem cache off when `NEXT_LOW_MEMORY_BUILD=1`, which
-  `build-hosting.mjs` sets together with a 512 MB heap per compiler process (`BUILD_HEAP_MB`; on schema 1.0.0 the build
-  needs more: `BUILD_HEAP_MB=1536` was enough on both AFA sites, *checked* 2026-12-11). *Checked 2026-11-24:*
+  `build-hosting.mjs` sets together with a heap limit per compiler process: `BUILD_HEAP_MB`, 512 MB when not given. That
+  is not enough for AFA: always pass `BUILD_HEAP_MB=1536` (enough on both AFA sites, *checked* 2026-12-11). *Checked 2026-11-24:*
   AFA's build without this profile, with and without a reused cache, was killed (`Next.js build worker exited with
   code: null and signal: SIGKILL`) while FK was running; with it, it passed. A `SIGKILL` therefore means memory: check
   that nothing else builds, then try again.
@@ -173,7 +173,7 @@ nothing is sent. Only a server named `localhost`, `127.0.0.1` or `::1` may stay 
 - Before building it stops, changing nothing, when the shared database package is not installed in the version
   `package.json` pins (run `npm install`) or, on the host, when the site's newest manual copy set (not a nightly or
   monthly one) is older than two hours, belongs to another site or was altered (run `node scripts/db-ops.mjs backup --role prod` — `test` on the test site;
-  `BUILD_WITHOUT_BACKUP=1 npm run build:hosting` builds anyway). It prints the database, the commit it builds and the
+  `BUILD_HEAP_MB=1536 BUILD_WITHOUT_BACKUP=1 npm run build:hosting` builds anyway). It prints the database, the commit it builds and the
   last copy set.
 - Only the database package is checked. *Checked* on 2026-11-24: the host's npm (CloudLinux) ignores
   `package-lock.json`: it installs the newest versions `package.json` allows (AFA had `lucide-react` 1.48.0 against
@@ -193,7 +193,7 @@ nothing is sent. Only a server named `localhost`, `127.0.0.1` or `::1` may stay 
 
 ## Backups
 
-`node scripts/db-ops.mjs` (AFA from database 1.0.0 on; FK keeps its own `scripts/backup-db.sh`) works only with the
+`node scripts/db-ops.mjs` (AFA; FK keeps its own `scripts/backup-db.sh`) works only with the
 folders of the site it runs for. `--role prod` or `--role test` names the site; before writing anything it checks that
 the active environment, the database setting, the photos folder and the copies folder all belong to that site, with no
 links to other folders, and otherwise refuses. It needs only Node (no `node_modules`), so it can also run from a release
@@ -220,15 +220,9 @@ Everything lies in the site's copies folder (`~/afa_olaine-backups`, test: `~/af
 - Each queue pushes out only its own oldest set, and only after a new set of that queue is complete. A store file is
   removed only when no kept set refers to it. If a set's record cannot be read, nothing is removed from the store and
   the command ends with code 1, naming the folder.
-- The old `backup-` sets keep the photos as they were before the clean-up of shooting places: they are removed by hand
-  after the update is accepted, by the owner's word, not by this db-ops. The previous db-ops (used for a rollback and
-  in step 6 of "Restoring a copy") still keeps only its newest 10 `backup-` sets each time it makes one, so the deploy's
-  first copy, the only one with the originals of the cleaned photos, goes after ten more runs of it.
-- **Until the clean-up of shooting places of this update is done** (see "Shooting places in old photos"), take the copy
-  before a deploy step with the previous db-ops (`backup-`), not with this one: a `manual-` copy made earlier puts the
-  photos with their shooting places into the store, where they stay until that set leaves its queue (ten manual copies
-  later). If one was made, remove that `manual-` set by hand (`rm -r`) after the clean-up and the first new copy; the
-  next copy removes its store files.
+- The old `backup-` sets keep the photos as they were when the set was made, shooting places included: this db-ops
+  never removes them, the owner does by hand. The previous db-ops (used for a rollback and in step 6 of "Restoring a
+  copy") keeps only its newest 10 `backup-` sets each time it makes one.
 - A copy **counts** only when it is whole: its database passed the integrity check, holds no running load (a
   `sync_runs` row in status `running`; a run started more than an hour ago was cut off and does not count), and the
   photo list, taken **after** the database copy, has every photo the copy's database refers to. Otherwise the command
@@ -310,7 +304,8 @@ A failed night shows in that log and in the age of the newest `nightly-` set; no
 The owner can delete unused photos in the admin ("Neizmantotie foto"): records nothing refers to, and files under the
 uploads folder that the database does not know (images only, older than an hour). That is the one place the running
 site deletes saved files. A deleted file is not coming back from the site; only a copy set made before still holds it.
-`compare` reports such a removal as a change made by hand, so delete nothing between T0 and the switch, and
+`compare` reports such a removal as a change made by hand, so delete nothing between a `t0-` snapshot and its
+`compare`, and
 `check-install` run after a deletion reports the deleted files as missing from the installed set.
 
 ## Shooting places in old photos
@@ -325,11 +320,12 @@ profile stay). With the site's environment active:
    damaged or appended data); (c) files it cannot read (not JPEG, PNG or WebP, links, larger than 64 MB), left as they
    are. Files where a work limit dropped whole blocks are named apart.
 2. `node scripts/photo-location.mjs --role prod --clean` cleans (a) and (b). Before the first write it needs: the
-   newest `backup-` copy of the site made **today by the server's clock** with the previous db-ops (the deploy's first
-   copy, before `git pull`), intact (`verify`), holding every file about to change with its present content, so each
+   newest `backup-` copy of the site made **today by the server's clock** with the previous db-ops (step 6 of
+   "Restoring a copy" shows how), intact (`verify`), holding every file about to change with its present content, so each
    original stays in a copy; the lock of the copies folder (no copy or install runs meanwhile); a finished
    installation; at least the largest of those files plus 64 MB free on the disk and 100 free files (the disk's
-   figures: the account's own quota is checked by hand, see the deploy plan). Otherwise it refuses and changes nothing.
+   figures). Otherwise it refuses and changes nothing. The account's own file quota it does not see: compare the limit in
+   cPanel → **Resource Usage** (see "Account limits") with the files in use (`find ~ | wc -l`) before cleaning.
 3. Each file is written next to the photo as `.photo-location-cleaning`, flushed, recorded in
    `<copies>/photo-location-<UTC>.jsonl` (path, SHA-256 before, SHA-256 after; the first line names the `backup-` copy
    with the originals), then put in place with one rename. The line is written before the rename, so a file that was
@@ -347,8 +343,18 @@ profile stay). With the site's environment active:
 `CRON_SECRET`) runs for each site, logging to `~/cron-sync.log` (FK) and `~/cron-sync_afa_olaine.log` (AFA). The
 top-scorer sync is not scheduled. The address takes `POST` only, with `Authorization: Bearer $CRON_SECRET`, and answers at
 once: 202 (run started), 409 (a run is going), 503 (database busy). A secret in the address (`?secret=`) is not read; the
-cron lines of both sites send the header (checked 2026-12-10). On schema 1.0.0 the AFA run reads only the connections
+cron lines of both sites send the header (checked 2026-12-10). The AFA run reads only the connections
 with "Ielādēt automātiski" ticked.
+
+## Releasing an update
+
+Always in this order, each step only after the previous one was accepted:
+
+1. **Locally:** check everything on a copy of the data, including the move from the version production runs now and the
+   way back.
+2. **Test site:** put a copy of production's database and photos on it, deploy the update there and check it.
+3. **Production:** update it with the same checked commands, **on its own database**. Never copy the test database to
+   production: what was entered on production meanwhile would be lost, and the test site's trial edits would arrive.
 
 ## Database changes
 
@@ -413,15 +419,15 @@ Any set can be put back the same way: a `manual-`, `nightly-` or `monthly-` set,
 6. If the photos came back into an empty or incomplete folder from a copy made **before the clean-up of shooting
    places**, run that clean-up again (first only the report, then the clean-up, see "Shooting places in old photos").
    It needs a `backup-` copy made that day, which only the previous db-ops makes (this one makes `manual-` copies):
-   `mkdir -p ~/db-ops-previous && git show 2501329:scripts/db-ops.mjs > ~/db-ops-previous/db-ops.mjs`, then
+   `mkdir -p ~/db-ops-previous && git show 8328a3f:scripts/db-ops.mjs > ~/db-ops-previous/db-ops.mjs`, then
    `node ~/db-ops-previous/db-ops.mjs backup --role prod` and `verify` it. Putting such a copy back over cleaned
    photos does not happen: `install` refuses ("exists with other content").
 7. Start App.
 - **Code and packages together**: `git checkout <commit before the deploy> && npm install`, then a copy with the
   db-ops of that commit (`node scripts/db-ops.mjs backup --role prod`; after the checkout it is the previous one, and
   the previous build accepts only a copy of its own kind less than two hours old), then the build as in "Building"
-  (`nohup`, nothing else building; on schema 1.0.0 `BUILD_HEAP_MB=1536`). The build prints a commit from `HEAD@{1}`,
-  which any later git command moves: take the one written in the deploy journal before the pull. If that commit's
+  (`nohup`, nothing else building, with `BUILD_HEAP_MB=1536`). The build prints a commit from `HEAD@{1}`,
+  which any later git command moves: note `git rev-parse HEAD` before `git pull` and use that one. If that commit's
   db-ops has no `nightly` (before database 1.0.0), remove the site's nightly line from the crontab the safe way
   ("Schedule"). Later back with `git checkout <the branch the build came from>` (the build names it).
 

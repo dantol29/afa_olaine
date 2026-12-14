@@ -27,8 +27,8 @@ test("the code rollback names the branch the build came from and asks to check t
   try {
     const first = git("rev-parse", "--short", "HEAD~1");
     const code = recoveryLines(root, null).find((line) => line.includes("Code and packages together"));
-    assert.match(code, new RegExp(`git checkout ${first} && npm install && node scripts/db-ops\\.mjs backup --role \\S+ && npm run build:hosting`));
-    assert.match(code, /check it against the commit written in the deploy journal before the pull/);
+    assert.match(code, new RegExp(`git checkout ${first} && npm install && node scripts/db-ops\\.mjs backup --role \\S+ && BUILD_HEAP_MB=1536 npm run build:hosting`));
+    assert.match(code, /check it against the commit you wrote down before the pull/);
     assert.match(code, /back to this version: git checkout db_1_0_0/);
     assert.doesNotMatch(code, /main/);
 
@@ -116,7 +116,7 @@ test("the newest copy set of the site is the backup: age from its record, restor
     // The previous build would run on this deploy's packages: not after npm install changed Next.js or React.
     assert.match(lines, /build:rollback; .*not when this deploy's npm install changed Next\.js or React/);
     // After the checkout db-ops is the previous one; its build wants its own fresh copy first.
-    assert.match(lines, /git checkout .+ && npm install && node scripts\/db-ops\.mjs backup --role \S+ && npm run build:hosting/);
+    assert.match(lines, /git checkout .+ && npm install && node scripts\/db-ops\.mjs backup --role \S+ && BUILD_HEAP_MB=1536 npm run build:hosting/);
     assert.match(lines, /Database: keep it unless db:migrate of this deploy changed it \(not after «nothing was changed»\)/);
     assert.match(lines, /everything entered after the copy is lost/);
   } finally { cleanup(); }

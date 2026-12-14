@@ -1,4 +1,4 @@
-# Admin users (AFA Olaine, from database 1.0.0)
+# Admin users (AFA Olaine)
 
 Each person signs in with an own login and password. The owner manages the others on the admin screen «Lietotāji»
 (create, name and e-mail, switch off and on, reset the password). `scripts/admin-user.mjs` is for creating the first

@@ -25,9 +25,9 @@ import { after, before, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 const SOURCE_SCRIPT = path.join(import.meta.dirname, "db-ops.mjs");
-/** db-ops.mjs as production runs it before this update (commit 2501329), frozen: the old code must keep working next
+/** db-ops.mjs as production runs it before this update (commit 8328a3f), frozen: the old code must keep working next
  *  to the new folders, and old-format sets in the tests are made by it rather than imitated. */
-const OLD_SCRIPT = path.join(import.meta.dirname, "..", "test", "fixtures", "db-ops-2501329.mjs");
+const OLD_SCRIPT = path.join(import.meta.dirname, "..", "test", "fixtures", "db-ops-8328a3f.mjs");
 const PROD_APP = "repositories/afa_olaine";
 const TEST_APP = "repositories/afa_olaine_test";
 
@@ -354,7 +354,7 @@ function readManifest(folder) {
   return JSON.parse(readFileSync(path.join(folder, "manifest.json"), "utf8"));
 }
 
-/** A set made by the command line: `backup` gives a manual- set; `old` runs the frozen db-ops of 2501329 instead. */
+/** A set made by the command line: `backup` gives a manual- set; `old` runs the frozen db-ops of 8328a3f instead. */
 function makeSnapshot(home, app, role, kind, { old = false } = {}) {
   const result = (old ? runOld : run)(siteEnv(home, app), [kind, "--role", role]);
   assert.equal(result.status, 0, result.stderr);
@@ -1261,7 +1261,7 @@ describe("the copy before a deploy is the newest manual one", () => {
   });
 });
 
-describe("the old db-ops (2501329) next to the new folders", () => {
+describe("the old db-ops (8328a3f) next to the new folders", () => {
   test("its backup, rotation, verify, latest copy and install work as before; the new folders are not touched", async () => {
     const home = makeAccount("old-next-to-new");
     const copies = testCopies(home);

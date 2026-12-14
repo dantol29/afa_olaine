@@ -119,7 +119,7 @@ export function nameWords(name: string): string[] {
   return foldForSearch(name).split(" ").filter(Boolean);
 }
 
-/** One key per name whatever the word order: "Černovs Kristians" and "kristians cernovs" share it. */
+/** One key per name whatever the word order: "Paraugs Testis" and "testis paraugs" share it. */
 export function nameKey(name: string): string {
   return [...nameWords(name)].sort().join(" ");
 }

@@ -10,7 +10,9 @@ site. Only test code reads them; the app never imports anything from `test/`.
 
 ## What was trimmed
 
-The markup of every kept element is unchanged; only whole elements were removed:
+The markup of every kept element is unchanged; only whole elements were removed. The one change of content: the top
+scorers' names and photo addresses are invented.
+
 
 - `<head>` reduced to the title and charset; navigation, footer, scripts and styles removed.
 - `otra-liga-2026.html`: tab `content_1_1` keeps 2 matches (no AFA Olaine), tab `content_1_2` keeps 6 matches
@@ -30,6 +32,7 @@ markup, and each such test says so.
 1. Download the page once, for example
    `curl -sSL -o page.html "https://lff.lv/sacensibas/viriesi/otra-liga/?tab=content_1_2"`.
 2. Keep the same tab containers and a few rows of each kind listed above; delete everything else as whole elements.
+   Replace every person's name and photo address with invented ones (this repository is public).
 3. Update the capture date here and in the comment at the top of the file, run `npm test`, and adjust the expected
    values in the tests to the new rows.
 

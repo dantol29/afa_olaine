@@ -49,7 +49,7 @@ const SPACE_RESERVE_BYTES = 64 * 1024 * 1024;
 const MIN_FREE_FILES = 100;
 const BACKUP_SET_NAME = /^backup-\d{8}-\d{6}$/;
 /** The production release before this update: its db-ops makes the backup- copies that hold the originals. */
-const PREVIOUS_DB_OPS_COMMIT = "2501329";
+const PREVIOUS_DB_OPS_COMMIT = "8328a3f";
 const LIST_FILE = 0o600;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");

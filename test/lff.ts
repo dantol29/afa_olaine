@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { TestContext } from "node:test";
 
-// Trimmed copies of real lff.lv pages; see test/fixtures/lff/README.md for where they come from.
+// Trimmed copies of real lff.lv pages, people's names and photos invented; see test/fixtures/lff/README.md for where they come from.
 const FIXTURE_DIR = path.join(process.cwd(), "test/fixtures/lff");
 
 export const OTRA_LIGA_PAGE = "https://lff.lv/sacensibas/viriesi/otra-liga/";

@@ -75,7 +75,7 @@ export function currentCommit(root) {
 }
 
 /** The commit HEAD pointed to before the last pull or checkout, to go back to the whole previous version. Only a hint:
- *  any later git command moves it, so the deploy journal's record of the commit decides. */
+ *  any later git command moves it, so the commit written down before the deploy decides. */
 export function previousCommit(root) {
   return git(root, ["rev-parse", "--short", "HEAD@{1}"]);
 }
@@ -106,8 +106,8 @@ export function recoveryLines(root, backup = readLastBackup(root)) {
     "  - Build (seconds): npm run build:rollback; it keeps the database and the packages, so not when this deploy's"
       + " npm install changed Next.js or React (the previous build would run on the new packages): then code and packages together.",
     `  - ${databaseRecoveryLine(backup, `run ${backupCommand(root)} before the next deploy.`)}`,
-    `  - Code and packages together: git checkout ${previous ?? "<commit before the deploy, see git reflog>"} && npm install && ${backupCommand(root)} && npm run build:hosting`
-      + " (after the checkout db-ops is that version's, and its build wants its own fresh copy; that commit is where HEAD was before the last git command: check it against the commit written in the deploy"
-      + ` journal before the pull; back to this version: git checkout ${currentBranch(root) ?? "<the branch this was built from>"}).`,
+    `  - Code and packages together: git checkout ${previous ?? "<commit before the deploy, see git reflog>"} && npm install && ${backupCommand(root)} && BUILD_HEAP_MB=1536 npm run build:hosting`
+      + " (after the checkout db-ops is that version's, and its build wants its own fresh copy; that commit is where HEAD was before the last git command: check it against the commit you wrote"
+      + ` down before the pull; back to this version: git checkout ${currentBranch(root) ?? "<the branch this was built from>"}).`,
   ];
 }

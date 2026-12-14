@@ -6,8 +6,12 @@ use Next's data cache with a 60-second revalidation interval. React also dedupes
 repeated reads within one render.
 
 Cache keys include a version prefix (`afa-public-vN` in `src/lib/public-data-cache.ts`), the data query, its arguments,
-and a hashed database scope. Bump the prefix when the shape of cached data changes (v2: article `body` is HTML, not
-an array of lines; v3: articles carry `teamId`; v4: articles carry `teamSort` and academy teams follow the admin team order; v6: articles carry a list of `teams`; v7: those teams carry `isActive`), because the data cache survives builds and would otherwise serve the old shape.
+and a hashed database scope. Bump the prefix when the shape of cached data changes, because the data cache survives
+builds and would otherwise serve the old shape.
+
+The current prefix is `afa-public-v8`: with it article lists no longer carry the text, and a hidden author is left out of
+the public data.
+
 All these reads use `afa-public-content`. Relevant admin save/delete actions
 call `updateTag` after a successful mutation so the next read fetches fresh data.
 A sync run that changed data expires the same tag when it ends.

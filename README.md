@@ -13,6 +13,10 @@ npm run local:setup   # once
 npm run local:dev     # http://localhost:3000
 ```
 
+## Admin tools
+
+Diagnostics, the change journal, the style page and the photo upload window: [docs/admin-tools.md](docs/admin-tools.md).
+
 ## Tests
 
 ```bash
@@ -57,7 +61,8 @@ node scripts/db-ops.mjs backup --role prod
 
 To roll the data back, follow "Restoring a copy" in [docs/hosting.md](docs/hosting.md): stop the app in **Setup Node.js App**, run the `node scripts/db-ops.mjs install … --app-stopped` command that `npm run build:hosting` printed, check it with `check-install`, and before the site opens for everyone run `node scripts/admin-user.mjs list`: a restored copy also brings back the admin users as they were then, **old passwords included**, so redo the disabled accounts and password changes made since the copy.
 
-Then build and install the update:
+Release in this order: locally, then the test site, then production on its own database ("Releasing an update" in
+[docs/hosting.md](docs/hosting.md)). Then build and install the update. The build needs `BUILD_HEAP_MB=1536` every time:
 
 ```sh
 source ~/nodevenv/repositories/afa_olaine/24/bin/activate
@@ -65,7 +70,7 @@ cd ~/repositories/afa_olaine
 cat .next/BUILD_ID; echo   # the running build, to compare with afterwards
 npm install            # only if package.json or package-lock.json changed
 npm run db:migrate     # only if the @olaine/database version changed
-nohup npm run build:hosting > ~/deploy-afa.out 2>&1 & sleep 2; tail --pid=$! -f ~/deploy-afa.out   # output ends with the build; it stops if another build runs on the account
+BUILD_HEAP_MB=1536 nohup npm run build:hosting > ~/deploy-afa.out 2>&1 & sleep 2; tail --pid=$! -f ~/deploy-afa.out   # output ends with the build; it stops if another build runs on the account
 cat .next/BUILD_ID; echo; ls -l --time-style=long-iso .next/BUILD_ID .next.previous/BUILD_ID
 ```
 
@@ -81,8 +86,8 @@ new `BUILD_ID` with today's time, and the replaced build in `.next.previous`; th
 **Setup Node.js App**.
 
 If the build fails, is interrupted or its log has errors, the running site is unchanged: read the log, fix, and run
-`build:hosting` again. Error lines that turn out to be harmless can be accepted with
-`BUILD_ALLOW_LOG_ERRORS=1 npm run build:hosting`. If "Another build or rollback holds
+`BUILD_HEAP_MB=1536 npm run build:hosting` again. Error lines that turn out to be harmless can be accepted with
+`BUILD_HEAP_MB=1536 BUILD_ALLOW_LOG_ERRORS=1 npm run build:hosting`. If "Another build or rollback holds
 .build-work/lock" appears and no build is running (`ps aux | grep build-hosting`), remove `.build-work/lock`.
 
 To go back to the previous build (code only; restore the database separately, see above):

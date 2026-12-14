@@ -1,5 +1,5 @@
 // The clean-up of shooting places in old photos (scripts/photo-location.mjs) on a fake hosting account with invented
-// photos (test/photo-fixtures.mjs). The copy with the originals is made by the real previous db-ops (2501329), as in
+// photos (test/photo-fixtures.mjs). The copy with the originals is made by the real previous db-ops (8328a3f), as in
 // the deploy (С6 step 2).
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -17,7 +17,7 @@ import { acquireLock } from "./db-ops.mjs";
 import { cleanPhotos, surveyPhotos } from "./photo-location.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./photo-location.mjs", import.meta.url));
-const OLD_DB_OPS = fileURLToPath(new URL("../test/fixtures/db-ops-2501329.mjs", import.meta.url));
+const OLD_DB_OPS = fileURLToPath(new URL("../test/fixtures/db-ops-8328a3f.mjs", import.meta.url));
 const TEST_APP = "repositories/afa_olaine_test";
 const TYPES = { ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
 
@@ -160,9 +160,9 @@ describe("the clean-up", () => {
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
     await refuse("no-copy", () => {}, /No backup- copy/);
     // Every refusal that wants a copy names the db-ops that makes a backup- one: this db-ops makes manual- copies.
-    const previousDbOps = /git show 2501329:scripts\/db-ops\.mjs > ~\/db-ops-previous\/db-ops\.mjs.*node ~\/db-ops-previous\/db-ops\.mjs backup --role test/;
+    const previousDbOps = /git show 8328a3f:scripts\/db-ops\.mjs > ~\/db-ops-previous\/db-ops\.mjs.*node ~\/db-ops-previous\/db-ops\.mjs backup --role test/;
     await refuse("no-copy-recipe", (account) => mkdirSync(account.copies, { recursive: true }), previousDbOps);
-    await refuse("yesterday", oldBackup, /made on .*, not today.*git show 2501329/, { now: tomorrow });
+    await refuse("yesterday", oldBackup, /made on .*, not today.*git show 8328a3f/, { now: tomorrow });
     await refuse("damaged", (account) => {
       const copy = oldBackup(account);
       chmodSync(copy, 0o700);
@@ -180,7 +180,7 @@ describe("the clean-up", () => {
     await refuse("not-in-copy", (account) => {
       oldBackup(account);
       writeFileSync(path.join(account.uploads, "articles", "late.jpg"), LATE_PHOTO);
-    }, /articles\/late\.jpg has no original in backup-.*make a new copy.*git show 2501329/);
+    }, /articles\/late\.jpg has no original in backup-.*make a new copy.*git show 8328a3f/);
     await refuse("changed-since-copy", (account) => {
       oldBackup(account);
       writeFileSync(path.join(account.uploads, "articles", "gps.jpg"), LATE_PHOTO);
