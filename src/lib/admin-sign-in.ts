@@ -13,7 +13,7 @@ import { withoutQueryValues } from "@/lib/without-query-values";
 import { withServiceWrite } from "@/lib/write/service-write";
 import type { Executor } from "@/lib/write/table-keys";
 
-// Signing in and changing one's own password. Hashing happens outside the write transaction (it is slow and the write
+// Signing in, signing out and changing one's own password. Hashing happens outside the write transaction (it is slow and the write
 // queue is shared); the transaction then re-reads the person and goes on only if nothing changed meanwhile, so a reset
 // or a switch-off that happened during the comparison wins.
 
@@ -62,6 +62,16 @@ export async function signIn(
     await clearLoginAttempts(service, { address, login });
     return { ok: true, user };
   }, database));
+}
+
+/** Signing out: raising the version makes every token issued so far worthless, on this device and any other. A token
+ *  of an earlier version changes nothing, so an old cookie cannot sign its owner out again. */
+export async function endSessions(database: Executor, { userId, sessionVersion }: { userId: number; sessionVersion: number }): Promise<void> {
+  await withServiceWrite(async (service) => {
+    await service.update(adminUsers)
+      .set({ sessionVersion: sql`${adminUsers.sessionVersion} + 1` })
+      .where(and(eq(adminUsers.id, userId), eq(adminUsers.sessionVersion, sessionVersion)));
+  }, database);
 }
 
 export type PasswordChange = {

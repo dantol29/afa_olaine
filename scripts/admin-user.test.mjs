@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -164,7 +164,10 @@ describe("where it works", () => {
     mkdirSync(path.join(home, "nodevenv"), { recursive: true });
     mkdirSync(root, { recursive: true });
     mkdirSync(path.join(home, "repositories", "fk_olaine_code"));
-    const file = makeDatabase();
+    // On the host the database must lie in the site's own data folder (scripts/check-hosting-env.mjs).
+    const file = path.join(home, "afa_olaine-data", "app.db");
+    mkdirSync(path.dirname(file));
+    renameSync(makeDatabase(), file);
     const before = sha256(file);
     const lines = [];
     const onHost = (appRoot) => runAdminUser(["create", "janis", "Janis", "--owner"], {

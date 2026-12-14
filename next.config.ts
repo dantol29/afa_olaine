@@ -3,10 +3,29 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   transpilePackages: ["@olaine/database"],
   async redirects() {
-    return [{ source: "/trenini", destination: "/kalendars", permanent: true }];
+    return [
+      { source: "/trenini", destination: "/kalendars", permanent: true },
+      // Event pages moved; shared links and search engines still hold the old address.
+      { source: "/notikumi/:slug", destination: "/pasakumi/:slug", permanent: true },
+    ];
   },
   async headers() {
     return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+      {
+        // /admin itself and everything below. Only its own pages may frame it (the page preview does).
+        source: "/admin/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ],
+      },
       {
         source: "/:path*",
         has: [{ type: "host", value: "test.afaolaine.lv" }],
@@ -20,7 +39,7 @@ const nextConfig: NextConfig = {
     // setting below only affects the latter phase.
     cpus: 1,
     // Same memory profile as FK Olaine's build, which passes while both sites run: the two sites share the
-    // account's 2 GB, and without these the AFA build was killed (SIGKILL) whenever FK was also running.
+    // account's memory (3 GB now), and without these the AFA build was killed (SIGKILL) whenever FK was also running.
     webpackMemoryOptimizations: true,
     // Keep compiler isolation when the hosting profile customizes Webpack.
     webpackBuildWorker: true,
@@ -52,7 +71,10 @@ const nextConfig: NextConfig = {
     // reliable option on that platform.
     unoptimized: true,
     // Safe to cache long: uploaded photos always get a fresh UUID filename
-    // (see saveUploadedPhoto), so a URL is never reused for different content.
+    // (see saveUploadedPhoto), so a URL is never reused for another picture.
+    // The one exception keeps the picture: the clean-up of shooting places in
+    // old photos (scripts/photo-location.mjs) rewrites a file once, in place,
+    // without its hidden metadata; a cached copy shows the same image.
     minimumCacheTTL: process.env.NODE_ENV === "development" ? 0 : 60 * 60 * 24,
     remotePatterns: [
       {

@@ -10,7 +10,7 @@ import { TextLink } from "@/components/admin/text-link";
 import { db } from "@/db/client";
 import { articles, photos } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin-session";
-import { articleTeamNames, getTeamsByArticle } from "@/lib/article-teams";
+import { teamNamesWithSport, getTeamsByArticle } from "@/lib/article-teams";
 
 import { deleteArticle } from "./actions";
 import { formatDate, formatFullDate } from "@/lib/date-display";
@@ -25,7 +25,7 @@ export default async function AdminArticlesPage() {
       .orderBy(desc(articles.date), desc(articles.createdAt)),
     getTeamsByArticle(),
   ]);
-  const rows = found.map((article) => ({ ...article, teamNames: articleTeamNames(teamsByArticle.get(article.id) ?? []) }));
+  const rows = found.map((article) => ({ ...article, teamNames: teamNamesWithSport(teamsByArticle.get(article.id) ?? []) }));
 
   return (
     <div>

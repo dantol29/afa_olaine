@@ -712,8 +712,9 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                 aria-pressed={isActive}
                 className={cn(
                   "flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white transition",
+                  // The type's own text color: white on the light gray of «Cits» could not be read.
                   isActive
-                    ? style.accent
+                    ? [style.accent, style.cardTitle]
                     : "bg-slate-100 text-slate-500 hover:bg-slate-200",
                 )}
               >
@@ -734,7 +735,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
             type="button"
             onClick={() => navigateDays("prev")}
             aria-label="Iepriekšējās dienas"
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
+            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -749,17 +750,17 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
             type="button"
             onClick={() => navigateDays("next")}
             aria-label="Nākamās dienas"
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
+            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
       </div>
 
-      {isLoading && <p role="status" className="text-sm text-slate-500">Ielādē notikumus…</p>}
+      {isLoading && <p role="status" className="text-sm text-slate-500">Ielādē kalendāru…</p>}
       {loadError === weekKey && (
         <p role="alert" className="text-sm text-club-red">
-          Neizdevās ielādēt notikumus.{" "}
+          Neizdevās ielādēt kalendāru.{" "}
           <button type="button" onClick={() => setLoadError(null)} className="font-semibold underline">Mēģināt vēlreiz</button>
         </p>
       )}
@@ -773,7 +774,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
             type="button"
             onClick={() => navigateMobileDay("prev")}
             aria-label="Iepriekšējā diena"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -802,7 +803,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
             type="button"
             onClick={() => navigateMobileDay("next")}
             aria-label="Nākamā diena"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -811,7 +812,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
         <div className="flex min-h-[220px] flex-col gap-2 rounded-2xl border border-slate-100 p-2">
           {mobileDayEvents.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-400">
-              {isLoading ? "Ielādē notikumus…" : loadError === weekKey ? "Notikumi pašlaik nav pieejami." : "Šajā dienā nav ieplānotu notikumu."}
+              {isLoading ? "Ielādē kalendāru…" : loadError === weekKey ? "Kalendārs pašlaik nav pieejams." : "Šajā dienā nekas nav ieplānots."}
             </p>
           ) : (
             mobileDayEvents.map(({ event, timeText }) => {
@@ -826,8 +827,9 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                 >
                   <span
                     className={cn(
-                      "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white",
+                      "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
                       style.accent,
+                      style.cardTitle,
                     )}
                   >
                     <Icon className="h-4 w-4" />
@@ -918,7 +920,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
 
               {!grid && !hasStrip && (
                 <p className="py-10 text-center text-sm text-slate-400">
-                  {isLoading ? "Ielādē notikumus…" : loadError === weekKey ? "Notikumi pašlaik nav pieejami." : "Šajās dienās nav notikumu."}
+                  {isLoading ? "Ielādē kalendāru…" : loadError === weekKey ? "Kalendārs pašlaik nav pieejams." : "Šajās dienās nekas nav ieplānots."}
                 </p>
               )}
 
@@ -1145,8 +1147,9 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
               <div className="flex items-center gap-2">
                 <span
                   className={cn(
-                    "flex h-8 w-8 items-center justify-center rounded-full text-white",
+                    "flex h-8 w-8 items-center justify-center rounded-full",
                     EVENT_TYPE_STYLES[selectedEvent.eventType].accent,
+                    EVENT_TYPE_STYLES[selectedEvent.eventType].cardTitle,
                   )}
                 >
                   {(() => {

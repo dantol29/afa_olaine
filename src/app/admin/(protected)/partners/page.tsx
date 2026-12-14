@@ -18,7 +18,7 @@ export default async function AdminPartnersPage() {
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold text-club-navy"><CountLabel label="Partneri" count={rows.length} /></h1>
+        <h1 className="text-2xl font-extrabold text-club-navy"><CountLabel label="Sponsori" count={rows.length} /></h1>
         <AdminLink
           href="/admin/partners/new"
           className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark"
@@ -26,7 +26,7 @@ export default async function AdminPartnersPage() {
           + Pievienot
         </AdminLink>
       </div>
-      <AdminSearch placeholder="Meklēt partnerus…" />
+      <AdminSearch placeholder="Meklēt sponsorus…" />
 
       <TableScroll size="plain">
         <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
@@ -57,8 +57,8 @@ export default async function AdminPartnersPage() {
                     <DeleteAction
                       compact
                       action={deletePartner.bind(null, partner.id)}
-                      title={`Dzēst partneri „${partner.name}”?`}
-                      siteEffects={["Partneris vairs nebūs redzams."]}
+                      title={`Dzēst sponsoru „${partner.name}”?`}
+                      siteEffects={["Sponsors vairs nebūs redzams."]}
                     />
                   </div>
                 </td>
@@ -67,7 +67,7 @@ export default async function AdminPartnersPage() {
             {rows.length === 0 && (
               <tr>
                 <td colSpan={4} className="p-8 text-center text-slate-400">
-                  Nav pievienots neviens partneris.
+                  Nav pievienots neviens sponsors.
                 </td>
               </tr>
             )}

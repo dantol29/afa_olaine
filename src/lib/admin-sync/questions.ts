@@ -186,7 +186,7 @@ export function saveSummary(cards: readonly ProposalCard[], draftOf: DraftOf, na
   const summary: SaveSummary = { items: [], created: [], other: [], unfinished: [] };
   for (const card of cards) {
     const draft = draftOf(card);
-    if (draft === null || card.input.type === "plain" || card.input.type === "pick" || card.input.type === "rejectOnly") continue;
+    if (draft === null || card.input.type === "plain" || card.input.type === "pick" || card.input.type === "rejectOnly" || card.input.type === "oneGame") continue;
     const { proposalId, version } = card;
     if (!cardReady(card, draft, null)) {
       summary.unfinished.push(proposalId);

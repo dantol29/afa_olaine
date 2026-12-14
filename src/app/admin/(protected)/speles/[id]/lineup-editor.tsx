@@ -87,7 +87,7 @@ function Editor({ gameId, sides, clubPlayers, reload }: Props & { reload: () => 
               <h2 id={`lineup-${side.side}`} className="text-lg font-bold text-club-navy"><CountLabel label={side.name} count={side.rows.length} /></h2>
               <HelpTip topic="game.lineupColumns" label="Sastāva lauki" className="@xl:hidden" />
             </div>
-            <table className="roster-list block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @xl:table">
+            <table className="block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @xl:table">
               <thead className="hidden @xl:table-header-group">
                 <tr className="border-b border-slate-200 text-slate-400">
                   <th className="w-24 py-2 pr-2 pl-3 font-semibold">Nr.</th>
@@ -196,18 +196,20 @@ function AddPlayer({ editor, side, roster, inSide, kept, clubPlayers }: {
       : kept.has(Number(playerId));
     if (isListed) return setError("Šis spēlētājs jau ir sarakstā.");
     setError(null);
+    const approximateDate = mode === "new" && data.has("newApproximateDate");
     const isCaptain = data.has("isCaptain");
     const isGoalkeeper = data.has("isGoalkeeper");
     editor.addDraft({
       kind: "l",
       label: name,
       summary: [
-        mode === "new" && `jauns spēlētājs (${text("newBirthdate")}, slēpts)`, number ? `Nr ${number}` : "bez numura",
+        mode === "new" && `jauns spēlētājs (${text("newBirthdate")}${approximateDate ? ", datums aptuvens" : ""}, slēpts)`, number ? `Nr ${number}` : "bez numura",
         starterText(text("isStarter")), isCaptain && "kapteinis", isGoalkeeper && "vārtsargs",
       ].filter(Boolean).join(", "),
       values: {
         side,
         ...(mode === "new" ? { newName, newBirthdate: text("newBirthdate") } : { playerId }),
+        ...(approximateDate && { newApproximateDate: "on" }),
         number,
         isStarter: text("isStarter"),
         ...(isCaptain && { isCaptain: "on" }),
@@ -269,6 +271,7 @@ function AddPlayer({ editor, side, roster, inSide, kept, clubPlayers }: {
         <div className="flex flex-wrap gap-2">
           <input type="text" name="newName" required placeholder="Vārds Uzvārds" aria-label="Jaunā spēlētāja vārds" className={`${FIELD_CLASS} min-w-48 flex-1`} />
           <input type="text" name="newBirthdate" required placeholder="DD.MM.GGGG." inputMode="numeric" aria-label="Dzimšanas datums" className={`${FIELD_CLASS} w-36`} />
+          <label className="flex items-center gap-2 text-sm text-club-navy"><input type="checkbox" name="newApproximateDate" /> Datums aptuvens</label>
           <p className="w-full text-xs text-slate-400">Jauns spēlētājs tiek izveidots kā slēpts un „nav no kluba”; vēlāk to var pārlabot sadaļā Spēlētāji.</p>
         </div>
       )}

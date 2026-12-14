@@ -6,6 +6,7 @@ import { syncRuns } from "@/db/schema";
 import type { RunDeps } from "@/lib/sync/run/deps";
 import type { RunMailFact } from "@/lib/sync/run/history";
 import { assertRunAlive, type RunHandle, wholeRunAlive } from "@/lib/sync/run/runs";
+import { getSiteUrl } from "@/lib/site-url";
 import { withServiceWrite } from "@/lib/write/service-write";
 
 // The letter of a run goes to the site's technical address (NOTIFY_EMAIL), never to the club's public contact
@@ -25,6 +26,16 @@ export type RunMailInput = {
 
 export type RunMail = { subject: string; text: string };
 
+// The links lead to the admin area of the site that sent the letter, so the configured address is used as it is
+// (getSiteUrl maps the old test host to the public site, which has none of this site's questions).
+function adminLink(path: string): string {
+  try {
+    return new URL(path, `${new URL(process.env.SITE_URL?.trim() ?? "").origin}/`).href;
+  } catch {
+    return new URL(path, `${getSiteUrl()}/`).href;
+  }
+}
+
 /** "HH:MM" of a moment on the Riga clock. */
 export function formatRigaTime(at: number): string {
   return new Intl.DateTimeFormat("lv-LV", { timeZone: RIGA_TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
@@ -37,30 +48,43 @@ function formatRigaDateTime(at: number): string {
 
 /**
  * The text of the letter, or null when there is no reason to write: no new proposal or question was created and no
- * connection began a series of errors. One letter, two sections.
+ * connection began a series of errors or of partial reads. One letter, a section for each.
  */
 export function buildRunMail(input: RunMailInput): RunMail | null {
   const nameOf = (sourceId: number) => input.labels?.get(sourceId) ?? `Avots ${sourceId}`;
   const proposals = input.facts.filter((fact) => fact.proposalsCount > 0);
   const errors = input.facts.filter((fact) => fact.errorText !== null && fact.newErrorSeries);
-  if (proposals.length === 0 && errors.length === 0) return null;
+  const partials = input.facts.filter((fact) => (fact.partialText ?? null) !== null && fact.newErrorSeries);
+  if (proposals.length === 0 && errors.length === 0 && partials.length === 0) return null;
 
+  const total = proposals.reduce((sum, fact) => sum + fact.proposalsCount, 0);
   const sections: string[] = [];
   if (proposals.length > 0) {
     sections.push([
-      "Jauni priekšlikumi un jautājumi:",
+      `Jauni jautājumi un ieteikumi, kam nepieciešama jūsu atbilde: ${total}.`,
       ...proposals.map((fact) => `- ${nameOf(fact.sourceId)}: ${fact.proposalsCount}`),
+      `Jautājumi: ${adminLink("/admin/ielade/parbaude")}`,
+      `Ieteikumi: ${adminLink("/admin/ielade/ieteikumi")}`,
     ].join("\n"));
   }
   if (errors.length > 0) {
     sections.push([
-      "Ielādes kļūdas (sākusies jauna kļūdu sērija):",
+      errors.length === 1 ? "Ielādes kļūda (sākusies jauna kļūdu sērija). Ja kļūda atkārtojas, pārbaudiet avotu un rakstiet izstrādātājam:" : "Ielādes kļūdas (sākusies jauna kļūdu sērija). Ja kļūdas atkārtojas, pārbaudiet avotus un rakstiet izstrādātājam:",
       ...errors.map((fact) => `- ${nameOf(fact.sourceId)}: ${fact.errorText}`),
+      `Vēsture: ${adminLink("/admin/ielade/vesture")}`,
     ].join("\n"));
   }
+  if (partials.length > 0) {
+    sections.push([
+      "Avots nolasīts tikai daļēji (jauns iemesls). Ja tas atkārtojas, pārbaudiet avotu un rakstiet izstrādātājam:",
+      ...partials.map((fact) => `- ${nameOf(fact.sourceId)}: ${fact.partialText}`),
+      `Vēsture: ${adminLink("/admin/ielade/vesture")}`,
+    ].join("\n"));
+  }
+  const trouble = errors.length > 0 ? "AFA Olaine: ielādes kļūda" : "AFA Olaine: ielāde nolasīta daļēji";
   return {
-    subject: `AFA Olaine: ielāde ${formatRigaDateTime(input.startedAt)}`,
-    text: [`Ielāde, sākta ${formatRigaDateTime(input.startedAt)}.`, ...sections].join("\n\n"),
+    subject: proposals.length > 0 ? `AFA Olaine: nepieciešama jūsu atbilde (${total})` : trouble,
+    text: [`Ielāde sākta ${formatRigaDateTime(input.startedAt)}.`, ...sections].join("\n\n"),
   };
 }
 

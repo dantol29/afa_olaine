@@ -1,12 +1,11 @@
 "use client";
 
-import { Camera, Check } from "lucide-react";
-import { type ChangeEvent, type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 
 import { useAdminForm } from "@/components/admin/admin-form";
 import {
-  ADD_BUTTON_CLASS, BULK_BLOCKED_TEXT, CHANGED_ROW_CLASS, type CollectedEditor, DraftFields, DropDraft, RemovedNote, RowError, RowIconActions,
-  RowMarks, useCollectedEditor, useEditorKey, useReportChanges,
+  ADD_BUTTON_CLASS, BULK_BLOCKED_TEXT, CANCEL_BLOCKED_TEXT, CHANGED_ROW_CLASS, type CollectedEditor, DraftFields, DropDraft, RemovedNote, RowError, RowIconActions,
+  RowMarks, useCollectedEditor, useReportChanges,
 } from "@/components/admin/collected-editor";
 import { PersonPhoto } from "@/components/admin/person-photo";
 import { TextLink } from "@/components/admin/text-link";
@@ -14,11 +13,12 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useConfirmStep } from "@/components/admin/confirmed-action";
 import { DisabledReason } from "@/components/admin/disabled-reason";
 import { HelpTip } from "@/components/admin/help-tip";
+import { ImageUploadField } from "@/components/admin/image-upload";
+import { RosterModeButton, RosterView } from "@/components/admin/roster-view";
 import { rowField, rowNames } from "@/lib/admin-batch-fields";
 import { TABLE_EFFECTS } from "@/lib/admin-site-effects";
 import { foldForSearch } from "@/lib/admin-suggestions";
 import { formatIsoBirthdate, parseBirthdateIso } from "@/lib/birthdate";
-import { downscaleImageInput } from "@/lib/client-image-resize";
 import { MIN_SHIRT_NUMBER, type PersonStatus, STATUS_LABELS } from "@/lib/club-labels";
 import { positionOptions } from "@/lib/player-positions";
 import { versionOf } from "@/lib/preview/version";
@@ -30,7 +30,7 @@ import { RosterImport } from "./roster-import";
 
 // Komandas → Sastāvs for one season: a row per player with this team's number, position and photo and "aizgājis";
 // adding an existing or a new player; moving ticked players to another team of the season; copying another roster;
-// importing a pasted list through the preview.
+// importing a pasted list through the preview. The tab opens to be read; all of that is behind «Labot».
 // Row edits, new players and removals are collected and saved together; moving, copying and importing wait until they
 // are saved or dropped, since they reload the roster. An empty number or position shows the profile's value faintly;
 // "ņemt no profila" fills it in explicitly (in futsal the admin usually leaves them empty).
@@ -60,7 +60,7 @@ const MOVE_FORM_ID = "roster-move";
 const ROW_CLASS = "grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] items-start gap-x-2 gap-y-1.5 border-b border-slate-100 px-3 py-2 last:border-0 @4xl:table-row";
 const CELL_CLASS = "@4xl:table-cell @4xl:px-2 @4xl:py-1.5 @4xl:align-top";
 /** Centres a short control on the height of a field, so a row's controls stand on one line. */
-const CONTROL_CLASS = "flex min-h-[2.375rem] items-center";
+const CONTROL_CLASS = "flex min-h-9 items-center";
 /** Enough to find a player by a few letters; the rest is narrowed by typing. */
 const MAX_SHOWN = 12;
 
@@ -69,16 +69,7 @@ function Result({ state }: { state: FormState }) {
   return state?.error ? <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{state.error}</p> : null;
 }
 
-export function RosterEditor({
-  teamId,
-  seasonId,
-  sportId,
-  rows,
-  players,
-  teams,
-  seasons,
-  memberships,
-}: {
+type RosterEditorProps = {
   teamId: number;
   seasonId: number;
   sportId: number;
@@ -88,9 +79,42 @@ export function RosterEditor({
   seasons: SeasonChoice[];
   /** Rows of this season and of every current one, for what «Pievienot» says. */
   memberships: Membership[];
-}) {
+};
+
+export function RosterEditor(props: RosterEditorProps) {
+  const [editing, setEditing] = useState(false);
+  if (editing) return <RosterEditMode {...props} onClose={() => setEditing(false)} />;
+  return (
+    <RosterView
+      withPhotos
+      help={<HelpTip topic="teamRoster.rowFields" label="Rindas lauki" />}
+      empty="Šajā sezonā sastāvs vēl nav aizpildīts."
+      onEdit={() => setEditing(true)}
+      rows={props.rows.map(({ player, ...row }) => ({
+        id: row.id,
+        playerId: player.id,
+        name: player.name,
+        number: row.number,
+        position: row.position,
+        photoUrl: row.photoUrl,
+        isDimmed: row.hasLeft,
+        details: (
+          <>
+            {formatIsoBirthdate(player.birthdate)}
+            {player.status !== "active" && ` · ${STATUS_LABELS[player.status]}`}
+            {!player.isVisible && " · slēpts mājaslapā"}
+            {row.hasLeft && <span className="font-semibold text-club-red"> · aizgājis</span>}
+          </>
+        ),
+      }))}
+    />
+  );
+}
+
+/** The roster with its fields and actions, from «Labot» until «Atcelt» or a save (`onClose`). */
+export function RosterEditMode({ teamId, seasonId, sportId, rows, players, teams, seasons, memberships, onClose }: RosterEditorProps & { onClose: () => void }) {
   const [dirty, setDirty] = useState(false);
-  const table = useEditorKey(versionOf(rows.map((row) => [row.id, row.version])));
+  const [importing, setImporting] = useState(false);
   // The ticks belong to "Pārcelt", whose button says how many there are; its checkboxes sit in the rows above it.
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   const tick = (rowId: number, isTicked: boolean) => setTicked((current) => {
@@ -103,15 +127,17 @@ export function RosterEditor({
   return (
     <div className="flex flex-col gap-6">
       <RosterTable
-        key={table.key}
+        // Drawn anew when the saved rows change (a move, a copy, an import), so no old default stays.
+        key={versionOf(rows.map((row) => [row.id, row.version]))}
         teamId={teamId}
         seasonId={seasonId}
         rows={rows}
         players={players}
         ticked={ticked}
         onTick={tick}
-        reload={table.reload}
+        onClose={onClose}
         onDirty={setDirty}
+        cancelBlocked={importing ? CANCEL_BLOCKED_TEXT : null}
       />
 
       {rows.length > 0 && (
@@ -129,27 +155,30 @@ export function RosterEditor({
       )}
       <CopyForm teamId={teamId} seasonId={seasonId} teams={teams} seasons={seasons} isBlocked={dirty} />
 
-      <RosterImport teamId={teamId} seasonId={seasonId} isBlocked={dirty} />
+      <RosterImport teamId={teamId} seasonId={seasonId} isBlocked={dirty} open={importing} setOpen={setImporting} />
     </div>
   );
 }
 
-function RosterTable({ teamId, seasonId, rows, players, ticked, onTick, reload, onDirty }: {
+function RosterTable({ teamId, seasonId, rows, players, ticked, onTick, onClose, onDirty, cancelBlocked }: {
   teamId: number;
   seasonId: number;
   rows: RosterRowData[];
   players: PlayerOption[];
   ticked: ReadonlySet<number>;
   onTick: (rowId: number, isTicked: boolean) => void;
-  reload: () => void;
+  onClose: () => void;
   onDirty: (dirty: boolean) => void;
+  cancelBlocked: string | null;
 }) {
   const editor = useCollectedEditor({
     formId: "team-roster-save",
     action: saveRosterChanges.bind(null, teamId, seasonId),
     title: "Saglabāt izmaiņas komandas sastāvā?",
     siteEffects: [TABLE_EFFECTS.teamRoster],
-    reload,
+    reload: onClose,
+    cancellable: true,
+    cancelBlocked,
     uploadsLimited: true,
     // The team's own numbers, of those who have not left; a player being added has none yet.
     warnings: (data) => sharedNumberWarnings(rows
@@ -167,11 +196,12 @@ function RosterTable({ teamId, seasonId, rows, players, ticked, onTick, reload, 
 
   return (
     <div className="@container flex flex-col gap-3">
+      <RosterModeButton label="Atcelt" onClick={editor.cancel} disabled={editor.pending} blocked={cancelBlocked} />
       {rows.length > 0 && (
         <p className="-mb-1 flex items-center justify-end gap-1 text-xs text-slate-500">Rindas lauki <HelpTip topic="teamRoster.rowFields" label="Rindas lauki" /></p>
       )}
       {rows.length + editor.drafts.length > 0 && (
-        <table className="roster-list block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @4xl:table">
+        <table className="block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @4xl:table">
           <thead className="hidden @4xl:table-header-group">
             <tr className="border-b border-slate-200 text-slate-400">
               <th className="w-9 py-2 pr-2 pl-3"><span className="sr-only">Atzīmēt (pārcelt vai pievienot)</span></th>
@@ -220,10 +250,7 @@ function RosterRow({ row, name, editor, isTicked, onTick }: { row: RosterRowData
   const positionRef = useRef<HTMLSelectElement>(null);
   const numberHint = row.number === null && player.number !== null ? player.number : null;
   const positionHint = row.position === null && player.position !== null ? player.position : null;
-  // The name of the chosen file, for the fields as they are drawn now: "Atsaukt" draws them anew, without a file.
   const fieldsKey = editor.fieldsKey(key);
-  const [chosen, setChosen] = useState<{ fieldsKey: string; name: string } | null>(null);
-  const chosenName = chosen?.fieldsKey === fieldsKey ? chosen.name : null;
   // Fills only what is empty in the form; nothing is saved until "Saglabāt izmaiņas".
   const takeFromProfile = () => {
     for (const [field, value] of [[numberRef.current, numberHint], [positionRef.current, positionHint]] as const) {
@@ -232,15 +259,6 @@ function RosterRow({ row, name, editor, isTicked, onTick }: { row: RosterRowData
       field.dispatchEvent(new Event("input", { bubbles: true }));
     }
   };
-  // The change is told again once the picture is made smaller, so the size shown is the one that will be sent.
-  const preparePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const picked = input.files?.[0]?.name;
-    setChosen(picked ? { fieldsKey, name: picked } : null);
-    await downscaleImageInput(input);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  };
-
   return (
     // Keyed by the row's generation: "Atsaukt" draws its fields anew with their saved values.
     <tr
@@ -286,22 +304,7 @@ function RosterRow({ row, name, editor, isTicked, onTick }: { row: RosterRowData
       </td>
       <td className={`col-start-4 row-start-1 ${CELL_CLASS}`}>
         <div className="flex flex-col items-center gap-1 @4xl:items-start @4xl:gap-1">
-          <label title={chosenName ?? "Mainīt foto"} className="relative inline-flex h-[2.375rem] min-w-[2.375rem] cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 px-2 text-xs font-semibold text-club-navy hover:border-club-red focus-within:outline-2 focus-within:outline-club-red @4xl:px-3">
-            {chosenName ? <Check className="size-4 text-club-red" aria-hidden="true" /> : <Camera className="size-4" aria-hidden="true" />}
-            <span className="hidden whitespace-nowrap @4xl:inline">{chosenName ? "Foto izvēlēts" : "Mainīt foto"}</span>
-            {/* Over the button and unseen: the browser's own file field cannot be made this small. */}
-            <input
-              form={editor.formId}
-              disabled={isRemoved}
-              type="file"
-              name={rowField(key, "photo")}
-              accept="image/*"
-              onChange={preparePhoto}
-              aria-label={`Mainīt foto: ${player.name}`}
-              data-change-label="Foto šajā komandā"
-              className="absolute inset-0 size-full cursor-pointer opacity-0"
-            />
-          </label>
+          <ImageUploadField name={rowField(key, "photo")} kind="person" changeLabel="Foto šajā komandā" form={editor.formId} disabled={isRemoved} rowOf={player.name} />
           {row.photoUrl && (
             <label className="flex items-center gap-1 text-xs whitespace-nowrap text-club-navy" title="Noņemt foto">
               <input form={editor.formId} disabled={isRemoved} type="checkbox" name={rowField(key, "removePhoto")} aria-label={`Noņemt foto: ${player.name}`} data-change-label="Noņemt foto" />
@@ -360,7 +363,7 @@ type Asked = {
   players: { name: string; outcome: string; isShown: boolean }[];
 };
 
-const NO_CURRENT_SEASON = "Tam sporta veidam nav pašreizējās sezonas. Vispirms iestatiet to sadaļā Sezonas.";
+const NO_CURRENT_SEASON = "Tam sporta veidam nav mājaslapas sezonas. Vispirms iestatiet to sadaļā Sezonas.";
 
 function MoveForm({ teamId, seasonId, sportId, selected, onMoved, teams, seasons, memberships, isBlocked }: {
   teamId: number; seasonId: number; sportId: number; selected: RosterRowData[]; onMoved: () => void; teams: TeamChoice[];
@@ -452,7 +455,7 @@ function MoveForm({ teamId, seasonId, sportId, selected, onMoved, teams, seasons
 
 /** What visitors see after «Pievienot». */
 function addEffects(asked: Asked): string[] {
-  if (!asked.season?.isCurrent) return ["Sezona nav pašreizējā: mājaslapā nekas nemainīsies."];
+  if (!asked.season?.isCurrent) return ["Šī nav mājaslapas sezona: mājaslapā nekas nemainīsies."];
   return [
     "Apmeklētāji redzēs spēlētājus abu komandu sastāvos. Jaunā rindā — bez numura un pozīcijas (grupā «Spēlētāji»), ar galveno foto; Akadēmijā un Futzālā foto sarakstā nerāda.",
     ...(asked.players.some((player) => !player.isShown) ? ["Slēptus un bijušos spēlētājus sastāvos nerāda."] : []),
@@ -509,7 +512,7 @@ function CopyForm({ teamId, seasonId, teams, seasons, isBlocked }: {
             className={`mt-1 ${FIELD_CLASS}`}
           >
             {sourceSeasons.map((season) => (
-              <option key={season.id} value={season.id}>{season.name}{season.isCurrent ? " (pašreizējā)" : ""}</option>
+              <option key={season.id} value={season.id}>{season.name}{season.isCurrent ? " (mājaslapā)" : ""}</option>
             ))}
           </select>
         </label>

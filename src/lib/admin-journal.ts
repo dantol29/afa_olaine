@@ -113,6 +113,14 @@ export async function loadConnectionNames(): Promise<Map<number, string>> {
   return new Map(rows.map((row) => [row.id, `${sourceTypeLabel(row.type)} · ${row.entry}`]));
 }
 
+/** A connection named by its entry alone, where the line is short; with its type when the entry has several. */
+export async function loadShortConnectionNames(): Promise<Map<number, string>> {
+  const rows = await db.select({ id: sources.id, type: sources.type, entryId: sources.entryId, entry: entries.name }).from(sources)
+    .innerJoin(entries, eq(entries.id, sources.entryId)).orderBy(asc(sources.id));
+  return new Map(rows.map((row) => [row.id, rows.some((other) => other.entryId === row.entryId && other.id !== row.id)
+    ? `${sourceTypeLabel(row.type)} · ${row.entry}` : row.entry]));
+}
+
 /** The entry of each connection: a connection's name links to the entry's «Avoti». */
 export async function loadConnectionEntries(): Promise<Map<number, number>> {
   const rows = await db.select({ id: sources.id, entryId: sources.entryId }).from(sources);

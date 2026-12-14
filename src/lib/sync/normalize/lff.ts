@@ -2,10 +2,11 @@
 // page of a paged list must be read, and nothing but the paging marker and known result marks may stay unread. Pure.
 import { foldForSearch } from "@/lib/admin-suggestions";
 import { POSITION_GROUPS } from "@/lib/player-positions";
+import { canonicalJson } from "@/lib/sync/keys";
 import type { LffEvent, LffEventKind, LffProtocol } from "@/lib/sync/parsers/lff/protocol";
 import type { LffFixture, LffFixturesPage } from "@/lib/sync/parsers/lff/fixtures";
 import type { LffRoster } from "@/lib/sync/parsers/lff/roster";
-import { unreadSummary, type ListParseResult, type ParseResult, type Unread } from "@/lib/sync/parsers/result";
+import { sourceValue, unreadSummary, type ListParseResult, type ParseResult, type Unread } from "@/lib/sync/parsers/result";
 import type {
   GameEventKind, ObservedEvent, ObservedGame, ObservedProtocol, ObservedRosterRow, ObservedSide, ProtocolRead,
 } from "@/lib/sync/types";
@@ -53,7 +54,9 @@ export type LffListReading =
 /**
  * The games list of one connection from its first page and the other pages (in the order of `otherPages`). Any page
  * that failed or is another team's page makes the whole read an error. The list is full only when every page was read
- * and nothing but the paging marker and known result marks stayed unread. A repeated game number keeps its first row.
+ * and nothing but the paging marker and known result marks stayed unread. A numbered row repeated with every value the
+ * same is one row; rows without a number all stay (group.ts asks about identical ones). The list is partial when a whole page is given again (in place of another one), or a game number comes back
+ * with other data (the first row is kept).
  */
 export function readLffList(
   first: ListParseResult<LffFixturesPage>,
@@ -63,7 +66,7 @@ export function readLffList(
   for (const [index, page] of [first, ...others].entries()) {
     if (page.kind === "failed") return { kind: "error", error: `lapa ${index + 1}: ${page.reason}` };
     if (page.kind === "notThisPage") {
-      return { kind: "error", error: `lapa ${index + 1}: notThisPage cid ${page.found.cid ?? "?"}≠${page.expected.cid ?? "?"}` };
+      return { kind: "error", error: `lapa ${index + 1}: notThisPage cid ${sourceValue(page.found.cid)}≠${page.expected.cid ?? "?"}` };
     }
     // A page with no games is taken for a failed read: an empty list would make every linked game "missing".
     if (page.kind === "noGames") return { kind: "error", error: `lapa ${index + 1}: saraksts tukšs` };
@@ -78,7 +81,11 @@ export function readLffList(
     problems.push(`lapas ${others.length + 1} no ${otherPages.length + 1}`);
   }
   const fixtures: LffFixture[] = [];
-  const seen = new Set<string>();
+  // What a row says, without its place on the page.
+  const valuesOf = (fixture: LffFixture) => canonicalJson({ ...fixture, sequence: 0 });
+  const seenPages = new Set<string>();
+  const seenRows = new Set<string>();
+  const numbers = new Set<string>();
   for (const [index, page] of pages.entries()) {
     const unread = page.kind === "partial" ? page.unread : [];
     const rest = unread.filter((entry) => !isKnownMarkUnread(entry, page.data.fixtures));
@@ -96,13 +103,24 @@ export function readLffList(
       full = false;
       problems.push(`lapa ${index + 1}: ${unreadSummary(other)}`);
     }
-    for (const fixture of page.data.fixtures) {
+    const rows = page.data.fixtures.map(valuesOf);
+    const pageValues = canonicalJson([...rows].sort());
+    if (rows.length > 0 && seenPages.has(pageValues)) {
+      full = false;
+      problems.push(`lapa ${index + 1}: atkārtota cita lapa`);
+      continue;
+    }
+    seenPages.add(pageValues);
+    for (const [at, fixture] of page.data.fixtures.entries()) {
       if (fixture.externalId !== null) {
-        if (seen.has(fixture.externalId)) {
+        if (seenRows.has(rows[at])) continue;
+        seenRows.add(rows[at]);
+        if (numbers.has(fixture.externalId)) {
+          full = false;
           problems.push(`atkārtots numurs ${fixture.externalId}`);
           continue;
         }
-        seen.add(fixture.externalId);
+        numbers.add(fixture.externalId);
       }
       fixtures.push(fixture);
     }
@@ -157,14 +175,14 @@ function side(club: LffFixture["home"]): ObservedSide {
   return { name: club.name, externalId: club.clubId, logoUrl: club.logoUrl };
 }
 
-/** One row of the games list. Unknown marks leave the status "normal": the list is then partial anyway. */
+/** One row of the games list. Unknown marks give no status (the list is partial and says so). */
 export function normalizeLffFixture(fixture: LffFixture, sourceId: number, protocol: ProtocolRead): ObservedGame {
   const read = protocol.kind === "read" ? protocol.protocol : null;
   return {
     sourceId, sourceType: "lff", externalId: fixture.externalId,
     date: fixture.date, time: fixture.time, home: side(fixture.home), away: side(fixture.away),
     venueText: fixture.venueText, score: fixture.score, shootout: fixture.shootoutScore,
-    status: statusFromMarks(fixture.resultMarks) ?? "normal",
+    status: statusFromMarks(fixture.resultMarks),
     round: fixture.roundText, protocolUrl: fixture.protocolUrl, protocol: read ? { kind: "read", protocol: read } : protocol,
   };
 }

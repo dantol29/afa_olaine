@@ -3,13 +3,14 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
+import type { BatchResult } from "@/lib/admin-batch-fields";
 import { parsePreviewInput } from "@/lib/admin-input/club-pages";
 import { savedHref } from "@/lib/admin-saved";
 import { requireAdmin } from "@/lib/admin-session";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
-import { deleteClubPage as deleteClubPageRow, saveClubPage } from "./club-page-writes";
+import { deleteClubPage as deleteClubPageRow, saveClubPage, saveClubPageOrder } from "./club-page-writes";
 
 /** Runs after a committed write. Published pages are in the menu of every page, so the whole layout refreshes. */
 function resetClubPages() {
@@ -32,6 +33,13 @@ export async function updateClubPage(id: number, _previous: { error?: string } |
   const result = await saveClubPage(id, formData, { userId: user.id, afterCommit: resetClubPages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/club-pages"));
+}
+
+/** "Saglabāt izmaiņas" of the arrows. */
+export async function saveClubPagePlaces(formData: FormData): Promise<BatchResult> {
+  const user = await requireAdmin();
+  const result = await saveClubPageOrder(formData, { userId: user.id, afterCommit: resetClubPages });
+  return "error" in result ? result : {};
 }
 
 export async function deleteClubPage(id: number): Promise<{ error?: string }> {

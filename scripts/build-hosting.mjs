@@ -14,8 +14,8 @@
 // site's environment (or none) is active, and it prints the database it will read.
 //
 // Before building it also stops when the installed packages do not match package-lock.json (run `npm install` first)
-// and, on the host, when the site's newest copy set is older than two hours, belongs to another site or was altered
-// (`node scripts/db-ops.mjs backup --role prod|test`; BUILD_WITHOUT_BACKUP=1 builds anyway). After a build, and after a rollback, it prints how to undo the deploy: the
+// and, on the host, when the site's newest manual copy set (never a nightly or monthly one) is older than two hours,
+// belongs to another site or was altered (`node scripts/db-ops.mjs backup --role prod|test`; BUILD_WITHOUT_BACKUP=1 builds anyway). After a build, and after a rollback, it prints how to undo the deploy: the
 // build, the database and the packages (scripts/deploy-status.mjs).
 //
 // Both sites share one hosting account and its memory, and two builds at once do not fit: on the host it also stops
@@ -28,7 +28,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { checkHostingEnv } from "./check-hosting-env.mjs";
-import { BACKUP_MAX_AGE_MINUTES, backupCommand, backupProblem, currentCommit, packageMismatches, readLastBackup, recoveryLines } from "./deploy-status.mjs";
+import { BACKUP_MAX_AGE_MINUTES, backupCommand, backupProblem, currentCommit, databaseRecoveryLine, packageMismatches, readLastBackup, recoveryLines } from "./deploy-status.mjs";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const excluded = new Set([".git", ".codex", ".agents", ".aws", ".impeccable", ".build-work", "uploads", "coverage"]);
@@ -132,7 +132,10 @@ export async function buildForHosting({
   logDir = process.env.BUILD_LOG_DIR ?? homedir(),
   allowLogErrors = process.env.BUILD_ALLOW_LOG_ERRORS === "1",
   now = new Date(),
-  checkEnv = (siteRoot) => checkHostingEnv({ root: siteRoot }),
+  // The settings and home folder the hosting check reads (tests give a fake account).
+  hostEnv = process.env,
+  home = homedir(),
+  checkEnv = (siteRoot) => checkHostingEnv({ root: siteRoot, env: hostEnv, home }),
   checkPackages = packageMismatches,
   readBackup = readLastBackup,
   allowNoBackup = process.env.BUILD_WITHOUT_BACKUP === "1",
@@ -238,10 +241,7 @@ export function rollbackBuild(root = projectRoot) {
     if (hadLive) renameSync(swap, previous);
     restart(root);
     console.log("Previous build restored; Passenger restart requested.");
-    const backup = readLastBackup(root);
-    console.log(backup?.restoreDatabase
-      ? `The database was not changed. If this deploy ran db:migrate, restore it too: stop the app in Setup Node.js App, run: ${backup.restoreDatabase} — then start the app (copy ${backup.ts}).`
-      : "The database was not changed, and no backup is recorded for this site.");
+    console.log(`The database was not changed by this command. ${databaseRecoveryLine(readLastBackup(root))}`);
   } finally { release(); }
 }
 

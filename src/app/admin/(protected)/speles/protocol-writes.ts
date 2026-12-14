@@ -140,10 +140,10 @@ async function insertLineupRow(writer: AuditWriter, game: Game, formData: FormDa
   if (parsed.player.kind === "existing") {
     playerId = (await requirePlayer(writer, parsed.player.playerId)).id;
   } else {
-    const { name, birthdate } = parsed.player;
+    const { name, birthdate, approximateDate } = parsed.player;
     const [known] = await writer.tx.select({ id: players.id }).from(players).where(and(eq(players.name, name), eq(players.birthdate, birthdate)));
     if (known) throw new AdminInputError("Šāds spēlētājs jau ir klubā: izvēlieties viņu no saraksta („cits kluba spēlētājs”), nevis veidojiet jaunu.");
-    playerId = await createPreviewPlayer(writer, { name, birthdate, status: "external", approximateDate: false });
+    playerId = await createPreviewPlayer(writer, { name, birthdate, status: "external", approximateDate });
   }
   const [already] = await writer.tx.select({ id: gameLineups.id }).from(gameLineups).where(and(eq(gameLineups.gameId, game.id), eq(gameLineups.playerId, playerId)));
   if (already) throw new AdminInputError("Šis spēlētājs jau ir spēles sastāvā.");

@@ -159,6 +159,35 @@ test("a full hashing queue answers «busy» and writes nothing", async () => {
   }
 });
 
+// The number comes back from the browser as whatever the request says it is.
+describe("a user's number", () => {
+  test("«1» is the owner 1 for the reset of one's own password too: refused, the password stays", async () => {
+    const owner = await insertAdminUser({ role: "owner" });
+    const before = (await row(owner.id)).passwordHash;
+    for (const sent of [String(owner.id), owner.id]) {
+      assert.deepEqual(await resetUserPassword(sent, owner.id), { error: OWN_RESET_REFUSAL });
+    }
+    assert.deepEqual(await disableUser(String(owner.id), owner.id), { error: OWN_DISABLE_REFUSAL });
+    await setSession(owner);
+    assert.deepEqual(await resetAdminUserPassword(String(owner.id) as unknown as number), { error: OWN_RESET_REFUSAL });
+    assert.equal((await row(owner.id)).passwordHash, before);
+  });
+
+  test("anything but a positive whole number is nobody, in all four actions", async () => {
+    const owner = await insertAdminUser({ role: "owner" });
+    const { id } = await created();
+    const before = await row(id);
+    const notFound = { error: "Lietotājs nav atrasts." };
+    for (const sent of [`${id}.0`, "1.0", `0${id}`, ` ${id}`, "1e0", -1, 0, 1.5, "0", "abc", "", null, [id], { id }, true]) {
+      for (const result of [
+        await saveUser(sent, form({ displayName: "X" })), await disableUser(sent, owner.id),
+        await enableUser(sent), await resetUserPassword(sent, owner.id),
+      ]) assert.deepEqual(result, notFound, JSON.stringify(sent));
+    }
+    assert.deepEqual(await row(id), before);
+  });
+});
+
 describe("the actions", () => {
   /** What a refused or redirected action threw. */
   const thrown = async (action: () => Promise<unknown>) => {

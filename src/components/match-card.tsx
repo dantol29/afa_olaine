@@ -7,13 +7,30 @@ import { yearUnlessCurrent } from "@/lib/date-display";
 
 /** `isTechnical`: a technical result, its score awarded; the card marks it "tehn." (plan §5.3). `isPostponed`: the game
  *  was put off; the card says so across its top, keeping the date it has until a new one is entered. */
-export type MatchCardGame = UpcomingGame & { homeScore?: number | null; awayScore?: number | null; isTechnical?: boolean; isPostponed?: boolean };
+export type MatchCardGame = UpcomingGame & {
+  homeScore?: number | null; awayScore?: number | null; homePenalties?: number | null; awayPenalties?: number | null;
+  isTechnical?: boolean; isPostponed?: boolean;
+};
 
 function dateLabel(game: UpcomingGame) {
   const month = MONTHS.indexOf(game.month) + 1;
   // The admin preview shows a card before its date is picked.
   const monthText = month > 0 ? String(month).padStart(2, "0") : "--";
   return `${game.day}.${monthText}.${yearUnlessCurrent(game.year)} ${game.time}`;
+}
+
+/** The score, home first, with the shootout of a drawn game under it: «2 : 2 (4:3 pen.)». */
+function MatchScore({ game }: { game: MatchCardGame }) {
+  const { homeScore, awayScore, homePenalties, awayPenalties } = game;
+  if (homeScore == null || awayScore == null) return <span className="h-10 w-px bg-white/70" />;
+  const hasShootout = homePenalties != null && awayPenalties != null;
+  const label = `Rezultāts ${homeScore} pret ${awayScore}${hasShootout ? `, pēcspēles sitieni ${homePenalties} pret ${awayPenalties}` : ""}`;
+  return (
+    <span aria-label={label} className="flex flex-col items-center whitespace-nowrap font-heading font-semibold leading-none tabular-nums">
+      <span className="text-[34px] sm:text-[40px]">{homeScore} : {awayScore}</span>
+      {hasShootout && <span className="mt-1 text-base text-white/80">({homePenalties}:{awayPenalties} pen.)</span>}
+    </span>
+  );
 }
 
 function MatchCrest({ team }: { team: Team }) {
@@ -59,13 +76,10 @@ export function MatchCard({
         <div className={`mt-auto pb-4 sm:pb-5 ${compact ? "pt-12" : "pt-20"}`}>
           <div className="flex items-center gap-5">
             <MatchCrest team={game.home} />
-            {game.homeScore != null && game.awayScore != null && (
-              <span aria-label={`Rezultāts ${game.homeScore} pret ${game.awayScore}`} className="whitespace-nowrap font-heading text-[34px] font-semibold leading-none tabular-nums sm:text-[40px]">{game.homeScore} : {game.awayScore}</span>
-            )}
-            {(game.homeScore == null || game.awayScore == null) && <span className="h-10 w-px bg-white/70" />}
+            <MatchScore game={game} />
             <MatchCrest team={game.away} />
           </div>
-          <h3 className={`mt-5 max-w-[520px] font-heading font-semibold uppercase leading-[0.98] ${compact ? "text-[24px] sm:text-[28px]" : "text-[24px] sm:text-[30px] xl:text-[36px]"}`}>
+          <h3 className={`mt-5 max-w-[520px] font-heading font-semibold uppercase leading-[1.12] ${compact ? "text-[24px] sm:text-[28px]" : "text-[24px] sm:text-[30px] xl:text-[36px]"}`}>
             {game.home.name}<br />{game.away.name}
           </h3>
           <p className="mt-4 font-sans text-[15px] font-semibold text-white sm:text-base">

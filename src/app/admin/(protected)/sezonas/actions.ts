@@ -3,6 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
+import type { BatchResult } from "@/lib/admin-batch-fields";
 import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
 import { savedHref } from "@/lib/admin-saved";
 import { requireAdmin } from "@/lib/admin-session";
@@ -10,7 +11,7 @@ import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
 import { makeSeasonCurrent, previewNewSeason as buildNewSeasonPlan, saveNewSeason as saveNewSeasonRows } from "./season-wizard-writes";
-import { deleteSeason as deleteSeasonRow, deleteSport as deleteSportRow, saveSeason, saveSport } from "./sport-writes";
+import { deleteSeason as deleteSeasonRow, deleteSport as deleteSportRow, saveSeason, saveSeasonOrder, saveSport } from "./sport-writes";
 
 /**
  * Runs after a committed write. The main team decides /komanda, the current season every roster and the homepage
@@ -23,7 +24,7 @@ function resetSportPages() {
   revalidatePath("/admin/sezonas");
 }
 
-/** After the wizard or "Padarīt par pašreizējo": the sport pages as for any sport change, and the admin screens that show rosters. */
+/** After the wizard or "Rādīt mājaslapā": the sport pages as for any sport change, and the admin screens that show rosters. */
 function resetSeasonWizardPages() {
   resetSportPages();
   revalidatePath("/admin/sezonas", "layout");
@@ -67,6 +68,13 @@ export async function updateSeason(id: number, _prevState: FormState, formData: 
   redirect(savedHref("/admin/sezonas"));
 }
 
+/** "Saglabāt izmaiņas" of the arrows. */
+export async function saveSeasonPlaces(formData: FormData): Promise<BatchResult> {
+  const user = await requireAdmin();
+  const result = await saveSeasonOrder(formData, { userId: user.id, afterCommit: resetSportPages });
+  return "error" in result ? result : {};
+}
+
 export async function deleteSeason(id: number): Promise<FormState> {
   const user = await requireAdmin();
   const result = await deleteSeasonRow(id, { userId: user.id, afterCommit: resetSportPages });
@@ -85,7 +93,7 @@ export async function saveNewSeason(submission: unknown) {
   return saveNewSeasonRows(submission, { userId: user.id, afterCommit: resetSeasonWizardPages });
 }
 
-/** "Padarīt par pašreizējo": the site switches to the season's rosters. */
+/** "Rādīt mājaslapā": the site switches to the season's rosters. */
 export async function makeSeasonCurrentAction(sportId: number, seasonId: number): Promise<FormState & { emptyTeams?: string[] }> {
   const user = await requireAdmin();
   const result = await makeSeasonCurrent(sportId, seasonId, { userId: user.id, afterCommit: resetSeasonWizardPages });

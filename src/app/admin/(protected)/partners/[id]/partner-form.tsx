@@ -3,9 +3,9 @@
 import Image from "next/image";
 
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { ImageUploadField } from "@/components/admin/image-upload";
 import { SaveButton } from "@/components/admin/save-button";
 import { HelpTip } from "@/components/admin/help-tip";
-import { handleImageInputChange } from "@/lib/client-image-resize";
 
 import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
 import { createPartner, updatePartner } from "../actions";
@@ -27,13 +27,13 @@ export function PartnerForm(
   const partner = props.mode === "edit" ? props.partner : null;
   const { formRef, onSubmit, saveButton, state, dialog } = useConfirmedForm(action, {
     mode: partner ? "edit" : "create",
-    title: partner ? `Saglabāt partneri „${partner.name}”?` : "Izveidot partneri?",
+    title: partner ? `Saglabāt sponsoru „${partner.name}”?` : "Izveidot sponsoru?",
     effects: partner ? (changes) => siteEffectLines("partner", changes) : NEW_RECORD_EFFECTS.partner,
   });
 
   return (
     <form ref={formRef} onSubmit={onSubmit} className="max-w-md">
-      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauns partneris</h1>}
+      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauns sponsors</h1>}
 
       <label className="block text-sm font-semibold text-club-navy">
         Nosaukums
@@ -58,15 +58,7 @@ export function PartnerForm(
             className="mt-1.5 h-16 w-28 rounded-lg bg-club-gray-light object-contain p-1"
           />
         )}
-        <input
-          type="file"
-          onChange={handleImageInputChange}
-          name="logo"
-          data-change-label="Logotips"
-          accept="image/*"
-          required={props.mode === "create"}
-          className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
-        />
+        <ImageUploadField name="logo" kind="logo" changeLabel="Logotips" buttonLabel="Izvēlēties logo" required={props.mode === "create"} />
         <p className="mt-1.5 text-xs text-slate-400">
           Šis pats logotips tiek rādīts arī kājenē (tumšā fonā) — vajadzības gadījumā to var
           invertēt uz baltu ar zemāk esošo opciju.
@@ -88,7 +80,7 @@ export function PartnerForm(
 
       <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="needsWhite" data-change-label="Balts uz tumša fona" defaultChecked={partner?.needsWhite ?? false} />
-        <span>Balts uz tumša fona (invertē logotipu <span className="whitespace-nowrap">kājenē) <HelpTip topic="partner.needsWhite" label="Balts uz tumša fona" /></span></span>
+        <span>Balts uz tumša fona (logotips būs <span className="whitespace-nowrap">balts) <HelpTip topic="partner.needsWhite" label="Balts uz tumša fona" /></span></span>
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
@@ -107,7 +99,7 @@ export function PartnerForm(
 
       {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
 
-      <SaveButton label={partner ? "Saglabāt" : "Izveidot partneri"} {...saveButton} className="mt-6" />
+      <SaveButton label={partner ? "Saglabāt" : "Izveidot sponsoru"} {...saveButton} className="mt-6" />
       {dialog}
     </form>
   );

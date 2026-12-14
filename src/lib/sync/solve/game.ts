@@ -20,11 +20,12 @@
 // on, the "read again" is closed as applied; not read, it stays open until REREAD_EXPIRY_DAYS, then it is closed as
 // outdated with a note. Pure.
 import { canonicalJson, gameFieldKey, gameMissingKey, newGameKey, sameCanonical, sameGameKey, sidesKeyPart } from "@/lib/sync/keys";
+import { identicalRows } from "@/lib/sync/group";
 import { matchVenue } from "@/lib/sync/match/venues";
 import { hasGameStarted, rigaInstant } from "@/lib/rules/time";
 import {
-  answersOf, buildProtocol, type BuiltProtocol, canonicalProtocol, isEmptyProtocol, isProtocolComplete, isRereadExpired,
-  type ProtocolQuestion, questionKey, storedDeferred,
+  answersOf, buildProtocol, type BuiltProtocol, canonicalProtocol, coversDeferred, type DeferredRow, isEmptyProtocol, isProtocolComplete,
+  isRereadExpired, keptQuestion, onlyAsks, type ProtocolQuestion, questionKey, storedDeferred,
 } from "@/lib/sync/solve/protocol";
 import type {
   GameBasis, GameDecision, GameField, GameGroup, GameRow, GameValues, GameWrite, KnownGame, Observation, ObservedGame,
@@ -250,6 +251,9 @@ function questionOnly(group: GameGroup, kind: ProposalKind, subjectKey: string, 
   };
 }
 
+export const storedSide = (entryId: number | null, opponentId: number | null): SideRef =>
+  (entryId !== null ? { kind: "entry", entryId } : { kind: "opponent", opponentId: opponentId! });
+
 const isRef = (side: SideMatch): side is SideRef => side.kind === "entry" || side.kind === "opponent";
 const knownGameOf = (snapshot: SyncSnapshot, id: number) => snapshot.games.find((game) => game.id === id)!;
 
@@ -274,7 +278,14 @@ function decideGroup(group: GameGroup, snapshot: SyncSnapshot, now: number): Gam
   const first = group.observations[0];
   if (group.question === "sameTime") {
     const sides = sidesKeyPart(first.sides, [first.game.home.name, first.game.away.name]);
-    return questionOnly(group, "same_time", newGameKey({ ...first.game, externalId: null }, sides), null, { observations: group.observations.map((observation) => summary(observation, snapshot.venues)) });
+    // «It is one game» is offered only when every connection that repeats a row repeats it exactly. Kept in `before`:
+    // `after` is what a rejection is remembered by.
+    const repeated = group.connections.map((sourceId) => group.observations.filter((observation) => observation.game.sourceId === sourceId))
+      .filter((rows) => rows.length > 1);
+    // Not while a side is unknown: its name is in the subject key, and the answer would be lost once it is matched.
+    const identical = first.sides.every(isRef) && repeated.length > 0 && repeated.every((rows) => identicalRows(rows.map((observation) => observation.game)));
+    return questionOnly(group, "same_time", newGameKey({ ...first.game, externalId: null }, sides), identical ? { identical: true } : null,
+      { observations: group.observations.map((observation) => summary(observation, snapshot.venues)) });
   }
   if (group.question === "sameGame") {
     const sides = sidesKeyPart(first.sides, [first.game.home.name, first.game.away.name]);
@@ -282,7 +293,11 @@ function decideGroup(group: GameGroup, snapshot: SyncSnapshot, now: number): Gam
       const { row } = knownGameOf(snapshot, id);
       // reversed: stored with home and away the other way round. A "yes" only links the game; the next run finds it by
       // the link and turns the observation before writing into it (group.ts).
-      return { gameId: id, date: row.date, time: row.startTime, venueId: row.venueId, reversed: group.reversedCandidateIds?.includes(id) === true };
+      // What the question shows of the game: a "yes" is refused once any of it changed (proposals/answer.ts).
+      return {
+        gameId: id, date: row.date, time: row.startTime, venueId: row.venueId, reversed: group.reversedCandidateIds?.includes(id) === true,
+        home: storedSide(row.homeEntryId, row.homeOpponentId), away: storedSide(row.awayEntryId, row.awayOpponentId),
+      };
     });
     return questionOnly(group, "same_game", sameGameKey(first.game, sides), { candidates }, { observations: group.observations.map((observation) => summary(observation, snapshot.venues)) });
   }
@@ -317,7 +332,6 @@ function planNewGame(group: GameGroup, snapshot: SyncSnapshot): GameDecision {
 
   const refs = sides as [SideRef, SideRef];
   const agreed = (field: GameField): FieldValue => (differs((value) => value[field] ?? null) ? null : (values[0][field] ?? null));
-  const disagreeing = (field: GameField) => differs((value) => value[field] ?? null);
   const status = agreed("status") as GameRow["status"] | null;
   const row: GameValues = {
     homeEntryId: refs[0].kind === "entry" ? refs[0].entryId : null, homeOpponentId: refs[0].kind === "opponent" ? refs[0].opponentId : null,
@@ -328,17 +342,18 @@ function planNewGame(group: GameGroup, snapshot: SyncSnapshot): GameDecision {
     status: status === "postponed" ? "postponed" : "normal",
     round: null, playersPerSide: null, periods: null, periodMinutes: null, attendance: null, notes: null,
   };
-  // First fill of everything the connections agree on; a disagreement is a proposal about the created game.
+  // First fill: a connection that says nothing about a field leaves it to the others. What is said alike is written;
+  // different values are a proposal about the created game, a choice between the values given only.
   for (const field of ["score", "penalties", "extraTime", "round", "attendance"] as const) {
-    if (disagreeing(field)) {
-      decision.proposals.push(...observations.map((observation, index) => draft("sources_disagree", {
-        sourceId: observation.game.sourceId, gameId: null, subjectKey: "", newGameKey: { kind: "field", field },
-        before: null, after: { value: values[index][field] ?? null, values: observations.map((other, at) => ({ sourceId: other.game.sourceId, value: values[at][field] ?? null })) },
+    const given = observations.flatMap((observation, index) => {
+      const value = values[index][field] ?? null;
+      return value === null ? [] : [{ sourceId: observation.game.sourceId, value }];
+    });
+    if (given.some((entry) => !sameCanonical(entry.value, given[0].value))) {
+      decision.proposals.push(...given.map(({ sourceId, value }) => draft("sources_disagree", {
+        sourceId, gameId: null, subjectKey: "", newGameKey: { kind: "field", field }, before: null, after: { value, values: given },
       })));
-      continue;
-    }
-    const value = agreed(field);
-    if (value !== null) Object.assign(row, fieldColumns(field, value));
+    } else if (given.length > 0) Object.assign(row, fieldColumns(field, given[0].value));
   }
   if (status !== null && ALWAYS_PROPOSED_STATUSES.has(status)) {
     decision.proposals.push(draft("late_change", { sourceId: actor, gameId: null, subjectKey: "", newGameKey: { kind: "field", field: "status" }, before: "normal", after: status }));
@@ -373,17 +388,18 @@ function planNewGame(group: GameGroup, snapshot: SyncSnapshot): GameDecision {
  * proposal's "was", so taking one connection's protocol is refused once the stored one changed meanwhile.
  */
 function protocolDisagreement(
-  observations: Observation[], planned: PlannedProtocol[], gameId: number | null, stored?: Pick<KnownGame, "protocol" | "protocolVersion">,
+  observations: Observation[], planned: PlannedProtocol[], gameId: number | null,
+  stored?: Pick<KnownGame, "protocol" | "protocolVersion"> & { waiting: DeferredRow[] },
 ): ProposalDraft[] {
   // The questions travel with each value: taking a connection's protocol asks them at once, so its deferred rows (kept
   // only in questions) are not lost.
   const values = observations.map((observation, index) => ({
     sourceId: observation.game.sourceId,
-    value: { rows: planned[index].built.rows, deferred: planned[index].built.deferred, questions: planned[index].built.questions },
+    value: { rows: planned[index].built.rows, deferred: planned[index].built.deferred, questions: planned[index].built.questions.map(keptQuestion) },
   }));
   // As for fields: the connection whose protocol is the stored one (taken by the admin) proposes nothing.
   const isStored = (index: number) => stored !== undefined && canonicalProtocol(planned[index].built.rows) === canonicalProtocol(stored.protocol);
-  const before = stored === undefined ? null : { version: stored.protocolVersion, rows: stored.protocol };
+  const before = stored === undefined ? null : { version: stored.protocolVersion, rows: stored.protocol, ...(stored.waiting.length > 0 ? { deferred: stored.waiting } : {}) };
   return observations.flatMap((observation, index) => (isStored(index) ? [] : [draft("sources_disagree", {
     sourceId: observation.game.sourceId, gameId,
     ...(gameId === null ? { subjectKey: "", newGameKey: { kind: "field" as const, field: "protocol" } } : { subjectKey: gameFieldKey(gameId, "protocol") }),
@@ -437,22 +453,37 @@ function planKnownGame(group: GameGroup, known: KnownGame, snapshot: SyncSnapsho
   const fieldRefs = (field: string) => openRefs(snapshot, (proposal) => proposal.subjectKey === gameFieldKey(known.id, field) && FIELD_PROPOSAL_KINDS.includes(proposal.kind));
   // A field this run cannot decide keeps its open proposals as they are (the sweep would otherwise close them).
   const keep = (field: string) => seen.push(...fieldRefs(field));
+  // After a whole read of every connection, a value its connection no longer gives is withdrawn: its variant closes.
+  const keepGiven = (field: GameField) => {
+    for (const ref of fieldRefs(field)) {
+      const open = snapshot.proposals.find((proposal) => proposal.status === "open" && proposal.sourceId === ref.sourceId
+        && proposal.kind === ref.kind && proposal.subjectKey === ref.subjectKey)!;
+      const offered = open.kind === "sources_disagree" ? (open.after as { value?: unknown } | null)?.value : open.after;
+      (sameCanonical(values.get(ref.sourceId)?.[field] ?? null, offered ?? null) ? seen : close).push(ref);
+    }
+  };
 
   for (const field of FIELD_ORDER) {
     const consent = CONSENT_FIELDS.includes(field);
     const givers = observers.filter((sourceId) => values.get(sourceId)![field] !== undefined);
     const given = givers.map((sourceId) => ({ sourceId, value: values.get(sourceId)![field] ?? null }));
-    if ((consent && !everyoneSees) || givers.length === 0 || given.every((entry) => entry.value === null)) {
+    if ((consent && !everyoneSees) || givers.length === 0) {
       keep(field);
       continue;
     }
+    // Fields without consent only wait: nothing about them is withdrawn here.
+    const wait = consent ? keepGiven : keep;
+    if (given.every((entry) => entry.value === null)) {
+      wait(field);
+      continue;
+    }
     if (field === "venueId" && givers.some((sourceId) => values.get(sourceId)!.venueUnknown)) {
-      keep(field);
+      wait(field);
       continue;
     }
     // One connection says nothing (no time, no venue): nothing to choose between yet, and empty never clears a value.
     if (given.some((entry) => entry.value === null)) {
-      keep(field);
+      wait(field);
       continue;
     }
     const current = currentValue(row, field);
@@ -464,8 +495,9 @@ function planKnownGame(group: GameGroup, known: KnownGame, snapshot: SyncSnapsho
         proposals.push(...given.filter((entry) => !sameCanonical(entry.value, current)).map((entry) => draft("sources_disagree", {
           sourceId: entry.sourceId, gameId: known.id, subjectKey: gameFieldKey(known.id, field), before: current, after: { value: entry.value, values: given },
         })));
-      }
-      keep(field);
+        // Only what is asked anew above stays open (planGroup drops it from `close`): the rest is no longer given.
+        close.push(...fieldRefs(field));
+      } else keep(field);
       continue;
     }
     const agreed = given[0].value;
@@ -527,20 +559,25 @@ function planKnownProtocol(
   // Read and decided on below in every branch: an open "read again" of the game is done.
   const applied = openRefs(snapshot, (proposal) => proposal.gameId === known.id && proposal.kind === "reread" && !isRereadExpired(proposal, now));
   const rereading = applied.length > 0;
+  const orders = snapshot.proposals.filter((proposal) => proposal.status === "open" && proposal.gameId === known.id && proposal.kind === "reread" && !isRereadExpired(proposal, now));
+  const askingOnly = rereading && orders.every(onlyAsks);
   if (planned.some((plan) => plan.canonical !== planned[0].canonical)) {
     // The connection whose protocol is the stored one (taken by the admin) still asks about its own rows.
     const stored = planned.findIndex((plan) => canonicalProtocol(plan.built.rows) === canonicalProtocol(known.protocol));
     const questions = stored < 0 ? [] : questionDrafts(planned[stored].built.questions, actor, known.id, known.protocolVersion, false);
     const asked = new Set(questions.map((question) => question.subjectKey));
     return {
-      writes: [], proposals: [...protocolDisagreement(observations, planned, known.id, known), ...questions], close: [],
+      writes: [], close: [],
+      proposals: [...protocolDisagreement(observations, planned, known.id, { ...known, waiting: storedDeferred(known.id, snapshot.proposals) }), ...questions],
       seen: [...whoRefs().filter((ref) => !asked.has(ref.subjectKey)), ...protocolFieldRefs(snapshot, known.id, ["protocol_changed"])], applied,
     };
   }
   const { built, feedMissing } = planned[0];
   const protocolKey = gameFieldKey(known.id, "protocol");
   const closeProtocolChanged = () => protocolFieldRefs(snapshot, known.id);
-  if (canonicalProtocol(built.rows) === canonicalProtocol(known.protocol)) {
+  const waitingNow = storedDeferred(known.id, snapshot.proposals);
+  // A row waiting for its person is part of the stored protocol too: one gone from the source is a change.
+  if (canonicalProtocol(built.rows) === canonicalProtocol(known.protocol) && coversDeferred(built.deferred, waitingNow)) {
     // Same protocol: its questions are confirmed with the current version.
     return { writes: [], proposals: questionDrafts(built.questions, actor, known.id, known.protocolVersion, false), close: closeProtocolChanged(), seen: [], applied };
   }
@@ -554,18 +591,21 @@ function planKnownProtocol(
     writes: [], close: protocolFieldRefs(snapshot, known.id, ["sources_disagree"]), seen: whoRefs(), applied,
     proposals: [draft("protocol_changed", {
       sourceId: actor, gameId: known.id, subjectKey: protocolKey,
-      before: { version: known.protocolVersion, rows: known.protocol }, after: { rows: built.rows, deferred: built.deferred },
+      before: { version: known.protocolVersion, rows: known.protocol, deferred: waitingNow },
+      after: { rows: built.rows, deferred: built.deferred, questions: built.questions.map(keptQuestion) },
     })],
   });
   if (known.protocolManual) return propose();
-  if (isEmptyProtocol(known.protocol) && !(storedDeferred(known.id, snapshot.proposals).length > 0)) return replace();
+  // Before every branch that writes: a "read again with confirmation" never writes by itself, an empty protocol too.
+  if (askingOnly) return propose();
+  if (isEmptyProtocol(known.protocol) && waitingNow.length === 0) return replace();
   // The window does not apply to a "read again": the source did not change, our side did.
   if (!rereading && phase === "before") return { writes: [], proposals: [], close: [], seen: [...whoRefs(), ...protocolFieldRefs(snapshot, known.id)], applied: [] };
   if (!rereading && phase === "after") return propose();
   const score = update.homeScore !== undefined ? { home: update.homeScore as number, away: update.awayScore as number } : currentValue(known.row, "score") as Score | null;
   const complete = isProtocolComplete({
     rows: built.rows, deferred: built.deferred, feedMissing, stored: known.protocol,
-    storedDeferred: storedDeferred(known.id, snapshot.proposals), score, technical: (update.status ?? known.row.status) === "technical",
+    storedDeferred: waitingNow, score, technical: (update.status ?? known.row.status) === "technical",
   });
   return complete ? replace() : propose();
 }

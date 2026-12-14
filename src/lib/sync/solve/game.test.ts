@@ -315,8 +315,163 @@ describe("planGroup on a new game", () => {
   });
 
   test("the same time twice without a number: one «same time» question", () => {
-    const plan = planRun([readOk(BLACK.sourceId, [observed({ externalId: null }), observed({ externalId: null })])], snapshot(), BEFORE);
+    const plan = planRun([readOk(BLACK.sourceId, [observed({ externalId: null }), observed({ externalId: null, venueText: OTHER_VENUE.name })])], snapshot(), BEFORE);
     assert.deepEqual(plan.games.map(kinds), [["101:same_time:newgame:2026-05-02|10:00|e1-o50"]]);
     assert.equal((plan.games[0].proposals[0].after as { observations: unknown[] }).observations.length, 2);
+  });
+});
+
+describe("planGroup: a disagreement whose value was withdrawn", () => {
+  const open = (id: number, sourceId: number, field: string, value: unknown) => proposal({
+    id, sourceId, gameId: 40, kind: "sources_disagree", subjectKey: `game:40|${field}`, after: { value, values: [] },
+  });
+  const data = snapshot({ games: [sharedGame()], proposals: [open(1, BLACK.sourceId, "startTime", "13:00"), open(2, ORANGE.sourceId, "startTime", "14:00")] });
+  const refs = (list: GameDecision["close"]) => list.map((ref) => `${ref.sourceId}:${ref.subjectKey}`);
+  const both = (black: Partial<ObservedGame>, orange: Partial<ObservedGame>) => [
+    readOk(BLACK.sourceId, [sharedObservation(BLACK.sourceId, black)]), readOk(ORANGE.sourceId, [sharedObservation(ORANGE.sourceId, orange)]),
+  ];
+
+  test("read whole: the connection that went back to the stored time has its variant closed, the other is asked again", () => {
+    const decision = decisionOf(both({ time: "10:00" }, { time: "14:00" }), data, BEFORE, 40);
+    assert.deepEqual(kinds(decision), ["102:sources_disagree:game:40|startTime"]);
+    assert.deepEqual(refs(decision.close), ["101:game:40|startTime"]);
+    assert.deepEqual(decision.seen, []);
+  });
+
+  test("read whole, the connection gives no time now: its variant is closed, the one still given waits", () => {
+    const decision = decisionOf(both({ time: null }, { time: "14:00" }), data, BEFORE, 40);
+    assert.deepEqual(refs(decision.close), ["101:game:40|startTime"]);
+    assert.deepEqual(refs(decision.seen), ["102:game:40|startTime"]);
+  });
+
+  test("not read whole: both variants wait", () => {
+    const decision = decisionOf([readOk(ORANGE.sourceId, [sharedObservation(ORANGE.sourceId, { time: "14:00" })]), { sourceId: BLACK.sourceId, state: "error", error: "x" }], data, BEFORE, 40);
+    assert.deepEqual(decision.close, []);
+    assert.deepEqual(refs(decision.seen), ["101:game:40|startTime", "102:game:40|startTime"]);
+  });
+
+  test("a field that needs no consent (round) keeps its open proposals while the connections disagree", () => {
+    const rounds = snapshot({ games: [sharedGame()], proposals: [proposal({ id: 3, gameId: 40, kind: "late_change", subjectKey: "game:40|round", after: "1. kārta" })] });
+    const decision = decisionOf(both({ round: "2. kārta" }, { round: "3. kārta" }), rounds, BEFORE, 40);
+    assert.deepEqual(decision.close, []);
+    assert.deepEqual(refs(decision.seen), ["101:game:40|round"]);
+  });
+});
+
+describe("planGroup on a known game: rows waiting for their person", () => {
+  const goal = { kind: "goal" as const, side: "home" as const, minute: 10, addedMinutes: null, second: null, sequence: 0, player: { name: "Ivars Nezināms", personId: null }, secondPlayer: null };
+  const stored = { ...emptyRows(), events: [{ kind: "goal" as const, side: "home" as const, playerId: null, playerName: "Ivars Nezināms", secondPlayerId: null, secondPlayerName: null, minute: 10, addedMinutes: null, second: null, sequence: 0 }] };
+  const lineupRow = (name: string) => ({ side: "home" as const, number: 9, isStarter: true, isCaptain: false, isGoalkeeper: false, sequence: 0, person: { name, personId: null } });
+  const waiting = { rowKind: "lineup", row: { side: "home", number: 9, isStarter: true, isCaptain: false, isGoalkeeper: false, name: "Toms Nezināmais", personId: null } };
+  const question = proposal({ id: 6, gameId: 42, kind: "unknown_person", subjectKey: "who:game:42|lineup|main|home|x|0", after: { deferred: waiting } });
+  const data = (proposals: SyncSnapshot["proposals"]) => snapshot({
+    games: [knownGame({ id: 42, row: { homeScore: 1, awayScore: 0 }, protocol: stored, protocolVersion: 900 })], proposals,
+  });
+  const read = (lineups: ReturnType<typeof lineupRow>[], referees: { name: string; roleText: string; sequence: number }[] = []) => [readOk(BLACK.sourceId, [
+    observed({ score: { home: 1, away: 0 }, protocol: { kind: "read", protocol: protocol({ events: [goal], lineups, referees }) } }),
+  ])];
+  type After = { questions: { kind: string; deferred: { rowKind: string } | null }[]; deferred: unknown[] };
+
+  test("«protocol changed» carries the questions of the offered protocol and the rows waiting now", () => {
+    const decision = decisionOf(read([lineupRow("Jauns Nezināmais")], [{ name: "Cits Tiesnesis", roleText: "galvenais", sequence: 0 }]), data([question]), AFTER_WINDOW, 42);
+    const [changed] = decision.proposals;
+    assert.equal(changed.kind, "protocol_changed");
+    assert.deepEqual((changed.before as { deferred: unknown[] }).deferred, [waiting]);
+    const after = changed.after as After;
+    assert.deepEqual(after.questions.map((asked) => [asked.kind, asked.deferred?.rowKind ?? null]), [["unknown_person", null], ["unknown_person", "lineup"]]);
+    // Only what stays the same from run to run: a rejection remembers the whole of it.
+    assert.deepEqual(Object.keys(after.questions[0]).sort(), ["content", "deferred", "kind", "occurrence"]);
+  });
+
+  test("only a row waiting for its person left the source: proposed, in the window too, and its question stays", () => {
+    for (const now of [IN_WINDOW, AFTER_WINDOW]) {
+      const decision = decisionOf(read([]), data([question]), now, 42);
+      assert.equal(decision.writes.some((write) => write.kind === "replaceProtocol"), false);
+      assert.deepEqual(decision.proposals.map((draft) => draft.kind), ["protocol_changed"]);
+      assert.deepEqual(decision.close, []);
+      assert.deepEqual(decision.seen.map((ref) => ref.subjectKey), [question.subjectKey]);
+    }
+  });
+
+  test("the same rows waiting, or one more: the same protocol, only its questions", () => {
+    const same = decisionOf(read([lineupRow("Toms Nezināmais")]), data([question]), AFTER_WINDOW, 42);
+    assert.deepEqual(same.proposals.map((draft) => draft.kind), ["unknown_person", "unknown_person"]);
+    const more = decisionOf(read([lineupRow("Toms Nezināmais")]), data([]), AFTER_WINDOW, 42);
+    assert.deepEqual(more.proposals.map((draft) => draft.kind), ["unknown_person", "unknown_person"]);
+  });
+
+  test("a waiting event whose place in the source shifted is the same row", () => {
+    const event = { rowKind: "event", row: { kind: "goal", side: null, playerId: null, playerName: "Bez Puses", secondPlayerId: null, secondPlayerName: null, minute: 50, addedMinutes: null, second: null, sequence: 4 } };
+    const sideQuestion = proposal({ id: 7, gameId: 42, kind: "side_unknown", subjectKey: "side:game:42|event|main|null|x|0", after: { deferred: event } });
+    const reads = [readOk(BLACK.sourceId, [observed({ score: { home: 1, away: 0 }, protocol: { kind: "read", protocol: protocol({ events: [goal, { ...goal, side: null as never, minute: 50, sequence: 1, player: { name: "Bez Puses", personId: null } }] }) } })])];
+    const decision = decisionOf(reads, data([sideQuestion]), AFTER_WINDOW, 42);
+    assert.equal(decision.proposals.some((draft) => draft.kind === "protocol_changed"), false);
+  });
+});
+
+describe("planGroup on a new shared game: one connection says nothing about a field", () => {
+  const reads = (black: Partial<ObservedGame>, orange: Partial<ObservedGame>) => [
+    readOk(BLACK.sourceId, [sharedObservation(BLACK.sourceId, black)]), readOk(ORANGE.sourceId, [sharedObservation(ORANGE.sourceId, orange)]),
+  ];
+  const created = (decision: GameDecision) => (decision.writes.find((write) => write.kind === "create") as Extract<GameDecision["writes"][number], { kind: "create" }>).values;
+
+  test("the known score, penalties and round are taken; nothing empty is offered", () => {
+    for (const [black, orange] of [[{ score: { home: 0, away: 0 }, round: "1. kārta" }, {}], [{}, { score: { home: 0, away: 0 }, round: "1. kārta" }]]) {
+      const [decision] = planRun(reads(black, orange), snapshot(), AFTER_WINDOW).games;
+      assert.deepEqual(decision.proposals, []);
+      assert.deepEqual([created(decision).homeScore, created(decision).awayScore, created(decision).round], [0, 0, "1. kārta"]);
+    }
+  });
+
+  test("two different scores: a choice between the two, the game without a score", () => {
+    const [decision] = planRun(reads({ score: { home: 0, away: 0 } }, { score: { home: 1, away: 0 } }), snapshot(), AFTER_WINDOW).games;
+    assert.deepEqual(decision.proposals.map((draft) => [draft.kind, (draft.after as { value: unknown }).value]),
+      [["sources_disagree", { home: 0, away: 0 }], ["sources_disagree", { home: 1, away: 0 }]]);
+    assert.equal(created(decision).homeScore, null);
+  });
+});
+
+describe("planGroup: a re-read ordered to ask the questions of an older card", () => {
+  const goal = { kind: "goal" as const, side: "home" as const, minute: 10, addedMinutes: null, second: null, sequence: 0, player: { name: "Kārlis Cits", personId: null }, secondPlayer: null };
+  const stored = { ...emptyRows(), events: [{ kind: "goal" as const, side: "home" as const, playerId: null, playerName: "Ivars Nezināms", secondPlayerId: null, secondPlayerName: null, minute: 10, addedMinutes: null, second: null, sequence: 0 }] };
+  const data = snapshot({
+    games: [knownGame({ id: 42, row: { homeScore: 1, awayScore: 0 }, protocol: stored, protocolVersion: 900 })],
+    proposals: [proposal({ id: 77, gameId: 42, kind: "reread", subjectKey: "game:42|reread", after: { requestedAt: AFTER_WINDOW, confirm: true } })],
+  });
+
+  test("a complete protocol is only proposed, in the window too: nothing is replaced without the admin", () => {
+    for (const now of [IN_WINDOW, AFTER_WINDOW]) {
+      const decision = decisionOf([readOk(BLACK.sourceId, [observed({ score: { home: 1, away: 0 }, protocol: { kind: "read", protocol: protocol({ events: [goal] }) } })])], data, now, 42);
+      assert.equal(decision.writes.some((write) => write.kind === "replaceProtocol"), false);
+      assert.deepEqual(decision.proposals.map((draft) => draft.kind), ["protocol_changed"]);
+      assert.deepEqual(decision.applied?.map((ref) => ref.kind), ["reread"]);
+    }
+  });
+
+  test("an empty stored protocol is only proposed too; the ordinary first read still writes it", () => {
+    const read = [readOk(BLACK.sourceId, [observed({ score: { home: 1, away: 0 }, protocol: { kind: "read", protocol: protocol({ events: [goal] }) } })])];
+    const games = [knownGame({ id: 42, row: { homeScore: 1, awayScore: 0 }, protocolVersion: 900 })];
+    const asked = decisionOf(read, snapshot({ games, proposals: data.proposals }), AFTER_WINDOW, 42);
+    assert.equal(asked.writes.some((write) => write.kind === "replaceProtocol"), false);
+    assert.deepEqual(asked.proposals.map((draft) => draft.kind), ["protocol_changed"]);
+    const first = decisionOf(read, snapshot({ games }), AFTER_WINDOW, 42);
+    assert.equal(first.writes.some((write) => write.kind === "replaceProtocol"), true);
+  });
+});
+
+describe("planGroup on a shared game: connections give different protocols", () => {
+  const goal = (name: string) => ({ kind: "goal" as const, side: "home" as const, minute: 10, addedMinutes: null, second: null, sequence: 0, player: { name, personId: null }, secondPlayer: null });
+  const waiting = { rowKind: "lineup", row: { side: "home", number: 9, isStarter: true, isCaptain: false, isGoalkeeper: false, name: "Toms Nezināmais", personId: null } };
+
+  test("«was» of the choice holds the rows waiting for their person", () => {
+    const data = snapshot({
+      games: [sharedGame({ row: { homeEntryId: BLACK.entryId, awayEntryId: ORANGE.entryId, awayOpponentId: null, homeScore: 1, awayScore: 0 }, protocolVersion: 900 })],
+      proposals: [proposal({ id: 6, gameId: 40, kind: "unknown_person", subjectKey: "who:game:40|lineup|main|home|x|0", after: { deferred: waiting } })],
+    });
+    const read = (sourceId: number, name: string) => readOk(sourceId, [sharedObservation(sourceId, { score: { home: 1, away: 0 }, protocol: { kind: "read", protocol: protocol({ events: [goal(name)] }) } })]);
+    const decision = decisionOf([read(BLACK.sourceId, "Kārlis Cits"), read(ORANGE.sourceId, "Jānis Trešais")], data, AFTER_WINDOW, 40);
+    const choices = decision.proposals.filter((draft) => draft.kind === "sources_disagree");
+    assert.equal(choices.length, 2);
+    assert.deepEqual((choices[0].before as { deferred: unknown[] }).deferred, [waiting]);
   });
 });

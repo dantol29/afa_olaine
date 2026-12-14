@@ -1,4 +1,5 @@
 import { sourceType, type SourceType } from "@/lib/source-types";
+import { parseViolaTournamentLink, VIOLA_HOSTS } from "@/lib/sync/registry";
 
 // Form input of an entry's Avoti: a connection's type (only when it is created), its named links and
 // «Ielādēt automātiski».
@@ -23,6 +24,9 @@ export function parseSourceInput(formData: FormData, storedType: string | null) 
       continue;
     }
     if (!URL_PATTERN.test(url)) return { error: `Saitei „${link.label}” jāsākas ar https:// vai http://.` } as const;
+    if (type.key === "viola" && !parseViolaTournamentLink(url)) {
+      return { error: `Saitei „${link.label}” jābūt Viola turnīra kalendāram ar sezonu: https://${VIOLA_HOSTS[0]}/…?season=…` } as const;
+    }
     links.push({ name: link.name, url });
   }
   return { type: type.key, isScheduled, links } as const;

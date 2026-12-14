@@ -221,7 +221,7 @@ describe("group actions", () => {
     const [futsal] = await db.select().from(schema.sports).where(eq(schema.sports.id, data.sports.futsal));
     await db.update(schema.sports).set({ currentSeasonId: null }).where(eq(schema.sports.id, futsal.id));
     const refused = await add(data.teams.futsalU15);
-    assert.ok("error" in refused && /nav pašreizējās sezonas/.test(refused.error), JSON.stringify(refused));
+    assert.ok("error" in refused && /nav mājaslapas sezonas/.test(refused.error), JSON.stringify(refused));
     await db.update(schema.sports).set({ currentSeasonId: futsal.currentSeasonId }).where(eq(schema.sports.id, futsal.id));
   });
 

@@ -4,6 +4,7 @@ import { lt } from "drizzle-orm";
 
 import { syncRequests } from "@/db/schema";
 import type { RequestObserver, RunClock } from "@/lib/sync/run/deps";
+import { failureName } from "@/lib/failure-name";
 import { assertRunAlive, RunExpiredError, type RunHandle } from "@/lib/sync/run/runs";
 import { withServiceWrite } from "@/lib/write/service-write";
 import { withBusyRetry } from "@/lib/write/write-queue";
@@ -35,13 +36,6 @@ export function addressParts(url: string): { host: string; path: string } {
   } catch {
     return { host: "", path: "" };
   }
-}
-
-/** A short description of a failure for the server log: its code or class name, never the object or its message. */
-function failureName(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code === "string") return code;
-  return error instanceof Error ? error.name : "unknown";
 }
 
 export type RequestLog = ReturnType<typeof createRequestLog>;

@@ -1,8 +1,8 @@
 import { JournalLines, JournalSubject, JournalWho } from "@/components/admin/journal-words";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { loadAdminNames, loadConnectionNames } from "@/lib/admin-journal";
-import { formatJournalTime, whoOf } from "@/lib/admin-journal-format";
-import type { HistoryRow } from "@/lib/admin-record-history";
+import { emptyHistoryText, formatJournalTime, whoOf } from "@/lib/admin-journal-format";
+import { loadHistoryStart, type HistoryRow } from "@/lib/admin-record-history";
 import { loadJournalEntries } from "@/lib/journal-words/lookup";
 
 // The "Vēsture" tab of a card: one line per journal row with who changed what, and the changed fields in words. A
@@ -11,7 +11,7 @@ import { loadJournalEntries } from "@/lib/journal-words/lookup";
 /** `card`: whose history this is, so its own name is not repeated in every line. */
 export async function RecordHistory({ rows, card }: { rows: HistoryRow[]; card: { table: string; key: string } }) {
   if (rows.length === 0) {
-    return <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">Izmaiņu vēl nav.</p>;
+    return <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">{emptyHistoryText(await loadHistoryStart())}</p>;
   }
   const [words, people, connections] = await Promise.all([loadJournalEntries(rows, { card }), loadAdminNames(), loadConnectionNames()]);
   return (

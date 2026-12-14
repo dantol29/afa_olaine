@@ -27,7 +27,7 @@ export const TEMP_FOLDER_PREFIX = "afa-diagnostika-";
 /** A folder this old is left by a process that died before its cleanup. */
 const STALE_AFTER_MS = 60 * 60 * 1000;
 export const BUNDLE_FILES = ["app.db", "MANIFEST.md", "manifest.json"] as const;
-/** A larger database is not exported: the bundle is built in memory (and a read over 2 GB would fail anyway). */
+/** A larger database is not exported: the bundle is built in memory (and a read over 2 GiB would fail anyway). */
 export const MAX_DATABASE_BYTES = 200 * BYTES_PER_MB;
 
 export type RefusalStatus = 400 | 409 | 413 | 507;

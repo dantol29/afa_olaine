@@ -3,10 +3,14 @@
 import Image from "next/image";
 
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import type { FieldChange } from "@/components/admin/form-changes";
+import { ImageUploadField } from "@/components/admin/image-upload";
+import { MainChangeWarning } from "@/components/admin/main-change-warning";
 import { SaveButton } from "@/components/admin/save-button";
 import { HelpTip } from "@/components/admin/help-tip";
-import { handleImageInputChange } from "@/lib/client-image-resize";
 import { PLAYERS_PER_SIDE } from "@/lib/club-labels";
+import { MAX_PERIOD_MINUTES, MAX_PERIODS } from "@/lib/record-limits";
+import type { MainChange } from "@/lib/rules/home-championship";
 
 import { siteEffectLines } from "@/lib/admin-site-effects";
 import { createChampionship, updateChampionship } from "../actions";
@@ -22,7 +26,6 @@ type Championship = {
   isCurrent: boolean;
   isFriendly: boolean;
   isScoreless: boolean;
-  sortOrder: number | null;
 };
 type SeasonChoice = { id: number; name: string; sportName: string };
 type LogoChoice = { id: number; url: string; usedBy: string[] };
@@ -30,10 +33,18 @@ type LogoChoice = { id: number; url: string; usedBy: string[] };
 const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 const LOGO_SIZE = 96;
 
+/** «Aktuāls» taken off or «Draudzības spēles» ticked: the championship can no longer be the homepage's main one. */
+const dropsOut = (changes: FieldChange[]) => changes.some((change) =>
+  (change.name === "isCurrent" && change.values.length === 0) || (change.name === "isFriendly" && change.values.length > 0));
+
 export function ChampionshipForm(
   props: { logos: LogoChoice[] } & (
     | { mode: "create"; seasons: SeasonChoice[]; seasonId: number | null }
-    | { mode: "edit"; championship: Championship; seasons: SeasonChoice[]; hasGames: boolean }
+    | {
+      mode: "edit"; championship: Championship; seasons: SeasonChoice[]; hasGames: boolean;
+      /** The homepage's main championship if this one could no longer be it; null when nothing would change. */
+      mainIfDropped: MainChange | null;
+    }
   ),
 ) {
   const action = props.mode === "create" ? createChampionship : updateChampionship.bind(null, props.championship.id);
@@ -42,6 +53,7 @@ export function ChampionshipForm(
     mode: championship ? "edit" : "create",
     title: championship ? `Saglabāt čempionātu „${championship.name}”?` : "Izveidot čempionātu?",
     effects: championship ? (changes) => siteEffectLines("championship", changes) : undefined,
+    extra: (changes) => props.mode === "edit" && props.mainIfDropped && dropsOut(changes) && <MainChangeWarning change={props.mainIfDropped} />,
   });
   const seasonId = championship?.seasonId ?? (props.mode === "create" ? props.seasonId : null);
   const otherLogos = props.logos.filter((logo) => logo.url !== championship?.logoUrl);
@@ -82,22 +94,14 @@ export function ChampionshipForm(
       <div className="mt-4 flex gap-3">
         <label className="block flex-1 text-sm font-semibold text-club-navy">
           <span className="whitespace-nowrap">Puslaiki <HelpTip topic="championship.regulation" label="Puslaiki" /></span>
-          <input type="number" name="periods" min={1} step={1} defaultValue={championship?.periods ?? ""} className={FIELD_CLASS} />
+          <input type="number" name="periods" min={1} max={MAX_PERIODS} step={1} defaultValue={championship?.periods ?? ""} className={FIELD_CLASS} />
         </label>
         <label className="block flex-1 text-sm font-semibold text-club-navy">
           Minūtes puslaikā
-          <input type="number" name="periodMinutes" min={1} step={1} defaultValue={championship?.periodMinutes ?? ""} className={FIELD_CLASS} />
+          <input type="number" name="periodMinutes" min={1} max={MAX_PERIOD_MINUTES} step={1} defaultValue={championship?.periodMinutes ?? ""} className={FIELD_CLASS} />
         </label>
       </div>
       <p className="mt-1 text-xs text-slate-400">Pēc tiem aprēķina spēles beigas; spēlē var norādīt citu reglamentu.</p>
-
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Secība (galvenais čempionāts <span className="whitespace-nowrap">sākumlapā) <HelpTip topic="championship.sortOrder" label="Secība" /></span>
-        <input type="number" name="sortOrder" step={1} defaultValue={championship?.sortOrder ?? ""} className={FIELD_CLASS} />
-        <span className="mt-1 block text-xs font-normal text-slate-400">
-          Sākumlapā rāda vienu galveno čempionātu: to, kuram skaitlis mazāks. Tādā pašā secībā tie ir čempionātu sarakstā; tukšs — aiz aizpildītajiem.
-        </span>
-      </label>
 
       <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="isCurrent" data-change-label="Aktuāls" defaultChecked={championship?.isCurrent ?? true} />
@@ -118,14 +122,7 @@ export function ChampionshipForm(
         {championship?.logoUrl && (
           <Image src={championship.logoUrl} alt={championship.name} width={LOGO_SIZE} height={LOGO_SIZE} className="mt-1.5 size-24 object-contain" />
         )}
-        <input
-          type="file"
-          onChange={handleImageInputChange}
-          name="logo"
-          data-change-label="Logo"
-          accept="image/*"
-          className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
-        />
+        <ImageUploadField name="logo" kind="logo" changeLabel="Logo" buttonLabel="Izvēlēties logo" />
         {otherLogos.length > 0 && (
           <fieldset className="mt-3">
             <legend className="text-sm text-club-navy">Vai izvēlies jau augšupielādētu (ja izvēlēts arī fails, ņem failu)</legend>

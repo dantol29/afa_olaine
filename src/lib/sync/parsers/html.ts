@@ -14,10 +14,21 @@ const MAX_YEAR = 2100;
 const MAX_SECONDS = 59;
 const HTML_TAG = /<(html|body|div|table|ul|section|main)\b/i;
 
-/** True when the text ends with the closing html tag (Viola adds a timing comment after it). Cheerio closes open tags silently, so a page cut off in the middle
- *  would otherwise be read as a shorter, complete one. */
+const ENDS_WITH_TAG = /<\/html>$/i;
+const TAG_THEN_COMMENT = /<\/html>\s*<!--/i;
+const COMMENT_CLOSE = "-->";
+
+/** True when the text ends with the closing html tag, followed by nothing but spaces and comments (Viola adds a timing
+ *  comment there). Cheerio closes open tags silently, so a page cut off in the middle would otherwise be read as a
+ *  shorter, complete one. Asked in two simple looks: one expression for "any number of comments" takes exponential time
+ *  on a page with many of them, and the sync runs in the site's own process. */
 export function hasPageEnd(html: string): boolean {
-  return /<\/html>\s*(<!--[\s\S]*?-->\s*)*$/i.test(html);
+  const text = html.trimEnd();
+  if (ENDS_WITH_TAG.test(text)) return true;
+  if (!text.endsWith(COMMENT_CLOSE)) return false;
+  // Comments after the tag: the first opens right after it, and the text ends where one closes (not inside the opener).
+  const tail = TAG_THEN_COMMENT.exec(text);
+  return tail !== null && tail.index + tail[0].length <= text.length - COMMENT_CLOSE.length;
 }
 
 export const TRUNCATED_PAGE_DETAIL = "the page does not end with </html>: it may be cut off";

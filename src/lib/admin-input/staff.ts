@@ -1,4 +1,4 @@
-import { parseDescription, parseOptionalId, parseOptionalInteger } from "@/lib/admin-input/sports";
+import { parseDescription, parseOptionalId } from "@/lib/admin-input/sports";
 import { parseBirthdateIso } from "@/lib/birthdate";
 import { isPersonStatus } from "@/lib/club-labels";
 
@@ -38,8 +38,6 @@ export function parsePositionInput(formData: FormData) {
 
 export function parseRoleInput(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
-  const sortOrder = parseOptionalInteger(formData.get("sortOrder"));
   if (!name) return { error: "Nosaukums ir obligāts." } as const;
-  if (sortOrder === "invalid") return { error: "Secībai jābūt veselam skaitlim." } as const;
-  return { name, sortOrder } as const;
+  return { name } as const;
 }

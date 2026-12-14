@@ -98,7 +98,7 @@ test("section photos: only active teams; the main team is not an academy team", 
 
 test("articles, events and club pages with their photos; a draft page is absent", async () => {
   assert.deepEqual((await entry(`/jaunumi/sezonas-sakums-${data.articles.seasonStart}`))?.images, [`${SITE}/uploads/news/sezonas-sakums.jpg`]);
-  assert.deepEqual((await entry(`/notikumi/vasaras-turnirs-${ids.event}`))?.images, [
+  assert.deepEqual((await entry(`/pasakumi/vasaras-turnirs-${ids.event}`))?.images, [
     `${SITE}/uploads/events/turnirs.jpg`, `${SITE}/uploads/events/a.jpg`, `${SITE}/uploads/events/b.jpg`,
   ]);
   const page = await entry("/klubs/vesture");

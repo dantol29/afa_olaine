@@ -150,6 +150,16 @@ test("on the test site the database must be the site's own, unchanged since a co
   } finally { site.cleanup(); }
 });
 
+test("a nightly copy of the database in its current state counts as well", () => {
+  const site = account();
+  try {
+    const nightly = runOperation({ operation: "nightly", role: "test", env: site.env, home: site.home, cwd: site.home });
+    const report = runTranslate({ command: "check", role: "test", database: site.database, env: site.env, home: site.home, cwd: site.home });
+    // The first nightly of a month is also that month's copy, with the same time: either one is this copy.
+    assert.equal(report.copy.set.replace(/^monthly-/, "nightly-"), nightly.set);
+  } finally { site.cleanup(); }
+});
+
 test("production, another site's environment, a file outside the data folder, a link or a live journal are refused before reading", () => {
   const site = account();
   try {
@@ -270,10 +280,11 @@ test("the bundle runs on bare Node from an empty folder, with schema 1.0.0 built
     assert.equal(JSON.parse(readFileSync(path.join(site.home, "decisions.json"), "utf8")).items.length, 1);
 
     // db-ops is built in too, but its own command line stays off: a bundled run never acts on db-ops arguments.
+    const copiesBefore = readdirSync(site.copies).sort();
     const dbOps = spawnSync(process.execPath, [outfile, "backup", "--role", "test"], { cwd: emptyFolder, env: { HOME: site.home, PATH: process.env.PATH, ...site.env }, encoding: "utf8" });
     assert.equal(dbOps.status, 1);
     assert.match(dbOps.stderr, /Unknown command "backup"/);
-    assert.deepEqual(readdirSync(site.copies).length, 1);
+    assert.deepEqual(readdirSync(site.copies).sort(), copiesBefore);
   } finally {
     site.cleanup();
     rmSync(bundleDir, { recursive: true, force: true });

@@ -3,15 +3,19 @@
 import Image from "next/image";
 import { useState } from "react";
 
+import { CharCounter } from "@/components/admin/char-counter";
+import { ArticlePreviewButton } from "@/components/admin/article-preview";
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { ImageUploadField } from "@/components/admin/image-upload";
 import { SaveButton } from "@/components/admin/save-button";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { articleBodyToEditorHtml } from "@/lib/article-body";
-import { handleImageInputChange } from "@/lib/client-image-resize";
 import { MAX_BODY_LENGTH } from "@/lib/content-limits";
+import { MAX_ARTICLE_EXCERPT_LENGTH, MAX_ARTICLE_TITLE_LENGTH } from "@/lib/record-limits";
 import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
 import { createArticle, updateArticle } from "../actions";
 import { DateField } from "@/components/admin/date-field";
+import { GalleryEditor, type GalleryEditorPhoto } from "@/components/admin/gallery-editor";
 import { HelpTip } from "@/components/admin/help-tip";
 
 const CATEGORIES = ["Klubs", "Komandas", "Spēles", "Treniņi", "Pasākumi"] as const;
@@ -28,8 +32,8 @@ type Article = {
   /** Cover photo address. */
   image: string;
   body: string;
-  /** Gallery photo addresses, in order. */
-  gallery: string[];
+  /** Saved gallery rows, in order. */
+  gallery: GalleryEditorPhoto[];
 };
 type TeamGroup = { sport: string; options: { id: number; name: string }[] };
 type AuthorOption = { id: number; name: string; isVisible: boolean };
@@ -47,10 +51,11 @@ export function ArticleForm(
     title: article ? `Saglabāt rakstu „${article.title}”?` : "Izveidot rakstu?",
     effects: article ? (changes) => siteEffectLines("article", changes) : NEW_RECORD_EFFECTS.article,
   });
+  // The fields stay uncontrolled; these copies only feed the counters.
+  const [title, setTitle] = useState(article?.title ?? "");
+  const [excerpt, setExcerpt] = useState(article?.excerpt ?? "");
   const [date, setDate] = useState(article?.date ?? "");
   const [teamIds, setTeamIds] = useState<number[]>(article?.teamIds ?? []);
-
-  const highlightUrls = article?.gallery ?? [];
 
   return (
     <form ref={formRef} onSubmit={onSubmit} className="max-w-2xl">
@@ -63,9 +68,12 @@ export function ArticleForm(
           name="title"
           required
           defaultValue={article?.title ?? ""}
+          onChange={(event) => setTitle(event.target.value)}
+          aria-describedby="article-title-counter"
           className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red"
         />
       </label>
+      <CharCounter id="article-title-counter" value={title} max={MAX_ARTICLE_TITLE_LENGTH} />
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
         <span className="whitespace-nowrap">Ievads <HelpTip topic="article.excerpt" label="Ievads" /></span>
@@ -74,9 +82,12 @@ export function ArticleForm(
           required
           rows={2}
           defaultValue={article?.excerpt ?? ""}
+          onChange={(event) => setExcerpt(event.target.value)}
+          aria-describedby="article-excerpt-counter"
           className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red"
         />
       </label>
+      <CharCounter id="article-excerpt-counter" value={excerpt} max={MAX_ARTICLE_EXCERPT_LENGTH} />
 
       <div className="mt-4 flex gap-4">
         <DateField name="date" label="Datums" help={<HelpTip topic="article.date" label="Datums" />} required value={date} onChange={setDate} className="flex-1" />
@@ -158,15 +169,7 @@ export function ArticleForm(
             className="mt-1.5 h-20 w-32 rounded-lg object-cover"
           />
         )}
-        <input
-          type="file"
-          onChange={handleImageInputChange}
-          name="image"
-          data-change-label="Attēls"
-          accept="image/*"
-          required={props.mode === "create"}
-          className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
-        />
+        <ImageUploadField name="image" kind="wide" changeLabel="Attēls" required={props.mode === "create"} />
       </div>
 
       <div className="mt-4 text-sm font-semibold text-club-navy">
@@ -182,45 +185,14 @@ export function ArticleForm(
         <span className="mt-1 block text-xs font-normal text-slate-400">Jauna rindkopa: Enter. Jauna rinda tajā pašā rindkopā: Shift + Enter.</span>
       </div>
 
-      <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">
-          Galerija (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="content.gallery" label="Galerija" /></span>
-        </span>
-        {highlightUrls.length > 0 && (
-          <div className="mt-1.5 flex gap-2">
-            {highlightUrls.map((url) => (
-              <Image
-                key={url}
-                src={url}
-                alt=""
-                width={60}
-                height={60}
-                className="h-14 w-14 rounded-lg object-cover"
-              />
-            ))}
-          </div>
-        )}
-        <input
-          type="file"
-          onChange={handleImageInputChange}
-          name="highlights"
-          data-change-label="Galerija"
-          accept="image/*"
-          multiple
-          className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
-        />
-        <p className="mt-1 text-xs text-slate-400">Jaunu attēlu augšupielāde aizstās esošos.</p>
-        {highlightUrls.length > 0 && (
-          <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
-            <input type="checkbox" name="removeHighlights" />
-            Noņemt esošos attēlus
-          </label>
-        )}
-      </div>
+      <GalleryEditor saved={article?.gallery ?? []} coverInputName="image" coverName="vāks" />
 
       {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
 
-      <SaveButton label={article ? "Saglabāt" : "Izveidot rakstu"} {...saveButton} className="mt-6" />
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <SaveButton label={article ? "Saglabāt" : "Izveidot rakstu"} {...saveButton} />
+        <ArticlePreviewButton formRef={formRef} articleId={article?.id ?? null} />
+      </div>
       {dialog}
     </form>
   );

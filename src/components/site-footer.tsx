@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Mail } from "lucide-react";
 import { getPublicSiteSettings } from "@/lib/site-settings";
+import { FACEBOOK_URL, TIKTOK_URL, YOUTUBE_URL } from "@/lib/social-links";
 
 const footerLinks = [
   { label: "Sākums", href: "/" },
@@ -59,13 +60,13 @@ export async function SiteFooter() {
         </div>
 
         <nav aria-label="AFA Olaine sociālie tīkli" className="col-span-2 flex flex-wrap items-center justify-start gap-3 sm:col-span-1 sm:items-start sm:gap-5 lg:justify-end">
-          <a href="https://www.facebook.com/afaolaine.sievietes/" target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid size-11 place-items-center sm:size-6 transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+          <a href={FACEBOOK_URL} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid size-11 place-items-center sm:size-6 transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
             <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true"><path d="M14.5 24V13.1h3.7l.55-4.3H14.5V6.1c0-1.25.35-2.1 2.13-2.1H19V.2A31 31 0 0 0 15.5 0C12.1 0 9.7 2.1 9.7 6v2.8H6v4.3h3.7V24h4.8Z" /></svg>
           </a>
-          <a href="https://www.tiktok.com/@afa.olaine" target="_blank" rel="noopener noreferrer" aria-label="TikTok" className="grid size-11 place-items-center sm:size-6 transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+          <a href={TIKTOK_URL} target="_blank" rel="noopener noreferrer" aria-label="TikTok" className="grid size-11 place-items-center sm:size-6 transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
             <Image src="/footer-tiktok.svg" alt="" width={20} height={20} className="size-5 object-contain" />
           </a>
-          <a href="https://www.youtube.com/@afaolaine" target="_blank" rel="noopener noreferrer" aria-label="YouTube" className="grid size-11 place-items-center sm:size-6 transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+          <a href={YOUTUBE_URL} target="_blank" rel="noopener noreferrer" aria-label="YouTube" className="grid size-11 place-items-center sm:size-6 transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
             <svg viewBox="0 0 24 24" className="size-6" aria-hidden="true"><rect x="1" y="4.5" width="22" height="15" rx="4" fill="currentColor" /><path d="m10 8.5 6 3.5-6 3.5v-7Z" fill="#050505" /></svg>
           </a>
           <a href={mailHref} aria-label="E-pasts" className="grid size-11 place-items-center sm:size-6 transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">

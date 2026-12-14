@@ -23,7 +23,7 @@ npm run local:dev
   1.0.0 database it changes nothing; a 1.0.0 database that does not match the
   schema and an old 0.1.x database are refused (see "Snapshots"). It is safe to rerun: the seed only fills a database without
   data, so your local edits are kept.
-- `local:dev` starts `next dev` (Turbopack, hot reload) and the mail sink.
+- `local:dev` starts `next dev --webpack` (hot reload) and the mail sink.
 
 Admin: `http://localhost:3000/admin`, the local owner `LOCAL_ADMIN_LOGIN` / `LOCAL_ADMIN_PASSWORD` from
 `scripts/local/env.local.example` (or your `.env.local`, if it sets them). `local:setup` adds that owner when it
@@ -105,15 +105,22 @@ npm run local:snapshot -- restore full-demo
   skips. It prints counts only and shortens the pipeline's own error logs to a first line and a code; still, keep its
   output private, as other tools' stderr may contain source data.
 
-The sync only reads pages of `lff.lv` and of the hosts of the Viola links.
+The sync only reads pages of `lff.lv` and of the Viola hosts listed in `src/lib/sync/registry.ts` (`VIOLA_HOSTS`).
 
 ## Email
 
 `SMTP_*` in `.env.local` point to `127.0.0.1:2525`, where `local:dev` runs a
 small SMTP server (`scripts/local/mail-sink.mjs`). It accepts every message and
 prints sender, recipient, subject and text in the `local:dev` terminal; nothing
-is delivered. The sync sends an email only when an already imported game's time
-or venue differs on LFF.
+is delivered. A load sends one letter when it creates a new question or
+suggestion, or when a connection starts a series of errors or is read only in
+part for a new reason (`src/lib/sync/run/mail.ts`).
+
+The mail settings can be checked by one test letter, with `local:dev` running:
+
+```bash
+node scripts/local/run.mjs node scripts/mail-test.mjs someone@afaolaine.test
+```
 
 ## Isolation guard
 

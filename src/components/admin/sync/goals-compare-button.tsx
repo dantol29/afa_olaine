@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { compareGoalsWithLff } from "@/app/admin/(protected)/ielade/actions";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import { Busy } from "@/components/admin/spinner";
+import { TableScroll } from "@/components/admin/table-scroll";
 import type { GoalsComparison } from "@/lib/admin-sync-data";
 
 // «Salīdzināt vārtus ar LFF»: the whole comparison lives in a window. The team page is read when it opens; nothing is
@@ -16,22 +17,24 @@ function Table({ result }: { result: GoalsComparison }) {
   if ("error" in result) return <p role="alert" className="font-semibold text-club-red">{result.error}</p>;
   if (result.rows.length === 0) return <p className="text-slate-500">Vārtu nav ne avotā, ne protokolos.</p>;
   return (
-    <table className="w-full border border-slate-200 text-left">
-      <thead>
-        <tr className="border-b border-slate-200 text-slate-400">
-          <th className="p-2 font-semibold">Spēlētājs</th><th className="p-2 font-semibold">LFF vārti</th>
-          <th className="p-2 font-semibold">Mūsu protokolos</th><th className="p-2 font-semibold">Stāvoklis</th>
-        </tr>
-      </thead>
-      <tbody>
-        {result.rows.map((row) => (
-          <tr key={`${row.name}-${row.status}`} className={row.status === "same" ? "border-b border-slate-100" : "border-b border-slate-100 bg-club-red/5"}>
-            <td className="p-2">{row.name}</td><td className="p-2">{row.source ?? "—"}</td><td className="p-2">{row.ours ?? "—"}</td>
-            <td className="p-2 text-slate-500">{STATUS_LABELS[row.status]}</td>
+    <TableScroll>
+      <table className="w-full border border-slate-200 text-left">
+        <thead>
+          <tr className="border-b border-slate-200 text-slate-400">
+            <th className="p-2 font-semibold">Spēlētājs</th><th className="p-2 font-semibold">LFF vārti</th>
+            <th className="p-2 font-semibold">Mūsu protokolos</th><th className="p-2 font-semibold">Stāvoklis</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {result.rows.map((row) => (
+            <tr key={`${row.name}-${row.status}`} className={row.status === "same" ? "border-b border-slate-100" : "border-b border-slate-100 bg-club-red/5"}>
+              <td className="p-2">{row.name}</td><td className="p-2">{row.source ?? "—"}</td><td className="p-2">{row.ours ?? "—"}</td>
+              <td className="p-2 text-slate-500">{STATUS_LABELS[row.status]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableScroll>
   );
 }
 

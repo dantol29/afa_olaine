@@ -1,8 +1,8 @@
+import { FilterSubmitButton } from "@/components/admin/filter-submit-button";
 import { AdminLink } from "@/components/admin/admin-link";
-import { TableScroll } from "@/components/admin/table-scroll";
 import { HelpTip } from "@/components/admin/help-tip";
-import { JournalLines, JournalSubject, JournalWho } from "@/components/admin/journal-words";
-import { ACTOR_LABELS, formatJournalTime, whoOf } from "@/lib/admin-journal-format";
+import { JournalFeed } from "@/components/admin/journal-feed";
+import { ACTOR_LABELS, whoOf } from "@/lib/admin-journal-format";
 import { JOURNAL_PAGE_SIZE, loadAdminNames, loadConnectionNames, loadJournal, loadJournalTables, parseJournalFilters } from "@/lib/admin-journal";
 import { requireAdmin } from "@/lib/admin-session";
 import { headline } from "@/lib/journal-words/describe";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { PeriodFilter } from "../speles/period-filter";
 import { RecordFilter } from "./record-filter";
 
-// Žurnāls: every change of club data and every click on the sync, newest first. The filters are plain form fields sent by "Rādīt" (GET), so a
+// Žurnāls: every change of club data and every click on the sync, newest first under the heading of its day. The filters are plain form fields sent by "Rādīt" (GET), so a
 // filtered journal has its own address; "Rādīt vēl" continues after the last row shown.
 
 const FIELD_CLASS = "mt-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
@@ -51,9 +51,9 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Žurnāls</h1>
+      <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Žurnāls <HelpTip topic="journal.table" label="Žurnāla ieraksti" /></h1>
 
-      <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
+      <form method="get" className="admin-filter-bar mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
         {/* Keyed by the address, so "Rādīt" and "back" show the filter that was applied. */}
         <RecordFilter
           key={`${filters.table}:${filters.recordKey}`}
@@ -73,42 +73,19 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
           </select>
         </label>
         <PeriodFilter from={filters.from ?? ""} to={filters.to ?? ""} />
-        <button type="submit" className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark">Rādīt</button>
+        <FilterSubmitButton />
         <HelpTip topic="journal.filters" label="Filtri" className="mb-2" />
       </form>
 
-      <TableScroll size="wide">
-        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
-          <thead>
-            <tr className="border-b border-slate-200 text-slate-400">
-              <th className="p-4 font-semibold">Kad</th>
-              <th className="p-4 font-semibold">Kas</th>
-              <th className="p-4 font-semibold"><span className="whitespace-nowrap">Ko <HelpTip topic="journal.table" label="Žurnāla tabula" /></span></th>
-              <th className="p-4 font-semibold">Izmaiņas</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={row.id} className="border-b border-slate-100 align-top last:border-0">
-                <td className="whitespace-nowrap p-4 text-slate-500">{formatJournalTime(row.createdAt)}</td>
-                <td className="p-4 text-slate-500"><JournalWho {...whoOf(row, people, row.connection)} /></td>
-                <td className="p-4">
-                  <JournalSubject
-                    entry={words[index]}
-                    href={row.table === MIGRATION_TABLE ? undefined : `/admin/zurnals?${new URLSearchParams({ tabula: row.table, ieraksts: row.recordKey })}`}
-                  />
-                </td>
-                <td className="p-4 text-xs text-slate-500"><JournalLines entry={words[index]} /></td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={4} className="p-8 text-center text-slate-400">Izmaiņu nav. Izmēģiniet citus filtrus.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </TableScroll>
+      <JournalFeed
+        entries={rows.map((row, index) => ({
+          id: row.id,
+          createdAt: row.createdAt,
+          who: whoOf(row, people, row.connection),
+          words: words[index],
+          href: row.table === MIGRATION_TABLE ? undefined : `/admin/zurnals?${new URLSearchParams({ tabula: row.table, ieraksts: row.recordKey })}`,
+        }))}
+      />
       {hasMore && (
         <AdminLink href={`/admin/zurnals?${next}`} className="mt-4 inline-block rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark">
           Rādīt vēl {JOURNAL_PAGE_SIZE}

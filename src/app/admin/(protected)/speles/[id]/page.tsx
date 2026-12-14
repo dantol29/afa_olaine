@@ -20,7 +20,7 @@ import { sourceTypeLabel } from "@/lib/source-types";
 import { cn } from "@/lib/utils";
 
 import { deleteGame } from "../actions";
-import { sidesVersion } from "../game-writes";
+import { gameVersion, sidesVersion } from "../game-writes";
 import { deleteConsequence, deleteNote } from "../delete-texts";
 import { eventVersion, gameStaffVersion, lineupVersion, refereeVersion } from "../protocol-writes";
 import { GameForm, type GameFormValues } from "./game-form";
@@ -130,9 +130,9 @@ export default async function AdminGameCardPage({
           <div className="flex flex-col gap-10">
             <GameForm
               // The saved values are the form's starting point, so a save shows what is stored.
-              key={JSON.stringify([formValues(card), sidesVersion(game)])}
+              key={JSON.stringify([formValues(card), gameVersion(game)])}
               choices={await loadGameFormChoices()}
-              game={{ id: game.id, values: formValues(card) }}
+              game={{ id: game.id, version: gameVersion(game), values: formValues(card) }}
             swap={{
               version: sidesVersion(game),
               title: `Samainīt saimniekus un viesus: „${card.home.name} — ${card.away.name}” → „${card.away.name} — ${card.home.name}”?`,

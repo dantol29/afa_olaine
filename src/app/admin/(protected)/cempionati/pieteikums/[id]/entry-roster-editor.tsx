@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import {
-  BULK_BLOCKED_TEXT, CHANGED_ROW_CLASS, type CollectedEditor, RemovedNote, RowError, RowIconActions, RowMarks, useCollectedEditor, useEditorKey,
+  BULK_BLOCKED_TEXT, CANCEL_BLOCKED_TEXT, CHANGED_ROW_CLASS, type CollectedEditor, RemovedNote, RowError, RowIconActions, RowMarks, useCollectedEditor,
   useReportChanges,
 } from "@/components/admin/collected-editor";
 import { TextLink } from "@/components/admin/text-link";
@@ -11,6 +11,7 @@ import { PREVIEW_SECONDARY_BUTTON_CLASS, RosterPreview, savedMessage } from "@/c
 import { DisabledReason } from "@/components/admin/disabled-reason";
 import { announceSaved } from "@/components/admin/saved-notice";
 import { HelpTip } from "@/components/admin/help-tip";
+import { RosterModeButton, RosterView } from "@/components/admin/roster-view";
 import { rowField, rowNames } from "@/lib/admin-batch-fields";
 import { TABLE_EFFECTS } from "@/lib/admin-site-effects";
 import { formatIsoBirthdate } from "@/lib/birthdate";
@@ -23,7 +24,7 @@ import { previewEntryRoster, saveEntryRoster, saveEntryRosterChanges } from "../
 // Pieteikums of an entry: the roster with number and position (one of the four), the marks "viesis" (not in the
 // season roster of a linked team) and "bijušais", and three ways to add players. "Ielīmēt tekstu" and "Pievienot
 // manuāli" both go through the shared preview, where every "Kas tas ir?" is answered before saving; "Pievienot no
-// avota" comes with the background sync.
+// avota" comes with the background sync. The tab opens to be read; fields and ways to add are behind «Labot».
 
 type RosterRow = {
   id: number;
@@ -42,26 +43,33 @@ const TEXT_ROWS = 8;
 const EMPTY_ROW: ManualRow = { name: "", birthdate: "", number: null, position: null };
 const INITIAL_MANUAL_ROWS = 3;
 
+const GUEST_NOTE = "„Viesis” — spēlētājs nav nevienas saistītās komandas šīs sezonas sastāvā.";
+
 const keyOf = (row: { id: number }) => `r${row.id}`;
 // One player is one <tr>: a table row where there is room, else two lines (number, name, actions; then the position).
 const ROW_CLASS = "grid grid-cols-[3.5rem_minmax(0,1fr)_5.25rem] items-center gap-x-2 gap-y-1.5 border-b border-slate-100 px-3 py-2 last:border-0 @xl:table-row";
 const CELL_CLASS = "@xl:table-cell @xl:px-2 @xl:py-1.5 @xl:align-middle";
 
 /** The roster itself: numbers, positions and removals, collected and saved together. */
-function RosterTable({ entryId, rows, reload, onDirty }: { entryId: number; rows: RosterRow[]; reload: () => void; onDirty: (dirty: boolean) => void }) {
+function RosterTable({ entryId, rows, onClose, onDirty, cancelBlocked }: {
+  entryId: number; rows: RosterRow[]; onClose: () => void; onDirty: (dirty: boolean) => void; cancelBlocked: string | null;
+}) {
   const editor = useCollectedEditor({
     formId: "entry-roster-save",
     action: saveEntryRosterChanges.bind(null, entryId),
     title: "Saglabāt izmaiņas pieteikuma sastāvā?",
     siteEffects: [TABLE_EFFECTS.entryRoster],
-    reload,
+    reload: onClose,
+    cancellable: true,
+    cancelBlocked,
   });
   useReportChanges(editor.hasChanges, onDirty);
   const names = rowNames(rows.map((row) => ({ id: row.id, name: row.player.name, hint: formatIsoBirthdate(row.player.birthdate) })));
   return (
     <div className="@container flex flex-col gap-3">
+      <RosterModeButton label="Atcelt" onClick={editor.cancel} disabled={editor.pending} blocked={cancelBlocked} />
       <p className="-mb-1 flex items-center justify-end gap-1 text-xs text-slate-500 @xl:hidden">Pieteikuma saraksts <HelpTip topic="entry.rosterTable" label="Pieteikuma saraksts" /></p>
-      <table className="roster-list block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @xl:table">
+      <table className="block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @xl:table">
         <thead className="hidden @xl:table-header-group">
           <tr className="border-b border-slate-200 text-slate-400">
             <th className="w-24 py-2 pr-2 pl-3 font-semibold">Nr.</th>
@@ -79,7 +87,7 @@ function RosterTable({ entryId, rows, reload, onDirty }: { entryId: number; rows
           )}
         </tbody>
       </table>
-      <p className="text-xs text-slate-400">„Viesis” — spēlētājs nav nevienas saistītās komandas šīs sezonas sastāvā.</p>
+      <p className="text-xs text-slate-400">{GUEST_NOTE}</p>
       {rows.length > 0 && editor.saveBar}
       {editor.dialog}
     </div>
@@ -155,18 +163,42 @@ function ManualRows({ rows, onChange }: { rows: ManualRow[]; onChange: (rows: Ma
 }
 
 export function EntryRosterEditor({ entryId, rows }: { entryId: number; rows: RosterRow[] }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) return <EntryRosterEditMode entryId={entryId} rows={rows} onClose={() => setEditing(false)} />;
+  return (
+    <div className="flex flex-col gap-3">
+      <RosterView
+        help={<HelpTip topic="entry.rosterTable" label="Pieteikuma saraksts" />}
+        empty="Pieteikumā vēl nav neviena spēlētāja."
+        onEdit={() => setEditing(true)}
+        rows={rows.map(({ player, ...row }) => ({
+          id: row.id,
+          playerId: player.id,
+          name: player.name,
+          number: row.number,
+          position: row.position,
+          isDimmed: !player.isVisible,
+          details: [formatIsoBirthdate(player.birthdate), row.isGuest && "viesis", row.isFormer && "bijušais", !player.isVisible && "slēpts"].filter(Boolean).join(" · "),
+        }))}
+      />
+      <p className="text-xs text-slate-400">{GUEST_NOTE}</p>
+    </div>
+  );
+}
+
+/** The roster with its fields and the ways to add, from «Labot» until «Atcelt» or a save (`onClose`). */
+export function EntryRosterEditMode({ entryId, rows, onClose }: { entryId: number; rows: RosterRow[]; onClose: () => void }) {
   const [mode, setMode] = useState<Mode>("closed");
   const [text, setText] = useState("");
   const [jelgava, setJelgava] = useState(false);
   const [letters, setLetters] = useState(true);
+  const [surnameFirst, setSurnameFirst] = useState(false);
   const [manualRows, setManualRows] = useState<ManualRow[]>(Array.from({ length: INITIAL_MANUAL_ROWS }, () => EMPTY_ROW));
   // Saving a pasted or typed list reloads the roster, which would lose edits not yet saved in the table.
   const [dirty, setDirty] = useState(false);
   const blockedReason = dirty ? BULK_BLOCKED_TEXT : null;
-  const table = useEditorKey(versionOf(rows.map((row) => [row.id, row.version])));
-
   const input = mode === "paste"
-    ? { kind: "paste" as const, text, options: { positionLetters: letters, firstNumberIsRow: jelgava } }
+    ? { kind: "paste" as const, text, options: { positionLetters: letters, firstNumberIsRow: jelgava, surnameFirst } }
     : { kind: "manual" as const, rows: manualRows };
   const canCheck = mode === "paste" ? text.trim() !== "" : manualRows.some((row) => row.name.trim() !== "");
   const close = () => setMode("closed");
@@ -176,7 +208,8 @@ export function EntryRosterEditor({ entryId, rows }: { entryId: number; rows: Ro
 
   return (
     <div className="flex flex-col gap-6">
-      <RosterTable key={table.key} entryId={entryId} rows={rows} reload={table.reload} onDirty={setDirty} />
+      {/* Drawn anew when the saved rows change (a pasted or typed list), so no old default stays. */}
+      <RosterTable key={versionOf(rows.map((row) => [row.id, row.version]))} entryId={entryId} rows={rows} onClose={onClose} onDirty={setDirty} cancelBlocked={mode === "closed" ? null : CANCEL_BLOCKED_TEXT} />
 
       {mode === "closed" && (
         <div className="flex flex-wrap items-center gap-3">
@@ -197,6 +230,10 @@ export function EntryRosterEditor({ entryId, rows }: { entryId: number; rows: Ro
               <p className="mt-1 text-xs text-slate-400">
                 Katrā rindā viens spēlētājs: vārds, uzvārds, dzimšanas datums (DD.MM.GGGG.), numurs („Nr 7”) un pozīcija — kas zināms.
               </p>
+              <label className="mt-3 flex items-center gap-2 text-sm text-club-navy">
+                <input type="checkbox" checked={surnameFirst} onChange={(event) => setSurnameFirst(event.target.checked)} />
+                Uzvārds pirmais (samainīt vārdu un uzvārdu)
+              </label>
               <textarea value={text} onChange={(event) => setText(event.target.value)} rows={TEXT_ROWS} aria-label="Saraksts" className={`mt-3 font-mono ${FIELD_CLASS}`} />
               <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
                 <input type="checkbox" checked={letters} onChange={(event) => setLetters(event.target.checked)} />
@@ -218,6 +255,7 @@ export function EntryRosterEditor({ entryId, rows }: { entryId: number; rows: Ro
             onSaved={(counts) => {
               announceSaved(savedMessage(counts));
               setText("");
+              setSurnameFirst(false);
               setManualRows(Array.from({ length: INITIAL_MANUAL_ROWS }, () => EMPTY_ROW));
               close();
             }}

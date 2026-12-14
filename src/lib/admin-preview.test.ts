@@ -16,7 +16,7 @@ const choices: GamePreviewChoices = {
 
 const emptyGame: GamePreviewValues = {
   championshipId: 0, home: { kind: "entry", id: 0 }, away: { kind: "opponent", id: 0 }, date: "", startTime: "", venue: "", status: "normal",
-  homeScore: "", awayScore: "",
+  homeScore: "", awayScore: "", homePenalties: "", awayPenalties: "",
 };
 
 describe("buildGamePreview", () => {
@@ -47,6 +47,11 @@ describe("buildGamePreview", () => {
     assert.deepEqual([game.league, game.leagueLogoUrl], ["Draudzības spēle", null]);
   });
 
+  test("a shootout typed for both sides is shown", () => {
+    const game = buildGamePreview({ ...emptyGame, homeScore: "2", awayScore: "2", homePenalties: "4", awayPenalties: "3" }, choices);
+    assert.deepEqual([game.homePenalties, game.awayPenalties], [4, 3]);
+  });
+
   test("technical and postponed are marked; a score that is not a whole number is ignored", () => {
     assert.equal(buildGamePreview({ ...emptyGame, status: "technical" }, choices).isTechnical, true);
     assert.equal(buildGamePreview({ ...emptyGame, status: "postponed" }, choices).isPostponed, true);
@@ -59,15 +64,16 @@ describe("buildEventPreview", () => {
   const teams = [{ id: 3, name: "U8 meitenes" }];
 
   test("shows placeholders and no teams for an empty form", () => {
-    const event = buildEventPreview({ title: " ", date: "", endDate: "", startTime: "", endTime: "", location: "", teamIds: [] }, teams);
+    const event = buildEventPreview({ title: " ", date: "", endDate: "", startTime: "", endTime: "", location: "", address: null, teamIds: [] }, teams);
     assert.equal(event.title, "Nosaukums");
     assert.deepEqual(event.teams, []);
     assert.deepEqual([event.startTime, event.endTime], ["--:--", "--:--"]);
   });
 
   test("shows the chosen team and date", () => {
-    const event = buildEventPreview({ title: "Lidl WU8 posms 4", date: "2026-12-06", endDate: "", startTime: "10:00", endTime: "13:00", location: "Ogre", teamIds: [3] }, teams);
+    const event = buildEventPreview({ title: "Lidl WU8 posms 4", date: "2026-12-06", endDate: "", startTime: "10:00", endTime: "13:00", location: "Ogre", address: "Parauga iela 1", teamIds: [3] }, teams);
     assert.deepEqual(event.teams.map((team) => team.name), ["U8 meitenes"]);
     assert.deepEqual([event.day, event.month, event.year], ["06", "DEC", "2026"]);
+    assert.equal(event.address, "Parauga iela 1");
   });
 });

@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
 import { APPROXIMATE_DATE_NOTE } from "@/lib/preview/person-match";
-import type { Answers, RosterPlan } from "@/lib/preview/roster-plan";
+import { type Answers, initialAnswers, type RosterPlan } from "@/lib/preview/roster-plan";
 
 import { journalMark, journalSince, journalSummary } from "../../../../../test/admin-content";
 import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
@@ -29,14 +29,14 @@ before(async () => {
   data = await insertDataset(db);
 });
 
-async function preview(teamId: number, text: string): Promise<RosterPlan> {
-  const result = await previewRosterImport(teamId, data.seasons.football, text);
+async function preview(teamId: number, text: string, surnameFirst = false): Promise<RosterPlan> {
+  const result = await previewRosterImport(teamId, data.seasons.football, text, surnameFirst);
   assert.ok("ok" in result, JSON.stringify(result));
   return result.ok;
 }
 
-function submission(text: string, plan: RosterPlan, answers: Answers) {
-  return { text, answers, versions: Object.fromEntries(plan.rows.map((row) => [row.key, row.version])) };
+function submission(text: string, plan: RosterPlan, answers: Answers, surnameFirst = false) {
+  return { text, surnameFirst, answers, versions: Object.fromEntries(plan.rows.map((row) => [row.key, row.version])) };
 }
 
 async function serviceCounts() {
@@ -107,6 +107,30 @@ describe("two new players with different statuses", () => {
     const journal = await journalSince(mark);
     assert.deepEqual(journalSummary(journal), ["players create", "team_rosters create", "players create", "team_rosters create"]);
     assert.ok(journal.every((row) => row.actor === "admin"));
+  });
+});
+
+describe("surname first", () => {
+  test("preview and save read the same turned-around name; a save without the tick is stale", async () => {
+    const text = "Liepiņa Elza 05.05.2013";
+    const plan = await preview(data.teams.footballU15, text, true);
+    assert.equal(plan.rows[0].line.name, "Elza Liepiņa");
+    const answers = initialAnswers(plan);
+
+    const unticked = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, plan, answers, false), by);
+    assert.ok("stale" in unticked, JSON.stringify(unticked));
+
+    const result = await saveRosterImport(data.teams.footballU15, data.seasons.football, submission(text, plan, answers, true), by);
+    assert.deepEqual(result, { ok: { createdPlayers: 1, added: 1, changed: 0, unchanged: 0 } });
+    assert.equal(await db.$count(schema.players, eq(schema.players.name, "Elza Liepiņa")), 1);
+  });
+
+  test("a tick that is not a boolean is refused", async () => {
+    const preview = await previewRosterImport(data.teams.footballU15, data.seasons.football, "Liepiņa Elza", "true");
+    assert.ok("error" in preview);
+    const save = await saveRosterImport(data.teams.footballU15, data.seasons.football,
+      { text: "Liepiņa Elza", surnameFirst: "true", answers: {}, versions: {} }, by);
+    assert.ok("error" in save);
   });
 });
 

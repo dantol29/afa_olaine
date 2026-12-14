@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  assignOccurrences, bindNewGame, canonicalJson, newGameKey, rowContentHash, sameCanonical, sweepScopeOf, whoEntryKey,
-  whoGameKey,
+  assignOccurrences, bindNewGame, canonicalJson, newGameKey, renameNewGameSide, rowContentHash, sameCanonical, sweepScopeOf,
+  whoEntryKey, whoGameKey,
 } from "./keys";
 
 describe("canonical JSON", () => {
@@ -67,5 +67,23 @@ describe("question keys", () => {
     assert.deepEqual(sweepScopeOf("who:entry:3|77", "roster_missing"), { kind: "roster", entryId: 3 });
     assert.deepEqual(sweepScopeOf("entryroster:9|position", "manual_differs", 3), { kind: "roster", entryId: 3 });
     assert.equal(sweepScopeOf("game:5|reread", "reread"), null);
+  });
+});
+
+describe("a «new game» key after a side is renamed", () => {
+  const opponent = (opponentId: number) => ({ kind: "opponent" as const, opponentId });
+  const entry = (entryId: number) => ({ kind: "entry" as const, entryId });
+
+  test("the side is replaced where it stands; the other side, the date and the time stay", () => {
+    assert.equal(renameNewGameSide("newgame:2026-05-02|10:00|e1-o50", opponent(50), opponent(7)), "newgame:2026-05-02|10:00|e1-o7");
+    assert.equal(renameNewGameSide("newgame:2026-05-02|10:00|o50-e1", opponent(50), entry(9)), "newgame:2026-05-02|10:00|e9-e1");
+    assert.equal(renameNewGameSide("newgame:2026-05-02||e1-o50", opponent(50), opponent(7)), "newgame:2026-05-02||e1-o7", "no time");
+  });
+
+  test("not that side, a longer number, a key by game number or with an unknown side: nothing", () => {
+    assert.equal(renameNewGameSide("newgame:2026-05-02|10:00|e1-o500", opponent(50), opponent(7)), null);
+    assert.equal(renameNewGameSide("newgame:2026-05-02|10:00|e50-o1", opponent(50), opponent(7)), null, "an entry is not an opponent");
+    assert.equal(renameNewGameSide("newgame:lff|9001", opponent(50), opponent(7)), null);
+    assert.equal(renameNewGameSide("newgame:2026-05-02|10:00|e1-?fk o50", opponent(50), opponent(7)), null);
   });
 });

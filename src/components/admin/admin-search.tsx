@@ -1,16 +1,11 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useContext, useEffect, useId, useState } from "react";
 
 import { CountLabel } from "@/components/admin/count-label";
-
-function normalize(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("lv");
-}
+import { ListSearchContext } from "@/components/admin/order-contexts";
+import { foldText } from "@/lib/fold-text";
 
 export function AdminSearch({ placeholder = "Meklēt…", help, note }: {
   placeholder?: string;
@@ -22,15 +17,21 @@ export function AdminSearch({ placeholder = "Meklēt…", help, note }: {
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<{ shown: number; all: number } | null>(null);
   const id = useId();
+  const reportSearch = useContext(ListSearchContext);
+  const isSearching = query.trim() !== "";
+  useEffect(() => {
+    reportSearch?.(isSearching);
+    return () => reportSearch?.(false);
+  }, [reportSearch, isSearching]);
 
   function applySearch(value: string) {
     setQuery(value);
-    const needle = normalize(value.trim());
+    const needle = foldText(value.trim());
     const items = Array.from(document.querySelectorAll<HTMLElement>("[data-admin-search-item]"));
 
     let visible = 0;
     for (const item of items) {
-      const match = !needle || normalize(item.dataset.adminSearchItem ?? item.textContent ?? "").includes(needle);
+      const match = !needle || foldText(item.dataset.adminSearchItem ?? item.textContent ?? "").includes(needle);
       item.hidden = !match;
       if (match) visible += 1;
     }
@@ -66,7 +67,7 @@ export function AdminSearch({ placeholder = "Meklēt…", help, note }: {
             value={query}
             onChange={(event) => applySearch(event.target.value)}
             placeholder={placeholder}
-            className="h-11 w-full rounded-xl border border-slate-200 bg-white pr-11 pl-10 text-sm text-club-navy shadow-sm outline-none placeholder:text-slate-400 focus:border-club-navy/30 focus:ring-2 focus:ring-club-navy/10 [&::-webkit-search-cancel-button]:appearance-none"
+            className="h-9 w-full rounded-xl border border-slate-200 bg-white pr-11 pl-10 text-sm text-club-navy shadow-sm outline-none placeholder:text-slate-400 focus:border-club-navy/30 focus:ring-2 focus:ring-club-navy/10 [&::-webkit-search-cancel-button]:appearance-none"
           />
           {query && (
             <button type="button" onClick={() => applySearch("")} aria-label="Notīrīt meklēšanu" className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-club-navy">

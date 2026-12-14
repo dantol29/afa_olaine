@@ -29,6 +29,13 @@ export type NoteCode =
   | "noTime" | "noVenue" | "noExternalId" | "duplicateExternalId" | "rowWithoutOurClub"
   | "scoreGoalsMismatch" | "missedPenaltySideUnknown" | "ownGoalScoreConflict"
   | "lineupEventsDisagree" | "protocolDateDiffers" | "roundTextUnsplit" | "noLineups" | "goalWithoutPlayer";
+const MAX_SOURCE_VALUE = 40;
+
+/** A value read from a source page, for an error text: short, and without the ";" that separates reasons. */
+export function sourceValue(value: string | null): string {
+  return value === null ? "?" : value.replace(/[;\s]+/g, " ").slice(0, MAX_SOURCE_VALUE);
+}
+
 /** More different codes than this are not listed in a run's error text. */
 export const MAX_NAMED_UNREAD_CODES = 5;
 

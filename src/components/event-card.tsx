@@ -6,6 +6,8 @@ import { MONTHS } from "@/lib/games";
 import type { ScheduleEvent } from "@/lib/schedule";
 import { yearUnlessCurrent } from "@/lib/date-display";
 
+import { AddressWithPin } from "./venue-address";
+
 // Events share the match card frame so the two sit in one grid. Both stripes take AFA Olaine's crest colors, as the
 // AFA side of a game card does.
 const EVENT_ACCENT = "#fbb040";
@@ -41,7 +43,7 @@ export function EventCard({ event, borderStripe }: { event: ScheduleEvent; borde
 
         <div className="mt-auto pb-4 pt-12 sm:pb-5">
           <Image src="/hero-logo.png" alt="AFA Olaine" width={62} height={62} className="size-[62px] object-contain" />
-          <h3 className="mt-5 line-clamp-3 max-w-[520px] font-heading text-[24px] font-semibold uppercase leading-[0.98] sm:text-[28px]">
+          <h3 className="mt-5 line-clamp-3 max-w-[520px] pt-[0.12em] font-heading text-[24px] font-semibold uppercase leading-[1.12] sm:text-[28px]">
             {event.href ? (
               // The link covers the whole card, so the card opens the event's page wherever it is clicked.
               <Link href={event.href} className="transition-colors after:absolute after:inset-0 after:z-20 group-hover:text-[#fbb040] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-4 focus-visible:after:outline-[#fbb040]">
@@ -59,6 +61,9 @@ export function EventCard({ event, borderStripe }: { event: ScheduleEvent; borde
             {dateLabel(event)}
           </p>
           <p className="mt-1 max-w-md font-sans text-sm text-white/80">{event.location}</p>
+          {event.address && (
+            <p className="max-w-md break-words font-sans text-sm text-white/55"><AddressWithPin address={event.address} /></p>
+          )}
         </div>
       </div>
     </article>

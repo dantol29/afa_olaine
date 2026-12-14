@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,6 +8,34 @@ import { test } from "node:test";
 
 import { installStateProblem, runOperation } from "./db-ops.mjs";
 import { backupCommand, backupProblem, packageMismatches, readLastBackup, recoveryLines } from "./deploy-status.mjs";
+
+/** A git checkout with two commits on `branch`; HEAD@{1} is the first. */
+function checkout(branch) {
+  const root = mkdtempSync(path.join(tmpdir(), "deploy-status-git-"));
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  git("init", "--quiet", "--initial-branch", branch);
+  for (const message of ["first", "second"]) {
+    writeFileSync(path.join(root, "file.txt"), message);
+    git("add", "file.txt");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "-m", message);
+  }
+  return { root, git };
+}
+
+test("the code rollback names the branch the build came from and asks to check the commit against the journal", () => {
+  const { root, git } = checkout("db_1_0_0");
+  try {
+    const first = git("rev-parse", "--short", "HEAD~1");
+    const code = recoveryLines(root, null).find((line) => line.includes("Code and packages together"));
+    assert.match(code, new RegExp(`git checkout ${first} && npm install && node scripts/db-ops\\.mjs backup --role \\S+ && npm run build:hosting`));
+    assert.match(code, /check it against the commit written in the deploy journal before the pull/);
+    assert.match(code, /back to this version: git checkout db_1_0_0/);
+    assert.doesNotMatch(code, /main/);
+
+    git("checkout", "--quiet", "--detach");
+    assert.match(recoveryLines(root, null).join("\n"), /back to this version: git checkout <the branch this was built from>/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 function site() {
   const root = mkdtempSync(path.join(tmpdir(), "deploy-status-"));
@@ -76,9 +105,20 @@ test("the newest copy set of the site is the backup: age from its record, restor
     assert.equal(fresh.ageMinutes, 30);
     assert.match(fresh.restoreDatabase, new RegExp(`^node scripts/db-ops\\.mjs install .*${set.set} --role test --expect ${set.copy.database.sha256} --app-stopped$`));
     assert.equal(backupProblem(fresh), null);
-    assert.match(backupProblem(read(made.getTime() + 3 * HOUR)), /backup-20261210-080000\) is 180 minutes old/);
+    assert.match(backupProblem(read(made.getTime() + 3 * HOUR)), /manual-20261210-080000\) is 180 minutes old/);
     const lines = recoveryLines(appRoot, fresh).join("\n");
-    assert.match(lines, /run: node scripts\/db-ops\.mjs install .* --app-stopped — then start the app \(copy backup-20261210-080000\)/);
+    assert.match(lines, /run: node scripts\/db-ops\.mjs install .* --app-stopped — then, before the site opens for everyone, .* start the app \(copy manual-20261210-080000, /);
+    // The users come back as they were at the copy: their list is looked at before the app starts.
+    assert.ok(lines.indexOf("node scripts/admin-user.mjs list") > lines.indexOf("--app-stopped"));
+    assert.ok(lines.indexOf("node scripts/admin-user.mjs list") < lines.indexOf("start the app"));
+    assert.match(lines, /repeat the switch-offs and password changes made after the copy, change SESSION_SECRET/);
+    assert.match(lines, /Build \(seconds\): npm run build:rollback; it keeps the database/);
+    // The previous build would run on this deploy's packages: not after npm install changed Next.js or React.
+    assert.match(lines, /build:rollback; .*not when this deploy's npm install changed Next\.js or React/);
+    // After the checkout db-ops is the previous one; its build wants its own fresh copy first.
+    assert.match(lines, /git checkout .+ && npm install && node scripts\/db-ops\.mjs backup --role \S+ && npm run build:hosting/);
+    assert.match(lines, /Database: keep it unless db:migrate of this deploy changed it \(not after «nothing was changed»\)/);
+    assert.match(lines, /everything entered after the copy is lost/);
   } finally { cleanup(); }
 });
 
@@ -88,16 +128,17 @@ test("a fresh record of another site or an altered copy stops the deploy", () =>
     const made = new Date("2026-12-10T08:00:00Z");
     makeSet("backup", made);
     // Prod's fresh set, copied under a newer name into the test site's copies folder.
-    const foreign = path.join(copies, "backup-20261210-090000");
-    cpSync(path.join(copies, "backup-20261210-080000"), foreign, { recursive: true });
+    const foreign = path.join(copies, "manual-20261210-090000");
+    cpSync(path.join(copies, "manual-20261210-080000"), foreign, { recursive: true });
     const manifestFile = path.join(foreign, "manifest.json");
     const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
     writeFileSync(manifestFile, JSON.stringify({ ...manifest, role: "prod", source: { ...manifest.source, database: { ...manifest.source.database, path: path.join(home, "afa_olaine-data", "app.db") } } }));
     const now = made.getTime() + 61 * 60 * 1000;
-    assert.match(backupProblem(readLastBackup(appRoot, { env, home, now })), /backup-20261210-090000 was made for prod/);
+    assert.match(backupProblem(readLastBackup(appRoot, { env, home, now })), /manual-20261210-090000 was made for prod/);
 
     rmSync(foreign, { recursive: true });
-    writeFileSync(path.join(copies, "backup-20261210-080000", "app.db"), "substituted");
+    chmodSync(path.join(copies, "manual-20261210-080000", "app.db"), 0o600);
+    writeFileSync(path.join(copies, "manual-20261210-080000", "app.db"), "substituted");
     assert.match(backupProblem(readLastBackup(appRoot, { env, home, now })), /does not match its manifest: app\.db/);
 
     // The settings of another site: the copies are not even looked at.

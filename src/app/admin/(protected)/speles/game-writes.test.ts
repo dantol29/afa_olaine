@@ -19,7 +19,7 @@ import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { GET as teamFeed } from "../../../kalendars/komanda/[file]/route";
 import { saveChampionship } from "../cempionati/championship-writes";
-import { createFriendlyEntry, deleteGame, saveGame } from "./game-writes";
+import { createFriendlyEntry, deleteGame, gameVersion, saveGame, saveQuickScore } from "./game-writes";
 import { saveGameEvent, saveLineupRow } from "../../../../../test/admin-rows";
 
 // The game's header on made-up data: what a manual game needs, what the form refuses, the date kept as ISO, an entry
@@ -60,6 +60,11 @@ async function gameRow(id: number) {
   return row;
 }
 
+/** What the game's card holds when it is opened now: the version of the shown game beside the typed fields. */
+async function cardFields(id: number, overrides: Record<string, string> = {}): Promise<Record<string, string>> {
+  return gameFields({ version: gameVersion(await gameRow(id)), ...overrides });
+}
+
 function utc(date: string, time: string): string {
   const [year, month, day] = date.split("-").map(Number);
   const [hour, minute] = time.split(":").map(Number);
@@ -82,7 +87,7 @@ describe("manual game: create, edit, delete and the journal", () => {
     const goal = await saveGameEvent(id, null, formData({ kind: "goal", side: "home", playerId: String(player), minute: "33" }), by);
     assert.ok("ok" in goal, JSON.stringify(goal));
 
-    const edited = await saveGame(id, formData(gameFields({ date: days[1], round: "7. kārta", homeScore: "2", awayScore: "0", attendance: "80" })), by);
+    const edited = await saveGame(id, formData(await cardFields(id, { date: days[1], round: "7. kārta", homeScore: "2", awayScore: "0", attendance: "80" })), by);
     assert.ok("ok" in edited);
     const afterEdit = await journalSince(mark);
     assert.deepEqual(journalSummary(afterEdit), ["games create", "game_lineups create", "game_events create", "games update"]);
@@ -156,7 +161,7 @@ describe("the header's checks", () => {
   test("a side with our players in the protocol cannot be turned into an opponent", async () => {
     const id = await newGame({ date: days[5] });
     await saveLineupRow(id, formData({ side: "home", playerId: String(data.players.namesakeOlder) }), by);
-    const refused = await saveGame(id, formData(gameFields({ date: days[5], homeKind: "opponent", homeOpponentId: String(data.opponents.paraugciems), awayKind: "entry", awayEntryId: String(data.entries.second) })), by);
+    const refused = await saveGame(id, formData(await cardFields(id, { date: days[5], homeKind: "opponent", homeOpponentId: String(data.opponents.paraugciems), awayKind: "entry", awayEntryId: String(data.entries.second) })), by);
     assert.ok("error" in refused && /protokolā ir mūsu/.test(refused.error));
     assert.equal((await gameRow(id)).homeEntryId, data.entries.first);
   });
@@ -219,7 +224,7 @@ describe("the actual end of a game", () => {
     const booking = (await loadVenueBookings(date, date)).find((row) => row.key === `game-${id}`);
     assert.deepEqual([booking?.startTime, booking?.endTime], ["10:00", "11:20"]);
 
-    assert.ok("ok" in await saveGame(id, formData(gameFields({ date, startTime: "10:00", endTime: "" })), by));
+    assert.ok("ok" in await saveGame(id, formData(await cardFields(id, { date, startTime: "10:00", endTime: "" })), by));
     assert.equal((await gameRow(id)).endTime, null);
     // The championship plays 2 × 35 minutes with a break: 85 minutes.
     assert.match(await feedBlock(id), new RegExp(`DTSTART:${utc(date, "10:00")}\r\nDTEND:${utc(date, "11:25")}\r\n`));
@@ -276,17 +281,17 @@ describe("a game and an event at one venue", () => {
     const date = days[15];
     await insertEvent({ title: "Turnīrs", date, startTime: "12:00", endTime: "14:00", venueId: data.venues.stadium }, []);
     const id = await newGame({ date, startTime: "12:30", saveAnyway: "on" });
-    const score = await saveGame(id, formData(gameFields({ date, startTime: "12:30", homeScore: "1", awayScore: "0" })), by);
+    const score = await saveGame(id, formData(await cardFields(id, { date, startTime: "12:30", homeScore: "1", awayScore: "0" })), by);
     assert.ok("ok" in score, JSON.stringify(score));
-    const elsewhere = await saveGame(id, formData(gameFields({ date, startTime: "13:00" })), by);
+    const elsewhere = await saveGame(id, formData(await cardFields(id, { date, startTime: "13:00" })), by);
     assert.ok("error" in elsewhere && "clashes" in elsewhere && elsewhere.clashes.length === 1);
-    const moved = await saveGame(id, formData(gameFields({ date: days[16], startTime: "13:00" })), by);
+    const moved = await saveGame(id, formData(await cardFields(id, { date: days[16], startTime: "13:00" })), by);
     assert.ok("ok" in moved, JSON.stringify(moved));
   });
 
   test("editing a game does not clash with itself", async () => {
     const id = await newGame({ date: days[12], startTime: "10:00" });
-    const again = await saveGame(id, formData(gameFields({ date: days[12], startTime: "10:00", round: "2. kārta" })), by);
+    const again = await saveGame(id, formData(await cardFields(id, { date: days[12], startTime: "10:00", round: "2. kārta" })), by);
     assert.ok("ok" in again, JSON.stringify(again));
   });
 
@@ -297,5 +302,44 @@ describe("a game and an event at one venue", () => {
     const again = await newGame({ date: days[14], venue: "jauns  laukums." });
     assert.equal((await gameRow(again)).venueId, (await gameRow(id)).venueId);
     assert.equal(await db.$count(schema.venues), before + 1);
+  });
+});
+
+describe("a card shown before someone else changed the game is refused", () => {
+  const CHANGED = /Spēle pa šo laiku ir mainīta\. Pārlādējiet lapu/;
+
+  test("saving the attendance only does not wipe a score entered meanwhile", async () => {
+    const date = toDateKey(new Date(Date.now() - MS_PER_DAY));
+    const id = await newGame({ date, startTime: "08:00" });
+    const card = await cardFields(id, { date, startTime: "08:00" });
+    assert.ok("ok" in await saveQuickScore(id, formData({ homeScore: "3", awayScore: "2" }), by));
+    const stale = await saveGame(id, formData({ ...card, attendance: "123" }), by);
+    assert.ok("error" in stale && CHANGED.test(stale.error), JSON.stringify(stale));
+    const row = await gameRow(id);
+    assert.deepEqual([row.homeScore, row.awayScore, row.attendance], [3, 2, null]);
+    // The reloaded card saves, and keeps the score it now shows.
+    const reloaded = await saveGame(id, formData(await cardFields(id, { date, startTime: "08:00", homeScore: "3", awayScore: "2", attendance: "123" })), by);
+    assert.ok("ok" in reloaded, JSON.stringify(reloaded));
+    assert.deepEqual([(await gameRow(id)).homeScore, (await gameRow(id)).attendance], [3, 123]);
+  });
+
+  test("«Saglabāt tik un tā» after a venue clash does not pass a game changed meanwhile, and no card passes without its version", async () => {
+    const date = days[17];
+    await newGame({ date, startTime: "12:00" });
+    const id = await newGame({ date: days[18], startTime: "12:00" });
+    const card = await cardFields(id, { date, startTime: "12:00" });
+    const clash = await saveGame(id, formData(card), by);
+    assert.ok("error" in clash && /aizņemta/.test(clash.error), JSON.stringify(clash));
+    await db.update(schema.games).set({ round: "9. kārta" }).where(eq(schema.games.id, id));
+    for (const fields of [{ ...card, saveAnyway: "on" }, gameFields({ date, startTime: "12:00", saveAnyway: "on" })]) {
+      const stale = await saveGame(id, formData(fields), by);
+      assert.ok("error" in stale && CHANGED.test(stale.error) && !("clashes" in stale && stale.clashes.length > 0), JSON.stringify(stale));
+    }
+    assert.deepEqual([(await gameRow(id)).date, (await gameRow(id)).round], [days[18], "9. kārta"]);
+    // The card opened again, with the version the page takes from loadGameCard, is saved over the clash.
+    const reopened = gameVersion((await loadGameCard(id))!.game);
+    const saved = await saveGame(id, formData({ ...card, version: reopened, round: "9. kārta", saveAnyway: "on" }), by);
+    assert.ok("ok" in saved, JSON.stringify(saved));
+    assert.equal((await gameRow(id)).date, date);
   });
 });

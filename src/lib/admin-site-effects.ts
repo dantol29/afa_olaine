@@ -1,10 +1,11 @@
 import type { FieldChange } from "@/components/admin/form-changes";
 import type { AnswerDraft } from "@/lib/admin-sync/drafts";
 import { foldForSearch } from "@/lib/admin-suggestions";
+import type { MainChange } from "@/lib/rules/home-championship";
 import type { ProposalKind } from "@/lib/sync/types";
 import { isSameVenue } from "@/lib/venue";
 
-// The texts of "Mājaslapā" in the admin's windows: what a changed field does to the site and to the sync, one sentence
+// The texts of "Ko tas ietekmēs" in the admin's windows: what a changed field does to the site and to the sync, one sentence
 // each, all here. A field without a text adds no line. Each was checked against the code that reads the field; the
 // word "uzreiz" is not used, since caches and calendars follow with a delay.
 
@@ -20,16 +21,30 @@ const renamed = (text: string, sameName: (a: string, b: string) => boolean): Eff
 );
 
 const GAME_SCORE = "Rezultāts mainīsies spēles kartītē; ielāde to vairs nepārrakstīs, tikai ieteiks.";
-const GAME_SCORE_DETAIL = "Pēcspēles sitienus un papildlaiku mājaslapā nerāda; ielāde tos vairs nepārrakstīs, tikai ieteiks.";
+const GAME_PENALTIES = "Pēcspēles sitienus rāda spēles kartītē zem rezultāta; ielāde tos vairs nepārrakstīs, tikai ieteiks.";
+const GAME_EXTRA_TIME = "Papildlaiku mājaslapā nerāda; ielāde to vairs nepārrakstīs, tikai ieteiks.";
 const GAME_TIME = "Datums un laiks mainīsies spēles kartītē un kalendāros; ielāde tos vairs nemainīs pati, tikai ieteiks.";
 const GAME_END = "Spēles beigas mainīsies .ics kalendārā; spēles kartītē rāda tikai sākumu.";
 const GAME_SIDES = "Mainīsies, kā puses sauc spēles kartītē un kuru komandu filtros un kalendāros spēle ir.";
 const REGULATION = "No reglamenta aprēķina spēles beigas komandas .ics kalendārā.";
 const CHAMPIONSHIP_LOGO = "Spēļu kartītēs rāda čempionāta logo; ja logo nav — nosaukumu.";
-const EVENT_TIME = "Mainīsies notikuma laiks kartītē, kalendārā un .ics.";
-const EVENT_IMAGE = "Mainīsies lielais attēls notikuma lapas augšā.";
-const REPLACES_GALLERY = "Jaunie galerijas attēli aizstās visus esošos.";
+const EVENT_TIME = "Mainīsies pasākuma laiks kartītē, kalendārā un .ics.";
+const EVENT_IMAGE = "Mainīsies lielais attēls pasākuma lapas augšā.";
 const REMOVES_GALLERY = "Foto galerija no lapas pazudīs.";
+
+/** The gallery list (lib/gallery-list.ts): the page's gallery will be exactly the list, or gone when it is empty. */
+const galleryAsListed = (page: string): Effect => (change) => {
+  // An empty list reaches here as no value (a hidden "[]" is read as empty).
+  if (!change.values[0]) return REMOVES_GALLERY;
+  let count = 0;
+  try {
+    count = (JSON.parse(change.values[0]) as { items?: unknown[] }).items?.length ?? 0;
+  } catch {
+    // An unreadable list is refused by the save; it says nothing here.
+    return null;
+  }
+  return count === 0 ? REMOVES_GALLERY : `${page} blokā «Foto galerija» būs ${count} foto tieši šajā secībā, ar aprakstiem zem tiem.`;
+};
 const COMPANY_DETAILS = "Mainīsies lapā Kontakti, blokā «Kluba rekvizīti».";
 const HOMEPAGE_PHOTO = "Mainīsies sākumlapas augšējais fona attēls.";
 const OPPONENT_LOGO = "Mainīsies pretinieka logo spēļu kartītēs; admina ieliktu logo ielāde nemaina, tikai iesaka.";
@@ -45,9 +60,6 @@ export const SITE_EFFECTS = {
     mainTeamId: "Futbolā no pamatkomandas atkarīga lapa «Komanda», sākumlapas bloks un tabula; futzālā mājaslapā nekas nemainās.",
     description: "Aprakstu rāda lapas «Futzāls» augšā; futbolam mājaslapā to nerāda.",
   },
-  season: {
-    sortOrder: "Secība nosaka sezonu kārtību, melnraksta sezonas un to, no kura sastāva profils ņem foto.",
-  },
   championship: {
     name: "Nosaukumu spēļu kartītēs rāda, ja čempionātam nav logo.",
     isCurrent: {
@@ -62,7 +74,6 @@ export const SITE_EFFECTS = {
       on: "Aizvadītās spēles bez rezultāta vairs nebūs «Sākums» sarakstā un izvēlnes skaitlī; mājaslapa nemainās.",
       off: "Aizvadītās spēles bez rezultāta atkal gaidīs rezultātu «Sākums» sarakstā; mājaslapa nemainās.",
     },
-    sortOrder: "Sākumlapā rāda vienu galveno čempionātu: no atbilstošajiem to, kuram skaitlis mazāks.",
     periods: REGULATION,
     periodMinutes: REGULATION,
     logo: CHAMPIONSHIP_LOGO,
@@ -76,10 +87,9 @@ export const SITE_EFFECTS = {
   },
   team: {
     isActive: {
-      on: "Komanda atkal būs mājaslapā: Akadēmijas vai Futzāla lapā, meklēšanā un filtros.",
-      off: "Komandas bloks un filtra poga pazudīs, meklēšana to neatradīs; spēles un .ics kalendārs paliek.",
+      on: "Komanda atkal būs mājaslapā: Akadēmijas vai Futzāla lapā, meklēšanā, filtros un profilos.",
+      off: "Komandas bloks un filtra poga pazudīs, meklēšana to neatradīs, profilos to nerādīs; spēles un .ics kalendārs paliek.",
     },
-    sort: "Mainīsies komandu kārtība Akadēmijas un Futzāla lapā un filtros.",
     photo: "Komandas foto rāda Akadēmijas un Futzāla lapā; futbola pamatkomandai to nerāda.",
     removePhoto: "Akadēmijas un Futzāla lapā komandas foto vairs nebūs.",
   },
@@ -101,7 +111,7 @@ export const SITE_EFFECTS = {
   staff: {
     isVisible: {
       on: "Cilvēkam būs profils; viņš būs meklēšanā un blokos «Treneri».",
-      off: "Profils rādīs „nav atrasts” un blokos «Treneri» viņa nebūs; kā raksta autora vārds paliek.",
+      off: "Profils rādīs „nav atrasts” un blokos «Treneri» viņa nebūs; viņa rakstus parakstīs «AFA Olaine».",
     },
     status: status(
       "Blokos «Treneri» cilvēku nerādīs; profils un meklēšana paliek, profilā būs atzīme par to, ka cilvēks aizgājis.",
@@ -112,8 +122,8 @@ export const SITE_EFFECTS = {
     description: "Aprakstu rāda cilvēka profilā.",
   },
   venue: {
-    name: renamed("Vietas nosaukums mainīsies visās spēļu un notikumu kartītēs un .ics kalendāros.", isSameVenue),
-    address: "Adrese mainīsies spēļu kartītēs, notikuma lapā un komandu .ics kalendāros; kartes zīme atvērs jauno adresi.",
+    name: renamed("Vietas nosaukums mainīsies visās spēļu un pasākumu kartītēs un .ics kalendāros.", isSameVenue),
+    address: "Adrese mainīsies spēļu kartītēs, pasākuma lapā un komandu .ics kalendāros; kartes zīme atvērs jauno adresi.",
   },
   opponent: {
     name: renamed("Nosaukums mainīsies spēļu kartītēs un kalendārā; pēc tā un variantiem ielāde atpazīst pretinieku.",
@@ -136,9 +146,9 @@ export const SITE_EFFECTS = {
     }),
     homeScore: GAME_SCORE,
     awayScore: GAME_SCORE,
-    homePenalties: GAME_SCORE_DETAIL,
-    awayPenalties: GAME_SCORE_DETAIL,
-    extraTime: GAME_SCORE_DETAIL,
+    homePenalties: GAME_PENALTIES,
+    awayPenalties: GAME_PENALTIES,
+    extraTime: GAME_EXTRA_TIME,
     endTime: GAME_END,
     periods: GAME_END,
     periodMinutes: GAME_END,
@@ -148,23 +158,21 @@ export const SITE_EFFECTS = {
     date: "Datums nosaka raksta vietu sarakstā; arī ar nākotnes datumu raksts ir redzams.",
     category: "Kategoriju rāda kartītē, un pēc tās filtrē lapā Jaunumi.",
     teamIds: "Komandas maina tikai filtru «Komanda» lapā Jaunumi.",
-    authorStaffId: "Mainīsies autora rinda raksta lapā; arī slēpta cilvēka vārds ir redzams.",
+    authorStaffId: "Mainīsies autora rinda raksta lapā; slēpta cilvēka vietā būs «AFA Olaine».",
     image: "Mainīsies vāka attēls ziņu kartītē un raksta augšā.",
-    highlights: REPLACES_GALLERY,
-    removeHighlights: REMOVES_GALLERY,
+    galleryList: galleryAsListed("Raksta lapā"),
   },
   event: {
     date: EVENT_TIME,
     endDate: EVENT_TIME,
     startTime: EVENT_TIME,
     endTime: EVENT_TIME,
-    location: "Vieta mainīsies kartītē, notikuma lapā un .ics.",
-    teamIds: "Mainīsies, kuru komandu filtros un .ics kalendāros notikums ir; bez komandām tas ir visos.",
-    description: "Aprakstu rāda tikai notikuma lapā.",
+    location: "Vieta mainīsies kartītē, pasākuma lapā un .ics.",
+    teamIds: "Mainīsies, kuru komandu filtros un .ics kalendāros pasākums ir; bez komandām tas ir visos.",
+    description: "Aprakstu rāda tikai pasākuma lapā.",
     image: EVENT_IMAGE,
     removeImage: EVENT_IMAGE,
-    gallery: REPLACES_GALLERY,
-    removeGallery: REMOVES_GALLERY,
+    galleryList: galleryAsListed("Pasākuma lapā"),
   },
   partner: {
     logo: "Logotips mainīsies sākumlapas logotipu joslā un blokā «Sponsori».",
@@ -178,7 +186,6 @@ export const SITE_EFFECTS = {
   clubPage: {
     slug: "Mainīsies lapas adrese; vecā adrese vedīs uz jauno.",
     isPublished: { on: "Lapa būs izvēlnē un atvērsies.", off: "Lapas mājaslapā nebūs: ne izvēlnē, ne pēc adreses." },
-    displayOrder: "Mainīsies lapas vieta galvenajā izvēlnē.",
     images: "Jaunie attēli tiek pievienoti lapas attēlu beigās.",
   },
   siteSettings: {
@@ -236,7 +243,7 @@ export const NEW_RECORD_EFFECTS = {
     return ["Spēle parādīsies mājaslapā un kalendāros."];
   },
   article: () => ["Raksts būs redzams mājaslapā, arī ar nākotnes datumu."],
-  event: () => ["Notikums parādīsies mājaslapā un kalendārā."],
+  event: () => ["Pasākums parādīsies mājaslapā un kalendārā."],
   partner: () => ["Logotips parādīsies sākumlapas logotipu joslā un blokā «Sponsori»."],
   clubPage: (changes: FieldChange[]) => (has(changes, "isPublished")
     ? ["Lapa būs publicēta un redzama izvēlnē."]
@@ -247,10 +254,23 @@ export const NEW_RECORD_EFFECTS = {
 export const ALIAS_EFFECT = "Ielāde pēc tā atpazīs ierakstu.";
 export const QUICK_SCORE_EFFECTS = ["Rezultāts parādīsies spēles kartītē mājaslapā.", "Ielāde šo rezultātu vairs nepārrakstīs."];
 
+/** The window of «Padarīt par galveno». */
+export const MAIN_CHAMPIONSHIP_EFFECT = "Sākumlapā mainīsies līgas tabula un logotips joslā.";
+
+/** The warning of a window whose action changes the homepage's main championship by the rule: it names the new one. */
+export function mainChampionshipWarning({ from, to }: MainChange): string {
+  if (to === null) return `Sākumlapā vairs nebūs galvenā čempionāta (tagad „${from}”): pazudīs līgas tabula un logotips joslā.`;
+  if (from === null) return `Par sākumlapas galveno čempionātu kļūs „${to}”: sākumlapā būs tā līgas tabula un logotips joslā.`;
+  return `Sākumlapas galvenais čempionāts būs „${to}” (tagad „${from}”): mainīsies līgas tabula un logotips joslā.`;
+}
+
 /** The one line of each table tab's window ("Saglabāt izmaiņas"). */
 export const TABLE_EFFECTS = {
+  seasons: "Secība nosaka sezonu kārtību, melnraksta sezonas un to, no kura sastāva profils ņem foto.",
+  teams: "Mainīsies komandu kārtība Akadēmijas un Futzāla lapā un filtros.",
+  clubPages: "Mainīsies lapas vieta galvenajā izvēlnē.",
   protocol: "Pēc saglabāšanas ielāde šīs spēles protokolu vairs neaizstās; atšķirības rādīs Ieteikumos.",
-  teamRoster: "Mainīsies komandas sastāvs (ja šī ir pašreizējā sezona).",
+  teamRoster: "Mainīsies komandas sastāvs (ja šī ir mājaslapas sezona).",
   entryRoster: "Labotos numurus un pozīcijas ielāde vairs nemainīs pati, tikai ieteiks.",
   roles: "Mainīsies lomu nosaukumi un kārtība cilvēku profilos un blokos «Treneri».",
   positions: "Mainīsies cilvēka loma profilā un blokos «Treneri».",
@@ -275,6 +295,7 @@ export const APPLY_EFFECTS: {
     sources_disagree: SOURCE_VALUE,
     protocol_changed: PROTOCOL_REPLACED,
     logo_manual: "Pretinieka logo spēļu kartītēs nomainīsies uz avota logo.",
+    same_time: "Tagad nekas nemainās: nākamā ielāde šīs rindas lasīs kā vienu spēli, kamēr tās ir vienādas.",
   },
   answers: {
     player: PERSON_BOUND,

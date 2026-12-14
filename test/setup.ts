@@ -21,9 +21,9 @@ const { registerHooks } = nodeModule as unknown as { registerHooks: (hooks: { re
 // Server modules start with `import "server-only"`, which throws unless resolved with the react-server condition, as
 // Next does for server code. Running all of Node with --conditions=react-server is not an option: next/navigation
 // (imported by src/lib/auth.ts) then loads the server React build and fails. So only this one package gets it.
-// The site runs on schema 1.0.0 from the olaine-database checkout until its package is published (scripts/translate/
-// package-path.mjs). Its peer dependencies (drizzle-orm, @libsql/client) must be the site's own copies, as they would be
-// for an installed package: a second drizzle would not recognise the site's tables and conditions.
+// The schema package is the installed one unless OLAINE_DATABASE_DIR names a checkout (scripts/translate/
+// package-path.mjs). A checkout's peer dependencies (drizzle-orm, @libsql/client) must be the site's own copies, as they
+// are for the installed package: a second drizzle would not recognise the site's tables and conditions.
 const schemaPackage = findSchemaPackage();
 const packageUrl = pathToFileURL(schemaPackage.dir + path.sep).href;
 const siteUrl = pathToFileURL(path.resolve(path.dirname(new URL(import.meta.url).pathname), "..") + path.sep).href;
@@ -34,13 +34,13 @@ type ParentContext = ResolveContext & { parentURL?: string };
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    // Schema 1.0.0 for the translation comes from the olaine-database checkout, as in its bundle (scripts/translate).
+    // Schema 1.0.0 for the translation comes from the same package, as in its bundle (scripts/translate).
     if (specifier.startsWith(PACKAGE_SPECIFIER)) {
       return nextResolve(pathToFileURL(schemaPackage.resolve(specifier.slice(PACKAGE_SPECIFIER.length))).href, context);
     }
     if (specifier.startsWith(SITE_PACKAGE)) {
       const file = schemaPackage.resolveExport(specifier.slice(SITE_PACKAGE.length));
-      if (!file) throw new Error(`${specifier} is not exported by the olaine-database package at ${schemaPackage.dir}.`);
+      if (!file) throw new Error(`${specifier} is not exported by the database package at ${schemaPackage.dir}.`);
       return nextResolve(pathToFileURL(file).href, context);
     }
     const parent = (context as ParentContext).parentURL;

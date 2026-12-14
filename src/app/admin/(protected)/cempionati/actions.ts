@@ -12,7 +12,9 @@ import type { PreviewSaveResult, RosterPlan } from "@/lib/preview/roster-plan";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
-import { deleteChampionship as deleteChampionshipRow, saveChampionship } from "./championship-writes";
+import {
+  deleteChampionship as deleteChampionshipRow, makeMainChampionship as makeMainChampionshipRow, saveChampionship,
+} from "./championship-writes";
 import {
   previewEntryRoster as buildEntryRosterPlan, saveEntryRoster as saveEntryRosterRows, saveEntryRosterChanges as saveEntryRosterChangeRows,
 } from "./entry-roster-writes";
@@ -50,6 +52,13 @@ export async function updateChampionship(id: number, _prevState: FormState, form
   const result = await saveChampionship(id, formData, { userId: user.id, afterCommit: resetChampionshipPages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/cempionati"));
+}
+
+/** «Padarīt par galveno». */
+export async function makeMainChampionship(id: number, shownMainId: number | null): Promise<FormState> {
+  const user = await requireAdmin();
+  const result = await makeMainChampionshipRow(id, shownMainId, { userId: user.id, afterCommit: resetChampionshipPages });
+  return "error" in result ? result : {};
 }
 
 export async function deleteChampionship(id: number): Promise<FormState> {

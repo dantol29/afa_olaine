@@ -26,6 +26,38 @@ describe("Viola", () => {
     assert.equal(odd.kind === "read" && odd.list, "partial");
   });
 
+  test("an identical row twice: one row with a game number, both without; the list stays full", () => {
+    const full = parseViolaCalendar(readSyncFixture("viola/calendar-full.json"), { seasonId: "9" });
+    assert.ok(full.kind === "ok");
+    for (const [externalId, rows] of [[full.data.rows[0].externalId, 1], [null, 2]] as const) {
+      const row = { ...full.data.rows[0], externalId };
+      const reading = readViolaList({ ...full, data: { ...full.data, rows: [row, { ...row, sequence: 1 }] } });
+      assert.ok(reading.kind === "read");
+      assert.deepEqual([reading.list, reading.problems, reading.rows.length], ["full", [], rows]);
+    }
+  });
+
+  test("an answer that holds one game twice: full when its total counts both, partial when it counts games", () => {
+    const answer = JSON.parse(readSyncFixture("viola/calendar-full.json")) as { total: number; shown: number; items: unknown[] };
+    const twice = [...answer.items, answer.items[0]];
+    const list = (total: number) => {
+      const reading = readViolaList(parseViolaCalendar(JSON.stringify({ ...answer, items: twice, total, shown: twice.length }), { seasonId: "9" }));
+      assert.ok(reading.kind === "read");
+      return [reading.list, reading.rows.length];
+    };
+    assert.deepEqual(list(twice.length), ["full", answer.items.length]);
+    assert.deepEqual(list(answer.items.length), ["partial", answer.items.length]);
+  });
+
+  test("one number with different data keeps its first row and makes the list partial", () => {
+    const full = parseViolaCalendar(readSyncFixture("viola/calendar-full.json"), { seasonId: "9" });
+    assert.ok(full.kind === "ok");
+    const [row] = full.data.rows;
+    const reading = readViolaList({ ...full, data: { ...full.data, rows: [row, { ...row, sequence: 1, venueText: "Cita halle" }] } });
+    assert.ok(reading.kind === "read");
+    assert.deepEqual([reading.list, reading.problems, reading.rows], ["partial", [`atkārtots numurs ${row.externalId}`], [row]]);
+  });
+
   test("a game page: goals and cards on their side; no lineups, coaches or referees", () => {
     const protocol = violaProtocolRead(parseViolaGame(readSyncFixture("viola/game-played.html"), { seasonId: "9" }));
     assert.ok(protocol.kind === "read");

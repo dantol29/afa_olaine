@@ -49,12 +49,12 @@ test("article without gallery photos does not display an empty gallery", () => {
   assert.equal($(".article-body").text(), "Raksta teksts");
 });
 
-test("a visible author's name links to the profile; a hidden author's name is shown without a link", () => {
-  const signed = { ...article, authorName: "Andris Trenerītis", authorPosition: "Galvenais treneris" };
-  const linked = load(renderToStaticMarkup(createElement(ArticlePageContent, { article: { ...signed, authorPath: "/vadiba/3" } })));
+test("a visible author's name links to the profile; without an author to show the club signs", () => {
+  const signed = { ...article, authorName: "Andris Trenerītis", authorPosition: "Galvenais treneris", authorPath: "/vadiba/3" };
+  const linked = load(renderToStaticMarkup(createElement(ArticlePageContent, { article: signed })));
   assert.equal(linked('a[href="/vadiba/3"]').text(), "Andris Trenerītis");
   assert.match(linked("p:contains('Autors:')").text(), /Andris Trenerītis — Galvenais treneris/);
-  const hidden = load(renderToStaticMarkup(createElement(ArticlePageContent, { article: signed })));
-  assert.equal(hidden("a:contains('Andris Trenerītis')").length, 0);
-  assert.match(hidden("p:contains('Autors:')").text(), /Andris Trenerītis — Galvenais treneris/);
+  const unsigned = load(renderToStaticMarkup(createElement(ArticlePageContent, { article })));
+  assert.equal(unsigned("p:contains('Autors:')").text(), "Autors: AFA Olaine");
+  assert.equal(unsigned("p:contains('Autors:') a").length, 0);
 });

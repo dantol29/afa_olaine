@@ -1,12 +1,14 @@
 "use client";
 
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { MainChangeWarning } from "@/components/admin/main-change-warning";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { SaveButton } from "@/components/admin/save-button";
 import { HelpTip } from "@/components/admin/help-tip";
 import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
 import { type SeasonChoice, seasonChangeWarning } from "@/lib/admin-season-warning";
 import { MAX_BODY_LENGTH } from "@/lib/content-limits";
+import type { MainChange } from "@/lib/rules/home-championship";
 
 import { createSport, updateSport } from "../../actions";
 
@@ -18,7 +20,11 @@ const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 
 
 export function SportForm(
   props: { mode: "create"; teamOptions: Option[]; seasonOptions: SeasonOption[] }
-    | { mode: "edit"; sport: Sport; teamOptions: Option[]; seasonOptions: SeasonOption[] },
+    | {
+      mode: "edit"; sport: Sport; teamOptions: Option[]; seasonOptions: SeasonOption[];
+      /** By the picked main team ("" for none): the homepage's main championship after the save, where it would change. */
+      mainIfTeam: Record<string, MainChange>;
+    },
 ) {
   const action = props.mode === "create" ? createSport : updateSport.bind(null, props.sport.id);
   const sport = props.mode === "edit" ? props.sport : null;
@@ -33,6 +39,11 @@ export function SportForm(
         return [...(picked ? seasonChangeWarning(sport.currentSeasonId, season) ?? [] : []), ...siteEffectLines("sport", changes)];
       }
       : NEW_RECORD_EFFECTS.sport,
+    extra: (changes) => {
+      const picked = changes.find((change) => change.name === "mainTeamId");
+      const main = picked && props.mode === "edit" ? props.mainIfTeam[picked.values[0] ?? ""] : undefined;
+      return main && <MainChangeWarning change={main} />;
+    },
   });
 
   return (
@@ -66,7 +77,7 @@ export function SportForm(
       </label>
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
-        Pašreizējā sezona (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="sport.currentSeason" label="Pašreizējā sezona" /></span>
+        Sezona mājaslapā (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="sport.currentSeason" label="Sezona mājaslapā" /></span>
         <select name="currentSeasonId" defaultValue={sport?.currentSeasonId ?? ""} className={FIELD_CLASS}>
           <option value="">—</option>
           {props.seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}

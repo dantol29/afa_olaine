@@ -8,14 +8,19 @@ import {
   staffRoles, syncIgnoredGames, syncProposals, syncRuns, teams, venues,
 } from "@/db/schema";
 import { loadGameLines } from "@/lib/admin-sports-data";
+import { formatFullDate } from "@/lib/date-display";
 import { loadConnectionNames, type JournalRow } from "@/lib/admin-journal";
+import { loadRunChanges } from "@/lib/admin-run-changes";
+import { NO_CHANGES, type RunChanges } from "@/lib/admin-sync/run-format";
 import { STATUS_LABELS } from "@/lib/club-labels";
 import { aboutText,
   buildCards, countQuestionsOf, groupProposals, type CardLookups, type CardSubject, noteOf, type Option, type PersonOption, type ProposalCard, QUESTION_KINDS, type StaffNamesake,
   type SubjectLookups, subjectOf, SUGGESTION_KINDS,
 } from "@/lib/admin-sync/cards";
+import { protocolPeople } from "@/lib/admin-sync/protocol-diff";
 import { type ConnectQuestion, type ConnectState, connectState, isUnfinished, stepOfKind } from "@/lib/admin-sync/connect-steps";
 import { countRequestsSince } from "@/lib/admin-sync-requests";
+import type { HomeSource } from "@/lib/admin-sync/home-summary";
 import { failedInARow, STREAK_LIMIT, statsSince, summarizeWeek, type WeekTotals } from "@/lib/admin-sync/stats";
 import { sourceTypeLabel } from "@/lib/source-types";
 import { type GoalsRow, compareGoals, type OurPlayerGoals, type SourcePlayerGoals } from "@/lib/admin-sync/goals-compare";
@@ -26,7 +31,7 @@ import { PLAYER_GOAL_KINDS } from "@/lib/rules/player-stats";
 import { createHttpFetcher } from "@/lib/sync/fetch";
 import { parseLffTeamLink } from "@/lib/sync/parsers/lff/link";
 import { parseLffRoster } from "@/lib/sync/parsers/lff/roster";
-import { type ProposalView, readOpenProposals, viewOf } from "@/lib/sync/proposals/answer";
+import { type ProposalView, readOpenProposals, turnedDownQuestions, viewOf } from "@/lib/sync/proposals/answer";
 import { readableLink } from "@/lib/sync/registry";
 import { sourceRowsOfRun, WRITE_RIGHT_MS, readRunningSince } from "@/lib/sync/run/runs";
 import { loadSourcePreview } from "@/lib/sync/preview/load";
@@ -172,24 +177,42 @@ async function existingPeopleOf(views: readonly ProposalView[]): Promise<NonNull
   return { players: playerRows.map((row) => row.id), staff: staffRows.map((row) => row.id) };
 }
 
-/** The player names behind the ids a question carries (a missing roster row, a changed number or position). */
+/** The people named by the rows of a protocol replacement: the stored ones and the ones offered. */
+function protocolRowPeople(views: readonly ProposalView[]): { players: number[]; staff: number[] } {
+  const people = views.filter((view) => view.kind === "protocol_changed" || (view.kind === "sources_disagree" && view.subjectKey.endsWith("|protocol")))
+    .flatMap((view) => [view.before, view.kind === "protocol_changed" ? view.after : asRecord(view.after).value])
+    .map(protocolPeople);
+  return { players: people.flatMap((side) => side.players), staff: [...new Set(people.flatMap((side) => side.staff))] };
+}
+
+/** When each open proposal was last confirmed by a run, by proposal id. */
+async function lastSeenOf(views: readonly ProposalView[]): Promise<NonNullable<CardLookups["lastSeenAt"]>> {
+  if (views.length === 0) return {};
+  const rows = await db.select({ id: syncProposals.id, lastSeenAt: syncProposals.lastSeenAt }).from(syncProposals).where(eq(syncProposals.status, "open"));
+  return Object.fromEntries(rows.map((row) => [row.id, row.lastSeenAt]));
+}
+
+/** The names behind the ids a proposal carries (a missing roster row, a changed number or position, protocol rows). */
 async function subjectLookupsOf(views: readonly ProposalView[]): Promise<SubjectLookups> {
-  const playerIds = views.flatMap((view) => {
+  const inProtocols = protocolRowPeople(views);
+  const playerIds = [...new Set([...inProtocols.players, ...views.flatMap((view) => {
     const playerId = view.kind === "roster_missing" ? (view.before as { playerId?: unknown } | null)?.playerId : undefined;
     return typeof playerId === "number" ? [playerId] : [];
-  });
+  })])];
   const rowIds = views.flatMap((view) => {
     const rowId = /^entryroster:(\d+)\|/.exec(view.subjectKey)?.[1];
     return rowId === undefined ? [] : [Number(rowId)];
   });
-  const [named, rows] = await Promise.all([
+  const [named, rows, coaches] = await Promise.all([
     playerIds.length === 0 ? [] : db.select({ id: players.id, name: players.name }).from(players).where(inArray(players.id, playerIds)),
     rowIds.length === 0 ? [] : db.select({ id: entryRosters.id, name: players.name }).from(entryRosters)
       .innerJoin(players, eq(players.id, entryRosters.playerId)).where(inArray(entryRosters.id, rowIds)),
+    inProtocols.staff.length === 0 ? [] : db.select({ id: staff.id, name: staff.name }).from(staff).where(inArray(staff.id, inProtocols.staff)),
   ]);
   return {
     playerNames: Object.fromEntries(named.map((row) => [row.id, row.name])),
     rosterRowNames: Object.fromEntries(rows.map((row) => [row.id, row.name])),
+    staffNames: Object.fromEntries(coaches.map((row) => [row.id, row.name])),
   };
 }
 
@@ -201,13 +224,13 @@ async function loadLookups(views: readonly ProposalView[]): Promise<CardLookups>
     db.select({ id: venues.id, name: venues.name }).from(venues),
     currentCandidates(views), currentSidePlayers(views), existingPeopleOf(views), currentStaffNamesakes(views),
   ]);
-  const subjects = await subjectLookupsOf(views);
+  const [subjects, lastSeenAt, turnedDown] = await Promise.all([subjectLookupsOf(views), lastSeenOf(views), turnedDownQuestions(db, views)]);
   return {
     connectionNames: Object.fromEntries(names),
     connectionInfo: Object.fromEntries(connections.map((conn) => [conn.sourceId, { sportId: conn.sportId, championshipId: conn.championshipId, enabled: conn.enabled, type: conn.type }])),
-    gameLabels: Object.fromEntries(lines.map((line) => [line.id, `${line.date} ${line.startTime}, ${line.home} – ${line.away}`])),
+    gameLabels: Object.fromEntries(lines.map((line) => [line.id, `${formatFullDate(line.date)} ${line.startTime}, ${line.home} – ${line.away}`])),
     venueNames: Object.fromEntries(venueRows.map((row) => [row.id, row.name])),
-    personCandidates, sidePlayers, existingPeople, staffNamesakes, ...subjects,
+    personCandidates, sidePlayers, existingPeople, staffNamesakes, lastSeenAt, turnedDown, ...subjects,
   };
 }
 
@@ -290,6 +313,8 @@ export async function countClosedLists() {
 export type ConnectionRow = {
   id: number; type: string; isScheduled: boolean; entryId: number; entryName: string; championshipName: string;
   lastRun: typeof syncRuns.$inferSelect | null; openQuestions: number;
+  /** What that last run wrote. */
+  lastRunChanges: RunChanges;
 };
 
 /** Every connection with its entry, its last run and how many questions wait for it. */
@@ -305,11 +330,11 @@ export async function loadConnectionRows(): Promise<ConnectionRow[]> {
       .where(inArray(syncRuns.sourceId, rows.map((row) => row.id))).groupBy(syncRuns.sourceId))),
   ]);
   const info = Object.fromEntries(rows.map((row) => [row.id, { enabled: row.isEnabled }]));
-  return rows.map((row) => ({
-    ...row,
-    lastRun: runs.find((run) => run.sourceId === row.id) ?? null,
-    openQuestions: countQuestionsOf(open, row.id, info),
-  }));
+  const changes = await loadRunChanges(runs);
+  return rows.map((row) => {
+    const lastRun = runs.find((run) => run.sourceId === row.id) ?? null;
+    return { ...row, lastRun, lastRunChanges: (lastRun && changes[lastRun.id]) || NO_CHANGES, openQuestions: countQuestionsOf(open, row.id, info) };
+  });
 }
 
 /** The connections «Palaist ielādi tagad» would read now, in the order it reads them. */
@@ -330,12 +355,12 @@ export async function loadRunningSince(now: number = Date.now()): Promise<number
   return readRunningSince(db, now);
 }
 
-export const RECENT_RUN_COUNT = 30;
-
 export type RunDetail = {
   run: typeof syncRuns.$inferSelect;
   sourceRows: (typeof syncRuns.$inferSelect)[];
   changes: JournalRow[];
+  /** What each connection row wrote (all of it, unlike the capped list above). */
+  rowChanges: Record<number, RunChanges>;
   hasMoreChanges: boolean;
   /** The run is still at work (a "running" row older than the right to write is a cut-off one). */
   going: boolean;
@@ -356,7 +381,8 @@ export async function loadRunDetail(runId: number | null, now: number = Date.now
   const names = await loadConnectionNames();
   const going = run.status === "running" && run.startedAt > now - WRITE_RIGHT_MS;
   const live = going ? readProgress(run.id) : null;
-  if (sourceIds.length === 0) return { run, sourceRows, changes: [], hasMoreChanges: false, going, sourceIds, live };
+  const rowChanges = await loadRunChanges(sourceRows, now);
+  if (sourceIds.length === 0) return { run, sourceRows, changes: [], rowChanges, hasMoreChanges: false, going, sourceIds, live };
   // The run's own writes: the background (the sync) of its connections between its start and its end. A person's
   // answers are journalled as the connection's sync too and may fall inside the window, but they carry the person.
   const found = await db.select().from(auditLog).where(and(
@@ -368,7 +394,7 @@ export async function loadRunDetail(runId: number | null, now: number = Date.now
     after: row.afterJson ? JSON.parse(row.afterJson) as Record<string, unknown> : null,
     connection: row.actorSourceId === null ? null : names.get(row.actorSourceId) ?? `avots ${row.actorSourceId}`,
   }));
-  return { run, sourceRows, changes, hasMoreChanges: found.length > RUN_CHANGES_LIMIT, going, sourceIds, live };
+  return { run, sourceRows, changes, rowChanges, hasMoreChanges: found.length > RUN_CHANGES_LIMIT, going, sourceIds, live };
 }
 
 export const CHANGES_LIMIT = RUN_CHANGES_LIMIT;
@@ -549,6 +575,37 @@ export type SyncStats = {
   week: WeekTotals & { questionsCreated: number; questionsClosed: number; requests: number };
 };
 
+/** A connection's latest run, when it last succeeded and how many runs since then have failed. */
+async function loadRunState(sourceId: number) {
+  const recent = await db.select({ status: syncRuns.status, startedAt: syncRuns.startedAt, errorText: syncRuns.errorText }).from(syncRuns)
+    .where(eq(syncRuns.sourceId, sourceId)).orderBy(desc(syncRuns.id)).limit(STREAK_LIMIT);
+  // A success older than the cap is found by a second look that stops at the first hit.
+  const success = recent.find((run) => run.status === "success") ?? (recent.length < STREAK_LIMIT ? undefined
+    : (await db.select({ startedAt: syncRuns.startedAt }).from(syncRuns)
+      .where(and(eq(syncRuns.sourceId, sourceId), eq(syncRuns.status, "success"))).orderBy(desc(syncRuns.id)).limit(1))[0]);
+  return { lastRun: recent[0] ?? null, lastSuccessAt: success?.startedAt ?? null, failedInARow: failedInARow(recent) };
+}
+
+/** The enabled connections, automatic and manual, and the latest whole load, as Sākums judges them
+ *  (lib/admin-sync/home-summary.ts). */
+export async function loadHomeSources(): Promise<{ sources: HomeSource[]; lastWholeRun: { status: string; startedAt: number; errorText: string | null } | null }> {
+  const [rows, open, unfinished, [lastWholeRun]] = await Promise.all([
+    db.select({ id: sources.id, type: sources.type, isScheduled: sources.isScheduled, createdAt: sources.createdAt, entryId: entries.id, entryName: entries.name })
+      .from(sources).innerJoin(entries, eq(entries.id, sources.entryId)).where(eq(sources.isEnabled, true)).orderBy(asc(sources.id)),
+    readOpenProposals(db),
+    loadUnfinishedConnections(),
+    db.select({ status: syncRuns.status, startedAt: syncRuns.startedAt, errorText: syncRuns.errorText }).from(syncRuns)
+      .where(isNull(syncRuns.sourceId)).orderBy(desc(syncRuns.id)).limit(1),
+  ]);
+  const homeSources = await Promise.all(rows.map(async (row): Promise<HomeSource> => ({
+    id: row.id, entryId: row.entryId, label: `${sourceTypeLabel(row.type)} · ${row.entryName}`,
+    isScheduled: row.isScheduled, isUnfinished: unfinished.includes(row.id), createdAt: row.createdAt,
+    ...await loadRunState(row.id),
+    openQuestions: countQuestionsOf(open, row.id, {}),
+  })));
+  return { sources: homeSources, lastWholeRun: lastWholeRun ?? null };
+}
+
 /**
  * State of each automatic connection and the totals of the last 7 days. Read only and cheap: the latest rows of a
  * connection (newest first, capped), whole-run rows, proposals and the request count of the period only.
@@ -561,15 +618,9 @@ export async function loadSyncStats(now: number = Date.now()): Promise<SyncStats
     readOpenProposals(db),
   ]);
   const connections = await Promise.all(rows.map(async (row): Promise<ConnectionStat> => {
-    const recent = await db.select({ status: syncRuns.status, startedAt: syncRuns.startedAt }).from(syncRuns)
-      .where(eq(syncRuns.sourceId, row.id)).orderBy(desc(syncRuns.id)).limit(STREAK_LIMIT);
-    // A success older than the cap is found by a second look that stops at the first hit.
-    const success = recent.find((run) => run.status === "success") ?? (recent.length < STREAK_LIMIT ? undefined
-      : (await db.select({ startedAt: syncRuns.startedAt }).from(syncRuns)
-        .where(and(eq(syncRuns.sourceId, row.id), eq(syncRuns.status, "success"))).orderBy(desc(syncRuns.id)).limit(1))[0]);
+    const { lastSuccessAt, failedInARow } = await loadRunState(row.id);
     return {
-      id: row.id, entryId: row.entryId, label: `${sourceTypeLabel(row.type)} · ${row.entryName}`, lastSuccessAt: success?.startedAt ?? null,
-      failedInARow: failedInARow(recent),
+      id: row.id, entryId: row.entryId, label: `${sourceTypeLabel(row.type)} · ${row.entryName}`, lastSuccessAt, failedInARow,
       openQuestions: countQuestionsOf(open, row.id, {}),
     };
   }));

@@ -21,12 +21,16 @@ export function parseMonthParam(value: string | null | undefined): string | null
 /** A month with something in it, and the teams that have it. */
 export type MonthTeams = { month: string; teamIds: number[] };
 
+/** The most months one item marks: its own and a year more. An event may not last longer, but a record stored before
+ *  that rule must not make the calendar list thousands of months. */
+const MAX_ITEM_MONTHS = 13;
+
 /** The months of the dated items, the earliest first; an item of several days marks every month it touches. */
 export function monthIndex(items: readonly { date: string; endDate?: string | null; teams: readonly { id: number }[] }[]): MonthTeams[] {
   const months = new Map<string, Set<number>>();
   for (const item of items) {
     const last = (item.endDate ?? item.date).slice(0, 7);
-    for (let month = item.date.slice(0, 7); month <= last; month = nextMonth(month)) {
+    for (let month = item.date.slice(0, 7), count = 0; month <= last && count < MAX_ITEM_MONTHS; month = nextMonth(month), count += 1) {
       const teamIds = months.get(month) ?? new Set<number>();
       for (const team of item.teams) teamIds.add(team.id);
       months.set(month, teamIds);
@@ -94,6 +98,8 @@ export type ScheduleEvent = {
   startTime: string;
   endTime: string;
   location: string;
+  /** The venue's address; null when there is none. */
+  address: string | null;
   /** In the club's team order; empty when the event belongs to no team. */
   teams: ScheduleTeam[];
   /** The event's own page; null in the admin preview of an unsaved event. */
@@ -182,6 +188,14 @@ export function scheduleTeamOptions(items: readonly { teams: readonly { id: numb
  *  working (plan §5.1); null for a missing or unknown id. */
 export function parseScheduleTeamParam(value: string | null | undefined, teams: readonly ScheduleFilterTeam[]): number | null {
   return parseIdParam(value, teams);
+}
+
+/** The homepage's games row: the coming games (pickHomeEntries), filled up with the latest results when fewer are
+ *  coming than the row holds. */
+export function pickHomeGames<Game extends ScheduleGameFields>(all: readonly ScheduleEntry<Game>[], count: number): ScheduleEntry<Game>[] {
+  const { upcoming, past } = splitSchedule(all);
+  const next = pickHomeEntries(upcoming, count);
+  return [...next, ...past.slice(0, count - next.length)];
 }
 
 /** The homepage block: the main team's next game always comes first, then the nearest other entries. A

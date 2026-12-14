@@ -4,10 +4,12 @@
 //
 // Grouping: a proposal belongs to one connection, but several connections may ask the same thing (two connections see
 // the same unknown opponent or the same game). Open proposals with the same kind and key are one card; the answer goes
-// to the lowest id, the others close with the next whole read. Disagreeing values of one field (`sources_disagree`) are
+// to the lowest id, the others close with the next whole read. A game gone from the source stays one card per connection. Disagreeing values of one field (`sources_disagree`) are
 // one card as well, whose members are the choices, and so are the questions of one connection about one person
 // (sync/proposals/same-person.ts).
 import { type AnswerDraft, DEFAULT_NEW_PERSON_STATUS, OWN_ROSTER_NEW_STATUS } from "@/lib/admin-sync/drafts";
+import { diffProtocols, type ProtocolDiff } from "@/lib/admin-sync/protocol-diff";
+import { formatRunTime } from "@/lib/admin-sync/run-format";
 import type { PersonStatus } from "@/lib/club-labels";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { formatFullDate } from "@/lib/date-display";
@@ -52,7 +54,7 @@ export const KIND_TITLES: Readonly<Record<ProposalKind, string>> = {
 };
 
 /** The kinds the admin can only turn down: nothing to apply. */
-const REJECT_ONLY: ReadonlySet<ProposalKind> = new Set(["same_time", "roster_missing", "reread"]);
+const REJECT_ONLY: ReadonlySet<ProposalKind> = new Set(["roster_missing", "reread"]);
 /** The kinds whose "apply" is a plain click, without a choice. */
 const PLAIN_APPLY: ReadonlySet<ProposalKind> = new Set(["manual_differs", "late_change", "protocol_changed", "logo_manual"]);
 
@@ -67,10 +69,15 @@ export type CardInput =
   /** Plain apply, no choice. */
   | { type: "plain" }
   | { type: "rejectOnly" }
+  /** Plain apply, no choice: identical rows of a list are one game. */
+  | { type: "oneGame" }
   /** `player` / `newPlayer`, or `staff` / `newStaff` when `staff`. */
   | { type: "person"; staff: boolean; name: string; birthdate: string | null; candidates: PersonOption[]; newStatus: PersonStatus }
-  /** `side`; `home` / `away` hold our players of that side, null when the side is not ours. */
-  | { type: "side"; home: Option[] | null; away: Option[] | null }
+  /**
+   * `side`: the side the event counts for; `home` / `away` hold the players to choose from when it is picked (our
+   * entry's of the side its author plays for), null when that side is not ours. An own goal's author plays for the other.
+   */
+  | { type: "side"; home: Option[] | null; away: Option[] | null; ownGoal?: true }
   /** `opponent` / `newOpponent` / `entry` (one of the championship's entries: "it is ours"). */
   | { type: "opponent"; sportId: number; championshipId: number }
   /**
@@ -84,14 +91,14 @@ export type CardInput =
   | { type: "team"; teams: { externalId: string; name: string }[] }
   /** `sameGame` / `newGame`. */
   | { type: "sameGame"; candidates: GameOption[] }
-  /** `newGame` with a typed time. */
-  | { type: "time" }
+  /** `newGame` with a typed time, and a chosen venue when the source gives none either. */
+  | { type: "time"; needsVenue: boolean }
   /** `newGame` with a chosen venue. */
   | { type: "newGameVenue" }
   /** `newGame` with a chosen connection's variant. */
   | { type: "variant"; variants: VariantOption[] }
-  /** `cancelGame` / `unlinkGame`. */
-  | { type: "missing" }
+  /** `cancelGame` / `unlinkGame`: the link removed is the one to `connection`. */
+  | { type: "missing"; connection: string }
   /** One of several connections' values: applies that member's proposal. */
   | { type: "pick"; members: PickMember[] };
 
@@ -106,7 +113,12 @@ export type SubjectLookups = {
   playerNames?: Readonly<Record<number, string>>;
   /** Player names of entry roster rows, by row id. */
   rosterRowNames?: Readonly<Record<number, string>>;
+  /** Staff named by the rows of a protocol replacement. */
+  staffNames?: Readonly<Record<number, string>>;
 };
+
+/** One protocol a card offers against the stored one. */
+export type ProtocolMember = { proposalId: number; connection: string; diff: ProtocolDiff };
 
 export type ProposalCard = {
   /** Kind and key: stable between renders and the same for duplicates. */
@@ -130,6 +142,10 @@ export type ProposalCard = {
   /** The text of the difference: "was" and "becomes"; null when the card has nothing to compare. */
   was: string | null;
   becomes: string | null;
+  /** For a replacement of the whole protocol: what differs, one member per protocol offered. */
+  protocol?: { members: ProtocolMember[] };
+  /** When the source last said the same, the latest of the connections that ask. */
+  seen?: string;
   input: CardInput;
   /**
    * For a question a new game waits for: the games that will not be created when it is rejected, for the «Noraidīt»
@@ -150,8 +166,15 @@ export type CardLookups = SubjectLookups & {
   venueNames: Readonly<Record<number, string>>;
   /** Candidates of "Kas tas ir?" by proposal id, current at the time of showing. */
   personCandidates: Readonly<Record<number, PersonOption[]>>;
+  /**
+   * When each proposal was last confirmed by a run, by proposal id. Kept apart from the proposal itself: it moves with
+   * every run, so it must take no part in the version or in what a rejection remembers.
+   */
+  lastSeenAt?: Readonly<Record<number, number>>;
   /** Staff with the name of a person question, by proposal id, current at the time of showing. */
   staffNamesakes?: Readonly<Record<number, StaffNamesake[]>>;
+  /** Questions of a protocol card that accepting it leaves out (rejected before), by proposal id. */
+  turnedDown?: Readonly<Record<number, number>>;
   /** Our players of a game's sides, by game id (only the sides that are ours). */
   sidePlayers: Readonly<Record<number, { home: Option[] | null; away: Option[] | null }>>;
   /**
@@ -208,10 +231,14 @@ function observationsOf(view: ProposalView): Record<string, unknown>[] {
   return asList(asRecord(view.after).observations).filter(isRecord);
 }
 
+/** "date time, home – away"; a source may not know the time yet, and then nothing stands for it. */
+const gameText = (game: Record<string, unknown>) =>
+  `${[formatFullDate(asText(game.date)), asText(game.time)].filter(Boolean).join(" ")}, ${asText(game.home)} – ${asText(game.away)}`;
+
 function observationText(observation: Record<string, unknown>, venueNames: CardLookups["venueNames"]): string {
   const venueId = asNumber(observation.venueId);
-  const venue = venueId === null ? asText(observation.venueText) || EMPTY_VALUE : venueNames[venueId] ?? asText(observation.venueText);
-  return `${asText(observation.date)} ${asText(observation.time) || "--:--"}, ${asText(observation.home)} – ${asText(observation.away)}, ${venue}`;
+  const venue = (venueId === null ? undefined : venueNames[venueId]) ?? asText(observation.venueText);
+  return [gameText(observation), venue].filter(Boolean).join(", ");
 }
 
 function personInput(view: ProposalView, lookups: CardLookups): CardInput {
@@ -368,6 +395,13 @@ function sideRefOpponentId(value: unknown): number | null {
   return ref.kind === "opponent" ? asNumber(ref.opponentId) : null;
 }
 
+function sideInput(view: ProposalView, lookups: CardLookups): CardInput {
+  const { home, away } = (view.gameId === null ? undefined : lookups.sidePlayers[view.gameId]) ?? { home: null, away: null };
+  const after = asRecord(view.after);
+  const kind = asText(asRecord(after.content).kind) || asText(asRecord(asRecord(after.deferred).row).kind);
+  return kind === "own_goal" ? { type: "side", home: away, away: home, ownGoal: true } : { type: "side", home, away };
+}
+
 /** The inputs and the texts of one proposal (its group's representative). */
 function inputOf(view: ProposalView, lookups: CardLookups, members: ProposalView[]): CardInput {
   const { kind } = view;
@@ -384,7 +418,7 @@ function inputOf(view: ProposalView, lookups: CardLookups, members: ProposalView
           valueText: valueText(fieldOf(member.subjectKey), asRecord(member.after).value, lookups.venueNames),
         })),
       };
-    case "game_missing": return { type: "missing" };
+    case "game_missing": return { type: "missing", connection: connectionOf(view, lookups) };
     case "unknown_opponent": case "looks_like_us": return { type: "opponent", ...info };
     case "id_conflict": {
       const { byNumber, byName } = asRecord(view.before);
@@ -396,7 +430,7 @@ function inputOf(view: ProposalView, lookups: CardLookups, members: ProposalView
       return { type: "team", teams };
     }
     case "unknown_person": return personInput(view, lookups);
-    case "side_unknown": return { type: "side", ...(view.gameId === null ? { home: null, away: null } : lookups.sidePlayers[view.gameId] ?? { home: null, away: null }) };
+    case "side_unknown": return sideInput(view, lookups);
     case "same_game": {
       const candidates = asList(asRecord(view.before).candidates).filter(isRecord).flatMap((candidate): GameOption[] => {
         const gameId = asNumber(candidate.gameId);
@@ -404,13 +438,15 @@ function inputOf(view: ProposalView, lookups: CardLookups, members: ProposalView
       });
       return { type: "sameGame", candidates };
     }
-    case "no_time": return { type: "time" };
+    case "no_time": return { type: "time", needsVenue: observationsOf(view).some((observation, index) => index === 0 && asNumber(observation.venueId) === null) };
     case "no_venue": return { type: "newGameVenue" };
     case "new_game_variant":
       return { type: "variant", variants: observationsOf(view).flatMap((observation): VariantOption[] => {
         const sourceId = asNumber(observation.sourceId);
         return sourceId === null ? [] : [{ sourceId, text: `${lookups.connectionNames[sourceId] ?? `avots ${sourceId}`}: ${observationText(observation, lookups.venueNames)}` }];
       }) };
+    // Rows that differ cannot be called one game: which of them would be it is unknown.
+    case "same_time": return { type: asRecord(view.before).identical === true ? "oneGame" : "rejectOnly" };
     default: return { type: "rejectOnly" };
   }
 }
@@ -420,8 +456,6 @@ const NAME_KINDS: ReadonlySet<ProposalKind> = new Set(["unknown_opponent", "look
 /** Questions about one new game itself: what the sources say about it is the question. */
 const NEW_GAME_KINDS: ReadonlySet<ProposalKind> = new Set(["same_game", "no_time", "no_venue", "new_game_variant", "same_time"]);
 
-const gameText = (game: Record<string, unknown>) =>
-  `${formatFullDate(asText(game.date))} ${asText(game.time) || "--:--"}, ${asText(game.home)} – ${asText(game.away)}`;
 const gameOrder = (game: Record<string, unknown>) => `${asText(game.date)} ${asText(game.time)} ${asText(game.home)}`;
 
 function notCreatedOf(members: readonly ProposalView[]): ProposalCard["notCreated"] {
@@ -461,6 +495,28 @@ function textsOf(view: ProposalView, lookups: CardLookups, members: ProposalView
   }
 }
 
+const connectionOf = (view: ProposalView, lookups: CardLookups) => lookups.connectionNames[view.sourceId] ?? `avots ${view.sourceId}`;
+
+/** A replacement of the whole protocol: the source's new one, or the one of each connection that disagrees. */
+function protocolOf(view: ProposalView, lookups: CardLookups, members: ProposalView[]): Pick<ProposalCard, "protocol"> {
+  const offered = view.kind === "protocol_changed" ? (member: ProposalView) => member.after
+    : view.kind === "sources_disagree" && fieldOf(view.subjectKey) === "protocol" ? (member: ProposalView) => asRecord(member.after).value
+      : null;
+  if (offered === null) return {};
+  const names = { players: lookups.playerNames ?? {}, staff: lookups.staffNames ?? {} };
+  // "protocol_changed" of two connections is one card answered through the first; a disagreement offers each.
+  const shown = view.kind === "protocol_changed" ? [view] : members;
+  return { protocol: { members: shown.map((member) => ({
+    proposalId: member.id, connection: connectionOf(member, lookups),
+    diff: diffProtocols(member.before, offered(member), names, { needsQuestions: view.kind === "protocol_changed", turnedDown: lookups.turnedDown?.[member.id] }),
+  })) } };
+}
+
+function seenOf(members: readonly ProposalView[], lookups: CardLookups): Pick<ProposalCard, "seen"> {
+  const times = members.flatMap((member) => lookups.lastSeenAt?.[member.id] ?? []);
+  return times.length === 0 ? {} : { seen: formatRunTime(Math.max(...times)) };
+}
+
 /** One card to be: the proposals of one kind and key, and the other questions about the same person. */
 export type ProposalGroup = { key: string; members: ProposalView[]; samePerson: ProposalView[] };
 
@@ -478,7 +534,8 @@ export function groupProposals(
     // A turned-off connection no longer speaks: its proposals are not shown, so a card is always answered through an
     // enabled connection (the answer to a disabled one is refused).
     if (connectionInfo[view.sourceId]?.enabled === false) continue;
-    const key = `${view.kind}|${view.subjectKey}`;
+    // A game gone from two connections, or repeated in two lists, is two questions: each is answered for its own.
+    const key = view.kind === "game_missing" || view.kind === "same_time" ? `${view.kind}|${view.subjectKey}|${view.sourceId}` : `${view.kind}|${view.subjectKey}`;
     groups.set(key, [...(groups.get(key) ?? []), view]);
   }
   const keyOf = new Map([...groups].map(([key, members]) => [members[0].id, key]));
@@ -518,9 +575,14 @@ export function buildCards(views: readonly ProposalView[], kinds: readonly Propo
       key, kind: view.kind, title: KIND_TITLES[view.kind], message: noteOf(view.kind, view.message), subject: subjectOf(view, lookups), proposalId: view.id, version: view.version,
       connections: [...new Set(names)], gameId: view.gameId, gameLabel: view.gameId === null ? null : lookups.gameLabels[view.gameId] ?? null,
       ...textsOf(view, lookups, members), ...samePersonDetails(view, inputOf(view, lookups, members), samePerson, lookups), duplicates: members.slice(1).map((member) => ({ proposalId: member.id, version: member.version })),
-      notCreated: notCreatedOf(members), ...personDetails(view, lookups),
+      notCreated: notCreatedOf(members), ...personDetails(view, lookups), ...protocolOf(view, lookups, members), ...seenOf(members, lookups),
     };
   });
+}
+
+/** The text of the card's "apply" button. */
+export function applyLabel(card: ProposalCard): string {
+  return card.input.type === "oneGame" ? "Tā ir viena spēle" : "Piemērot";
 }
 
 /** Whether the card can be answered with "apply" at all (a reject-only card cannot). */
@@ -551,9 +613,9 @@ export function draftReady(draft: AnswerDraft | null): boolean {
 export function cardReady(card: ProposalCard, draft: AnswerDraft | null, pick: number | null): boolean {
   switch (card.input.type) {
     case "rejectOnly": return false;
-    case "plain": return true;
+    case "plain": case "oneGame": return true;
     case "pick": return pick !== null;
-    case "time": return draft?.kind === "newGame" && (draft.time ?? "").trim() !== "";
+    case "time": return draft?.kind === "newGame" && (draft.time ?? "").trim() !== "" && (!card.input.needsVenue || (draft.venueId ?? 0) > 0);
     case "newGameVenue": return draft?.kind === "newGame" && (draft.venueId ?? 0) > 0;
     case "variant": return draft?.kind === "newGame" && draft.sourceId !== undefined;
     default: return draftReady(draft);

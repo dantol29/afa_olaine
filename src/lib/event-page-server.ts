@@ -67,7 +67,7 @@ export async function loadEventPage(id: number): Promise<EventPage | null> {
   };
 }
 
-/** The event an address (/notikumi/<title>-<id>) opens, found by the id at its end, and whether the address is its
+/** The event an address (/pasakumi/<title>-<id>) opens, found by the id at its end, and whether the address is its
  *  current one; an address with an older title, or the id alone, moves there. Ids are kept by the translation to
  *  schema 1.0.0, so an address saved before it opens the same event. */
 export async function loadEventByAddress(address: string): Promise<{ event: EventPage; isCurrentAddress: boolean } | null> {

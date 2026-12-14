@@ -21,8 +21,17 @@ function uploadsRootFor(uploadsDir: string | undefined): string {
   );
 }
 
+/** `size` bytes that start as a file of `type` (the upload refuses content that is not JPEG, PNG or WebP). */
 function image(type: string, size = 16) {
-  return new File([new Uint8Array(size)], "ignored-name.png", { type });
+  const bytes = new Uint8Array(size);
+  const start: Record<string, number[]> = {
+    "image/jpeg": [0xff, 0xd8],
+    "image/png": [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    // RIFF, the size of what follows (little-endian), WEBP.
+    "image/webp": [0x52, 0x49, 0x46, 0x46, (size - 8) & 0xff, ((size - 8) >> 8) & 0xff, ((size - 8) >> 16) & 0xff, 0, 0x57, 0x45, 0x42, 0x50],
+  };
+  bytes.set(start[type] ?? []);
+  return new File([bytes], "ignored-name.png", { type });
 }
 
 function serve(...segments: string[]) {

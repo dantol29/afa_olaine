@@ -20,7 +20,7 @@ import { enqueueWrite } from "@/lib/write/write-queue";
 // modules are the only database writers (write-scanner.test.ts).
 //
 // Photo files are never deleted here: deleting a `photos` row (or anything pointing at one) leaves the file on disk.
-// Only the clean-up of a failed upload removes a file, outside this layer.
+// Files are removed outside this layer: by the clean-up of a failed upload, and by Neizmantotie foto after its commit.
 
 /**
  * Who writes: the admin, the sync on behalf of one connection, or the system (migration, seed). `userId` is the person

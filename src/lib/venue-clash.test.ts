@@ -124,3 +124,11 @@ describe("bookingsAtVenue (the venue's load list)", () => {
     assert.deepEqual(bookingsAtVenue({ venueId: null }, [booked("game-1", "game", "10:00", "11:00")]), []);
   });
 });
+
+test("clashDates names every day of the longest event that can be saved, and no more than that of a longer one", () => {
+  const year = plan("event", "10:00", "16:00", { date: "2027-03-01", endDate: "2028-03-01" });
+  assert.equal(clashDates(year, year).length, 367);
+  assert.equal(clashDates(year, year).at(-1), "2028-03-01");
+  const endless = { ...year, endDate: "9999-12-31" };
+  assert.equal(clashDates(endless, endless).length, 367);
+});

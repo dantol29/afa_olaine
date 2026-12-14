@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { emptyRows, hoursAfter, knownGame, OPPONENT, player, protocol, BLACK } from "../../../../test/sync-builders";
+import { emptyRows, hoursAfter, knownGame, OPPONENT, ORANGE, player, proposal, protocol, BLACK } from "../../../../test/sync-builders";
 import { whoGameKey } from "../keys";
-import type { ObservedEvent, ObservedLineupRow, ProtocolRows, SideMatch } from "../types";
+import type { Occurrence, ObservedEvent, ObservedLineupRow, ProtocolRows, SideMatch } from "../types";
 import {
-  buildProtocol, canonicalProtocol, isProtocolComplete, needsProtocolRead, NO_ANSWERS, occurrenceKey, questionKey,
-  type ProtocolPeopleContext,
+  buildProtocol, canonicalProtocol, isProtocolComplete, needsProtocolRead, NO_ANSWERS, questionKey,
+  answersOf, type ProtocolPeopleContext, rowsKey, carriedAnswer,
 } from "./protocol";
 
 const SIDES: [SideMatch, SideMatch] = [{ kind: "entry", entryId: BLACK.entryId }, { kind: "opponent", opponentId: OPPONENT.id }];
@@ -24,6 +24,10 @@ const event = (sequence: number, over: Partial<ObservedEvent> = {}): ObservedEve
 const lineup = (sequence: number, name: string, personId: string | null, number: number): ObservedLineupRow => ({
   side: "home", sequence, number, person: { name, personId }, isStarter: true, isCaptain: false, isGoalkeeper: false,
 });
+
+/** Applied answers as `answersOf` gives them: one answer for one row. */
+const oneAnswer = <Value>(occurrence: Occurrence, value: Value, kind: "who" | "side" = "who") =>
+  new Map([[rowsKey(occurrence, kind), new Map([[occurrence.n, { of: occurrence.of!, value }]])]]);
 
 describe("buildProtocol", () => {
   test("two goals without a minute written the same way: both kept, two questions numbered 0 and 1", () => {
@@ -58,7 +62,7 @@ describe("buildProtocol", () => {
   test("an applied answer is carried to the same occurrence, also when an unrelated row is added before it", () => {
     const first = buildProtocol(protocol({ events: [event(2), event(5)] }), SIDES, ctx());
     const answered = first.questions[1].occurrence;
-    const answers = { who: new Map([[occurrenceKey(answered), 12]]), side: new Map() };
+    const answers = { who: oneAnswer(answered, 12), side: new Map() };
     const again = buildProtocol(protocol({ events: [event(0, { minute: 3, player: { name: "J. Ozoliņš", personId: "511" } }), event(3), event(6)] }), SIDES, ctx({ answers }));
     assert.deepEqual(again.rows.events.map((row) => row.playerId), [11, null, 12]);
     assert.deepEqual(again.questions.map((question) => whoGameKey(30, question.occurrence)), [whoGameKey(30, first.questions[0].occurrence)]);
@@ -66,7 +70,7 @@ describe("buildProtocol", () => {
 
   test("an applied side answer stores the deferred event on that side", () => {
     const first = buildProtocol(protocol({ events: [event(1, { side: null })] }), SIDES, ctx());
-    const answers = { who: new Map(), side: new Map([[occurrenceKey(first.questions[0].occurrence, "side"), { side: "home" as const, personId: 12 }]]) };
+    const answers = { who: new Map(), side: oneAnswer(first.questions[0].occurrence, { side: "home" as const, personId: 12 }, "side") };
     const again = buildProtocol(protocol({ events: [event(1, { side: null })] }), SIDES, ctx({ answers }));
     assert.deepEqual(again.rows.events.map((row) => [row.side, row.playerId]), [["home", 12]]);
     assert.deepEqual(again.deferred, []);
@@ -81,6 +85,85 @@ describe("buildProtocol", () => {
   });
 });
 
+describe("a table row with a player of each of our sides", () => {
+  test("each question holds its own side's row", () => {
+    const both: [SideMatch, SideMatch] = [{ kind: "entry", entryId: BLACK.entryId }, { kind: "entry", entryId: ORANGE.entryId }];
+    const built = buildProtocol(protocol({ lineups: [lineup(0, "Gatis Mājnieks", null, 3), { ...lineup(0, "Uldis Viesis", null, 8), side: "away" }] }), both, ctx());
+    assert.deepEqual(built.questions.map((question) => [question.content.side, question.content.number, question.deferred!.rowKind === "lineup" && question.deferred!.row.number]),
+      [["home", 3, 3], ["away", 8, 8]]);
+    assert.equal(new Set(built.questions.map((question) => questionKey(30, question))).size, 2);
+  });
+});
+
+describe("an own goal: the author plays for the other side", () => {
+  const ownGoal = (side: "home" | "away", name: string, personId: string | null) => event(1, { kind: "own_goal", side, player: { name, personId } });
+
+  test("ours, counted for the opponent: our player is bound, or asked about", () => {
+    const bound = buildProtocol(protocol({ events: [ownGoal("away", "J. Ozoliņš", "511")] }), SIDES, ctx());
+    assert.deepEqual(bound.rows.events.map((row) => [row.side, row.playerId, row.playerName]), [["away", 11, null]]);
+    const unknown = buildProtocol(protocol({ events: [ownGoal("away", "Ivars Nezināms", null)] }), SIDES, ctx());
+    assert.deepEqual(unknown.questions.map((question) => [question.kind, question.content.side]), [["unknown_person", "away"]]);
+  });
+
+  test("the opponent's, counted for us: the name stays text and nothing is asked", () => {
+    const built = buildProtocol(protocol({ events: [ownGoal("home", "J. Ozoliņš", "511")] }), SIDES, ctx());
+    assert.deepEqual(built.rows.events.map((row) => [row.side, row.playerId, row.playerName]), [["home", null, "J. Ozoliņš"]]);
+    assert.deepEqual(built.questions, []);
+  });
+});
+
+describe("answers about rows of equal content", () => {
+  const goals = (count: number) => protocol({ events: Array.from({ length: count }, (_, index) => event(index)) });
+  const asked = (count: number) => buildProtocol(goals(count), SIDES, ctx()).questions.map((question) => question.occurrence);
+  const applied = (id: number, occurrence: Occurrence, playerId: number) => proposal({
+    id, gameId: 30, kind: "unknown_person", status: "applied", subjectKey: whoGameKey(30, occurrence), before: { version: 1, occurrence }, answerPersonId: playerId,
+  });
+  const authors = (count: number, ...answered: ReturnType<typeof applied>[]) =>
+    buildProtocol(goals(count), SIDES, ctx({ answers: answersOf(30, answered) })).rows.events.map((row) => row.playerId);
+
+  test("fewer rows than were answered about: carried only if every row had the same person", () => {
+    const [first, second] = asked(2);
+    assert.deepEqual(authors(2, applied(1, first, 11), applied(2, second, 12)), [11, 12]);
+    assert.deepEqual(authors(1, applied(1, first, 11), applied(2, second, 12)), [null]);
+    assert.deepEqual(authors(1, applied(1, first, 11), applied(2, second, 11)), [11]);
+    assert.deepEqual(authors(1, applied(1, first, 11)), [null]);
+  });
+
+  test("an answer given after the rows got fewer replaces the old ones, also when they are more again", () => {
+    const [first, second] = asked(2);
+    const [only] = asked(1);
+    assert.deepEqual(authors(1, applied(1, first, 11), applied(2, second, 12), applied(3, only, 12)), [12]);
+    assert.deepEqual(authors(2, applied(1, first, 11), applied(2, second, 12), applied(3, only, 12)), [12, null]);
+  });
+
+  test("an answer stored without the count: the highest answered number tells how many rows there were", () => {
+    const [first, second] = asked(2).map((occurrence) => ({ ...occurrence, of: undefined }));
+    assert.deepEqual(authors(1, applied(1, first, 11), applied(2, second, 12)), [null]);
+    assert.deepEqual(authors(2, applied(1, first, 11), applied(2, second, 12)), [11, 12]);
+  });
+});
+
+describe("an answer by place when the source names one of the equal rows", () => {
+  const given = (entries: [number, { of: number; value: number; named?: Record<string, number> }][]) => new Map(entries);
+  const at = (n: number, of: number) => ({ rowKind: "event" as const, role: "main" as const, side: "home" as const, hash: "x", n, of });
+
+  test("a count that changed asks again: the old answer may belong to the row now named", () => {
+    assert.equal(carriedAnswer(given([[0, { of: 1, value: 7 }]]), at(0, 2), { "1": 7 }), null);
+    assert.equal(carriedAnswer(given([[0, { of: 1, value: 7 }]]), at(0, 2), { "1": 8 }), null);
+    assert.equal(carriedAnswer(given([[0, { of: 1, value: 7 }]]), at(0, 2), {}), 7);
+  });
+
+  test("the person named elsewhere already sits in an answer given without knowing it: asked", () => {
+    assert.equal(carriedAnswer(given([[0, { of: 2, value: 7 }]]), at(0, 2), { "1": 7 }), null);
+    assert.equal(carriedAnswer(given([[0, { of: 2, value: 7 }]]), at(0, 2), { "1": 8 }), 7);
+  });
+
+  test("answered while the source named it, or said by the admin for both rows: a player scoring twice keeps both", () => {
+    assert.equal(carriedAnswer(given([[0, { of: 2, value: 7, named: { "1": 7 } }]]), at(0, 2), { "1": 7 }), 7);
+    assert.equal(carriedAnswer(given([[0, { of: 2, value: 7 }], [1, { of: 2, value: 7 }]]), at(0, 2), { "1": 7 }), 7);
+  });
+});
+
 describe("buildProtocol: staff", () => {
   const staff = [{ id: 31, name: "Treneris Paraugs", nameVariants: [], externalIds: [] }];
   const coach = (sequence: number, roleText: string) => ({ side: "home" as const, sequence, name: "Treneris Paraugs", roleText });
@@ -91,7 +174,7 @@ describe("buildProtocol: staff", () => {
     assert.deepEqual(built.rows.staff, [{ side: "home", staffId: 31, roleText: "Galvenais treneris" }]);
     assert.deepEqual(built.questions.map((question) => [question.kind, question.content.rowKind, question.candidates.map((candidate) => candidate.id)]), [["unknown_person", "staff", [31]]]);
     assert.equal(built.deferred.length, 1);
-    const answers = { who: new Map([[occurrenceKey(built.questions[0].occurrence), 31]]), side: new Map() };
+    const answers = { who: oneAnswer(built.questions[0].occurrence, 31), side: new Map() };
     const answered = buildProtocol(observed, SIDES, ctx({ snapshot: { players, staff, entryRosters: new Map() }, answers }));
     assert.deepEqual([answered.rows.staff.length, answered.questions.length, answered.deferred.length], [1, 0, 0]);
   });

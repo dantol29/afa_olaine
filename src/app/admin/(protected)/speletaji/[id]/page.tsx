@@ -11,6 +11,7 @@ import { players } from "@/db/schema";
 import {
   loadPlayerAliases, loadPlayerCard, loadPlayerEntriesAndGames, loadPlayerRosters,
 } from "@/lib/admin-player-data";
+import { GAME_TITLE_WRAP_CLASS, keepNumberWithName } from "@/lib/game-title-wrap";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { requireAdmin } from "@/lib/admin-session";
 import { countPlayerTabs } from "@/lib/admin-tab-counts";
@@ -244,7 +245,7 @@ async function PlayerGames({ playerId }: { playerId: number }) {
             <tr key={game.id} className={ROW_CLASS}>
               <td className="p-4 text-slate-500">{formatFullDate(game.date)}, {game.startTime}</td>
               <td className="p-4 text-club-navy">
-                <TextLink href={`/admin/speles/${game.id}`}>{game.home} — {game.away}</TextLink>
+                <TextLink href={`/admin/speles/${game.id}`} className={GAME_TITLE_WRAP_CLASS}>{keepNumberWithName(`${game.home} — ${game.away}`)}</TextLink>
                 {GAME_STATUS_NOTES[game.status] && <span className="ml-2 text-xs text-slate-400">{GAME_STATUS_NOTES[game.status]}</span>}
               </td>
               <td className="p-4 text-slate-500">{game.score ?? "—"}</td>

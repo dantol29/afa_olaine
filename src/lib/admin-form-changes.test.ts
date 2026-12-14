@@ -4,7 +4,8 @@ import { describe, test } from "node:test";
 
 import { diffSnapshots, type FieldSnapshot, type FieldState } from "@/components/admin/form-changes";
 
-import { NEW_RECORD_EFFECTS, SITE_EFFECTS, type SiteEffectKey, siteEffectLines } from "./admin-site-effects";
+import { NEW_RECORD_EFFECTS, SITE_EFFECTS, type SiteEffectKey, siteEffectLines, TABLE_EFFECTS } from "./admin-site-effects";
+import { galleryListText } from "./gallery-list";
 
 // What a record form says it changes, and what it says the site will show. There is no DOM here: reading the fields
 // is checked in a browser, the comparison and the texts are checked here.
@@ -103,6 +104,16 @@ describe("what the site will show", () => {
     assert.match(siteEffectLines("championship", change("isScoreless", "on"))[0], /vairs nebūs «Sākums» sarakstā/);
   });
 
+  test("a gallery is said as the list it will be, not as replaced; an emptied one is gone", () => {
+    const list = (count: number) => galleryListText({ base: [1], items: Array.from({ length: count }, (_, index) => ({ new: index, caption: "" })) });
+    const article = siteEffectLines("article", change("galleryList", list(2), "foto.png:10"));
+    assert.equal(article.length, 1);
+    assert.match(article[0], /raksta lapā.*2 foto.*secībā/i);
+    assert.doesNotMatch(article[0], /aizstās/);
+    assert.match(siteEffectLines("event", change("galleryList", list(1)))[0], /pasākuma lapā.*1 foto/i);
+    assert.match(siteEffectLines("event", change("galleryList", list(0)))[0], /pazudīs/);
+  });
+
   test("a rename says the old name is kept, a change of spelling does not", () => {
     for (const key of ["venue", "opponent"] as const) {
       const typed = (value: string) => snapshot({ name: { values: [value], texts: [value] } });
@@ -110,6 +121,10 @@ describe("what the site will show", () => {
       assert.match(renamedTo("Jaunais"), /«Vecais» saglabās kā nosaukuma variantu/);
       assert.doesNotMatch(renamedTo("VECAIS"), /saglabās/);
     }
+  });
+
+  test("every list with arrows says what a new order does", () => {
+    for (const list of ["seasons", "teams", "clubPages"] as const) assert.ok(TABLE_EFFECTS[list], list);
   });
 
   test("the site is never promised to change «uzreiz»", () => {
@@ -121,7 +136,6 @@ describe("what the site will show", () => {
     const admin = "src/app/admin/(protected)";
     const forms: Record<SiteEffectKey, string[]> = {
       sport: [`${admin}/sezonas/veids/[id]/sport-form.tsx`],
-      season: [`${admin}/sezonas/sezona/[id]/season-form.tsx`],
       championship: [`${admin}/cempionati/[id]/championship-form.tsx`],
       entry: [`${admin}/cempionati/pieteikums/[id]/entry-form.tsx`, "src/components/admin/team-checks.tsx"],
       team: [`${admin}/komandas/[id]/team-form.tsx`],
@@ -130,8 +144,8 @@ describe("what the site will show", () => {
       venue: [`${admin}/vietas/[id]/venue-form.tsx`],
       opponent: [`${admin}/pretinieki/[id]/opponent-form.tsx`],
       game: [`${admin}/speles/[id]/game-form.tsx`],
-      article: [`${admin}/jaunumi/[id]/article-form.tsx`],
-      event: [`${admin}/events/[id]/event-form.tsx`],
+      article: [`${admin}/jaunumi/[id]/article-form.tsx`, "src/components/admin/gallery-editor.tsx"],
+      event: [`${admin}/events/[id]/event-form.tsx`, "src/components/admin/gallery-editor.tsx"],
       partner: [`${admin}/partners/[id]/partner-form.tsx`],
       clubPage: [`${admin}/club-pages/[id]/club-page-form.tsx`, "src/components/admin/page-photos-editor.tsx"],
       siteSettings: [`${admin}/site-settings/site-settings-form.tsx`],
@@ -140,6 +154,7 @@ describe("what the site will show", () => {
     // Names built from a variable in the form.
     const built: Record<string, string> = {
       homeSide: "data-change-key={`${side}Side`}", awaySide: "data-change-key={`${side}Side`}",
+      galleryList: "name={GALLERY_LIST_FIELD}",
       "link:team": "name={`link:${link.name}`}", "link:tournament": "name={`link:${link.name}`}", "link:table": "name={`link:${link.name}`}",
     };
     for (const [key, files] of Object.entries(forms) as [SiteEffectKey, string[]][]) {

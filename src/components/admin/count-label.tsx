@@ -14,13 +14,14 @@ type Tone =
   | "inherit";
 
 // The number is an inline-block with a margin instead of a space: the underline of a surrounding link then ends with
-// the word. 0.5em keeps it small beside a page heading; 0.75rem keeps it readable beside small text.
-const BASE_CLASS = "ml-1.5 inline-block align-middle font-sans text-[length:max(0.75rem,0.5em)] normal-case leading-5 tracking-normal tabular-nums";
+// the word. 0.5em keeps it small beside a page heading; 0.75rem keeps it readable beside small text. A plain number
+// stands on the label's baseline; only the pill is centred on it.
+const BASE_CLASS = "ml-1.5 inline-block font-sans text-[length:max(0.75rem,0.5em)] normal-case leading-5 tracking-normal tabular-nums";
 const TONE_CLASS: Record<Tone, string> = {
-  quiet: "font-normal text-[#8f8f8f]",
+  quiet: "align-baseline font-normal text-[#8f8f8f]",
   // Fixed colours: the admin theme turns `club-navy` into near white, which would vanish on amber.
-  attention: "min-w-5 rounded-full bg-[#fbb040] px-1.5 text-center font-bold text-[#050505]",
-  inherit: "font-normal",
+  attention: "align-middle min-w-5 rounded-full bg-[#fbb040] px-1.5 text-center font-bold text-[#050505]",
+  inherit: "align-baseline font-normal",
 };
 
 /** "12", "300+" for a list cut at its limit, "3 no 25" for a filtered one. */

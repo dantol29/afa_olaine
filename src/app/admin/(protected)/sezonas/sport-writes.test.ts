@@ -4,12 +4,17 @@ import { before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
+import { ORDER_FIELD } from "@/lib/admin-batch-fields";
+import { listVersion } from "@/lib/admin-list-order";
+import { rosterSeasonChoices } from "@/lib/admin-roster-seasons";
+import { draftSeasonLines } from "@/lib/list-order-previews";
+import { compareSeasonsFreshestFirst } from "@/lib/rules/player-display";
 
 import { journalMark, journalSince, journalSummary } from "../../../../../test/admin-content";
 import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
-import { deleteSeason, deleteSport, saveSeason, saveSport } from "./sport-writes";
+import { deleteSeason, deleteSport, readSeasonCircles, saveSeason, saveSeasonOrder, saveSport } from "./sport-writes";
 
 // The Sezonas screen: the sport's card is the one place that edits the section description, the main team and the
 // current season, and the links are checked inside the write whichever way they would break. Seasons keep their
@@ -69,7 +74,7 @@ describe("saveSport", () => {
     );
     assert.deepEqual(
       await saveSport(data.sports.futsal, futsalCard({ currentSeasonId: String(data.seasons.football) }), by),
-      { error: "Pašreizējai sezonai jābūt šī sporta veida sezonai." },
+      { error: "Sezonai mājaslapā jābūt šī sporta veida sezonai." },
     );
     const [inactive] = await db.insert(schema.teams).values({ sportId: data.sports.futsal, name: "U19", gender: "male", isActive: false, createdAt: 1 }).returning();
     assert.deepEqual(
@@ -108,32 +113,64 @@ describe("deleteSport", () => {
 });
 
 describe("saveSeason and deleteSeason", () => {
-  test("a new season without an order gets the next one of its sport; editing may still empty it", async () => {
-    const orders = async () => (await db.select().from(schema.seasons).where(eq(schema.seasons.sportId, data.sports.football)))
-      .flatMap((season) => (season.sortOrder === null ? [] : [season.sortOrder]));
-    const highest = Math.max(...await orders());
+  const season = async (id: number) => (await db.select().from(schema.seasons).where(eq(schema.seasons.id, id)))[0];
+
+  test("a new season stands freshest; an edit keeps its place, whatever is sent", async () => {
+    const orders = (await db.select().from(schema.seasons).where(eq(schema.seasons.sportId, data.sports.football)))
+      .flatMap((row) => (row.sortOrder === null ? [] : [row.sortOrder]));
+    const highest = Math.max(...orders);
     const created = await saveSeason(null, data.sports.football, formData({ name: "Bez secības" }), by);
     assert.ok("ok" in created, JSON.stringify(created));
-    const read = async () => (await db.select().from(schema.seasons).where(eq(schema.seasons.id, created.ok.id)))[0].sortOrder;
-    assert.equal(await read(), highest + 1);
-    assert.ok("ok" in await saveSeason(created.ok.id, null, formData({ name: "Bez secības", sortOrder: "" }), by));
-    assert.equal(await read(), null);
+    assert.equal((await season(created.ok.id)).sortOrder, highest + 1);
+    assert.ok("ok" in await saveSeason(created.ok.id, null, formData({ name: "Ar citu vārdu" }), by));
+    assert.deepEqual([(await season(created.ok.id)).name, (await season(created.ok.id)).sortOrder], ["Ar citu vārdu", highest + 1]);
     assert.ok("ok" in await deleteSeason(created.ok.id, by));
   });
 
   test("a season is created in its sport; its name is unique within the sport only; an edit keeps the sport", async () => {
-    const created = await saveSeason(null, data.sports.football, formData({ name: "2027", sortOrder: "2027" }), by);
+    const created = await saveSeason(null, data.sports.football, formData({ name: "2027" }), by);
     assert.ok("ok" in created);
     assert.deepEqual(await saveSeason(null, data.sports.football, formData({ name: "2027" }), by), {
       error: "Šim sporta veidam jau ir sezona ar šādu nosaukumu.",
     });
     assert.ok("ok" in await saveSeason(null, data.sports.futsal, formData({ name: "2027" }), by));
-    assert.ok("ok" in await saveSeason(created.ok.id, data.sports.futsal, formData({ name: "2027.", sortOrder: "" }), by));
-    const [season] = await db.select().from(schema.seasons).where(eq(schema.seasons.id, created.ok.id));
-    assert.deepEqual([season.sportId, season.name, season.sortOrder], [data.sports.football, "2027.", null]);
-    assert.deepEqual(await saveSeason(null, data.sports.football, formData({ name: "X", sortOrder: "1.5" }), by), {
-      error: "Secībai jābūt veselam skaitlim.",
+    assert.ok("ok" in await saveSeason(created.ok.id, data.sports.futsal, formData({ name: "2027." }), by));
+    const saved = await season(created.ok.id);
+    assert.deepEqual([saved.sportId, saved.name], [data.sports.football, "2027."]);
+  });
+
+  test("the arrows number only the moved sport, and the drafts are as the window said", async () => {
+    const circles = await readSeasonCircles(db);
+    const group = `s${data.sports.football}`;
+    const shown = circles.find((circle) => group in circle.groups)!.groups[group];
+    assert.ok(shown.length > 1);
+    const order = [shown.at(-1)!, ...shown.slice(0, -1)];
+    const rows = await db.select().from(schema.seasons).where(eq(schema.seasons.sportId, data.sports.football));
+    const [{ currentSeasonId }] = await db.select().from(schema.sports).where(eq(schema.sports.id, data.sports.football));
+    const said = draftSeasonLines([{ group, currentSeasonId, seasons: shown.map((id) => rows.find((row) => row.id === id)!) }], { [group]: order });
+    const futsal = async () => (await db.select().from(schema.seasons).where(eq(schema.seasons.sportId, data.sports.futsal))).map((row) => row.sortOrder);
+    const before = await futsal();
+
+    const send = (version: string) => formData({ [ORDER_FIELD]: version, [`order:${group}`]: order.join() });
+    const mark = await journalMark();
+    assert.deepEqual(await saveSeasonOrder(send("stale"), by), { error: "Saraksts mainījies; pārlādējiet lapu.", rowErrors: {} });
+    assert.deepEqual(await saveSeasonOrder(formData({ [ORDER_FIELD]: listVersion(circles), [`order:${group}`]: shown.slice(1).join() }), by), {
+      error: "Nederīgi dati. Pārlādējiet lapu.",
     });
+    assert.deepEqual(await journalSince(mark), []);
+
+    assert.ok("ok" in await saveSeasonOrder(send(listVersion(circles)), by));
+    const after = await db.select().from(schema.seasons).where(eq(schema.seasons.sportId, data.sports.football));
+    assert.deepEqual(after.sort(compareSeasonsFreshestFirst).map((row) => row.id), order);
+    assert.ok((await journalSince(mark)).every((entry) => entry.table === "seasons" && entry.action === "update"));
+    assert.deepEqual(await futsal(), before);
+    const drafts = (list: typeof after) => rosterSeasonChoices(list, currentSeasonId).filter((row) => row.isDraft).map((row) => row.name);
+    const [was, becomes] = [drafts(rows), drafts(after)];
+    assert.deepEqual(said.sort(), [
+      ...becomes.filter((name) => !was.includes(name)).map((name) => `Sezona „${name}” kļūs par melnrakstu.`),
+      ...was.filter((name) => !becomes.includes(name)).map((name) => `Sezona „${name}” vairs nebūs melnraksts.`),
+    ].sort());
+    assert.ok(said.length > 0);
   });
 
   test("the current season and a season with rosters are refused; an unused season is deleted", async () => {

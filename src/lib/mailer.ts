@@ -1,18 +1,14 @@
 import "server-only";
 import nodemailer from "nodemailer";
 
+import { smtpOptions } from "@/lib/smtp-options.mjs";
+import { failureName } from "@/lib/failure-name";
+
 /** Lazily built so a missing SMTP config doesn't crash anything at import
  *  time — only surfaces when an email is actually about to be sent. */
 function getTransporter() {
-  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD } = process.env;
-  if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASSWORD) return null;
-
-  return nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: Number(SMTP_PORT),
-    secure: Number(SMTP_PORT) === 465,
-    auth: { user: SMTP_USER, pass: SMTP_PASSWORD },
-  });
+  const options = smtpOptions(process.env);
+  return options && nodemailer.createTransport(options);
 }
 
 type SendEmailResult = { sent: true } | { sent: false; error: string };
@@ -49,7 +45,7 @@ export async function sendNotificationEmail({
     return { sent: true };
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : String(caught);
-    console.error("sendNotificationEmail: failed to send.", caught);
+    console.error("sendNotificationEmail: failed to send.", { failure: failureName(caught) });
     return { sent: false, error };
   }
 }

@@ -56,6 +56,16 @@ async function makeTemporaryPassword(login: string, hash: typeof hashPassword) {
   }
 }
 
+/**
+ * The number of a user as a Server Action gets it: whatever the request says. Only a positive whole number is one (as
+ * it is, or written plainly): the database would also find the record for "1" or "1.0", which the comparison with the
+ * one who asks would not.
+ */
+function userNumber(value: unknown): number | null {
+  const number = typeof value === "number" ? value : typeof value === "string" && /^[1-9]\d*$/.test(value) ? Number(value) : null;
+  return number !== null && Number.isSafeInteger(number) && number > 0 ? number : null;
+}
+
 async function findUser(executor: Executor, userId: number) {
   const [user] = await executor
     .select({ id: adminUsers.id, login: adminUsers.login, role: adminUsers.role, isActive: adminUsers.isActive })
@@ -94,7 +104,9 @@ export async function createUser(
 }
 
 /** Name and address; the login, the role and the access stay as they are. */
-export async function saveUser(userId: number, formData: FormData, database: Executor = db): Promise<UserResult> {
+export async function saveUser(sent: unknown, formData: FormData, database: Executor = db): Promise<UserResult> {
+  const userId = userNumber(sent);
+  if (userId === null) return { error: NOT_FOUND };
   const details = parseDetails(formData);
   if ("error" in details) return details;
   return withServiceWrite(async (service) => {
@@ -103,13 +115,15 @@ export async function saveUser(userId: number, formData: FormData, database: Exe
   }, database);
 }
 
-export async function disableUser(userId: number, actorId: number, database: Executor = db): Promise<UserResult> {
+export async function disableUser(sent: unknown, actorId: number, database: Executor = db): Promise<UserResult> {
+  const userId = userNumber(sent);
+  if (userId === null) return { error: NOT_FOUND };
   return withServiceWrite(async (service, transaction) => {
     const user = await findUser(transaction, userId);
     if (!user) return { error: NOT_FOUND };
     const [others] = await transaction.select({ n: count() }).from(adminUsers)
       .where(and(eq(adminUsers.role, OWNER_ROLE), eq(adminUsers.isActive, true), ne(adminUsers.id, userId)));
-    if (isLastEnabledOwner(user, others.n)) return { error: userId === actorId ? OWN_DISABLE_REFUSAL : LAST_OWNER_REFUSAL };
+    if (isLastEnabledOwner(user, others.n)) return { error: user.id === actorId ? OWN_DISABLE_REFUSAL : LAST_OWNER_REFUSAL };
     // The version goes up so that enabling again does not bring the old sessions back.
     await service.update(adminUsers)
       .set({ isActive: false, sessionVersion: sql`${adminUsers.sessionVersion} + 1` })
@@ -118,7 +132,9 @@ export async function disableUser(userId: number, actorId: number, database: Exe
   }, database);
 }
 
-export async function enableUser(userId: number, database: Executor = db): Promise<UserResult> {
+export async function enableUser(sent: unknown, database: Executor = db): Promise<UserResult> {
+  const userId = userNumber(sent);
+  if (userId === null) return { error: NOT_FOUND };
   return withServiceWrite(async (service) => {
     const [enabled] = await service.update(adminUsers).set({ isActive: true }).where(eq(adminUsers.id, userId)).returning({ id: adminUsers.id });
     return enabled ? { ok: null } : { error: NOT_FOUND };
@@ -127,15 +143,17 @@ export async function enableUser(userId: number, database: Executor = db): Promi
 
 /** A new temporary password: the person is signed out everywhere and may try to sign in again at once. */
 export async function resetUserPassword(
-  userId: number,
+  sent: unknown,
   actorId: number,
   database: Executor = db,
   { hash = hashPassword }: Hashing = {},
 ): Promise<UserResult<{ temporaryPassword: string }>> {
-  // One's own password is changed with the current one («Mans konts»), not replaced from a session left open.
-  if (userId === actorId) return { error: OWN_RESET_REFUSAL };
-  const user = await findUser(database, userId);
-  if (!user) return { error: NOT_FOUND };
+  const userId = userNumber(sent);
+  const user = userId === null ? undefined : await findUser(database, userId);
+  if (userId === null || !user) return { error: NOT_FOUND };
+  // One's own password is changed with the current one («Mans konts»), not replaced from a session left open. Compared
+  // with the number of the record found, not with what was sent.
+  if (user.id === actorId) return { error: OWN_RESET_REFUSAL };
   const secret = await makeTemporaryPassword(user.login, hash);
   if (!secret) return { error: BUSY };
 

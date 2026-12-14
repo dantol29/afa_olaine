@@ -3,6 +3,7 @@
 // the list alone: protocol pages are read only when saving, so what they add is not shown. Nothing is written; pure.
 import { fieldOf, KIND_TITLES, QUESTION_KINDS, SUGGESTION_KINDS, valueText } from "@/lib/admin-sync/cards";
 import { versionOf } from "@/lib/preview/version";
+import { seasonYearWarning } from "@/lib/rules/warnings";
 import { GAME_FIELD_LABELS } from "@/lib/sync/field-labels";
 import { observationsOf } from "@/lib/sync/group";
 import { canonicalJson, ignoredNumberKey, sameCanonical } from "@/lib/sync/keys";
@@ -45,6 +46,8 @@ export type SourcePreview = {
   /** The list was not read whole: games may be missing from it. */
   partial: boolean;
   problems: string[];
+  /** Games of another year than the season's: the same words the run writes into its row. Stops nothing. */
+  warning: string | null;
   /** Rows of the source's list, ours or not. */
   listed: number;
   fingerprint: string;
@@ -191,7 +194,8 @@ export function buildSourcePreview(conn: Connection, read: ReadOk, snapshot: Syn
   const names = namesOf(snapshot);
   const decisions = new Map(plan.games.map((decision) => [decision.groupKey, decision]));
 
-  const rows: PreviewRow[] = observationsOf(read, conn, snapshot).map((observation, index) => {
+  const observations = observationsOf(read, conn, snapshot);
+  const rows: PreviewRow[] = observations.map((observation, index) => {
     const { game } = observation;
     const key = observationKey(game);
     const group = plan.groups.find((candidate) => candidate.observations.some((other) => observationKey(other.game) === key));
@@ -259,5 +263,6 @@ export function buildSourcePreview(conn: Connection, read: ReadOk, snapshot: Syn
     rows, asks: asks.map((draft) => askText(draft, snapshot, names)), counts,
     questionKinds: asks.filter((draft) => QUESTION_KINDS.includes(draft.kind)).map((draft) => draft.kind),
     partial: readState?.state === "read" && readState.list === "partial", problems: read.problems, listed: read.games.length, fingerprint,
+    warning: seasonYearWarning(observations.map(({ game }) => game.date), conn.seasonName),
   };
 }

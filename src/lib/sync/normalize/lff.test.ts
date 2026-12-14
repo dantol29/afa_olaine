@@ -93,12 +93,51 @@ describe("the games list of a connection", () => {
     assert.deepEqual(failedPage, { kind: "error", error: "lapa 3: layoutUnknown" });
   });
 
-  test("a game number repeated on another page keeps its first row", () => {
+  test("a whole page given again instead of the next one makes the list partial", () => {
     const first = read("team-paged.html");
-    const reading = readLffList(first, [otherPage(first, ""), otherPage(first, "3")]);
+    assert.ok(first.kind === "partial");
+    for (const numberless of [false, true]) {
+      const page = !numberless ? first : { ...first, data: { ...first.data, fixtures: first.data.fixtures.map((fixture) => ({ ...fixture, externalId: null })) } };
+      const reading = readLffList(page, [page, otherPage(first, "3")]);
+      assert.ok(reading.kind === "read");
+      assert.equal(reading.list, "partial");
+      assert.equal(reading.fixtures.length, 2 * first.data.fixtures.length);
+      assert.deepEqual(reading.problems, ["lapa 2: atkārtota cita lapa"]);
+    }
+  });
+
+  test("one identical row repeated on another page is ignored: the list stays full", () => {
+    const first = read("team-paged.html");
+    const second = otherPage(first, "2");
+    assert.ok(first.kind === "partial" && second.kind === "partial");
+    const overlap = { ...second, data: { ...second.data, fixtures: [...second.data.fixtures, { ...first.data.fixtures[0], sequence: 99 }] } };
+    const reading = readLffList(first, [overlap, otherPage(first, "3")]);
     assert.ok(reading.kind === "read");
-    assert.equal(reading.fixtures.length, 2 * (first.kind === "partial" ? first.data.fixtures.length : 0));
-    assert.ok(reading.problems.some((problem) => problem.startsWith("atkārtots numurs")));
+    assert.deepEqual([reading.list, reading.problems, reading.fixtures.length], ["full", [], 3 * first.data.fixtures.length]);
+  });
+
+  test("an identical row twice on one page: one row with a game number, both without; the list stays full", () => {
+    const page = read("team-same-row-twice.html");
+    assert.ok(page.kind === "ok");
+    for (const [externalId, rows] of [[page.data.fixtures[0].externalId, 1], [null, 2]] as const) {
+      const fixtures = page.data.fixtures.map((fixture) => ({ ...fixture, externalId }));
+      const reading = readLffList({ ...page, data: { ...page.data, fixtures } }, []);
+      assert.ok(reading.kind === "read");
+      assert.deepEqual([reading.list, reading.problems, reading.fixtures.length], ["full", [], rows]);
+    }
+  });
+
+  test("one number with different data keeps its first row and makes the list partial; numberless rows that differ both stay", () => {
+    const page = read("team-same-row-twice.html");
+    assert.ok(page.kind === "ok");
+    const [row, again] = page.data.fixtures;
+    const changed = { ...again, venueText: "Cita halle" };
+    const numbered = readLffList({ ...page, data: { ...page.data, fixtures: [row, changed] } }, []);
+    assert.ok(numbered.kind === "read");
+    assert.deepEqual([numbered.list, numbered.problems, numbered.fixtures], ["partial", [`atkārtots numurs ${row.externalId}`], [row]]);
+    const numberless = readLffList({ ...page, data: { ...page.data, fixtures: [row, changed].map((fixture) => ({ ...fixture, externalId: null })) } }, []);
+    assert.ok(numberless.kind === "read");
+    assert.deepEqual([numberless.list, numberless.fixtures.length], ["full", 2]);
   });
 });
 

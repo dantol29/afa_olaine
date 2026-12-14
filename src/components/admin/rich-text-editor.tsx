@@ -10,10 +10,11 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useAnnounceInput } from "@/components/admin/form-changes";
 import { HelpTip } from "@/components/admin/help-tip";
 
-const BUTTON = "flex h-9 w-9 items-center justify-center rounded-md text-club-navy transition hover:bg-white hover:text-club-red disabled:pointer-events-none disabled:opacity-35";
+const BUTTON = "flex size-8 items-center justify-center rounded-md text-club-navy transition hover:bg-white hover:text-club-red disabled:pointer-events-none disabled:opacity-35";
 
 type RichTextEditorProps = {
   name: string;
@@ -30,6 +31,7 @@ type RichTextEditorProps = {
 export function RichTextEditor({ name, defaultValue, label, placeholder = "Sāc rakstīt…", enableTables = false, maxLength, requiredMessage }: RichTextEditorProps) {
   const [value, setValue] = useState(defaultValue);
   const [showRequired, setShowRequired] = useState(false);
+  const [isDeletingTable, setIsDeletingTable] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   useAnnounceInput(inputRef, value);
   const editor = useEditor({
@@ -145,10 +147,26 @@ export function RichTextEditor({ name, defaultValue, label, placeholder = "Sāc 
           ["+ Kolonna", () => editor?.chain().focus().addColumnAfter().run()],
           ["− Kolonna", () => editor?.chain().focus().deleteColumn().run()],
           ["Virsraksta rinda", () => editor?.chain().focus().toggleHeaderRow().run()],
-          ["Dzēst tabulu", () => { if (window.confirm("Dzēst šo tabulu?")) editor?.chain().focus().deleteTable().run(); }],
-        ] as const).map(([label, action]) => <button key={label} type="button" onClick={action} className="min-h-10 border border-slate-200 px-3 text-xs font-medium text-club-navy transition hover:bg-white hover:text-club-red">{label}</button>)}
+          ["Dzēst tabulu", () => setIsDeletingTable(true)],
+        ] as const).map(([label, action]) => <button key={label} type="button" onClick={action} className="min-h-9 border border-slate-200 px-3 text-xs font-medium text-club-navy transition hover:bg-white hover:text-club-red">{label}</button>)}
       </div>}
       <EditorContent editor={editor} />
+      {enableTables && (
+        <ConfirmDialog
+          open={isDeletingTable}
+          title="Dzēst šo tabulu?"
+          confirmLabel="Dzēst tabulu"
+          pending={false}
+          danger
+          onConfirm={() => {
+            setIsDeletingTable(false);
+            editor?.chain().focus().deleteTable().run();
+          }}
+          onClose={() => setIsDeletingTable(false)}
+        >
+          <p>Tabula ar visu saturu pazudīs no teksta.</p>
+        </ConfirmDialog>
+      )}
       {enableTables && <p className="border-t border-slate-200 px-4 py-2 text-xs font-normal text-slate-500">“Līgas tabula” ievieto gatavas kolonnas. Visas vērtības ievadi manuāli. Ieklikšķini šūnā, lai pievienotu vai dzēstu rindas un kolonnas.</p>}
       {maxLength !== undefined && (
         <p className={`border-t border-slate-200 px-4 py-2 text-xs font-normal ${value.length > maxLength ? "text-red-600" : "text-slate-500"}`}>

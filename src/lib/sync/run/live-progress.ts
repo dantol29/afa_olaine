@@ -1,3 +1,5 @@
+import { failureName } from "@/lib/failure-name";
+
 // What a running run is reading now, for its page. Kept in the server's memory only: after a restart nothing is known
 // and the page says so. It lives in globalThis because the background work of a run and the page that shows it may be
 // given two copies of this module by the bundler.
@@ -65,7 +67,7 @@ export function updateProgress(runId: number, change: (progress: LiveProgress) =
   try {
     change(progress);
   } catch (error) {
-    console.error("Sync progress was not updated", { runId, error });
+    console.error("Sync progress was not updated", { runId, failure: failureName(error) });
   }
 }
 

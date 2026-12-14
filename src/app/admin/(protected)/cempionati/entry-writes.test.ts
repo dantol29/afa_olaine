@@ -27,7 +27,7 @@ before(async () => {
   data = await insertDataset(db);
 });
 
-const CHAMPIONSHIP_FIELDS = { name: "Parauga kauss", seasonId: "", playersPerSide: "7", periods: "2", periodMinutes: "25", sortOrder: "", isCurrent: "on" };
+const CHAMPIONSHIP_FIELDS = { name: "Parauga kauss", seasonId: "", playersPerSide: "7", periods: "2", periodMinutes: "25", isCurrent: "on" };
 
 async function newChampionship(fields: Record<string, string> = {}): Promise<number> {
   const result = await saveChampionship(null, formData({ ...CHAMPIONSHIP_FIELDS, seasonId: String(data.seasons.football), ...fields }), by);
@@ -141,7 +141,7 @@ describe("entry card", () => {
     assert.ok("error" in kept && /noņemiet «Ielādēt automātiski», vēsture paliek/.test(kept.error));
 
     const clean = await newEntry(data.championships.league, "Tīrais");
-    const cleanSource = await createSource(clean, formData({ type: "viola", "link:tournament": "https://example.com/turnirs" }), by);
+    const cleanSource = await createSource(clean, formData({ type: "viola", "link:tournament": "https://jelgavascempionats.jfcviola.lv/turnirs/?season=9" }), by);
     assert.ok("ok" in cleanSource);
     const mark = await journalMark();
     assert.ok("ok" in await deleteEntry(clean, by));

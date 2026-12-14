@@ -34,3 +34,17 @@ test("a three-day event becomes first, whole and last day pieces", () => {
     ],
   );
 });
+
+test("a stored end years ahead gives no more than a year of days", () => {
+  const pieces = splitIntoDays(new Date("2026-05-10T08:00:00.000Z"), new Date("9999-12-31T14:00:00.000Z"));
+  assert.equal(pieces.length, 368);
+  assert.equal(pieces.at(-1)?.dateKey, "2027-05-12");
+});
+
+test("the longest event that can be saved is shown whole, a 29 February inside it", () => {
+  // Riga: 1 March 2027 10:00 to 1 March 2028 16:00.
+  const end = new Date("2028-03-01T14:00:00.000Z");
+  const pieces = splitIntoDays(new Date("2027-03-01T08:00:00.000Z"), end);
+  assert.equal(pieces.length, 367);
+  assert.deepEqual([pieces.at(-1)?.dateKey, iso(pieces.at(-1)!.end)], ["2028-03-01", iso(end)]);
+});

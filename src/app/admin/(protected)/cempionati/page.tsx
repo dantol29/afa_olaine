@@ -5,28 +5,33 @@ import { DeleteAction } from "@/components/admin/delete-action";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
+import { db } from "@/db/client";
 import { requireAdmin } from "@/lib/admin-session";
 import { loadChampionshipList } from "@/lib/admin-sports-data";
+import { readHomeChoice } from "@/lib/home-championship-server";
 import { sourceTypeLabel } from "@/lib/source-types";
 import { cn } from "@/lib/utils";
 
 import { checkChampionshipDelete, deleteChampionship } from "./actions";
+import { MakeMainButton } from "./make-main-button";
 
 // Sport → season → championships → our entries, so that an entry's roster, sources and games are one click away.
 // "Aktuāls" only keeps a championship among the choices (and able to be the homepage's main one); history stays
-// visible, past seasons folded. The order also picks that main championship.
+// visible, past seasons folded. The main one is marked; «Padarīt par galveno» on another moves the mark, and stands
+// under the championship's name so that a phone shows it too.
 
 type Championship = Awaited<ReturnType<typeof loadChampionshipList>>[number]["seasons"][number]["championships"][number];
 type Entry = Championship["entries"][number];
 
 export default async function AdminChampionshipsPage() {
   await requireAdmin();
-  const groups = await loadChampionshipList();
+  const [groups, { mainId, candidates }] = await Promise.all([loadChampionshipList(), readHomeChoice(db)]);
+  const mainName = candidates.find((candidate) => candidate.id === mainId)?.name ?? null;
   // One «?» for all the tables of the page, on the first one.
   const firstSeasonId = groups.flatMap((group) => group.seasons)[0]?.id;
 
   return (
-    <div>
+    <>
       <h1 className="mb-6 text-2xl font-extrabold text-club-navy">
         <CountLabel label="Čempionāti" count={groups.flatMap((group) => group.seasons).reduce((sum, season) => sum + season.championships.length, 0)} />
       </h1>
@@ -46,7 +51,7 @@ export default async function AdminChampionshipsPage() {
                 <details key={season.id} open={season.isCurrent || (index === 0 && !seasons.some((other) => other.isCurrent))} className="relative" data-admin-search-group>
                   <summary className="mb-3 cursor-pointer py-2 text-sm font-bold text-club-navy">
                     <CountLabel label={season.name} count={season.championships.length} />
-                    {season.isCurrent && <span className="ml-2 text-xs font-semibold text-club-red">Pašreizējā sezona</span>}
+                    {season.isCurrent && <span className="ml-2 text-xs font-semibold text-club-red">Sezona mājaslapā</span>}
                   </summary>
                   {/* On the season's own line; a button may not sit inside the summary that folds it. */}
                   <AdminLink
@@ -68,29 +73,37 @@ export default async function AdminChampionshipsPage() {
                         </tr>
                       </thead>
                       {/* One body per championship: the search keeps a championship and its entries together. */}
-                      {season.championships.map((championship) => (
-                        <tbody
-                          key={championship.id}
-                          data-admin-search-item={[championship.name, season.name, sport.name, ...championship.entries.map((entry) => entry.name)].join(" ")}
-                          className="border-b border-slate-200 last:border-0"
-                        >
-                          <tr className="bg-slate-50">
-                            <td colSpan={5} className="px-4 py-3">
-                              <TextLink href={`/admin/cempionati/${championship.id}`} className={cn("font-bold", championship.isCurrent ? "text-club-navy" : "text-slate-400")}>{championship.name}</TextLink>
-                              <span className="ml-2 text-xs text-slate-500">{tags(championship)}</span>
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="flex items-center justify-end gap-2">
-                                <DeleteAction compact action={deleteChampionship.bind(null, championship.id)} check={checkChampionshipDelete.bind(null, championship.id)} title={`Dzēst čempionātu „${championship.name}”?`} />
-                              </div>
-                            </td>
-                          </tr>
-                          {championship.entries.map((entry) => <EntryRow key={entry.id} entry={entry} friendly={championship.isFriendly} />)}
-                          {championship.entries.length === 0 && (
-                            <tr><td colSpan={6} className="py-3 pr-4 pl-8 text-slate-400">Vēl nav pieteikumu.</td></tr>
-                          )}
-                        </tbody>
-                      ))}
+                      {season.championships.map((championship) => {
+                        const candidate = candidates.find((row) => row.id === championship.id);
+                        return (
+                          <tbody
+                            key={championship.id}
+                            data-admin-search-item={[championship.name, season.name, sport.name, ...championship.entries.map((entry) => entry.name)].join(" ")}
+                            className="border-b border-slate-200 last:border-0"
+                          >
+                            <tr className="bg-slate-50">
+                              <td colSpan={5} className="px-4 py-3">
+                                <TextLink href={`/admin/cempionati/${championship.id}`} className={cn("font-bold", championship.isCurrent ? "text-club-navy" : "text-slate-400")}>{championship.name}</TextLink>
+                                {championship.isMain && <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">galvenais</span>}
+                                <span className="ml-2 text-xs text-slate-500">{tags(championship)}</span>
+                                {/* Under the name, not in the last column: on a phone that one is past the table's edge. */}
+                                {candidate && !championship.isMain && (
+                                  <div className="mt-2"><MakeMainButton championshipId={championship.id} name={candidate.name} mainId={mainId} mainName={mainName} /></div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <div className="flex items-center justify-end gap-2">
+                                  <DeleteAction compact action={deleteChampionship.bind(null, championship.id)} check={checkChampionshipDelete.bind(null, championship.id)} title={`Dzēst čempionātu „${championship.name}”?`} />
+                                </div>
+                              </td>
+                            </tr>
+                            {championship.entries.map((entry) => <EntryRow key={entry.id} entry={entry} friendly={championship.isFriendly} />)}
+                            {championship.entries.length === 0 && (
+                              <tr><td colSpan={6} className="py-3 pr-4 pl-8 text-slate-400">Vēl nav pieteikumu.</td></tr>
+                            )}
+                          </tbody>
+                        );
+                      })}
                       {season.championships.length === 0 && (
                         <tbody>
                           <tr>
@@ -106,7 +119,7 @@ export default async function AdminChampionshipsPage() {
           </section>
         ))}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -114,7 +127,6 @@ function tags(championship: Championship): string {
   return [
     championship.isCurrent ? "aktuāls" : null,
     championship.isFriendly ? "draudzības" : null,
-    championship.sortOrder === null ? null : `secība ${championship.sortOrder}`,
   ].filter(Boolean).join(" · ");
 }
 

@@ -61,6 +61,8 @@ export type ParseOptions = {
   positionLetters?: boolean;
   /** The first number of a line is the row's number in the document, not a shirt number (the Jelgava format). */
   firstNumberIsRow?: boolean;
+  /** The text writes the surname first, so every name is turned around (see swapNameOrder). */
+  surnameFirst?: boolean;
 };
 
 export type ImportLine = {
@@ -120,6 +122,12 @@ export function nameWords(name: string): string[] {
 /** One key per name whatever the word order: "Černovs Kristians" and "kristians cernovs" share it. */
 export function nameKey(name: string): string {
   return [...nameWords(name)].sort().join(" ");
+}
+
+/** "Ozola Anna" → "Anna Ozola": the first word moves to the end; a one-word name stays. */
+export function swapNameOrder(name: string): string {
+  const [first, ...rest] = name.trim().split(/\s+/);
+  return rest.length ? [...rest, first].join(" ") : name.trim();
 }
 
 function cleanName(text: string): string {
@@ -235,7 +243,7 @@ export function parseRoster(text: string, options: ParseOptions = {}): ParsedRos
     lines.push({
       lineNumber: index + 1,
       text: rawLine.trim(),
-      name,
+      name: options.surnameFirst ? swapNameOrder(name) : name,
       birthdate: date.birthdate,
       birthYear: yearMatch?.[1] ?? null,
       invalidDate: date.invalidDate,

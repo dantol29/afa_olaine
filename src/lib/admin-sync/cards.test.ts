@@ -55,6 +55,7 @@ describe("every kind has a screen, a title and inputs", () => {
       [view("no_venue", { after: observations }), "newGameVenue"],
       [view("new_game_variant", { after: observations }), "variant"],
       [view("same_time", { after: observations }), "rejectOnly"],
+      [view("same_time", { before: { identical: true }, after: observations }), "oneGame"],
       [view("roster_missing"), "rejectOnly"],
       [view("reread"), "rejectOnly"],
     ];
@@ -177,12 +178,17 @@ describe("what the inputs hold", () => {
     ] } }));
     assert.ok(card.input.type === "variant");
     assert.deepEqual(card.input.variants.map((variant) => variant.text), [
-      "LFF · Black: 2026-06-06 11:00, Black – Orange, Olaines laukums", "LFF · Orange: 2026-06-06 11:00, Black – Orange, Cits laukums",
+      "LFF · Black: 06.06.2026 11:00, Black – Orange, Olaines laukums", "LFF · Orange: 06.06.2026 11:00, Black – Orange, Cits laukums",
     ]);
   });
 });
 
 describe("texts of a difference", () => {
+  test("a new game without a time or a venue has nothing standing for them", () => {
+    const card = only(view("no_time", { after: { observations: [{ sourceId: 1, date: "2026-12-27", time: null, home: "Black", away: "Svešie", venueId: null, venueText: "" }] } }));
+    assert.equal(card.becomes, "27.12.2026, Black – Svešie");
+  });
+
   test("a field's value: a venue by name, a score as 2:1, a protocol by its counts, empty as a dash", () => {
     assert.equal(fieldOf("game:5|venueId"), "venueId");
     assert.equal(fieldOf("opponent:1|lff|X"), null);
@@ -300,4 +306,76 @@ test("every kind of card says what it is about: a subject, a value from the sour
     const about = card.subject?.name || card.becomes || card.gameLabel || (card.input.type === "team" && card.input.teams[0]?.name);
     assert.ok(about, kind);
   }
+});
+
+describe("replacing a protocol", () => {
+  const goal = (playerId: number) => ({
+    kind: "goal", side: "home", playerId, playerName: null, secondPlayerId: null, secondPlayerName: null, minute: 5, addedMinutes: null, second: null, sequence: 1,
+  });
+  const rows = (playerId: number) => ({ events: [goal(playerId)], lineups: [], staff: [], referees: [] });
+  const named: CardLookups = { ...lookups, playerNames: { 1: "Jānis Ozols", 2: "Pēteris Kalniņš", 3: "Toms Liepa" } };
+
+  test("a changed protocol and a disagreement about one carry the difference of each protocol offered", () => {
+    const before = { version: 4, rows: rows(1) };
+    const changed = view("protocol_changed", { subjectKey: "game:5|protocol", before, after: { rows: rows(2), deferred: [] } });
+    const [card] = buildCards([changed], SUGGESTION_KINDS, named);
+    assert.deepEqual(card.protocol?.members.map((member) => [member.proposalId, member.connection, member.diff.changes.map((change) => change.becomes)]),
+      [[changed.id, "LFF · Black", ["Pēteris Kalniņš"]]]);
+
+    const values = [2, 3].map((playerId, index) => view("sources_disagree", {
+      sourceId: index + 1, subjectKey: "game:6|protocol", before, after: { value: { rows: rows(playerId), deferred: [], questions: [] }, values: [] },
+    }));
+    const [pick] = buildCards(values, SUGGESTION_KINDS, named);
+    assert.deepEqual(pick.protocol?.members.map((member) => [member.proposalId, member.connection, member.diff.changes.map((change) => change.becomes)]),
+      [[values[0].id, "LFF · Black", ["Pēteris Kalniņš"]], [values[1].id, "LFF · Orange", ["Toms Liepa"]]]);
+  });
+
+  test("other differences carry no protocol", () => {
+    assert.equal(only(view("sources_disagree", { subjectKey: "game:5|date", after: { value: "2026-06-07" } })).protocol, undefined);
+    assert.equal(only(view("late_change", { subjectKey: "game:5|round", before: 1, after: 2 })).protocol, undefined);
+  });
+
+  test("when the source last saw it is the latest of the card's proposals and leaves the version alone", () => {
+    const first = view("unknown_venue", { sourceId: 1, subjectKey: "venue:x", after: { name: "Laukums" } });
+    const second = view("unknown_venue", { sourceId: 2, subjectKey: "venue:x", after: { name: "Laukums" } });
+    const at = (times: Record<number, number>) => buildCards([first, second], QUESTION_KINDS, { ...lookups, lastSeenAt: times })[0];
+    const early = at({ [first.id]: Date.UTC(2026, 5, 1, 9, 0), [second.id]: Date.UTC(2026, 5, 2, 3, 15) });
+    const late = at({ [first.id]: Date.UTC(2026, 5, 3, 9, 0) });
+    assert.match(early.seen ?? "", /02\.06\.2026.*06:15/);
+    assert.match(late.seen ?? "", /03\.06\.2026/);
+    assert.equal(early.version, late.version);
+    assert.equal(only(first).seen, undefined);
+  });
+});
+
+describe("questions that need all their answers", () => {
+  const observation = (venueId: number | null) => ({ observations: [{ sourceId: 1, date: "2026-06-06", time: null, home: "Black", away: "Svešie", venueId, venueText: null }] });
+
+  test("a new game without a time asks for the venue too when there is none", () => {
+    const bare = only(view("no_time", { after: observation(null) }));
+    assert.deepEqual(bare.input, { type: "time", needsVenue: true });
+    assert.equal(cardReady(bare, { kind: "newGame", time: "10:00" }, null), false);
+    assert.equal(cardReady(bare, { kind: "newGame", venueId: 3 }, null), false);
+    assert.equal(cardReady(bare, { kind: "newGame", time: "10:00", venueId: 3 }, null), true);
+    assert.deepEqual(only(view("no_time", { after: observation(3) })).input, { type: "time", needsVenue: false });
+  });
+
+  test("a game gone from two connections is two cards, each naming the connection whose link it removes", () => {
+    const cards = buildCards([
+      view("game_missing", { gameId: 5, sourceId: 1, subjectKey: "game:5|missing" }),
+      view("game_missing", { gameId: 5, sourceId: 2, subjectKey: "game:5|missing" }),
+    ], SUGGESTION_KINDS, lookups);
+    assert.deepEqual(cards.map((card) => [card.connections, card.input, card.duplicates]), [
+      [["LFF · Black"], { type: "missing", connection: "LFF · Black" }, []],
+      [["LFF · Orange"], { type: "missing", connection: "LFF · Orange" }, []],
+    ]);
+    assert.equal(new Set(cards.map((card) => card.key)).size, 2);
+  });
+
+  test("«which side?» of an own goal offers the players of the side that did not get the goal", () => {
+    const after = (kind: string) => ({ content: { rowKind: "event", kind, name: "Ēriks Liepa", side: null }, deferred: null });
+    const home = [{ id: 1, name: "Ēriks Liepa" }];
+    assert.deepEqual(only(view("side_unknown", { gameId: 5, after: after("own_goal") })).input, { type: "side", home: null, away: home, ownGoal: true });
+    assert.deepEqual(only(view("side_unknown", { gameId: 5, after: after("goal") })).input, { type: "side", home, away: null });
+  });
 });

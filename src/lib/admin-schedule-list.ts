@@ -1,3 +1,6 @@
+import { toDateKey } from "@/lib/calendar";
+import { hasEventEnded } from "@/lib/rules/time";
+
 // Order of the admin lists of games, trainings and events: what is coming first (nearest on top), then what is over
 // (latest on top). Only the recent past is listed by default so the lists stay short as the seasons pile up.
 
@@ -12,8 +15,8 @@ export function isShowAllPast(value: string | undefined): boolean {
   return value === SHOW_ALL_PAST_VALUE;
 }
 
-/** `endDate` is the last day of a multi-day event; such an event is upcoming until that day is over. */
-type DatedRow = { date: string; endDate?: string | null; startTime: string; id: number };
+/** `endDate` is the last day of a multi-day event; `endTime` is the end on the last day. */
+type DatedRow = { date: string; endDate?: string | null; startTime: string; endTime: string; id: number };
 
 function lastDay(row: DatedRow): string {
   return row.endDate ?? row.date;
@@ -29,12 +32,13 @@ function compareChronologically(a: DatedRow, b: DatedRow): number {
   return a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.id - b.id;
 }
 
-/** Splits rows into upcoming (not over by today, nearest first) and past (latest first, recent ones unless `showAllPast`). */
-export function splitAdminSchedule<Row extends DatedRow>(rows: readonly Row[], todayKey: string, showAllPast: boolean) {
+/** Splits rows into upcoming (not over yet, nearest first) and past (latest first, recent ones unless `showAllPast`).
+ *  A row is over at its end time, by the same rule as on the public site. */
+export function splitAdminSchedule<Row extends DatedRow>(rows: readonly Row[], now: Date | number, showAllPast: boolean) {
   const sorted = [...rows].sort(compareChronologically);
-  const upcoming = sorted.filter((row) => lastDay(row) >= todayKey);
-  const allPast = sorted.filter((row) => lastDay(row) < todayKey).reverse();
-  const oldestShown = shiftDateKey(todayKey, -RECENT_PAST_DAYS);
+  const upcoming = sorted.filter((row) => !hasEventEnded(row, now));
+  const allPast = sorted.filter((row) => hasEventEnded(row, now)).reverse();
+  const oldestShown = shiftDateKey(toDateKey(new Date(now)), -RECENT_PAST_DAYS);
   const past = showAllPast ? allPast : allPast.filter((row) => lastDay(row) >= oldestShown);
   return { upcoming, past, hiddenPastCount: allPast.length - past.length };
 }

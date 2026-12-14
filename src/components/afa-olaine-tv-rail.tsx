@@ -1,7 +1,9 @@
+import Image from "next/image";
 import { Play } from "lucide-react";
 import { formatDate } from "@/lib/date-display";
+import { YOUTUBE_URL } from "@/lib/social-links";
 
-const CHANNEL_URL = "https://www.youtube.com/@AFA_Olaine/streams";
+const CHANNEL_URL = `${YOUTUBE_URL}/streams`;
 const streams = [
   { id: "kkYioTYu1HI", title: "JFK Daugava / FK Union", date: "05.09.2026" },
   { id: "wIuXMxdpbYc", title: "Dienvidkurzemes SS", date: "22.08.2026" },
@@ -26,12 +28,12 @@ export function AfaOlaineTvRail({ durations }: { durations: Record<string, strin
             <article key={video.id} className={`min-w-0 ${featured ? "sm:col-span-2 lg:col-span-1 lg:row-span-2" : ""}`}>
               <a href={`https://www.youtube.com/watch?v=${video.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Skatīties YouTube: AFA Olaine — ${video.title}`} className={`site-tv-card group flex h-full flex-col overflow-hidden bg-[#19191b] outline-offset-4 focus-visible:outline-2 focus-visible:outline-[#fbb040] ${featured ? "" : "lg:flex-row"}`}>
                 <div className={`relative aspect-video shrink-0 overflow-hidden ${featured ? "" : "lg:aspect-auto lg:w-[46%]"}`}>
-                  <img src={`/social/youtube/${video.id}-match.jpg`} alt="" width={480} height={360} loading="lazy" className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transform-none motion-reduce:transition-none" />
+                  <Image src={`/social/youtube/${video.id}-match.jpg`} alt="" width={480} height={360} loading="lazy" className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transform-none motion-reduce:transition-none" />
                   <span className={`site-tv-play absolute bottom-4 left-4 grid place-items-center bg-[#fbb040] text-[#050505] ${featured ? "size-12 sm:size-14" : "size-10"}`}><Play className="ml-0.5 size-5 fill-current" aria-hidden="true" /></span>
                   {durations[video.id] && <span className="absolute right-3 top-3 bg-[#050505]/85 px-2 py-1 text-xs tabular-nums text-white">{durations[video.id]}</span>}
                 </div>
                 <div className={`flex min-w-0 flex-1 flex-col p-5 ${featured ? "sm:p-7" : "xl:p-6"}`}>
-                  <h3 className={`font-heading font-semibold uppercase leading-[1.05] transition-colors group-hover:text-[#fbb040] ${featured ? "text-[28px] sm:text-[36px]" : "text-[24px] xl:text-[28px]"}`}>{video.title}</h3>
+                  <h3 className={`font-heading font-semibold uppercase leading-[1.12] transition-colors group-hover:text-[#fbb040] ${featured ? "text-[28px] sm:text-[36px]" : "text-[24px] xl:text-[28px]"}`}>{video.title}</h3>
                   <time dateTime={isoDate(video.date)} className="mt-auto pt-4 font-sans text-sm tabular-nums text-white/65">{formatDate(isoDate(video.date))}</time>
                 </div>
               </a>

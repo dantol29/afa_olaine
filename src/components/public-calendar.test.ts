@@ -15,7 +15,7 @@ const inactive: ScheduleFilterTeam = { id: 8, name: "U17", sort: 2, sport: "Futb
 
 const event: ScheduleEvent = {
   id: 1, title: "Parauga turnīrs", day: "12", month: "DEC.", year: "2026", rawDate: "2026-12-12", rawEndDate: null,
-  startTime: "10:00", endTime: "12:00", location: "Parauga stadions", teams: [active, inactive], href: null, isPast: false,
+  startTime: "10:00", endTime: "12:00", location: "Parauga stadions", address: null, teams: [active, inactive], href: null, isPast: false,
 };
 
 function page(initialTeam: string | null) {

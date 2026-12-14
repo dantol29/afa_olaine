@@ -6,7 +6,7 @@ import { db } from "@/db/client";
 import { articles, articleTeams, photos } from "@/db/schema";
 import { getAuthorOptions, getTeamGroups } from "@/lib/admin-form-hints";
 import { requireAdmin } from "@/lib/admin-session";
-import { loadArticleGallery } from "@/lib/gallery-server";
+import { loadArticleGalleryRows } from "@/lib/gallery-server";
 
 import { ArticleForm } from "./article-form";
 
@@ -28,9 +28,9 @@ async function findArticle(articleId: number) {
   if (!article) return null;
   const [teamRows, gallery] = await Promise.all([
     db.select({ teamId: articleTeams.teamId }).from(articleTeams).where(eq(articleTeams.articleId, article.id)),
-    loadArticleGallery(article.id),
+    loadArticleGalleryRows(article.id),
   ]);
-  return { ...article, teamIds: teamRows.map((row) => row.teamId), gallery: gallery.map((photo) => photo.src) };
+  return { ...article, teamIds: teamRows.map((row) => row.teamId), gallery: gallery.map(({ id, src, caption }) => ({ id, src, caption: caption ?? "" })) };
 }
 
 export default async function AdminArticleFormPage({

@@ -1,4 +1,6 @@
-// Where schema 1.0.0 comes from until its package is published (Т9.2): a checkout of the olaine-database repository, ../olaine-database next to this project unless OLAINE_DATABASE_DIR names another folder.
+// Where schema 1.0.0 comes from for the tests and the translation bundle: the installed, pinned package
+// (node_modules/@olaine/database), the same code the site runs on. While the package itself is being changed, set
+// OLAINE_DATABASE_DIR to a checkout of the olaine-database repository (for example ../olaine-database) to use it instead.
 // Used only when building the bundle and in tests; the bundle itself needs no package at run time.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -11,12 +13,12 @@ const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 /** The package folder and its schema file; throws with what to do when the checkout is missing or another package. */
 export function findSchemaPackage(env = process.env) {
-  const dir = path.resolve(projectRoot, env.OLAINE_DATABASE_DIR || path.join("..", "olaine-database"));
+  const dir = path.resolve(projectRoot, env.OLAINE_DATABASE_DIR || path.join("node_modules", "@olaine", "database"));
   const manifest = path.join(dir, "package.json");
   const name = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")).name : null;
   if (name !== PACKAGE_NAME) {
-    throw new Error(`Schema 1.0.0 is read from a checkout of olaine-database (branch db_1_0_0) at ${dir}, but `
-      + `${name ? `that folder holds ${name}` : "there is none"}. Clone it there or set OLAINE_DATABASE_DIR.`);
+    throw new Error(`Schema 1.0.0 is read from the package ${PACKAGE_NAME} at ${dir}, but `
+      + `${name ? `that folder holds ${name}` : "there is none"}. Run npm install, or check OLAINE_DATABASE_DIR.`);
   }
   const exports = JSON.parse(readFileSync(manifest, "utf8")).exports ?? {};
   return {

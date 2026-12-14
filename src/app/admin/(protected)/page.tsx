@@ -3,14 +3,14 @@ import { CountLabel } from "@/components/admin/count-label";
 import { TEXT_LINK_CLASS, TextLink } from "@/components/admin/text-link";
 import { QuickScoreForm } from "@/components/admin/quick-score-form";
 import { RunAllButton } from "@/components/admin/sync/run-all-button";
-import { SyncStatsPanel } from "@/components/admin/sync/stats-panel";
 import { HelpTip } from "@/components/admin/help-tip";
 import { type AttentionGroup, type AttentionGroupKey, loadAttention } from "@/lib/admin-attention";
 import type { HelpKey } from "@/lib/admin-help-texts";
+import { GAME_TITLE_WRAP_CLASS, keepNumberWithName } from "@/lib/game-title-wrap";
 import { requireAdmin } from "@/lib/admin-session";
-import { countOpenProposals, loadConnectionRows, loadScheduledSources, loadSyncStats } from "@/lib/admin-sync-data";
-import { countsText, formatRunTime, statusLabel } from "@/lib/admin-sync/run-format";
-import { sourceTypeLabel } from "@/lib/source-types";
+import { countOpenProposals, loadHomeSources, loadScheduledSources } from "@/lib/admin-sync-data";
+import { summarizeLoading } from "@/lib/admin-sync/home-summary";
+import { formatRunShort } from "@/lib/admin-sync/run-format";
 
 import { saveQuickScore } from "./speles/actions";
 
@@ -23,8 +23,9 @@ const GROUP_HELP: Record<AttentionGroupKey, HelpKey> = {
 };
 
 // Sākums (Uzmanību): what needs a look, computed now and stored nowhere. Each block is hidden when empty; when
-// nothing is left the page says so. «Ielāde» sums up the background loads: open questions and suggestions, the last
-// run of each automatic connection, and the button that starts a whole run.
+// nothing is left the page says so. «Ielāde» is one line about the background loads, a line for each connection that
+// needs a look, the open questions and suggestions, and the button that starts a whole run; the rest is on
+// Ielāde → Pārbaude.
 
 /** `urgent`: warnings the admin can clear (counted at «Sākums» in the menu), not the hints. */
 function Groups({ heading, groups, urgent }: { heading: string; groups: AttentionGroup[]; urgent?: boolean }) {
@@ -69,44 +70,54 @@ function Groups({ heading, groups, urgent }: { heading: string; groups: Attentio
 
 export default async function AdminHomePage() {
   await requireAdmin();
-  const [{ warnings, hints, gamesWithoutScore, hiddenScorelessCount }, connections, open, stats, scheduled] = await Promise.all([
-    loadAttention(), loadConnectionRows(), countOpenProposals(), loadSyncStats(), loadScheduledSources(),
+  const [{ warnings, hints, gamesWithoutScore, hiddenScorelessCount }, { sources, lastWholeRun }, open, scheduled] = await Promise.all([
+    loadAttention(), loadHomeSources(), countOpenProposals(), loadScheduledSources(),
   ]);
-  const automatic = connections.filter((connection) => connection.isScheduled);
-  const isEmpty = warnings.length === 0 && hints.length === 0 && gamesWithoutScore.length === 0 && open.questions === 0 && open.suggestions === 0;
+  const loading = summarizeLoading(sources, open.questions, lastWholeRun);
+  const isEmpty = warnings.length === 0 && hints.length === 0 && gamesWithoutScore.length === 0 && loading.attention.length === 0
+    && loading.run === null && open.questions === 0 && open.suggestions === 0;
 
   return (
     <div className="max-w-4xl">
       <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Uzmanību</h1>
-      {isEmpty && <p className="rounded-xl bg-white p-8 text-center text-sm font-semibold text-club-navy shadow-sm">Viss kārtībā: nekam nav vajadzīga uzmanība.</p>}
+      {isEmpty && <p className="mb-8 rounded-xl bg-white p-8 text-center text-sm font-semibold text-club-navy shadow-sm">Viss kārtībā: nekam nav vajadzīga uzmanība.</p>}
 
-      {connections.length > 0 && (
-        <section className="mb-8" aria-label="Ielāde">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-extrabold text-club-navy"><span className="whitespace-nowrap">Ielāde <HelpTip topic="ielade.runResult" label="Ielāde" /></span></h2>
-            <RunAllButton sources={scheduled} />
-          </div>
-          <div className="rounded-xl bg-white p-5 text-sm shadow-sm">
-            <p className="flex flex-wrap gap-5 font-semibold text-club-red">
-              <TextLink href="/admin/ielade/parbaude"><CountLabel label="Atvērti jautājumi" count={open.questions} tone="attention" /></TextLink>
-              <TextLink href="/admin/ielade/ieteikumi"><CountLabel label="Ieteikumi" count={open.suggestions} tone="attention" /></TextLink>
-              <HelpTip topic="ielade.questionsAndSuggestions" label="Atvērti jautājumi un ieteikumi" className="-ml-3" />
-            </p>
-            <ul className="mt-3 divide-y divide-slate-100">
-              {automatic.map((connection) => (
-                <li key={connection.id} className="py-2 text-slate-600">
-                  <ConnectionLink entryId={connection.entryId} className="font-semibold text-club-navy">{sourceTypeLabel(connection.type)} · {connection.entryName}</ConnectionLink>
-                  {": "}
-                  {connection.lastRun ? `${formatRunTime(connection.lastRun.startedAt)} — ${statusLabel(connection.lastRun)}; ${countsText(connection.lastRun)}` : "vēl nav bijusi ielāde"}
-                  {connection.lastRun?.errorText && <span className="text-club-red">; {connection.lastRun.errorText}</span>}
-                </li>
-              ))}
-              {automatic.length === 0 && <li className="py-2 text-slate-400">Nav neviena avota ar automātisku ielādi.</li>}
-            </ul>
-          </div>
-          <div className="mt-3"><SyncStatsPanel stats={stats} /></div>
-        </section>
-      )}
+      <section className="mb-8" aria-label="Ielāde">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-5 text-sm shadow-sm">
+          <p className="text-club-navy">
+            <span className="font-semibold">Ielāde: {loading.state}</span>
+            {loading.lastAt !== null && <> · pēdējā <span className="whitespace-nowrap">{formatRunShort(loading.lastAt)}</span></>}
+            {" · "}
+            <span className="whitespace-nowrap">
+              <TextLink href="/admin/ielade/parbaude" className="font-semibold text-club-red">Skatīt</TextLink> <HelpTip topic="home.loading" label="Ielāde" />
+            </span>
+          </p>
+          <RunAllButton sources={scheduled} />
+        </div>
+        {(loading.run !== null || loading.attention.length > 0) && (
+          <ul className="mt-2 divide-y divide-slate-100 rounded-xl bg-white px-5 text-sm shadow-sm">
+            {loading.run !== null && (
+              <li className="py-2 text-slate-600">
+                <TextLink href="/admin/ielade/parbaude" className="font-semibold text-club-navy">Visa ielāde</TextLink>
+                {": "}<span className="text-club-red">{loading.run}</span>
+              </li>
+            )}
+            {loading.attention.map((source) => (
+              <li key={source.id} className="py-2 text-slate-600">
+                <ConnectionLink entryId={source.entryId} className="font-semibold text-club-navy">{source.label}</ConnectionLink>
+                {": "}<span className="text-club-red">{source.problems.join(" · ")}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {(open.questions > 0 || open.suggestions > 0) && (
+          <p className="mt-2 flex flex-wrap items-center gap-5 px-5 text-sm font-semibold text-club-red">
+            {open.questions > 0 && <TextLink href="/admin/ielade/parbaude"><CountLabel label="Atvērti jautājumi" count={open.questions} tone="attention" /></TextLink>}
+            {open.suggestions > 0 && <TextLink href="/admin/ielade/ieteikumi"><CountLabel label="Ieteikumi" count={open.suggestions} tone="attention" /></TextLink>}
+            <HelpTip topic="ielade.questionsAndSuggestions" label="Atvērti jautājumi un ieteikumi" className="-ml-3" />
+          </p>
+        )}
+      </section>
 
       {gamesWithoutScore.length > 0 && (
         <section className="mb-8">
@@ -118,7 +129,7 @@ export default async function AdminHomePage() {
             {gamesWithoutScore.map((game) => (
               <li key={game.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span>
-                  <TextLink href={`/admin/speles/${game.id}`} className="font-semibold text-club-navy">{game.title}</TextLink>
+                  <TextLink href={`/admin/speles/${game.id}`} className={`font-semibold text-club-navy ${GAME_TITLE_WRAP_CLASS}`}>{keepNumberWithName(game.title)}</TextLink>
                   <span className="block text-xs text-slate-500">{game.when} · {game.championship}</span>
                 </span>
                 <QuickScoreForm game={game.title} action={saveQuickScore.bind(null, game.id)} />

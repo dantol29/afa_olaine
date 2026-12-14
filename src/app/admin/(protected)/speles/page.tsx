@@ -1,3 +1,4 @@
+import { FilterSubmitButton } from "@/components/admin/filter-submit-button";
 import { AdminLink } from "@/components/admin/admin-link";
 import { AdminSearch } from "@/components/admin/admin-search";
 import { TableScroll } from "@/components/admin/table-scroll";
@@ -6,6 +7,7 @@ import { CopyRowLink } from "@/components/admin/form-copy";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
+import { GAME_TITLE_WRAP_CLASS, keepNumberWithName } from "@/lib/game-title-wrap";
 import { GAME_LIST_LIMIT, loadGameFilterChoices, loadGameList, parseGameListFilters } from "@/lib/admin-games-data";
 import { copyHref } from "@/lib/admin-copy";
 import { requireAdmin } from "@/lib/admin-session";
@@ -39,7 +41,7 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
         </AdminLink>
       </div>
 
-      <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
+      <form method="get" className="admin-filter-bar mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-semibold text-club-navy">
           <span className="whitespace-nowrap">Komanda <HelpTip topic="games.filterTeam" label="Komanda" /></span>
           <select name="komanda" defaultValue={filters.teamId ?? ""} className={cn(FIELD_CLASS, "block")}>
@@ -72,7 +74,7 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
           <input type="checkbox" name="visi" value="1" defaultChecked={filters.showAll} />
           <span>Rādīt <span className="whitespace-nowrap">visus <HelpTip topic="games.showAll" label="Rādīt visus" /></span></span>
         </label>
-        <button type="submit" className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark">Rādīt</button>
+        <FilterSubmitButton />
       </form>
 
       <AdminSearch
@@ -102,7 +104,7 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
               >
                 <td className="whitespace-nowrap p-4 text-slate-500">{formatFullDate(game.date)} {game.startTime}</td>
                 <td className="p-4 font-semibold text-club-navy">
-                  <TextLink href={`/admin/speles/${game.id}`}>{game.home} — {game.away}</TextLink>
+                  <TextLink href={`/admin/speles/${game.id}`} className={GAME_TITLE_WRAP_CLASS}>{keepNumberWithName(`${game.home} — ${game.away}`)}</TextLink>
                   {game.status !== "normal" && <span className="ml-2 text-xs font-normal text-club-red">{STATUS_LABELS[game.status]?.toLowerCase()}</span>}
                 </td>
                 <td className="p-4 text-slate-500">{game.score ?? "—"}</td>

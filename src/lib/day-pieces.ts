@@ -4,6 +4,9 @@
 
 const DAY_KEY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Riga", year: "numeric", month: "2-digit", day: "2-digit" });
 const LAST_MINUTE_MS = 60_000;
+/** An event may last a year: up to 366 days and the hours of its last day (across a 29 February). A longer one stored
+ *  before that rule is cut here rather than listed day by day. */
+const MAX_SPAN_MS = 367 * 24 * 60 * 60_000;
 
 export function rigaDateKey(date: Date): string {
   return DAY_KEY.format(date);
@@ -29,7 +32,8 @@ export type DayPiece = { dateKey: string; start: Date; end: Date; part: number; 
 
 /** The Riga days an entry covers, each with its start and end on that day; one piece for an entry within one day.
  *  A day piece ends at 23:59 rather than midnight, so calendars that read the end's clock time still see a long day. */
-export function splitIntoDays(start: Date, end: Date): DayPiece[] {
+export function splitIntoDays(start: Date, storedEnd: Date): DayPiece[] {
+  const end = new Date(Math.min(storedEnd.getTime(), start.getTime() + MAX_SPAN_MS));
   const lastDay = rigaDateKey(new Date(end.getTime() - 1));
   const firstDay = rigaDateKey(start);
   if (lastDay <= firstDay) return [{ dateKey: firstDay, start, end, part: 1, parts: 1 }];

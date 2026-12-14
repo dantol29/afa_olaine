@@ -1,9 +1,8 @@
-import { Fragment } from "react";
-
 import { AdminLink } from "@/components/admin/admin-link";
 import { ConnectionLink } from "@/components/admin/connection-link";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
+import { RunAlert } from "@/components/admin/sync/run-alert";
 import { GoalsCompareButton } from "@/components/admin/sync/goals-compare-button";
 import { RunAllButton } from "@/components/admin/sync/run-all-button";
 import { SyncStatsPanel } from "@/components/admin/sync/stats-panel";
@@ -12,11 +11,12 @@ import { HelpTip } from "@/components/admin/help-tip";
 import { requireAdmin } from "@/lib/admin-session";
 import { checkSections, type CheckSection } from "@/lib/admin-sync/questions";
 import { countOpenProposals, loadConnectionRows, loadRunDetail, loadScheduledSources, loadSyncStats, loadUnfinishedConnections, loadWaitingGames, type RunDetail } from "@/lib/admin-sync-data";
-import { countsText, formatDuration, formatRunTime, mailLabel, statusLabel } from "@/lib/admin-sync/run-format";
+import { describeRun, formatRunShort } from "@/lib/admin-sync/run-format";
 import { runHref, sourceIdsOfHref } from "@/lib/admin-sync/run-href";
 import { sourceTypeLabel } from "@/lib/source-types";
 
 import { IeladeTabs } from "../ielade-tabs";
+import { ConnectionResult } from "./connection-result";
 import { Changes, Questions } from "./run-sections";
 import { RunView } from "./run-view";
 
@@ -64,6 +64,9 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
   }
   const [scheduled, stats, unfinished, open] = await Promise.all([loadScheduledSources(), loadSyncStats(), loadUnfinishedConnections(), countOpenProposals()]);
 
+  // The latest load: its time stands once above the connections, and what it says of itself (not of one of them).
+  const latest = detail && describeRun(detail.run, detail.sourceRows.length);
+  const latestRowIds = new Set(detail?.sourceRows.map((row) => row.id));
   // Keyed, so that answering the last question moves the blocks without mounting them anew.
   const sections: Record<CheckSection, React.ReactNode> = {
     jautajumi: <Questions key="jautajumi" />,
@@ -78,16 +81,24 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
             <span className="inline-flex items-center gap-1">automātiski / tikai ar roku <HelpTip topic="source.scheduled" label="automātiski / tikai ar roku" /></span>
             <span className="inline-flex items-center gap-1">Salīdzināt vārtus ar LFF <HelpTip topic="check.compareGoals" label="Salīdzināt vārtus ar LFF" /></span>
           </p>
+          <div className="mb-3 text-sm text-club-navy">
+            <p className="font-semibold">
+              {detail ? `Pēdējā ielāde: ${formatRunShort(detail.run.startedAt)}` : "Ielādes vēl nav bijušas."}
+              {latest?.state && ` — ${latest.state}`}{" "}
+              <HelpTip topic="ielade.runResult" label="Pēdējā ielāde" />
+              {detail?.going && <> <TextLink href={runHref(detail.run.id)} className="font-semibold text-club-red">Skatīt gaitu</TextLink></>}
+            </p>
+            {latest?.trouble && <RunAlert>{latest.trouble}</RunAlert>}
+            {latest?.letter && <RunAlert>{latest.letter} <HelpTip topic="run.mail" label="Vēstule" /></RunAlert>}
+          </div>
           <ul className="divide-y divide-slate-100 rounded-xl bg-white px-5 text-sm shadow-sm">
             {connections.map((connection) => (
               <li key={connection.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span>
                   <ConnectionLink entryId={connection.entryId} className="font-semibold text-club-navy">{sourceTypeLabel(connection.type)} · {connection.entryName}</ConnectionLink>
                   <span className={connection.isScheduled ? "ml-2 text-xs font-semibold text-club-red" : "ml-2 text-xs text-slate-400"}>{connection.isScheduled ? "automātiski" : "tikai ar roku"}</span>
-                  <span className="block text-xs text-slate-500">
-                    {connection.championshipName} · {connection.lastRun ? `${formatRunTime(connection.lastRun.startedAt)} — ${statusLabel(connection.lastRun)}; ${countsText(connection.lastRun)}${connection.lastRun.errorText ? `; ${connection.lastRun.errorText}` : ""}` : "vēl nav bijusi ielāde"}
-                    {connection.openQuestions > 0 && ` · atvērti jautājumi: ${connection.openQuestions}`}
-                  </span>
+                  <span className="block text-xs text-slate-500">{connection.championshipName}</span>
+                  <ConnectionResult connection={connection} ofLatestRun={connection.lastRun !== null && latestRowIds.has(connection.lastRun.id)} />
                 </span>
                 <span className="flex flex-wrap items-center gap-3">
                   {unfinished.includes(connection.id) && (
@@ -102,35 +113,7 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
           </ul>
         </section>
     ),
-    ielade: (
-      <Fragment key="ielade">
-        <section aria-label="Pēdējā ielāde" className="mb-8">
-          <h2 className="mb-3 text-lg font-extrabold text-club-navy">Pēdējā <span className="whitespace-nowrap">ielāde <HelpTip topic="ielade.runResult" label="Pēdējā ielāde" /></span></h2>
-          {detail ? (
-            <div className="rounded-xl bg-white p-5 text-sm shadow-sm">
-              <p className="text-club-navy">
-                <span className="font-semibold">{formatRunTime(detail.run.startedAt)}</span> — {statusLabel(detail.run, { sourceCount: detail.sourceRows.length })}; {countsText(detail.run)}
-                {" "}· ilgums {formatDuration(detail.run.startedAt, detail.run.finishedAt)} · vēstule: <span className="whitespace-nowrap">{mailLabel(detail.run.emailStatus)} <HelpTip topic="run.mail" label="vēstule" /></span>
-                {detail.going && <> · <TextLink href={runHref(detail.run.id)} className="font-semibold text-club-red">Skatīt gaitu</TextLink></>}
-              </p>
-              {detail.run.errorText && <p className="mt-1 text-club-red">{detail.run.errorText}</p>}
-              <ul className="mt-3 divide-y divide-slate-100">
-                {detail.sourceRows.map((row) => (
-                  <li key={row.id} className="py-2 text-slate-600">
-                    <ConnectionLink entryId={connections.find((connection) => connection.id === row.sourceId)?.entryId} className="font-semibold text-club-navy">
-                      {connections.find((connection) => connection.id === row.sourceId)?.entryName ?? `avots ${row.sourceId}`}
-                    </ConnectionLink>
-                    {" "}— {statusLabel({ status: row.status, startedAt: detail.run.startedAt })}; {countsText(row)}{row.errorText && <span className="text-club-red">; {row.errorText}</span>}
-                  </li>
-                ))}
-                {detail.sourceRows.length === 0 && <li className="py-2 text-slate-400">Šajā ielādē nebija neviena pieslēguma.</li>}
-              </ul>
-            </div>
-          ) : <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-400 shadow-sm">Ielādes vēl nav bijušas.</p>}
-        </section>
-        <Changes detail={detail} />
-      </Fragment>
-    ),
+    ielade: <Changes key="ielade" detail={detail} />,
     statistika: (
       <section key="statistika" aria-label="Statistika" className="mb-8">
         <details>

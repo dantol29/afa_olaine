@@ -117,7 +117,7 @@ async function teamStaff(teamId: number, load: typeof loadAcademyTeams) {
   return (await load()).find((team) => team.id === teamId)?.staff ?? [];
 }
 
-test("a person hidden on the Vadība card: no profile, not in search, sitemap or team staff; as author a name without a link", async () => {
+test("a person hidden on the Vadība card: no profile, not in search, sitemap or team staff; as author the club signs instead", async () => {
   const { person, article } = await staffWithPositionAndArticle("Slēptais Treneris", "slepta-trenera-raksts");
   const authorPath = async () => (await loadArticles()).find((row) => row.id === article.id)?.authorPath;
   assert.ok(await loadStaffProfile(person.id), "visible before the save");
@@ -130,7 +130,7 @@ test("a person hidden on the Vadība card: no profile, not in search, sitemap or
   assert.equal((await loadProfileStaff()).some((listing) => listing.id === person.id), false, "not in the sitemap");
   assert.equal((await teamStaff(data.teams.footballU15, loadAcademyTeams)).some((card) => card.id === person.id), false);
   const shown = (await loadArticles()).find((row) => row.id === article.id);
-  assert.deepEqual([shown?.authorName, shown?.authorPath], ["Slēptais Treneris", undefined], "the name stays, without a link");
+  assert.deepEqual([shown?.authorName, shown?.authorPosition, shown?.authorPath], [undefined, undefined, undefined], "nothing of the person is left");
 });
 
 test("a person given two positions on the Vadība card: the profile lists 'team — role', each team shows its own role", async () => {

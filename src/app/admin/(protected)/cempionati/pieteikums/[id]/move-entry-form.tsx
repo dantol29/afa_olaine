@@ -6,6 +6,8 @@ import { useAdminForm } from "@/components/admin/admin-form";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useConfirmStep } from "@/components/admin/confirmed-action";
 import { HelpTip } from "@/components/admin/help-tip";
+import { MainChangeWarning } from "@/components/admin/main-change-warning";
+import type { MainChange } from "@/lib/rules/home-championship";
 
 import { moveEntry } from "../../actions";
 
@@ -14,16 +16,18 @@ import { moveEntry } from "../../actions";
 
 const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 
-export function MoveEntryForm({ entryId, championshipName, hasGames, choices }: {
+export function MoveEntryForm({ entryId, championshipName, hasGames, choices, mainIfMoved }: {
   entryId: number; championshipName: string; hasGames: boolean; choices: { id: number; label: string }[];
+  /** By target championship: the homepage's main championship after the move, where it would change. */
+  mainIfMoved: Record<number, MainChange>;
 }) {
   const { state, send, pending } = useAdminForm(moveEntry.bind(null, entryId));
-  const step = useConfirmStep<{ form: HTMLFormElement; target: string }>(pending, state?.error);
+  const step = useConfirmStep<{ form: HTMLFormElement; target: string; main: MainChange | null }>(pending, state?.error);
   const ask = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const chosen = choices.find((choice) => String(choice.id) === new FormData(form).get("championshipId"));
-    if (chosen) step.ask({ form, target: chosen.label });
+    if (chosen) step.ask({ form, target: chosen.label, main: mainIfMoved[chosen.id] ?? null });
   };
 
   return (
@@ -60,7 +64,9 @@ export function MoveEntryForm({ entryId, championshipName, hasGames, choices }: 
         changes={step.asked ? [{ label: "Čempionāts", before: championshipName, after: step.asked.target }] : []}
         siteEffects={[`Pieteikums un tā turpmākās spēles būs čempionātā „${step.asked?.target ?? ""}”.`]}
         onConfirm={() => { if (step.asked) send(step.asked.form); }}
-      />
+      >
+        {step.asked?.main && <MainChangeWarning change={step.asked.main} />}
+      </ConfirmDialog>
     </section>
   );
 }

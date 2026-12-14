@@ -22,6 +22,6 @@ export function playerTeamPages(teams: readonly PlayerSiteTeam[]): string[] {
 export function playerSiteText(pages: readonly string[], status: PersonStatus, isVisible: boolean): string {
   if (!isVisible) return "Mājaslapā: nav redzams nekur (nav atzīmes «Rādīt mājaslapā»).";
   if (status === "former") return "Mājaslapā: tikai profils; komandu lapās nav, jo statuss ir «bijušais».";
-  if (pages.length === 0) return "Mājaslapā: tikai profils; komandu lapās nav, jo nav neviena sastāvā pašreizējā sezonā.";
+  if (pages.length === 0) return "Mājaslapā: tikai profils; komandu lapās nav, jo nav neviena sastāvā mājaslapas sezonā.";
   return `Mājaslapā: profils un lapa ${pages.join("; ")}.`;
 }

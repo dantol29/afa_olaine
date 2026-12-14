@@ -4,17 +4,23 @@ import { DeleteAction } from "@/components/admin/delete-action";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
+import { OrderGroup, OrderRow, RowArrows, RowMovedNote, RowPlace } from "@/components/admin/list-order";
+import { db } from "@/db/client";
 import { loadSportsOverview } from "@/lib/admin-club-data";
+import { listVersion } from "@/lib/admin-list-order";
 import { requireAdmin } from "@/lib/admin-session";
 
 import { checkSeasonDelete, checkSportDelete, deleteSeason, deleteSport } from "./actions";
+import { SeasonsOrder } from "./seasons-order";
+import { readSeasonCircles } from "./sport-writes";
 
 export default async function AdminSeasonsPage() {
   await requireAdmin();
-  const sportRows = await loadSportsOverview();
+  const [sportRows, circles] = await Promise.all([loadSportsOverview(), readSeasonCircles(db)]);
+  const drafting = sportRows.map((sport) => ({ group: `s${sport.id}`, currentSeasonId: sport.currentSeasonId, seasons: sport.seasons }));
 
   return (
-    <div>
+    <SeasonsOrder version={listVersion(circles)} circles={drafting}>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-extrabold text-club-navy"><CountLabel label="Sezonas" count={sportRows.reduce((sum, sport) => sum + sport.seasons.length, 0)} /></h1>
         <AdminLink
@@ -67,29 +73,37 @@ export default async function AdminSeasonsPage() {
                 <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-400">
+                      <th className="p-4 font-semibold"><span className="whitespace-nowrap">Nr. {sport.id === sportRows[0]?.id && <HelpTip topic="seasons.order" label="Sezonu secība" />}</span></th>
                       <th className="p-4 font-semibold">Sezona</th>
-                      <th className="p-4 font-semibold">Secība</th>
                       <th className="p-4" />
                     </tr>
                   </thead>
                   <tbody>
-                    {sport.seasons.map((season) => {
-                      const isCurrent = season.id === sport.currentSeasonId;
-                      return (
-                        <tr key={season.id} className={isCurrent ? "border-b border-slate-100 bg-club-gray-light last:border-0" : "border-b border-slate-100 last:border-0"}>
-                          <td className="p-4 font-semibold text-club-navy">
-                            <TextLink href={`/admin/sezonas/sezona/${season.id}`}>{season.name}</TextLink>
-                            {isCurrent && <span className="mt-1 block text-xs font-semibold text-club-red">Pašreizējā sezona</span>}
-                          </td>
-                          <td className="p-4 text-slate-500">{season.sortOrder ?? "—"}</td>
-                          <td className="p-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              <DeleteAction compact action={deleteSeason.bind(null, season.id)} check={checkSeasonDelete.bind(null, season.id)} title={`Dzēst sezonu „${season.name}”?`} />
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    <OrderGroup
+                      id={`s${sport.id}`}
+                      items={sport.seasons.map((season) => {
+                        const isCurrent = season.id === sport.currentSeasonId;
+                        return {
+                          id: season.id,
+                          name: `${season.name} (${sport.name})`,
+                          row: (
+                            <OrderRow as="tr" className="border-b border-slate-100 last:border-0" idleClassName={isCurrent ? "bg-club-gray-light" : undefined}>
+                              <td className="w-px p-4 whitespace-nowrap"><RowPlace /></td>
+                              <td className="p-4 font-semibold text-club-navy">
+                                <TextLink href={`/admin/sezonas/sezona/${season.id}`}>{season.name}</TextLink>
+                                {isCurrent && <span className="mt-1 block text-xs font-semibold text-club-red">Sezona mājaslapā</span>}
+                                <RowMovedNote />
+                              </td>
+                              <td className="p-4 text-right">
+                                <div className="flex items-center justify-end gap-2">
+                                  <DeleteAction compact before={<RowArrows />} action={deleteSeason.bind(null, season.id)} check={checkSeasonDelete.bind(null, season.id)} title={`Dzēst sezonu „${season.name}”?`} />
+                                </div>
+                              </td>
+                            </OrderRow>
+                          ),
+                        };
+                      })}
+                    />
                     {sport.seasons.length === 0 && (
                       <tr>
                         <td colSpan={3} className="p-8 text-center text-slate-400">Vēl nav nevienas sezonas.</td>
@@ -102,6 +116,6 @@ export default async function AdminSeasonsPage() {
           );
         })}
       </div>
-    </div>
+    </SeasonsOrder>
   );
 }

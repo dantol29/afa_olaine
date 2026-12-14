@@ -5,6 +5,7 @@ import { asc } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
 import { answerOf, closeOutdated, markSeen, sweepConnection, toStoredProposal, upsertProposal } from "@/lib/sync/proposals/store";
+import { wouldCreate } from "@/lib/sync/proposals/would-create";
 import type { ProposalDraft } from "@/lib/sync/types";
 import { withServiceWrite } from "@/lib/write/service-write";
 import { insertDataset, type Dataset } from "../../../../test/dataset";
@@ -97,5 +98,20 @@ describe("the answer of an applied question", () => {
     assert.deepEqual([stored.answerPersonId, stored.answerSide], [12, "away"]);
     assert.deepEqual(answerOf({ content: {} }), { personId: null, side: null });
     assert.deepEqual(answerOf(null), { personId: null, side: null });
+  });
+});
+
+describe("a question asked by accepting a protocol, rejected before a load asked it in full", () => {
+  const content = { rowKind: "lineup", role: "main", side: "home", name: "Toms Nezināmais", number: 9 };
+  const question = (after: Record<string, unknown>) => draft({ kind: "unknown_person", subjectKey: "who:game:1|lineup|main|home|x|0", after });
+  const full = { content, deferred: null, candidates: [{ id: 3, name: "Toms Nezināmais" }], pending: [] };
+
+  test("stays rejected for the same row, whoever looks like the person now; another row is asked", async () => {
+    await upsert(question({ content, deferred: null, candidates: [], pending: [], brief: true }));
+    await db.update(schema.syncProposals).set({ status: "rejected" });
+    assert.equal(await upsert(question(full)), "skippedRejected");
+    const stored = (await rows()).map(toStoredProposal);
+    assert.equal(wouldCreate(question(full), stored), false);
+    assert.equal(await upsert(question({ ...full, content: { ...content, number: 10 } })), "created");
   });
 });

@@ -438,10 +438,10 @@ describe("which connections a run reads", () => {
   });
 
   test("a Viola list read whole without any row of our team: the connection is partial and asks which team is ours", async () => {
-    const tournament = "https://viola.example.lv/kalendars/?season=9";
+    const tournament = "https://jelgavascempionats.jfcviola.lv/kalendars/?season=9";
     const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, isScheduled: true, createdAt: START }).returning();
     await world.main.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: tournament, createdAt: START });
-    world.pages[`https://viola.example.lv${violaCalendarPath("9")}`] = readSyncFixture("viola/calendar-full.json");
+    world.pages[`https://jelgavascempionats.jfcviola.lv${violaCalendarPath("9")}`] = readSyncFixture("viola/calendar-full.json");
     await runOnce(world, { kind: "source", sourceId: viola.id });
     const [row] = (await runRows(world.main)).filter((run) => run.sourceId === viola.id);
     assert.deepEqual([row.status, row.errorText], ["partial", OUR_TEAM_MISSING_TEXT]);
@@ -450,12 +450,27 @@ describe("which connections a run reads", () => {
 });
 
 describe("a Viola connection", () => {
-  const TOURNAMENT = "https://viola.example.lv/kalendars/?season=9";
+  const TOURNAMENT = "https://jelgavascempionats.jfcviola.lv/kalendars/?season=9";
   // One finished game of our team (Viola team 7) against the opponent (team 8); its page is an invented sample.
   const calendar = JSON.stringify({
     total: "1", shown: 1,
     fields: ["idGame", "Date", "Time", "Ended", "idTeam1", "Team1", "idTeam2", "Team2", "Result1", "Result2", "Place", "League_idLeague", "League", "idSeasonTeam1", "TeamLogo1", "idSeasonTeam2", "TeamLogo2"],
     items: [["901", "22.11.2026", "11:00", "1", "7", "FK Paraugs", "8", "SK Izdomājums", "3", "1", "Parauga halle", "0", "", "61", "", "62", ""]],
+  });
+
+  test("a tournament list with two identical games without a number: asked, never merged by itself", async () => {
+    const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, isScheduled: true, createdAt: START }).returning();
+    await world.main.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: TOURNAMENT, createdAt: START });
+    await world.main.insert(schema.entryAliases).values({ ownerId: world.sync.entries.black, kind: "external_id", sourceType: "viola", value: "7", createdAt: START });
+    await world.main.insert(schema.opponentAliases).values({ ownerId: world.sync.opponents.main, kind: "name", sourceType: null, value: "SK Izdomājums", createdAt: START });
+    await world.main.insert(schema.venues).values({ name: "Parauga halle", createdAt: START });
+    const data = JSON.parse(calendar) as { items: string[][] };
+    const row = ["", ...data.items[0].slice(1)];
+    world.pages[`https://jelgavascempionats.jfcviola.lv${violaCalendarPath("9")}`] = JSON.stringify({ ...data, total: "2", shown: 2, items: [row, row] });
+    await runOnce(world, { kind: "source", sourceId: viola.id });
+    assert.equal((await gamesOn("2026-11-22")).length, 0);
+    const asked = (await openProposals()).filter((proposal) => proposal.sourceId === viola.id);
+    assert.deepEqual(asked.map((proposal) => [proposal.kind, proposal.beforeJson]), [["same_time", '{"identical":true}']]);
   });
 
   test("our team in the list: the game is created with its protocol; a repeat run changes nothing", async () => {
@@ -469,8 +484,8 @@ describe("a Viola connection", () => {
       { ownerId: world.sync.players.midfielder, kind: "external_id", sourceType: "viola", value: "102", createdAt: START },
     ]);
     const [hall] = await world.main.insert(schema.venues).values({ name: "Parauga halle", createdAt: START }).returning();
-    world.pages[`https://viola.example.lv${violaCalendarPath("9")}`] = calendar;
-    world.pages["https://viola.example.lv/kalendars/901/"] = readSyncFixture("viola/game-played.html");
+    world.pages[`https://jelgavascempionats.jfcviola.lv${violaCalendarPath("9")}`] = calendar;
+    world.pages["https://jelgavascempionats.jfcviola.lv/kalendars/901/"] = readSyncFixture("viola/game-played.html");
 
     await runOnce(world, { kind: "source", sourceId: viola.id });
     const [game] = await gamesOn("2026-11-22");
@@ -490,8 +505,16 @@ describe("a Viola connection", () => {
 });
 
 describe("the connection row", () => {
-  test("a game number repeated in the list: read, but the row is partial with the note", async () => {
+  test("an identical row repeated in the list is ignored", async () => {
     blackPage([played, shared, played]);
+    await runOnce(world);
+    const blackRow = (await runRows(world.main)).find((row) => row.sourceId === world.sync.sources.black)!;
+    assert.deepEqual([blackRow.status, blackRow.errorText], ["success", null]);
+    assert.equal((await gamesOn("2026-05-31")).length, 1);
+  });
+
+  test("one game number with different data: read, but the row is partial with the note", async () => {
+    blackPage([played, shared, { ...played, time: "18:00" }]);
     await runOnce(world);
     const blackRow = (await runRows(world.main)).find((row) => row.sourceId === world.sync.sources.black)!;
     assert.deepEqual([blackRow.status, blackRow.errorText], ["partial", "atkārtots numurs 9001"]);

@@ -17,9 +17,16 @@ import { previewRosterImport, saveRosterImport } from "../actions";
 const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 const TEXT_ROWS = 8;
 
-export function RosterImport({ teamId, seasonId, isBlocked }: { teamId: number; seasonId: number; isBlocked: boolean }) {
-  const [open, setOpen] = useState(false);
+export function RosterImport({ teamId, seasonId, isBlocked, open, setOpen }: {
+  teamId: number;
+  seasonId: number;
+  isBlocked: boolean;
+  /** Held by the editor: while open, its «Atcelt» waits, or the typed list would be lost. */
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
   const [text, setText] = useState("");
+  const [surnameFirst, setSurnameFirst] = useState(false);
   const blockedReason = isBlocked ? BULK_BLOCKED_TEXT : null;
 
   if (!open) {
@@ -44,6 +51,10 @@ export function RosterImport({ teamId, seasonId, isBlocked }: { teamId: number; 
         Katrā rindā viens spēlētājs: vārds, uzvārds, dzimšanas datums (DD.MM.GGGG.), numurs („Nr 7”) un pozīcija — kas zināms.
         Mainās tikai šīs komandas sastāvs šajā sezonā; atrasto spēlētāju kartītes netiek mainītas.
       </p>
+      <label className="mt-3 flex items-center gap-2 text-sm text-club-navy">
+        <input type="checkbox" checked={surnameFirst} onChange={(event) => setSurnameFirst(event.target.checked)} />
+        Uzvārds pirmais (samainīt vārdu un uzvārdu)
+      </label>
       <textarea
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -52,13 +63,14 @@ export function RosterImport({ teamId, seasonId, isBlocked }: { teamId: number; 
         className={`mt-3 font-mono ${FIELD_CLASS}`}
       />
       <RosterPreview
-        inputKey={text}
+        inputKey={`${surnameFirst}|${text}`}
         canCheck={text.trim() !== ""}
-        check={() => previewRosterImport(teamId, seasonId, text)}
-        save={(answers, versions) => saveRosterImport(teamId, seasonId, { text, answers, versions })}
+        check={() => previewRosterImport(teamId, seasonId, text, surnameFirst)}
+        save={(answers, versions) => saveRosterImport(teamId, seasonId, { text, surnameFirst, answers, versions })}
         onSaved={(counts) => {
           announceSaved(savedMessage(counts));
           setText("");
+          setSurnameFirst(false);
           setOpen(false);
         }}
         onCancel={() => setOpen(false)}

@@ -5,6 +5,7 @@ import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
 import { auditLog, entries, homePhotos, players, siteSettings, sourceLinks, sources, teamRosters, teams } from "@/db/schema";
+import { MIGRATION_TABLE } from "@/lib/journal-words/dictionary";
 import { MERGE_MARK_KEY } from "@/lib/write/merge-mark";
 import { partsOf, tableName } from "@/lib/write/table-keys";
 
@@ -50,6 +51,12 @@ function linkedConditions(table: SQLiteTable, id: number): SQL[] {
     return [and(eq(auditLog.tableName, tableName(sourceLinks)), sql`${namedNumber("source_id")} IN (${entrySources})`)!];
   }
   return [];
+}
+
+/** When the data was moved into this database (the journal's one row about it); null for a database set up new. */
+export async function loadHistoryStart(): Promise<number | null> {
+  const [moved] = await db.select({ createdAt: auditLog.createdAt }).from(auditLog).where(eq(auditLog.tableName, MIGRATION_TABLE)).limit(1);
+  return moved?.createdAt ?? null;
 }
 
 export async function loadRecordHistory(table: SQLiteTable, id: number): Promise<HistoryRow[]> {

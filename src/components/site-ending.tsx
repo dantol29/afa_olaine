@@ -3,6 +3,7 @@ import { getPublicSiteSettings } from "@/lib/site-settings";
 import { getSiteUrl } from "@/lib/site-url";
 import { SiteEndingContent } from "@/components/site-ending-content";
 import { getPartners } from "@/lib/partners-server";
+import { SOCIAL_PROFILE_URLS } from "@/lib/social-links";
 
 export async function SiteEnding() {
   const [partners, settings] = await Promise.all([getPartners(), getPublicSiteSettings()]);
@@ -25,12 +26,7 @@ export async function SiteEnding() {
       addressLocality: "Olaine",
       addressCountry: "LV",
     },
-    sameAs: [
-      "https://www.facebook.com/afaolaine.sievietes/",
-      "https://www.instagram.com/afa.olaine/",
-      "https://www.youtube.com/@afaolaine",
-      "https://www.tiktok.com/@afa.olaine",
-    ],
+    sameAs: SOCIAL_PROFILE_URLS,
   };
 
   return <><StructuredData data={organization} /><SiteEndingContent partners={partners} contactEmail={settings.email} /></>;

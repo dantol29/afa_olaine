@@ -36,7 +36,7 @@ export async function savePartner(partnerId: number | null, formData: FormData, 
       return { id };
     }
     const [existing] = await writer.tx.select({ id: partners.id }).from(partners).where(eq(partners.id, partnerId));
-    if (!existing) throw new AdminInputError("Partneris nav atrasts.");
+    if (!existing) throw new AdminInputError("Sponsors nav atrasts.");
     const { id } = await writer.update(partners, { id: partnerId }, { ...parsed, photoId });
     return { id };
   });

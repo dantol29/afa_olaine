@@ -7,6 +7,7 @@
 // Also: one of our teams or entries with two games at once; a scheduled connection without a successful load for two
 // days; a homepage table that cannot be shown. Hints: players older than their team's age; opponents of the coming
 // games without a logo.
+import { formatIsoBirthdate } from "@/lib/birthdate";
 import type {
   championships, entries, entryTeams, events, gameEvents, gameLineups, games, opponents, players, seasons, sources, sports, staff,
   syncRuns, teamRosters, teams,
@@ -374,6 +375,32 @@ export function playersTooOld<
       .filter((player) => Number(player.birthdate.slice(0, 4)) < minYear)
       .map((player) => ({ player, team, minYear }));
   });
+}
+
+/** "2027", "2026/27", "2026/2027", "2026-27": the first year of a season's name and, of a winter season, the second. */
+const SEASON_YEARS = /(\d{4})(?:\s*[/–-]\s*(?:\d{4}|\d{2})(?!\d))?/;
+
+/** The calendar years the games of a season of that name fall in; none for a name without a year. */
+export function seasonYears(seasonName: string): number[] {
+  const found = SEASON_YEARS.exec(seasonName);
+  if (!found) return [];
+  const first = Number(found[1]);
+  return found[0] === found[1] ? [first] : [first, first + 1];
+}
+
+/** How the warning starts: the letter's comparison of reasons leaves a text that starts so out. */
+export const SEASON_YEAR_WARNING_HEAD = "Brīdinājums: gads neatbilst sezonai";
+const WARNED_DATES = 3;
+
+/** Games whose year is not the season's, said in one line for the check and the run's row; null when all fit. */
+export function seasonYearWarning(gameDates: readonly string[], seasonName: string): string | null {
+  const years = seasonYears(seasonName);
+  const outside = years.length === 0 ? [] : gameDates.filter((date) => !years.includes(Number(date.slice(0, 4)))).sort();
+  if (outside.length === 0) return null;
+  const dates = outside.slice(0, WARNED_DATES).map((date) => formatIsoBirthdate(date)).join(", ");
+  // "; " parts the reasons of a row, so a name must not bring one in.
+  const name = seasonName.replaceAll(";", ",");
+  return `${SEASON_YEAR_WARNING_HEAD} „${name}”, spēles: ${outside.length} (${dates}${outside.length > WARNED_DATES ? " …" : ""})`;
 }
 
 /** Opponents without a logo are looked for in games this many days ahead. */

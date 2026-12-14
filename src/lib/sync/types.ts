@@ -16,6 +16,8 @@ export type GameRow = typeof games.$inferSelect;
 export type Connection = {
   sourceId: number; type: SourceType; entryId: number; championshipId: number;
   sportId: number; sportKey: string; enabled: boolean;
+  /** The name of its championship's season: its year is compared with the games read. */
+  seasonName: string;
   /** Read by the schedule and «Palaist ielādi tagad»; otherwise only by hand. */
   scheduled: boolean;
   /** source_links: name → url. */
@@ -35,8 +37,8 @@ export type ObservedGame = {
   externalId: string | null;
   date: IsoDate; time: HhMm | null; home: ObservedSide; away: ObservedSide;
   venueText: SourceText | null; score: Score | null; shootout: Score | null;
-  /** Only from known result marks; everything else is "normal". */
-  status: "normal" | "postponed" | "technical" | "cancelled";
+  /** From the result marks: "normal" without any, null when they cannot be understood (the stored status stays). */
+  status: "normal" | "postponed" | "technical" | "cancelled" | null;
   round: SourceText | null; protocolUrl: string | null; protocol: ProtocolRead;
 };
 export type ProtocolRead =
@@ -147,7 +149,7 @@ export type SyncSnapshot = {
   entryRosters: Map<number, EntryRosterState[]>;
   /** Games linked to the run's connections, plus games of the same dates without links (manual ones). */
   games: KnownGame[];
-  /** Open and rejected proposals of these connections; applied "who is it?" answers of these games. */
+  /** Open and rejected proposals of these connections, their applied "same time" ones; applied "who is it?" answers of these games. */
   proposals: StoredProposal[];
   /** Games the admin deleted that the sync must not create again, as "<source type>|<number>" (sync_ignored_games). */
   ignoredNumbers: ReadonlySet<string>;
@@ -243,6 +245,13 @@ export type NewGameKey =
 /** One row's place in a protocol version (see keys.ts). */
 export type Occurrence = {
   rowKind: "event" | "lineup" | "staff"; role: "main" | "second"; side: Side | null; hash: string; n: number;
+  /** How many rows of this content the version has (not part of the key); absent in questions stored before it was. */
+  of?: number;
+  /**
+   * Rows of this content the source itself told who they are when the question was asked: occurrence number → person
+   * (not part of the key).
+   */
+  named?: Record<string, number>;
 };
 
 export type ProposalDraft = {

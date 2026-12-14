@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { savedHref } from "@/lib/admin-saved";
 import { requireAdmin } from "@/lib/admin-session";
+import { buildEventPreview } from "@/lib/event-preview-server";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
@@ -15,7 +16,7 @@ function resetEventPages() {
   updateTag(PUBLIC_CONTENT_CACHE_TAG);
   for (const path of PAGES_AFTER_WRITE) revalidatePath(path);
   revalidatePath("/kalendars");
-  revalidatePath("/notikumi/[slug]", "page");
+  revalidatePath("/pasakumi/[slug]", "page");
   revalidatePath("/admin/events");
 }
 
@@ -37,4 +38,10 @@ export async function deleteEvent(id: number): Promise<{ error?: string }> {
   const user = await requireAdmin();
   const result = await deleteEventRow(id, { userId: user.id, afterCommit: resetEventPages });
   return "error" in result ? result : {};
+}
+
+/** «Priekšskatīt»: the event as its page would show it. Nothing is written. */
+export async function prepareEventPreview(id: number | null, formData: FormData) {
+  await requireAdmin();
+  return buildEventPreview(id, formData);
 }

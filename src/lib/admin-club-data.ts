@@ -3,8 +3,8 @@ import "server-only";
 import { asc, count, eq } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { photos, players, seasons, sports, staff, staffAliases, staffPositions, staffRoles, teams } from "@/db/schema";
-import { teamWithSport } from "@/lib/club-labels";
+import { entryTeams, photos, players, seasons, sports, staff, staffAliases, staffPositions, staffRoles, teamRosters, teams } from "@/db/schema";
+import { TEAM_SPORT_HAS_ENTRIES, TEAM_SPORT_HAS_ROSTERS, teamWithSport } from "@/lib/club-labels";
 import { compareLatvian, sortByName, sortTeams } from "@/lib/ordering";
 import { compareSeasonsFreshestFirst } from "@/lib/rules/player-display";
 import { compareRoles, sortPositions } from "@/lib/rules/staff-role";
@@ -68,7 +68,13 @@ export async function loadTeamCard(teamId: number) {
     .where(eq(teams.id, teamId));
   if (!team) return null;
   const { mainTeamId, ...rest } = team;
-  return { ...rest, isMain: mainTeamId === team.id };
+  const [[roster], [link]] = await Promise.all([
+    db.select({ id: teamRosters.id }).from(teamRosters).where(eq(teamRosters.teamId, teamId)).limit(1),
+    db.select({ entryId: entryTeams.entryId }).from(entryTeams).where(eq(entryTeams.teamId, teamId)).limit(1),
+  ]);
+  // Why the sport cannot change: the same rule the save applies.
+  const sportLock = roster ? TEAM_SPORT_HAS_ROSTERS : link ? TEAM_SPORT_HAS_ENTRIES : null;
+  return { ...rest, isMain: mainTeamId === team.id, sportLock };
 }
 
 /** Positions held in one team: person and role, in role order. */

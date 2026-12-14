@@ -9,13 +9,11 @@ In **Kluba lapas**, edit or create a page:
   right column. Add captions and alternative text. Clicking an image opens
   the full image, with keyboard arrows, Escape, and previous/next controls.
 
-Up to six photos are supported. Each upload batch is limited to 5 MB to fit
+Up to six photos are supported. Photos chosen together are resized as they are;
+**Izgriezt** on a new photo crops it before the save. Each upload batch is limited to 5 MB to fit
 the existing 6 MB Server Action request limit. Upload larger collections in
 multiple saves. Existing images can be removed with the per-image checkbox.
 
-No migration is needed. The existing `club_pages.images` text column stores
-versioned JSON containing `photos`, `layout`, and `actions`. Readers also accept
-the previous newline-separated image URLs and preserve their sidebar layout.
-Always use `parseClubPageMedia` when reading this column; this includes public
-page metadata and sitemap image entries. Photo files stay in the existing
-persistent uploads folder.
+Photos are stored in `club_page_photos` (linked to `photos`, with order, caption
+and alternative text), the buttons in `club_page_actions`, and the layout in
+`club_pages.layout`. Photo files stay in the existing persistent uploads folder.

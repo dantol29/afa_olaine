@@ -39,7 +39,7 @@ export async function readConnections(executor: Executor, ids?: readonly number[
   if (ids !== undefined && ids.length === 0) return [];
   const rows = await executor.select({
     sourceId: sources.id, type: sources.type, entryId: sources.entryId, enabled: sources.isEnabled, scheduled: sources.isScheduled,
-    championshipId: entries.championshipId, sportId: seasons.sportId, sportKey: sports.key,
+    championshipId: entries.championshipId, sportId: seasons.sportId, sportKey: sports.key, seasonName: seasons.name,
   }).from(sources)
     .innerJoin(entries, eq(entries.id, sources.entryId))
     .innerJoin(championships, eq(championships.id, entries.championshipId))
@@ -51,7 +51,7 @@ export async function readConnections(executor: Executor, ids?: readonly number[
     .from(sourceLinks).where(inArray(sourceLinks.sourceId, rows.map((row) => row.sourceId)));
   return rows.map((row) => ({
     sourceId: row.sourceId, type: row.type as SourceType, entryId: row.entryId, championshipId: row.championshipId,
-    sportId: row.sportId, sportKey: row.sportKey, enabled: row.enabled, scheduled: row.scheduled,
+    sportId: row.sportId, sportKey: row.sportKey, seasonName: row.seasonName, enabled: row.enabled, scheduled: row.scheduled,
     links: Object.fromEntries(links.filter((link) => link.sourceId === row.sourceId).map((link) => [link.name, link.url])),
   }));
 }
@@ -114,12 +114,16 @@ export async function readStoredProtocol(executor: Executor, gameId: number): Pr
 }
 
 /** One game as the plan sees it: row, links, protocol, what the journal says about it, the basis of a write. */
-export async function readKnownGame(executor: Executor, row: typeof games.$inferSelect): Promise<KnownGame> {
+export async function readKnownGame(executor: Executor, game: typeof games.$inferSelect): Promise<KnownGame> {
+  // The journal mark is read first, the row once more after it: an edit saved while the rest is being read is then newer
+  // than the mark, and the write refuses it (apply.ts). Read last, the mark would cover data read before the edit.
+  const lastAuditId = await readLastAuditId(executor, games, { id: game.id });
+  const [row = game] = await executor.select().from(games).where(eq(games.id, game.id)).limit(1);
   const links = await executor.select({ sourceId: gameSources.sourceId, externalId: gameSources.externalId, url: gameSources.url })
     .from(gameSources).where(eq(gameSources.gameId, row.id)).orderBy(asc(gameSources.sourceId));
   const protocol = await readStoredProtocol(executor, row.id);
   const history = readGameHistory(await gameAuditRows(executor, row.id));
-  return { id: row.id, row, links, protocol, ...history, lastAuditId: await readLastAuditId(executor, games, { id: row.id }) };
+  return { id: row.id, row, links, protocol, ...history, lastAuditId };
 }
 
 /** For each opponent, whether the admin set its logo last (then the sync only proposes a new one). */
@@ -213,10 +217,13 @@ export async function readSyncSnapshot(executor: Executor, scope: SnapshotScope)
   const rosterEntryIds = [...new Set(entryRows.filter((entry) => championshipIds.includes(entry.championshipId)).map((entry) => entry.id))];
   const entryRostersByEntry = await readEntryRosterStates(executor, rosterEntryIds);
 
-  // Open and rejected proposals of these connections; applied "who is it?" / "which side?" answers of these games.
+  // Open and rejected proposals of these connections and their «one game» answers; applied "who is it?" / "which side?"
+  // answers of these games.
   const connectionIds = connections.map((conn) => conn.sourceId);
   const proposalRows = connectionIds.length === 0 ? [] : await executor.select().from(syncProposals).where(or(
     and(inArray(syncProposals.sourceId, connectionIds), inArray(syncProposals.status, ["open", "rejected"])),
+    // «It is one game» about identical rows (group.ts).
+    and(inArray(syncProposals.sourceId, connectionIds), eq(syncProposals.status, "applied"), eq(syncProposals.kind, "same_time")),
     gameIds.length === 0 ? sql`0` : and(
       eq(syncProposals.status, "applied"), inArray(syncProposals.gameId, gameIds),
       inArray(syncProposals.kind, ["unknown_person", "side_unknown"]),

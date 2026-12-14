@@ -23,7 +23,7 @@ import { removeEntryRosterRow, saveEntryRosterRow } from "../../../../../test/ad
 let data: Dataset;
 const afterCommit = () => {};
 const by = { userId: TEST_ADMIN_ID, afterCommit };
-const NO_OPTIONS = { positionLetters: false, firstNumberIsRow: false };
+const NO_OPTIONS = { positionLetters: false, firstNumberIsRow: false, surnameFirst: false };
 
 before(async () => {
   await applySchema();
@@ -126,7 +126,7 @@ describe("an entry without connections and two namesakes (acceptance)", () => {
 describe("document formats and manual rows", () => {
   test("the Jelgava document: the first number is the row, the letter is the position", async () => {
     const entryId = await newEntry("Jelgavas pieteikums");
-    const input = { kind: "paste", text: "1\tKārlis Izdomātais\t30.11.2011\tV\n2\tIeva Jaunā\t01.02.2012\tP", options: { positionLetters: true, firstNumberIsRow: true } };
+    const input = { kind: "paste", text: "1\tKārlis Izdomātais\t30.11.2011\tV\n2\tIeva Jaunā\t01.02.2012\tP", options: { positionLetters: true, firstNumberIsRow: true, surnameFirst: false } };
     const plan = await preview(entryId, input);
     assert.deepEqual(plan.rows.map((row) => [row.line.number, row.line.position]), [[null, "Vārtsargs"], [null, "Pussargs"]]);
     // Name + exact date of one player on file is a reliable sign.
@@ -186,5 +186,22 @@ describe("marks in the roster", () => {
     assert.deepEqual(marks[data.players.senior], [true, true]);
     await db.delete(schema.entryRosters).where(and(eq(schema.entryRosters.entryId, data.entries.first), eq(schema.entryRosters.playerId, data.players.senior)));
     await db.update(schema.players).set({ status: "active" }).where(eq(schema.players.id, data.players.senior));
+  });
+});
+
+describe("«Uzvārds pirmais» on an entry's pasted text", () => {
+  const text = "Sarakstnieks Nils 30.11.2011";
+  const paste = (surnameFirst: boolean) => ({ kind: "paste", text, options: { ...NO_OPTIONS, surnameFirst } });
+
+  test("ticked, the name is read surname first; unticked, as written", async () => {
+    const entryId = await newEntry("AFA Olaine-U");
+    assert.deepEqual((await preview(entryId, paste(false))).rows.map((row) => row.line.name), ["Sarakstnieks Nils"]);
+    const plan = await preview(entryId, paste(true));
+    assert.deepEqual(plan.rows.map((row) => row.line.name), ["Nils Sarakstnieks"]);
+    const input = paste(true);
+    assert.ok("ok" in await saveEntryRoster(entryId, submission(input, plan, {
+      [plan.rows[0].key]: { kind: "new", name: plan.rows[0].line.name, birthdate: "30.11.2011", status: "active", approximateDate: false },
+    }), by));
+    assert.equal(await db.$count(schema.players, eq(schema.players.name, "Nils Sarakstnieks")), 1);
   });
 });

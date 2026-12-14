@@ -5,22 +5,36 @@ import { DeleteAction } from "@/components/admin/delete-action";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
+import { ListOrderEditor, OrderGroup, OrderRow, RowArrows, RowMovedNote, RowPlace } from "@/components/admin/list-order";
 import { loadTeamList } from "@/lib/admin-club-data";
+import { db } from "@/db/client";
+import { listVersion } from "@/lib/admin-list-order";
 import { requireAdmin } from "@/lib/admin-session";
-import { GENDER_LABELS } from "@/lib/club-labels";
+import { TABLE_EFFECTS } from "@/lib/admin-site-effects";
+import { GENDER_LABELS, teamWithSport } from "@/lib/club-labels";
 
-import { checkTeamDelete, deleteTeam } from "./actions";
+import { checkTeamDelete, deleteTeam, saveTeamPlaces } from "./actions";
+import { readTeamCircles } from "./team-writes";
 
 export default async function AdminTeamsPage({ searchParams }: { searchParams: Promise<{ visi?: string }> }) {
   await requireAdmin();
   // Inactive teams are history: hidden unless "rādīt visus" is on.
   const showAll = (await searchParams).visi === "1";
-  const groups = await loadTeamList();
+  const [groups, circles] = await Promise.all([loadTeamList(), readTeamCircles(db, showAll)]);
+  const version = listVersion(circles);
   // One «?» for all the «Pamatkomanda» marks, on the first one shown.
   const firstMainId = groups.flatMap((group) => group.teams).find((team) => team.isMain && (showAll || team.isActive))?.id;
 
   return (
-    <div>
+    <ListOrderEditor
+      formId="teams-order"
+      title="Saglabāt komandu secību?"
+      action={saveTeamPlaces}
+      version={version}
+      resetKey={`${version}:${showAll}:${Object.values(circles[0].groups).join()}`}
+      effects={[TABLE_EFFECTS.teams]}
+      fields={showAll ? { visi: "1" } : {}}
+    >
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-extrabold text-club-navy">
           <CountLabel label="Komandas" count={groups.flatMap((group) => group.teams).filter((team) => showAll || team.isActive).length} />
@@ -52,32 +66,40 @@ export default async function AdminTeamsPage({ searchParams }: { searchParams: P
                 <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-400">
+                      <th className="p-4 font-semibold"><span className="whitespace-nowrap">Nr. {sport.id === groups[0]?.sport.id && <HelpTip topic="teams.order" label="Komandu secība" />}</span></th>
                       <th className="p-4 font-semibold">Nosaukums</th>
                       <th className="p-4 font-semibold">Dzimums</th>
                       <th className="p-4 font-semibold">Aktīva</th>
-                      <th className="p-4 font-semibold">Secība</th>
                       <th className="p-4" />
                     </tr>
                   </thead>
                   <tbody>
-                    {shown.map((team) => (
-                      <tr key={team.id} data-admin-search-item={`${team.name} ${sport.name} ${GENDER_LABELS[team.gender]}`} className="border-b border-slate-100 last:border-0">
-                        <td className="p-4 font-semibold text-club-navy">
-                          <TextLink href={`/admin/komandas/${team.id}`}>{team.name}</TextLink>
-                          {team.isMain && (
-                            <span className="mt-1 block text-xs font-semibold text-club-red"><span className="whitespace-nowrap">Pamatkomanda {team.id === firstMainId && <HelpTip topic="team.main" label="Pamatkomanda" />}</span></span>
-                          )}
-                        </td>
-                        <td className="p-4 text-slate-500">{GENDER_LABELS[team.gender]}</td>
-                        <td className="p-4 text-slate-500">{team.isActive ? "jā" : "nē"}</td>
-                        <td className="p-4 text-slate-500">{team.sort}</td>
-                        <td className="p-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <DeleteAction compact action={deleteTeam.bind(null, team.id)} check={checkTeamDelete.bind(null, team.id)} title={`Dzēst komandu „${team.name}”?`} />
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                    <OrderGroup
+                      id={`t${sport.id}`}
+                      items={shown.map((team) => ({
+                        id: team.id,
+                        name: teamWithSport(team.name, sport.name),
+                        row: (
+                          <OrderRow as="tr" data-admin-search-item={`${team.name} ${sport.name} ${GENDER_LABELS[team.gender]}`} className="border-b border-slate-100 last:border-0">
+                            <td className="w-px p-4 whitespace-nowrap"><RowPlace /></td>
+                            <td className="p-4 font-semibold text-club-navy">
+                              <TextLink href={`/admin/komandas/${team.id}`}>{team.name}</TextLink>
+                              {team.isMain && (
+                                <span className="mt-1 block text-xs font-semibold text-club-red"><span className="whitespace-nowrap">Pamatkomanda {team.id === firstMainId && <HelpTip topic="team.main" label="Pamatkomanda" />}</span></span>
+                              )}
+                              <RowMovedNote />
+                            </td>
+                            <td className="p-4 text-slate-500">{GENDER_LABELS[team.gender]}</td>
+                            <td className="p-4 text-slate-500">{team.isActive ? "jā" : "nē"}</td>
+                            <td className="p-4 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                <DeleteAction compact before={<RowArrows />} action={deleteTeam.bind(null, team.id)} check={checkTeamDelete.bind(null, team.id)} title={`Dzēst komandu „${team.name}”?`} />
+                              </div>
+                            </td>
+                          </OrderRow>
+                        ),
+                      }))}
+                    />
                     {shown.length === 0 && (
                       <tr>
                         <td colSpan={5} className="p-8 text-center text-slate-400">Nav nevienas komandas.</td>
@@ -90,6 +112,6 @@ export default async function AdminTeamsPage({ searchParams }: { searchParams: P
           );
         })}
       </div>
-    </div>
+    </ListOrderEditor>
   );
 }

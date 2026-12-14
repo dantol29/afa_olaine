@@ -1,6 +1,9 @@
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { removePhotoLocation } from "@/lib/photo-location.mjs";
+import { MAX_UPLOAD_FILE_BYTES } from "@/lib/upload-image";
+
 // Deliberately NOT under public/: Next.js enumerates public/ into a
 // build-time static-files manifest (see outputs.staticFiles), so a file
 // written here after the last build is invisible to Next's static-asset
@@ -10,7 +13,6 @@ import path from "node:path";
 // path.resolve keeps an absolute UPLOADS_DIR as is (path.join would glue it under the app folder) and resolves a
 // relative one, such as "public/uploads", against the app folder.
 export const UPLOADS_ROOT = path.resolve(process.cwd(), process.env.UPLOADS_DIR || "uploads");
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 
 export const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
   "image/jpeg": ".jpg",
@@ -30,7 +32,7 @@ export async function saveUploadedPhoto(
   if (!extension) {
     throw new Error("Attēlam jābūt JPEG, PNG vai WebP formātā.");
   }
-  if (file.size > MAX_FILE_SIZE) {
+  if (file.size > MAX_UPLOAD_FILE_BYTES) {
     throw new Error("Attēls nedrīkst pārsniegt 5 MB.");
   }
 
@@ -38,24 +40,28 @@ export async function saveUploadedPhoto(
   const dir = path.join(UPLOADS_ROOT, subfolder);
   await mkdir(dir, { recursive: true });
 
-  const buffer = Buffer.from(await file.arrayBuffer());
+  // A photo is public once stored; where it was taken must not be.
+  const buffer = removePhotoLocation(Buffer.from(await file.arrayBuffer()));
   await writeFile(path.join(dir, filename), buffer);
 
   return `/uploads/${subfolder}/${filename}`;
 }
 
-/** Deletes a previously-uploaded photo from disk. Only the clean-up of a failed upload may call it (discardUploads in
- *  src/lib/admin-content-write.ts): a saved photo may be used by several records, so saves never delete files (plan §7, required change 7,
- *  checked by admin-content-write.test.ts). No-ops for null, for a
- *  URL that isn't one of ours to manage (e.g. a seeded build-time asset
- *  path like "/coach-portrait.png"), and for a file that's already gone. */
-export async function deleteUploadedPhoto(photoUrl: string | null): Promise<void> {
-  if (!photoUrl || !photoUrl.startsWith("/uploads/")) return;
+/** The file behind a stored address; null when it is not one of ours to manage (an external address, a seeded
+ *  build-time asset such as "/coach-portrait.png", or "/uploads/../app.db", which points outside the uploads folder). */
+export function uploadedFilePath(photoUrl: string): string | null {
+  if (!photoUrl.startsWith("/uploads/")) return null;
+  const filePath = path.resolve(UPLOADS_ROOT, photoUrl.slice("/uploads/".length));
+  return filePath.startsWith(UPLOADS_ROOT + path.sep) ? filePath : null;
+}
 
-  const relativePath = photoUrl.slice("/uploads/".length);
-  const filePath = path.resolve(UPLOADS_ROOT, relativePath);
-  // A stored URL such as "/uploads/../app.db" is not one of ours either; never delete outside the uploads folder.
-  if (!filePath.startsWith(UPLOADS_ROOT + path.sep)) return;
+/** Deletes a previously-uploaded photo from disk. Saves never call it, since a saved photo may be used by several
+ *  records: only the clean-up of a failed upload (discardUploads in src/lib/admin-content-write.ts) and the owner's
+ *  removal of unused photos (src/app/admin/(protected)/foto) do, as admin-content-write.test.ts checks. No-ops for
+ *  null, for a URL that isn't ours, and for a file that's already gone. */
+export async function deleteUploadedPhoto(photoUrl: string | null): Promise<void> {
+  const filePath = photoUrl ? uploadedFilePath(photoUrl) : null;
+  if (!filePath) return;
 
   try {
     await unlink(filePath);

@@ -40,7 +40,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
         "Content-Type": contentType,
         "Content-Length": String(stats.size),
         // Safe to cache hard: saveUploadedPhoto always mints a fresh
-        // UUID filename, so a given URL is never reused for new content.
+        // UUID filename, so a given URL is never reused for another picture.
+        // The one exception keeps the picture: the clean-up of shooting
+        // places in old photos (scripts/photo-location.mjs) rewrites a file
+        // once, in place, without its hidden metadata; a browser's cached
+        // copy still shows the same image (the deploy checks one photo's hash
+        // from outside, docs/hosting.md).
         "Cache-Control": "public, max-age=31536000, immutable",
       },
     });

@@ -4,9 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Menu, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { SiteNavLink } from "./site-nav-link";
 import { SiteSearch } from "./site-search";
-import { HeaderCustomLinks } from "./header-custom-links";
+import { SiteMenuLinks } from "./header-custom-links";
 
 export function SiteHero({ photoUrl }: { photoUrl: string | null }) {
   const [hasScrolled, setHasScrolled] = useState(false);
@@ -50,12 +49,7 @@ export function SiteHero({ photoUrl }: { photoUrl: string | null }) {
                 <Image src="/hero-logo.png" alt="" width={94} height={94} priority className="size-[94px] object-contain" />
               </Link>
               <nav aria-label="Galvenā navigācija" className="ml-5 flex min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap [scrollbar-width:thin] [&>a]:shrink-0 font-heading text-[16px] font-semibold uppercase tracking-wide xl:gap-8 xl:text-[18px]">
-                <SiteNavLink href="/">Sākums</SiteNavLink>
-                <SiteNavLink href="/jaunumi">Jaunumi</SiteNavLink>
-                <SiteNavLink href="/komanda">Komanda</SiteNavLink><SiteNavLink href="/akademija">Akadēmija</SiteNavLink><SiteNavLink href="/futzals">Futzāls</SiteNavLink>
-                <SiteNavLink href="/speles">Spēles</SiteNavLink>
-                <SiteNavLink href="/kalendars">Kalendārs</SiteNavLink>
-                <HeaderCustomLinks /><SiteNavLink href="/kontakti">Kontakti</SiteNavLink>
+                <SiteMenuLinks />
               </nav>
             </div>
             <div className="ml-4 flex shrink-0 items-center gap-4">
@@ -87,23 +81,7 @@ export function SiteHero({ photoUrl }: { photoUrl: string | null }) {
             aria-label="Mobilā navigācija"
             className="site-menu-enter absolute left-0 top-full flex max-h-[calc(100dvh-76px)] min-h-[calc(100dvh-76px)] w-full flex-col overflow-y-auto border-t border-white/15 bg-[#050505] px-6 py-8 text-center font-heading text-[30px] font-semibold uppercase leading-[1.3] tracking-wide text-white shadow-[0_16px_32px_rgba(0,0,0,0.45)]"
           >
-            <SiteNavLink href="/" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">
-              Sākums
-            </SiteNavLink>
-            <SiteNavLink href="/jaunumi" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">
-              Jaunumi
-            </SiteNavLink>
-            <SiteNavLink href="/komanda" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">Komanda</SiteNavLink><SiteNavLink href="/akademija" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">Akadēmija</SiteNavLink><SiteNavLink href="/futzals" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">Futzāls</SiteNavLink>
-            <SiteNavLink href="/speles" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">
-              Spēles
-            </SiteNavLink>
-            <SiteNavLink href="/kalendars" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">
-              Kalendārs
-            </SiteNavLink>
-            <HeaderCustomLinks mobile onNavigate={() => setIsMenuOpen(false)} /><SiteNavLink href="/kontakti" onClick={() => setIsMenuOpen(false)} className="py-4">
-              Kontakti
-            </SiteNavLink>
-            
+            <SiteMenuLinks mobile onNavigate={() => setIsMenuOpen(false)} />
           </nav>
         )}
       </header>

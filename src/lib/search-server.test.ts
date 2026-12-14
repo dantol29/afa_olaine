@@ -120,3 +120,33 @@ test("no old addresses and nothing for a query under two letters", async () => {
   const text = JSON.stringify(await searchSite("U15"));
   assert.doesNotMatch(text, /#team-|\/komanda\/(speletaji|treneri|\d)/);
 });
+
+test("letter case and Latvian diacritics do not matter, in either direction", async () => {
+  const [anna] = await db.insert(schema.players).values({ name: "Vitā ĀBOLIŅA", birthdate: "2010-01-01", status: "active", isVisible: true, ...at }).returning();
+  await db.insert(schema.players).values({ name: "Vitā Āboliņa Neredzamā", birthdate: "2010-01-01", status: "active", isVisible: false, ...at });
+  const [coach] = await db.insert(schema.staff).values({ name: "Žanis ĶĒNIŅŠ", status: "active", isVisible: true, ...at }).returning();
+  const team = await insertTeam({ sportId: data.sports.football, name: "Ūdensroze", sort: 7 });
+  await db.update(schema.articles).set({ title: "Čempionu ŠOVAKARS" }).where(eq(schema.articles.id, data.articles.seasonStart));
+
+  for (const query of ["vita", "VITĀ", "āboliņ", "abolin", "Āboliņa"]) {
+    assert.deepEqual((await searchSite(query)).players.map((found) => found.id), [anna.id], query);
+  }
+  for (const query of ["zanis", "ķēniņš", "KENINS"]) {
+    assert.deepEqual((await searchSite(query)).staff.map((found) => found.id), [coach.id], query);
+  }
+  for (const query of ["udensroze", "ŪDENS"]) {
+    assert.deepEqual((await searchSite(query)).teams.map((found) => found.id), [team.id], query);
+  }
+  for (const query of ["cempionu sovakars", "šovakars", "UZVĀR"]) {
+    assert.deepEqual((await searchSite(query)).articles.map((found) => found.title), ["Čempionu ŠOVAKARS"], query);
+  }
+  // A plain letter finds the marked one and the other way round.
+  assert.deepEqual((await searchSite("Parauģs")).players.length, (await searchSite("Paraugs")).players.length);
+});
+
+test("a query that folds to under two letters finds nothing, not everything", async () => {
+  // Combining marks alone, or one letter with its mark typed apart, are two characters before folding.
+  for (const query of ["́́", "ā", " ̄ "]) {
+    assert.deepEqual(await searchSite(query), { articles: [], players: [], staff: [], teams: [] }, JSON.stringify(query));
+  }
+});

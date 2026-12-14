@@ -6,7 +6,7 @@ import { TextLink } from "@/components/admin/text-link";
 import { cn } from "@/lib/utils";
 
 // «Tabula» of the journal's filter form and, when the journal shows one record only, that record by name. A record is
-// chosen by clicking its name in the table (the address carries its table and number), so no number is ever typed.
+// chosen by clicking its name in the feed (the address carries its table and number), so no number is ever typed.
 
 export function RecordFilter({ tables, table, record, fieldClass }: {
   tables: { value: string; label: string }[];

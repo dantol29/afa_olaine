@@ -10,10 +10,17 @@ export const SOURCE_LINK_NAMES: Readonly<Record<SourceType, readonly string[]>> 
 
 const LFF_HOST = /(^|\.)lff\.lv$/i;
 const SEASON_PARAM = "season";
+/**
+ * The only hosts a Viola tournament may be read from: the server fetches the address an admin types, so any other one
+ * would let it be pointed anywhere. Taken from the links stored in a production copy of 2026-12-12; before a release,
+ * check the list again against the production data.
+ */
+export const VIOLA_HOSTS: readonly string[] = ["jelgavascempionats.jfcviola.lv"];
 
 /**
  * The link of a Viola tournament: the calendar page of one season with `?season=<N>`. The list of games comes from a
- * request filtered by season, and its answer does not name the season, so the link must carry it. null — not such a link.
+ * request filtered by season, and its answer does not name the season, so the link must carry it. The one check of
+ * such a link, for the form and for the sync. null — not such a link.
  */
 export function parseViolaTournamentLink(url: string): { origin: string; seasonId: string } | null {
   let parsed: URL;
@@ -22,7 +29,7 @@ export function parseViolaTournamentLink(url: string): { origin: string; seasonI
   } catch {
     return null;
   }
-  if (parsed.protocol !== "https:") return null;
+  if (parsed.protocol !== "https:" || !VIOLA_HOSTS.includes(parsed.host)) return null;
   const seasonId = parsed.searchParams.get(SEASON_PARAM);
   return seasonId !== null && /^\d+$/.test(seasonId) ? { origin: parsed.origin, seasonId } : null;
 }

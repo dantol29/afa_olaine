@@ -130,16 +130,16 @@ describe("criterion 11.1: one protocol line of an entry whose roster was typed b
     const entryId = await typedEntry("AFA Parauga Halle", known);
 
     const [viola] = await db.insert(schema.sources).values({ entryId, type: "viola", isEnabled: true, isScheduled: true, createdAt: START }).returning();
-    await db.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: "https://viola.example.lv/kalendars/?season=9", createdAt: START });
+    await db.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: "https://jelgavascempionats.jfcviola.lv/kalendars/?season=9", createdAt: START });
     await db.insert(schema.entryAliases).values({ ownerId: entryId, kind: "external_id", sourceType: "viola", value: "7", createdAt: START });
     await db.insert(schema.opponentAliases).values({ ownerId: sync.opponents.main, kind: "name", sourceType: null, value: "SK Izdomājums", createdAt: START });
     await db.insert(schema.venues).values({ name: "Parauga halle", createdAt: START });
-    pages[`https://viola.example.lv${violaCalendarPath("9")}`] = JSON.stringify({
+    pages[`https://jelgavascempionats.jfcviola.lv${violaCalendarPath("9")}`] = JSON.stringify({
       total: "1", shown: 1,
       fields: ["idGame", "Date", "Time", "Ended", "idTeam1", "Team1", "idTeam2", "Team2", "Result1", "Result2", "Place", "League_idLeague", "League", "idSeasonTeam1", "TeamLogo1", "idSeasonTeam2", "TeamLogo2"],
       items: [["901", "22.11.2026", "11:00", "1", "7", "FK Paraugs", "8", "SK Izdomājums", "3", "1", "Parauga halle", "0", "", "61", "", "62", ""]],
     });
-    pages["https://viola.example.lv/kalendars/901/"] = readSyncFixture("viola/game-played.html");
+    pages["https://jelgavascempionats.jfcviola.lv/kalendars/901/"] = readSyncFixture("viola/game-played.html");
     await run(viola.id);
 
     const { events } = await eventsOf("2026-11-22");

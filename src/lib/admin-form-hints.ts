@@ -12,7 +12,7 @@ import { compareLatvian, sortByName, sortTeams } from "@/lib/ordering";
 export type TeamOption = { id: number; name: string };
 export type AuthorOption = { id: number; name: string; isVisible: boolean };
 /** A venue and the other spellings it is known by, so the form can tell which venue a typed name is. */
-export type VenueOption = { id: number; name: string; aliases: string[] };
+export type VenueOption = { id: number; name: string; address: string | null; aliases: string[] };
 
 /** Teams in the club's order. Football and futsal may both have a "U15", so a name used twice gets its sport. */
 export async function getTeamOptions(): Promise<TeamOption[]> {
@@ -42,7 +42,7 @@ export async function getAuthorOptions(): Promise<AuthorOption[]> {
 /** Venues of the directory, the most used by games and events first, with their other names. */
 export async function getVenueOptions(): Promise<VenueOption[]> {
   const [venueRows, aliasRows, gameRows, eventRows] = await Promise.all([
-    db.select({ id: venues.id, name: venues.name }).from(venues).orderBy(asc(venues.name)),
+    db.select({ id: venues.id, name: venues.name, address: venues.address }).from(venues).orderBy(asc(venues.name)),
     db.select({ venueId: venueAliases.ownerId, value: venueAliases.value }).from(venueAliases).where(eq(venueAliases.kind, "name")),
     db.select({ venueId: games.venueId }).from(games),
     db.select({ venueId: events.venueId }).from(events),
@@ -52,7 +52,7 @@ export async function getVenueOptions(): Promise<VenueOption[]> {
   const ranked = rankByFrequency(used, venueRows.map((venue) => venue.name));
   return ranked.map((name) => {
     const venue = venueRows.find((row) => row.name === name)!;
-    return { id: venue.id, name, aliases: aliasRows.filter((alias) => alias.venueId === venue.id).map((alias) => alias.value) };
+    return { id: venue.id, name, address: venue.address, aliases: aliasRows.filter((alias) => alias.venueId === venue.id).map((alias) => alias.value) };
   });
 }
 

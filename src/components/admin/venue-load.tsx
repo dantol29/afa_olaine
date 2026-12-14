@@ -16,7 +16,7 @@ const ROW_STYLE: Record<ClashLevel | "none", string> = {
 
 const SUMMARY: Record<ClashLevel, { text: string; style: string }> = {
   red: { text: "🔴 Nevar: spēle un cits ieraksts šajā vietā pārklājas vai starp tiem ir mazāk par 30 min.", style: "text-red-600" },
-  orange: { text: "🟠 Pārbaudi: vietā tajā pašā laikā ir vēl kāds notikums.", style: "text-amber-600" },
+  orange: { text: "🟠 Pārbaudi: vietā tajā pašā laikā ir vēl kāds pasākums.", style: "text-amber-600" },
 };
 
 /** "17:00–18:30" on the form's own day, "06.12. 17:00–18:30" on another, "05.12. 10:00 – 07.12. 16:00" for several

@@ -11,7 +11,6 @@ const VALID = {
   slug: "",
   description: "  Īsumā par AFA Olaine  ",
   body: "<p>Teksts</p>",
-  displayOrder: "2",
   isPublished: "on",
 };
 
@@ -42,7 +41,6 @@ describe("parsePageInput", () => {
       slug: "par-klubu",
       description: "Īsumā par AFA Olaine",
       body: "<p>Teksts</p>",
-      displayOrder: 2,
       isPublished: true,
     });
     assert.equal(parse({ isPublished: undefined }).isPublished, false);
@@ -81,10 +79,8 @@ describe("parsePageInput", () => {
     assert.deepEqual(parse({ title: "", body: "x".repeat(MAX_RAW_BODY_LENGTH + 1) }), { error: "Lapas teksts ir pārāk garš." });
   });
 
-  test("reads the display order as an integer, defaulting to 0", () => {
-    assert.equal(parse({ displayOrder: undefined }).displayOrder, 0);
-    assert.equal(parse({ displayOrder: "-3" }).displayOrder, -3);
-    assert.deepEqual(parse({ displayOrder: "abc" }), { error: "Secībai jābūt veselam skaitlim." });
+  test("takes no place from the form: the arrows set it", () => {
+    assert.ok(!("displayOrder" in parse({ displayOrder: "5" })));
   });
 });
 

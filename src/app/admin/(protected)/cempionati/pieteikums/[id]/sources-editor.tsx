@@ -14,8 +14,6 @@ import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
 import { STANDINGS_LINK_NAME } from "@/lib/rules/home-championship";
 import { hasUnsavedLinks, SOURCE_TYPES, sourceType, sourceTypeLabel, TEAM_LINK_NAME, TOURNAMENT_LINK_NAME } from "@/lib/source-types";
 
-import { countsText, formatRunTime, statusLabel } from "@/lib/admin-sync/run-format";
-
 import { createSource, deleteSource, updateSource } from "../../actions";
 
 // Avoti of an entry: each connection is a type (LFF, Viola) with the named links of that type and «Ielādēt
@@ -28,7 +26,8 @@ type Source = {
   isScheduled: boolean;
   openProposals: number;
   links: { name: string; url: string }[];
-  lastRun: { status: string; startedAt: number; addedCount: number; autoChangedCount: number; proposalsCount: number; errorText: string | null } | null;
+  /** «laiks — kas notika», or null before the first load. */
+  lastRunText: string | null;
   games: number;
   /** Still being connected: the steps can be taken up again. */
   unfinished: boolean;
@@ -62,10 +61,6 @@ function LinkFields({ typeKey, links }: { typeKey: string; links: Source["links"
       ))}
     </>
   );
-}
-
-function lastRunText(run: NonNullable<Source["lastRun"]>): string {
-  return `${formatRunTime(run.startedAt)} — ${statusLabel(run)}; ${countsText(run)}${run.errorText ? `; ${run.errorText}` : ""}`;
 }
 
 const CHECK_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy transition hover:border-club-red disabled:opacity-50";
@@ -108,7 +103,7 @@ function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
         />
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        Pēdējā ielāde: {source.lastRun ? lastRunText(source.lastRun) : "vēl nav bijusi"} · Spēles no šī avota: <span className="whitespace-nowrap">{source.games} <HelpTip topic="source.status" label="Avota stāvoklis" /></span>
+        Pēdējā ielāde: {source.lastRunText ?? "vēl nav bijusi"} · Spēles no šī avota: <span className="whitespace-nowrap">{source.games} <HelpTip topic="source.status" label="Avota stāvoklis" /></span>
       </p>
       <form
         ref={formRef}

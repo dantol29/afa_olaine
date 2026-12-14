@@ -85,7 +85,7 @@ async function gameWithGoal(championshipId: number, entryId: number, playerId: n
 
 describe("criterion 11.1: namesakes typed into an entry by the admin", () => {
   const name = "Rihards Dvīnis";
-  const options = { positionLetters: false, firstNumberIsRow: false };
+  const options = { positionLetters: false, firstNumberIsRow: false, surnameFirst: false };
   const created = (birthdate: string) => ({ kind: "new" as const, name, birthdate, status: "external" as const, approximateDate: false });
   const rosterIds = async (entryId: number) =>
     (await db.select().from(schema.entryRosters).where(eq(schema.entryRosters.entryId, entryId))).map((row) => row.playerId);

@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowDown, ArrowUp } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import {
@@ -9,9 +8,10 @@ import {
 } from "@/components/admin/collected-editor";
 import type { ReactNode } from "react";
 import { HelpTip } from "@/components/admin/help-tip";
+import { MovedNote, MoveButtons, PlaceNumber, useRowOrder } from "@/components/admin/move-buttons";
 import { TableScroll } from "@/components/admin/table-scroll";
 import type { HelpKey } from "@/lib/admin-help-texts";
-import { type Draft, draftField, movedKeys, orderVersion, rowField, shownOrder } from "@/lib/admin-batch-fields";
+import { type Draft, draftField, orderVersion, rowField } from "@/lib/admin-batch-fields";
 import { TABLE_EFFECTS } from "@/lib/admin-site-effects";
 import { versionOf } from "@/lib/preview/version";
 import { defaultEventSide, EVENT_KIND_LABELS, eventPeople, type EventSide, keepsStoredPlayer } from "@/lib/protocol-form";
@@ -46,7 +46,6 @@ type Props = Options & { gameId: number; home: SideInfo; away: SideInfo; events:
 const SECOND_LABELS: Record<string, string> = { goal: "Piespēle", penalty_goal: "Piespēle", penalty_goal_10m: "Piespēle", substitution: "Nomainītais (izgāja)" };
 
 const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-club-navy outline-none focus:border-club-red";
-const ARROW_CLASS = "flex h-8 w-8 items-center justify-center rounded-lg text-club-navy hover:bg-club-gray-light disabled:opacity-30";
 const SEQUENCE_FIELD = "sequence";
 
 function timeText(event: Pick<ProtocolEvent, "minute" | "addedMinutes" | "second">): string {
@@ -67,35 +66,30 @@ function Editor({ gameId, home, away, events, lineupPlayers, rosterPlayers, othe
   const nameOf = (id: number | null, text: string | null) =>
     id === null ? text : [...lineupPlayers, ...rosterPlayers, ...otherPlayers].find((player) => player.id === id)?.name ?? `Spēlētājs ${id}`;
 
-  const [moved, setMoved] = useState<string[] | null>(null);
+  const rowOrder = useRowOrder();
   const editor = useCollectedEditor({
     formId: "protocol-save",
     action: saveProtocolChanges.bind(null, gameId),
     title: "Saglabāt izmaiņas protokolā?",
     siteEffects: [TABLE_EFFECTS.protocol],
     reload,
-    order: { field: SEQUENCE_FIELD, changed: moved !== null, version: orderVersion(events.map((event) => ({ id: event.id, place: event.sequence }))) },
+    order: { field: SEQUENCE_FIELD, changed: rowOrder.isMoved, version: orderVersion(events.map((event) => ({ id: event.id, place: event.sequence }))) },
   });
 
   const natural = [...events.map((event) => `e${event.id}`), ...editor.drafts.map((draft) => draft.key)];
-  const order = shownOrder(moved, natural);
-  const isReordered = order.join() !== natural.join();
-  const move = (key: string, direction: "up" | "down") => {
-    const next = movedKeys(order, key, direction);
-    setMoved(next.join() === natural.join() ? null : next);
-  };
+  const { order, isReordered, move, originalPlaceOf } = rowOrder.of(natural);
   // One line's place cannot be taken back alone, so "Atsaukt" after a move puts the whole order back.
-  const rowEditor = { ...editor, undoRow: (key: string) => { editor.undoRow(key); setMoved(null); } };
+  const rowEditor = { ...editor, undoRow: (key: string) => { editor.undoRow(key); rowOrder.reset(); } };
 
-  const arrows = (key: string, index: number) => (
+  const placeCell = (key: string, index: number) => (
     <>
-      <button type="button" aria-label="Pārvietot augšup" title="Augšup" disabled={index === 0 || editor.pending} onClick={() => move(key, "up")} className={ARROW_CLASS}>
-        <ArrowUp className="h-4 w-4" />
-      </button>
-      <button type="button" aria-label="Pārvietot lejup" title="Lejup" disabled={index === order.length - 1 || editor.pending} onClick={() => move(key, "down")} className={ARROW_CLASS}>
-        <ArrowDown className="h-4 w-4" />
-      </button>
+      <PlaceNumber place={index + 1} />
+      <MovedNote place={index + 1} was={originalPlaceOf(key)} />
     </>
+  );
+
+  const arrows = (key: string, index: number, label: string) => (
+    <MoveButtons label={label} isFirst={index === 0} isLast={index === order.length - 1} disabled={editor.pending} onMove={(direction) => move(key, direction)} />
   );
 
   return (
@@ -104,6 +98,7 @@ function Editor({ gameId, home, away, events, lineupPlayers, rosterPlayers, othe
         <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
           <thead>
             <tr className="border-b border-slate-200 text-slate-400">
+              <th className="p-3 font-semibold">Nr.</th>
               <th className="p-3 font-semibold">Laiks</th>
               <th className="p-3 font-semibold"><span className="whitespace-nowrap">Notikums <HelpTip topic="game.protocol" label="Protokols" /></span></th>
               <th className="p-3 font-semibold">Puse</th>
@@ -115,28 +110,30 @@ function Editor({ gameId, home, away, events, lineupPlayers, rosterPlayers, othe
             const position = events.findIndex((event) => `e${event.id}` === key);
             if (position >= 0) {
               const event = events[position];
+              const label = `${timeText(event)} ${EVENT_KIND_LABELS[event.kind] ?? event.kind}: ${nameOf(event.playerId, event.playerName) ?? "nav norādīts"} (№ ${position + 1})`;
               return (
                 <EventRows
                   key={key}
                   event={event}
-                  label={`${timeText(event)} ${EVENT_KIND_LABELS[event.kind] ?? event.kind}: ${nameOf(event.playerId, event.playerName) ?? "nav norādīts"} (№ ${position + 1})`}
+                  label={label}
                   editor={rowEditor}
                   sides={sides}
                   options={options}
                   nameOf={nameOf}
                   sequence={isReordered ? String(index) : String(event.sequence ?? "none")}
                   place={index + 1}
-                  arrows={arrows(key, index)}
+                  placeCell={placeCell(key, index)}
+                  arrows={arrows(key, index, label)}
                 />
               );
             }
             const draft = editor.drafts.find((candidate) => candidate.key === key)!;
-            return <DraftRows key={key} draft={draft} editor={editor} sides={sides} sequence={isReordered ? index : null} arrows={arrows(key, index)} />;
+            return <DraftRows key={key} draft={draft} editor={editor} sides={sides} sequence={isReordered ? index : null} placeCell={placeCell(key, index)} arrows={arrows(key, index, draft.label)} />;
           })}
           {order.length === 0 && (
             <tbody>
               <tr>
-                <td colSpan={5} className="p-8 text-center text-slate-400">Protokolā vēl nav notikumu.</td>
+                <td colSpan={6} className="p-8 text-center text-slate-400">Protokolā vēl nav notikumu.</td>
               </tr>
             </tbody>
           )}
@@ -152,7 +149,7 @@ function Editor({ gameId, home, away, events, lineupPlayers, rosterPlayers, othe
   );
 }
 
-function EventRows({ event, label, editor, sides, options, nameOf, sequence, place, arrows }: {
+function EventRows({ event, label, editor, sides, options, nameOf, sequence, place, placeCell, arrows }: {
   event: ProtocolEvent;
   label: string;
   editor: CollectedEditor;
@@ -161,7 +158,8 @@ function EventRows({ event, label, editor, sides, options, nameOf, sequence, pla
   nameOf: (id: number | null, text: string | null) => string | null;
   sequence: string;
   place: number;
-  arrows: React.ReactNode;
+  placeCell: ReactNode;
+  arrows: ReactNode;
 }) {
   const key = `e${event.id}`;
   const isRemoved = editor.isRemoved(key);
@@ -171,6 +169,7 @@ function EventRows({ event, label, editor, sides, options, nameOf, sequence, pla
     // One body per line, so both of its rows are named the same in the window.
     <tbody data-row-label={label} className={editor.isChanged(key) ? CHANGED_ROW_CLASS : undefined}>
       <tr className="border-t border-slate-100 align-top">
+        <td className="w-px whitespace-nowrap p-3">{placeCell}</td>
         <td className={`whitespace-nowrap p-3 tabular-nums text-slate-500 ${struck}`}>{timeText(event)}</td>
         <td className={`p-3 font-semibold text-club-navy ${struck}`}>{EVENT_KIND_LABELS[event.kind] ?? event.kind}</td>
         <td className="p-3 text-slate-500">{sides[event.side].name}</td>
@@ -181,11 +180,11 @@ function EventRows({ event, label, editor, sides, options, nameOf, sequence, pla
         <td className="p-3">
           <input form={editor.formId} type="hidden" name={rowField(key, SEQUENCE_FIELD)} value={sequence} disabled={isRemoved} data-change-label="Vieta sarakstā" data-change-text={String(place)} />
           <RowMarks editor={editor} rowKey={key} version={event.version} />
-          <RowActions editor={editor} rowKey={key} label={label}>{arrows}</RowActions>
+          <RowActions editor={editor} rowKey={key} label={label} beforeDelete={arrows} />
         </td>
       </tr>
       <tr className="border-b border-slate-100">
-        <td colSpan={5} className="px-3 pb-3">
+        <td colSpan={6} className="px-3 pb-3">
           <RowError editor={editor} rowKey={key} />
           <details>
             <summary className="cursor-pointer text-xs font-semibold text-slate-500">Labot</summary>
@@ -200,18 +199,20 @@ function EventRows({ event, label, editor, sides, options, nameOf, sequence, pla
   );
 }
 
-function DraftRows({ draft, editor, sides, sequence, arrows }: {
+function DraftRows({ draft, editor, sides, sequence, placeCell, arrows }: {
   draft: Draft;
   editor: CollectedEditor;
   sides: Sides;
   /** The new line's place, once the arrows were used; null: at the end. */
   sequence: number | null;
-  arrows: React.ReactNode;
+  placeCell: ReactNode;
+  arrows: ReactNode;
 }) {
   const { values } = draft;
   return (
     <tbody data-row-label={`+ ${draft.label}`} className={CHANGED_ROW_CLASS}>
       <tr className="border-b border-t border-slate-100 align-top">
+        <td className="w-px whitespace-nowrap p-3">{placeCell}</td>
         <td className="whitespace-nowrap p-3 tabular-nums text-slate-500">+ {values.minute ? `${values.minute}${values.addedMinutes ? `+${values.addedMinutes}` : ""}'` : "—"}</td>
         <td className="p-3 font-semibold text-club-navy">{EVENT_KIND_LABELS[values.kind]}</td>
         <td className="p-3 text-slate-500">{sides[values.side as EventSide].name}</td>

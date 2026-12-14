@@ -2,6 +2,7 @@
 
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { CharCounter } from "@/components/admin/char-counter";
 import { matchSuggestions } from "@/lib/admin-suggestions";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ export function SuggestInput({
   required,
   placeholder,
   className,
+  maxChars,
 }: {
   name: string;
   label: string;
@@ -33,6 +35,8 @@ export function SuggestInput({
   required?: boolean;
   placeholder?: string;
   className?: string;
+  /** Shows how many characters are left under the field. */
+  maxChars?: number;
 }) {
   const inputId = useId();
   const listId = `${inputId}-list`;
@@ -67,54 +71,59 @@ export function SuggestInput({
   }
 
   return (
-    <div className={cn("relative text-sm font-semibold text-club-navy", className)}>
+    <div className={cn("text-sm font-semibold text-club-navy", className)}>
       <label htmlFor={inputId}>{label}</label> {help}
-      <input
-        id={inputId}
-        type="text"
-        name={name}
-        value={value}
-        required={required}
-        placeholder={placeholder}
-        autoComplete="off"
-        role="combobox"
-        aria-expanded={isListShown}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={isListShown && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-        onChange={(event) => {
-          onChange(event.target.value);
-          setIsOpen(true);
-          setActiveIndex(-1);
-        }}
-        onFocus={() => setIsOpen(true)}
-        onBlur={() => setIsOpen(false)}
-        onKeyDown={handleKeyDown}
-        className={INPUT_CLASS}
-      />
-      {isListShown && (
-        <ul id={listId} role="listbox" aria-label={label} className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto border border-slate-200 bg-white py-1 shadow-lg">
-          {suggestions.map((option, index) => (
-            <li
-              key={option}
-              id={`${listId}-${index}`}
-              role="option"
-              aria-selected={index === activeIndex}
-              // Keeps the focus in the field, so the list does not close before the click lands.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => pick(option)}
-              onMouseEnter={() => setActiveIndex(index)}
-              className={cn(
-                "flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-normal text-club-navy",
-                index === activeIndex && "bg-slate-100",
-              )}
-            >
-              {iconFor?.(option)}
-              <span className="min-w-0 truncate">{option}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* The list hangs from the field itself, over the counter. */}
+      <div className="relative">
+        <input
+          id={inputId}
+          type="text"
+          name={name}
+          value={value}
+          required={required}
+          placeholder={placeholder}
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={isListShown}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-describedby={maxChars === undefined ? undefined : `${inputId}-counter`}
+          aria-activedescendant={isListShown && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+          onChange={(event) => {
+            onChange(event.target.value);
+            setIsOpen(true);
+            setActiveIndex(-1);
+          }}
+          onFocus={() => setIsOpen(true)}
+          onBlur={() => setIsOpen(false)}
+          onKeyDown={handleKeyDown}
+          className={INPUT_CLASS}
+        />
+        {isListShown && (
+          <ul id={listId} role="listbox" aria-label={label} className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto border border-slate-200 bg-white py-1 shadow-lg">
+            {suggestions.map((option, index) => (
+              <li
+                key={option}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={index === activeIndex}
+                // Keeps the focus in the field, so the list does not close before the click lands.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => pick(option)}
+                onMouseEnter={() => setActiveIndex(index)}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-normal text-club-navy",
+                  index === activeIndex && "bg-slate-100",
+                )}
+              >
+                {iconFor?.(option)}
+                <span className="min-w-0 truncate">{option}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {maxChars !== undefined && <CharCounter id={`${inputId}-counter`} value={value} max={maxChars} />}
     </div>
   );
 }

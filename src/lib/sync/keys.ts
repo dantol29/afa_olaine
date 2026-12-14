@@ -4,7 +4,7 @@
 import { nameKey } from "@/lib/player-import";
 import { versionOf } from "@/lib/preview/version";
 import type {
-  NewGameKey, Occurrence, ProposalDraft, ProposalKind, Side, SideMatch, SourceType, SweepScope,
+  NewGameKey, Occurrence, ProposalDraft, ProposalKind, Side, SideMatch, SideRef, SourceType, SweepScope,
 } from "@/lib/sync/types";
 
 export { PROPOSAL_KINDS } from "@/lib/sync/types";
@@ -45,6 +45,23 @@ export const gameMissingKey = (gameId: number) => gameFieldKey(gameId, "missing"
 export function newGameKey(game: { sourceType: SourceType; externalId: string | null; date: string; time: string | null }, sides: string): string {
   return game.externalId !== null ? `newgame:${game.sourceType}|${game.externalId}` : `newgame:${game.date}|${game.time ?? ""}|${sides}`;
 }
+const NEW_GAME_SIDES_KEY = /^(newgame:[^|]*\|[^|]*\|)([eo]\d+)-([eo]\d+)$/;
+const refKeyPart = (side: SideRef) => sideKeyPart(side, "");
+
+/**
+ * A «new game» key by date, time and two known sides with `from` replaced by `to`: a merge or "Tā ir mūsu komanda"
+ * gives the side another record, and a stored answer keyed by the old one would be lost. null: no such side.
+ */
+export function renameNewGameSide(key: string, from: SideRef, to: SideRef): string | null {
+  const match = key.match(NEW_GAME_SIDES_KEY);
+  if (!match) return null;
+  const [, head, home, away] = match;
+  const old = refKeyPart(from);
+  if (home !== old && away !== old) return null;
+  const rename = (part: string) => (part === old ? refKeyPart(to) : part);
+  return `${head}${rename(home)}-${rename(away)}`;
+}
+
 export function sameGameKey(game: { sourceType: SourceType; externalId: string | null; date: string; time: string | null }, sides: string): string {
   return `same:${game.sourceType}|${game.externalId ?? `${game.date}|${game.time ?? ""}|${sides}`}`;
 }

@@ -9,6 +9,7 @@ import { deleteOwnerAlias, insertOwnerAlias } from "@/lib/admin-directory-write"
 import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { parseEntryInput, parseEntryMoveInput } from "@/lib/admin-input/championships";
 import { entryHasGames } from "@/lib/admin-sports-data";
+import { keepMainChampionship } from "@/lib/home-championship-write";
 import { entryUsingAlias, sameEntryName } from "@/lib/entry-alias-owners";
 import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
@@ -17,7 +18,8 @@ import type { Executor } from "@/lib/write/table-keys";
 // them. Within one championship an entry's name, every name variant and every source number of one type belong to
 // one entry: the sync recognises our side by them (LFF gives our club one number for all championships of a sport,
 // so numbers are unique per championship, not in the whole database). Linked club teams may be of another sport than
-// the championship: that is a warning on the card, not a refusal. An entry with games stays in its championship.
+// the championship: that is a warning on the card, not a refusal. An entry with games stays in its championship. Every
+// write that adds, moves or removes an entry or its teams keeps the homepage's main championship (keepMainChampionship).
 
 async function requireEntry(executor: Executor, entryId: number) {
   const [entry] = await executor.select().from(entries).where(eq(entries.id, entryId));
@@ -47,7 +49,7 @@ export async function createEntry(
 ): Promise<SaveResult<{ id: number; name: string }>> {
   const parsed = parseEntryInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], by, async (writer) => {
+  return saveAsAdmin([], by, (writer) => keepMainChampionship(writer, async () => {
     const [championship] = await writer.tx.select({ id: championships.id, isFriendly: championships.isFriendly }).from(championships)
       .where(eq(championships.id, championshipId));
     if (!championship) throw new AdminInputError("Čempionāts nav atrasts.");
@@ -57,7 +59,7 @@ export async function createEntry(
     const { id } = await writer.insert(entries, { championshipId, name: parsed.name, createdAt: Date.now() });
     await writeTeamLinks(writer, id, parsed.teamIds);
     return { id, name: parsed.name };
-  });
+  }));
 }
 
 /** Makes the entry's linked teams exactly `teamIds`; each link added or removed is its own journal row. */
@@ -79,14 +81,14 @@ export async function writeTeamLinks(writer: AuditWriter, entryId: number, teamI
 export async function saveEntry(entryId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseEntryInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], by, async (writer) => {
+  return saveAsAdmin([], by, (writer) => keepMainChampionship(writer, async () => {
     const entry = await requireEntry(writer.tx, entryId);
     const taken = await entryUsingAlias(writer.tx, entry.championshipId, { kind: "name", sourceType: null, value: parsed.name }, entryId);
     if (taken) throw new AdminInputError(nameTakenMessage(taken));
     await writer.update(entries, { id: entryId }, { name: parsed.name });
     await writeTeamLinks(writer, entryId, parsed.teamIds);
     return { id: entryId };
-  });
+  }));
 }
 
 /**
@@ -96,7 +98,7 @@ export async function saveEntry(entryId: number, formData: FormData, by: AdminWr
 export async function moveEntry(entryId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseEntryMoveInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], by, async (writer) => {
+  return saveAsAdmin([], by, (writer) => keepMainChampionship(writer, async () => {
     const entry = await requireEntry(writer.tx, entryId);
     if (entry.championshipId === parsed.championshipId) return { id: entryId };
     if (await entryHasGames(writer.tx, entryId)) {
@@ -114,7 +116,7 @@ export async function moveEntry(entryId: number, formData: FormData, by: AdminWr
     }
     await writer.update(entries, { id: entryId }, { championshipId: target.id });
     return { id: entryId };
-  });
+  }));
 }
 
 /**
@@ -123,13 +125,13 @@ export async function moveEntry(entryId: number, formData: FormData, by: AdminWr
  * turned off instead).
  */
 export async function deleteEntry(entryId: number, by: AdminWrite): Promise<SaveResult<{ championshipId: number } | null>> {
-  return saveAsAdmin([], by, async (writer) => {
+  return saveAsAdmin([], by, (writer) => keepMainChampionship(writer, async () => {
     const [existing] = await writer.tx.select().from(entries).where(eq(entries.id, entryId));
     if (!existing) return null;
     await requireDeletable(writer, "entry", entryId);
     await writer.remove(entries, { id: entryId });
     return { championshipId: existing.championshipId };
-  });
+  }));
 }
 
 export async function addEntryAlias(entryId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {

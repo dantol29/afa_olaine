@@ -21,7 +21,7 @@ export const PROPOSAL_KIND_MEANINGS: Readonly<Record<ProposalKind, string>> = {
   no_time: "the source gives a game without a start time",
   no_venue: "the source gives a game without a venue",
   new_game_variant: "a new game with several possible readings: which one?",
-  same_time: "two games of ours at the same time (rejectable only)",
+  same_time: "two games of ours at the same time (identical rows: can be answered \"one game\"; otherwise rejectable only)",
   logo_manual: "the source has a new logo for an opponent; the logo is set by hand",
   reread: "protocols must be read again after the admin said «this is our entry» (rejectable only)",
 };

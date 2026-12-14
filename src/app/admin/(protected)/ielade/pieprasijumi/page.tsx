@@ -1,3 +1,4 @@
+import { FilterSubmitButton } from "@/components/admin/filter-submit-button";
 import { ConnectionLink } from "@/components/admin/connection-link";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { TextLink } from "@/components/admin/text-link";
@@ -49,7 +50,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       <h1 className="mb-1 text-2xl font-extrabold text-club-navy">Ielāde</h1>
       <IeladeTabs active="pieprasijumi" />
 
-      <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
+      <form method="get" className="admin-filter-bar mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-semibold text-club-navy">
           <span className="whitespace-nowrap">Periods <HelpTip topic="requests.filters" label="Periods" /></span>
           <select name={PERIOD_PARAM} defaultValue={String(filters.days)} className={FIELD_CLASS}>
@@ -63,7 +64,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
             {[...names].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
-        <button type="submit" className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark">Rādīt</button>
+        <FilterSubmitButton />
       </form>
 
       {empty ? (

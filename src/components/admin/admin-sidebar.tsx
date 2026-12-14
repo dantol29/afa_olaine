@@ -11,6 +11,7 @@ import {
   FileText,
   Goal,
   Handshake,
+  Images,
   History,
   Lightbulb,
   House,
@@ -20,6 +21,7 @@ import {
   Medal,
   Menu,
   Newspaper,
+  Palette,
   RefreshCw,
   Settings,
   Shield,
@@ -78,9 +80,9 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
   {
     label: "Saturs",
     items: [
-      { href: "/admin/events", label: "Notikumi", icon: CalendarDays },
+      { href: "/admin/events", label: "Pasākumi", icon: CalendarDays },
       { href: "/admin/club-pages", label: "Kluba lapas", icon: FileText },
-      { href: "/admin/partners", label: "Partneri", icon: Handshake },
+      { href: "/admin/partners", label: "Sponsori", icon: Handshake },
       { href: "/admin/jaunumi", label: "Jaunumi", icon: Newspaper },
       { href: "/admin/site-settings", label: "Iestatījumi", icon: Settings },
     ],
@@ -91,6 +93,8 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
       { href: "/admin/zurnals", label: "Žurnāls", icon: History },
       { href: "/admin/lietotaji", label: "Lietotāji", icon: UserRoundCog, ownerOnly: true },
       { href: "/admin/diagnostika", label: "Diagnostika", icon: DatabaseBackup, ownerOnly: true },
+      { href: "/admin/foto", label: "Neizmantotie foto", icon: Images, ownerOnly: true },
+      { href: "/admin/stils", label: "Stils", icon: Palette, ownerOnly: true },
     ],
   },
 ];

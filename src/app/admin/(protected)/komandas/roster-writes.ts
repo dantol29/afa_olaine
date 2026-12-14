@@ -181,7 +181,7 @@ export async function placeTickedRows(
     if (targetTeam.sportId !== team.sportId) {
       if (!keep) throw new AdminInputError("Pārcelt var tikai uz tā paša sporta veida komandu šajā sezonā.");
       const [sport] = await writer.tx.select({ currentSeasonId: sports.currentSeasonId }).from(sports).where(eq(sports.id, targetTeam.sportId));
-      if (!sport?.currentSeasonId) throw new AdminInputError("Tam sporta veidam nav pašreizējās sezonas. Vispirms iestatiet to sadaļā Sezonas.");
+      if (!sport?.currentSeasonId) throw new AdminInputError("Tam sporta veidam nav mājaslapas sezonas. Vispirms iestatiet to sadaļā Sezonas.");
       targetSeasonId = sport.currentSeasonId;
     }
     const ticked = await writer.tx.select().from(teamRosters).where(inArray(teamRosters.id, rows.ids));

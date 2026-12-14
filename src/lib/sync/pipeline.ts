@@ -3,12 +3,15 @@ import "server-only";
 import {
   applyGameDecision, applyIdentityDrafts, applyLogo, applyRosterDecision, applySweep, type ApplyOutcome, type ProposalOutcome,
 } from "@/lib/sync/apply";
-import { groupObservations } from "@/lib/sync/group";
+import { groupObservations, observationsOf } from "@/lib/sync/group";
 import { buildRunContext, planGroup, planRun } from "@/lib/sync/plan";
 import { buildSourcePreview } from "@/lib/sync/preview/source-preview";
 import { type ProtocolListener, readConnectionList, readProtocols } from "@/lib/sync/read";
 import type { RunDeps } from "@/lib/sync/run/deps";
+import { failureName } from "@/lib/failure-name";
+import { seasonYearWarning } from "@/lib/rules/warnings";
 import { updateProgress } from "@/lib/sync/run/live-progress";
+import { reasonText } from "@/lib/sync/run/reason";
 import { createRequestLog, type RequestLog } from "@/lib/sync/run/requests";
 import {
   beginSourceRun, finishSourceRun, RunExpiredError, type RunHandle, type SourceRunHandle, type SourceRunStatus,
@@ -57,9 +60,27 @@ export const STALE_PREVIEW_TEXT = "dati mainījās pēc pārbaudes: nekas nav sa
 
 type ReadOk = Extract<ConnectionRead, { state: "read" }>;
 
+export const UNREAD_PROTOCOLS_TEXT = "protokoli nav nolasīti";
+
+const UNREAD_REASON_TEXTS: Readonly<Record<string, string>> = {
+  notThisPage: "cita lapa", notHtml: "nav HTML lapa", layoutUnknown: "nepazīstams lapas izkārtojums",
+};
+/** A parser's code in words; the fetcher's reasons (HTTP status, timeout, network) read as they are. */
+const unreadReasonText = (reason: string) => (reason.startsWith("partial") ? "nolasīts daļēji" : UNREAD_REASON_TEXTS[reason] ?? reason);
+
+/** «protokoli nav nolasīti: 3 (HTTP 404: 1, nolasīts daļēji: 2)»; null when every page asked for was read. */
+function unreadProtocolsNote(read: ReadOk): string | null {
+  const reasons = read.games.flatMap((game) => (game.protocol.kind === "unread" ? [unreadReasonText(game.protocol.reason)] : []));
+  if (reasons.length === 0) return null;
+  const counts = [...new Set(reasons)].sort().map((reason) => `${reason}: ${reasons.filter((other) => other === reason).length}`);
+  return `${UNREAD_PROTOCOLS_TEXT}: ${reasons.length} (${counts.join(", ")})`;
+}
+
 /** What one connection's row will say at the end. */
 type Tally = {
   conn: Connection; row: SourceRunHandle; status: SourceRunStatus; errorText: string | null; notes: Set<string>;
+  /** Said last in the row, whatever its status; changes neither the status nor the letter. */
+  yearWarning: string | null;
   added: number; changed: number; proposals: number;
 };
 
@@ -141,7 +162,7 @@ function failConnections(state: RunState, sourceIds: Iterable<number>, error: un
   if (error instanceof RunExpiredError) throw error;
   const busy = isBusyError(error);
   const ids = [...sourceIds];
-  if (!busy) console.error("Sync write failed", { runId: state.run.runId, sourceIds: ids, error });
+  if (!busy) console.error("Sync write failed", { runId: state.run.runId, sourceIds: ids, failure: failureName(error) });
   for (const sourceId of ids) {
     worsen(state.tallies.get(sourceId), "error", busy ? BUSY_TEXT : WRITE_FAILED_TEXT);
     state.noSweep.add(sourceId);
@@ -258,9 +279,12 @@ async function carryOut(state: RunState, snapshot: SyncSnapshot): Promise<void> 
   for (const [index, read] of state.reads.entries()) {
     if (read.state !== "read" || !wanted.has(read.sourceId)) continue;
     const conn = state.tallies.get(read.sourceId)!.conn;
-    state.reads[index] = await readProtocols(
+    const withProtocols = await readProtocols(
       conn, read, deps.fetcher, wants(conn.sourceId), state.requests.observerFor(conn.sourceId), protocolListener(state, conn.sourceId),
     );
+    state.reads[index] = withProtocols;
+    const unread = unreadProtocolsNote(withProtocols);
+    if (unread !== null) worsen(state.tallies.get(read.sourceId), "partial", unread);
     await state.requests.flush();
   }
   updateProgress(run.runId, (progress) => {
@@ -339,9 +363,21 @@ function isStale(state: RunState, prepared: PreparedRead, snapshot: SyncSnapshot
   return !conn || buildSourcePreview(conn, prepared.read, snapshot, state.deps.now()).fingerprint !== prepared.fingerprint;
 }
 
+/** The season-year warning of every connection read: of our games only, not the others its list shows. */
+function noteYearWarnings(state: RunState, snapshot: SyncSnapshot) {
+  for (const read of state.reads) {
+    const tally = state.tallies.get(read.sourceId);
+    if (!tally || read.state !== "read") continue;
+    const dates = observationsOf(read, tally.conn, snapshot).map(({ game }) => game.date);
+    tally.yearWarning = seasonYearWarning(dates, tally.conn.seasonName);
+  }
+}
+
 /** Closes the row of one connection with what its tally says. */
 async function closeSourceRow(state: RunState, tally: Tally): Promise<void> {
-  const errorText = [...new Set([...(tally.errorText === null ? [] : [tally.errorText]), ...tally.notes])].join("; ");
+  const errorText = reasonText([
+    ...(tally.errorText === null ? [] : [tally.errorText]), ...tally.notes, ...(tally.yearWarning === null ? [] : [tally.yearWarning]),
+  ]);
   try {
     await withBusyRetry(() => finishSourceRun(state.deps, state.run, tally.row, {
       status: tally.status, addedCount: tally.added, autoChangedCount: tally.changed, proposalsCount: tally.proposals,
@@ -350,14 +386,14 @@ async function closeSourceRow(state: RunState, tally: Tally): Promise<void> {
   } catch (error) {
     // The run's own closing marks a row left running as an error; the other rows and the letter still go.
     if (error instanceof RunExpiredError) throw error;
-    console.error("Sync connection row could not be closed", { runId: state.run.runId, sourceId: tally.conn.sourceId, error });
+    console.error("Sync connection row could not be closed", { runId: state.run.runId, sourceId: tally.conn.sourceId, failure: failureName(error) });
   }
 }
 
 /** A connection whose row could not be started: a row with the error, so the run and its letter show it. */
 async function recordUnstarted(state: RunState, sourceId: number, cause: unknown) {
   const busy = isBusyError(cause);
-  if (!busy) console.error("Sync connection row could not be started", { runId: state.run.runId, sourceId, error: cause });
+  if (!busy) console.error("Sync connection row could not be started", { runId: state.run.runId, sourceId, failure: failureName(cause) });
   try {
     // A row started but not finished here is closed as an error by the run's own closing.
     const row = await withBusyRetry(() => beginSourceRun(state.deps, state.run, sourceId));
@@ -366,7 +402,7 @@ async function recordUnstarted(state: RunState, sourceId: number, cause: unknown
     }));
   } catch (error) {
     if (error instanceof RunExpiredError) throw error;
-    console.error("Sync connection row could not be written", { runId: state.run.runId, sourceId, error });
+    console.error("Sync connection row could not be written", { runId: state.run.runId, sourceId, failure: failureName(error) });
   }
 }
 
@@ -410,7 +446,7 @@ export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: Ru
       unstarted.push({ sourceId: conn.sourceId, error });
       continue;
     }
-    const tally: Tally = { conn, row, status: "success", errorText: null, notes: new Set(), added: 0, changed: 0, proposals: 0 };
+    const tally: Tally = { conn, row, status: "success", errorText: null, notes: new Set(), yearWarning: null, added: 0, changed: 0, proposals: 0 };
     state.tallies.set(conn.sourceId, tally);
     const listPage = (page: number, pages: number | null) => updateProgress(run.runId, (progress) => {
       progress.current = { kind: "list", sourceId: conn.sourceId, page, pages };
@@ -437,6 +473,7 @@ export const runSync: RunWork = async (run: RunHandle, scope: RunScope, deps: Ru
   let snapshot: SyncSnapshot | null = null;
   if (state.reads.some((read) => read.state === "read")) {
     snapshot = await readSnapshotOf(state);
+    noteYearWarnings(state, snapshot);
     if (prepared && isStale(state, prepared, snapshot)) worsen(state.tallies.get(prepared.read.sourceId), "partial", STALE_PREVIEW_TEXT);
     else await carryOut(state, snapshot);
   }

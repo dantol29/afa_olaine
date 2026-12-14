@@ -5,6 +5,7 @@ export function parseTeamIds(formData: FormData, name = "teamIds"): number[] {
 import { MAX_BODY_LENGTH, MAX_RAW_BODY_LENGTH } from "@/lib/content-limits";
 import { richTextHasContent, sanitizeRichText } from "@/lib/rich-text";
 import { eventDatesProblem, storedEndDate } from "@/lib/event-dates";
+import { eventFieldProblems } from "@/lib/record-checks";
 
 export function parseEventInput(formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
@@ -26,6 +27,8 @@ export function parseEventInput(formData: FormData) {
   const datesProblem = eventDatesProblem(date, startTime, endDate, endTime);
   if (datesProblem) return { error: datesProblem } as const;
   if (!location) return { error: "Vieta ir obligāta." } as const;
+  const [problem] = eventFieldProblems({ title, date, startTime, endDate, endTime, location });
+  if (problem) return { error: problem.message } as const;
   // The description is optional; an editor left with only empty paragraphs counts as none.
   if (rawDescription.length > MAX_RAW_BODY_LENGTH) return { error: "Apraksts ir pārāk garš." } as const;
   const description = sanitizeRichText(rawDescription);

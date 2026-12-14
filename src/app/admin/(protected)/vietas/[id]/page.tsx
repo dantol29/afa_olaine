@@ -21,7 +21,7 @@ const TABS = [
   { key: "pamati", label: "Pamati" },
   { key: "varianti", label: "Varianti" },
   { key: "speles", label: "Spēles" },
-  { key: "notikumi", label: "Notikumi" },
+  { key: "pasakumi", label: "Pasākumi" },
   { key: "vesture", label: "Vēsture" },
 ] as const;
 
@@ -42,7 +42,7 @@ export default async function AdminVenueCardPage({
   if (!venue) notFound();
   const active = TABS.find((candidate) => candidate.key === tab)?.key ?? "pamati";
   const tabCounts: Partial<Record<(typeof TABS)[number]["key"], number>> = {
-    varianti: venue.aliases.length, speles: venue.games.length, notikumi: venue.events.length,
+    varianti: venue.aliases.length, speles: venue.games.length, pasakumi: venue.events.length,
   };
 
   return (
@@ -68,13 +68,13 @@ export default async function AdminVenueCardPage({
         <AliasesEditor help={<HelpTip topic="venue.aliases" label="Varianti" />} numbersUnused aliases={venue.aliases} addAction={addVenueAlias.bind(null, venue.id)} deleteAction={deleteVenueAlias} />
       )}
       {active === "speles" && <GameLinesTable games={venue.games} />}
-      {active === "notikumi" && (
+      {active === "pasakumi" && (
         <TableScroll size="plain">
           <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
             <thead>
               <tr className="border-b border-slate-200 text-slate-400">
                 <th className="p-4 font-semibold">Datums</th>
-                <th className="p-4 font-semibold">Notikums</th>
+                <th className="p-4 font-semibold">Pasākums</th>
               </tr>
             </thead>
             <tbody>
@@ -88,7 +88,7 @@ export default async function AdminVenueCardPage({
               ))}
               {venue.events.length === 0 && (
                 <tr>
-                  <td colSpan={2} className="p-8 text-center text-slate-400">Notikumu nav.</td>
+                  <td colSpan={2} className="p-8 text-center text-slate-400">Pasākumu nav.</td>
                 </tr>
               )}
             </tbody>

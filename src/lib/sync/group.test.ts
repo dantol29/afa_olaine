@@ -6,7 +6,7 @@ import {
 } from "../../../test/sync-builders";
 import { groupObservations } from "./group";
 import { buildRunContext } from "./plan";
-import type { ConnectionRead, GameGroup, SyncSnapshot } from "./types";
+import type { ConnectionRead, GameGroup, StoredProposal, SyncSnapshot } from "./types";
 
 function groups(reads: ConnectionRead[], data: SyncSnapshot = snapshot()): GameGroup[] {
   return groupObservations(reads, data, buildRunContext(reads, data));
@@ -25,10 +25,33 @@ describe("groupObservations", () => {
   });
 
   test("the same time twice in one read: one group with a «same time» question, both rows kept", () => {
-    const result = groups([readOk(BLACK.sourceId, [observed({ externalId: null }), observed({ externalId: null })])]);
+    const result = groups([readOk(BLACK.sourceId, [observed({ externalId: null }), observed({ externalId: null, venueText: "Demo halle" })])]);
     assert.equal(result.length, 1);
     assert.equal(result[0].question, "sameTime");
     assert.equal(result[0].observations.length, 2);
+  });
+
+  const oneGameAnswer = (sourceId: number): StoredProposal => ({
+    id: 1, sourceId, gameId: null, kind: "same_time", subjectKey: "newgame:2026-05-02|10:00|e1-o50", status: "applied",
+    before: { identical: true }, after: { observations: [{ sourceId }, { sourceId }] }, answerPersonId: null, answerSide: null,
+  });
+  const twins = [observed({ externalId: null }), observed({ externalId: null })];
+
+  test("identical rows without a number are a «same time» question until answered «one game»", () => {
+    assert.deepEqual(brief(groups([readOk(BLACK.sourceId, twins)])).map((group) => [group.question, group.observations.length]), [["sameTime", 2]]);
+    // Answered for another connection only: still asked.
+    const other = snapshot({ proposals: [oneGameAnswer(ORANGE.sourceId)] });
+    assert.equal(groups([readOk(BLACK.sourceId, twins)], other)[0].question, "sameTime");
+  });
+
+  test("after «one game» identical rows are one observation; rows that differ are asked again", () => {
+    const data = snapshot({
+      proposals: [oneGameAnswer(BLACK.sourceId)],
+      games: [knownGame({ id: 7, links: [{ sourceId: BLACK.sourceId, externalId: null, url: null }] })],
+    });
+    assert.deepEqual(brief(groups([readOk(BLACK.sourceId, twins)], data)).map((group) => [group.gameId, group.question, group.observations.length]), [[7, null, 1]]);
+    const differing = [observed({ externalId: null }), observed({ externalId: null, venueText: "Demo halle" })];
+    assert.deepEqual(groups([readOk(BLACK.sourceId, differing)], data).flatMap((group) => group.question ?? []), ["sameTime"]);
   });
 
   test("Black's number equal to Orange's: one group with both connections", () => {

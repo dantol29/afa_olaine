@@ -35,7 +35,7 @@ export function ConfirmDialog({
   changes?: ChangeLine[];
   /** The heading of the list of changes where it is not about a coming write. */
   changesTitle?: string;
-  /** "Mājaslapā". */
+  /** "Ko tas ietekmēs": the site and later loads. */
   siteEffects?: string[];
   irreversible?: string;
   /** Why the action is impossible; then the window offers no action, only «Aizvērt». */
@@ -87,7 +87,7 @@ export function ConfirmDialog({
             {changes && changes.length > 0 && <Changes title={changesTitle} changes={changes} />}
             {siteEffects && siteEffects.length > 0 && (
               <div>
-                <h3 className={SECTION_TITLE}>Mājaslapā</h3>
+                <h3 className={SECTION_TITLE}>Ko tas ietekmēs</h3>
                 {siteEffects.map((line) => <p key={line}>{line}</p>)}
               </div>
             )}
@@ -99,7 +99,7 @@ export function ConfirmDialog({
             {/* A held Enter that opened the window must not run on into the action. */}
             <button
               ref={confirmRef} type="button" onClick={confirm} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }}
-              disabled={pending || confirmDisabled} data-autofocus={focus === "confirm" || undefined} className={danger ? DANGER_BUTTON : PRIMARY_BUTTON}
+              disabled={pending || confirmDisabled} data-autofocus={focus === "confirm" || undefined} className={focus === "cancel" ? DANGER_BUTTON : PRIMARY_BUTTON}
             >
               {pending ? <Busy>{pendingLabel}</Busy> : confirmLabel}
             </button>

@@ -20,7 +20,6 @@ export function parsePageInput(formData: FormData) {
   const rawBody = String(formData.get("body") ?? "");
   if (rawBody.length > MAX_RAW_BODY_LENGTH) return { error: "Lapas teksts ir pārāk garš." } as const;
   const body = sanitizeRichText(rawBody);
-  const displayOrder = Number.parseInt(String(formData.get("displayOrder") ?? "0"), 10);
   const isPublished = formData.get("isPublished") === "on";
 
   if (!title) return { error: "Virsraksts ir obligāts." } as const;
@@ -31,9 +30,8 @@ export function parsePageInput(formData: FormData) {
   if (description.length > 240) return { error: "Īsais apraksts nedrīkst pārsniegt 240 rakstzīmes." } as const;
   if (!richTextHasContent(body)) return { error: "Lapas teksts ir obligāts." } as const;
   if (body.length > MAX_BODY_LENGTH) return { error: "Lapas teksts ir pārāk garš." } as const;
-  if (!Number.isSafeInteger(displayOrder)) return { error: "Secībai jābūt veselam skaitlim." } as const;
 
-  return { title, slug, description, body, displayOrder, isPublished } as const;
+  return { title, slug, description, body, isPublished } as const;
 }
 
 /**

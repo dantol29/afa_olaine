@@ -157,9 +157,9 @@ describe("rows of real writes", () => {
       await writer.remove(schema.venues, { id: event.venueId });
     });
     assert.deepEqual(await read(rows), [
-      { what: "Notikuma komanda: U15 (Futbols)", context: "„Kluba talka”", action: "noņemta", lines: [] },
+      { what: "Pasākuma komanda: U15 (Futbols)", context: "„Kluba talka”", action: "noņemta", lines: [] },
       {
-        what: "Kluba notikums „Kluba talka”", context: null, action: "dzēsts",
+        what: "Kluba pasākums „Kluba talka”", context: null, action: "dzēsts",
         lines: ["Nosaukums: Kluba talka", "Datums: 25.04.2026", "Sākuma laiks: 10:00", "Beigu laiks: 12:00", "Vieta: Parauga halle"],
       },
       { what: "Vieta Parauga halle", context: null, action: "dzēsta", lines: ["Nosaukums: Parauga halle"] },
@@ -183,7 +183,7 @@ describe("rows of real writes", () => {
       await writer.insert(schema.clubPages, { title: "Par klubu", slug: "par-klubu", description: "Īsi", body: `<p>${lead} A.</p>`, createdAt: 1, updatedAt: 1 });
     });
     assert.deepEqual((await read(created))[0], {
-      what: "Partneris „Parauga partneris”", context: null, action: "izveidots",
+      what: "Sponsors „Parauga partneris”", context: null, action: "izveidots",
       lines: ["Nosaukums: Parauga partneris", "Logotips: ir", "Izmērs: Liels", "Balts uz tumša fona: nē", "Saite: https://example.com/"],
     });
     const page = Number(created[1].recordKey);

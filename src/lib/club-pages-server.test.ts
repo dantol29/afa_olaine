@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { before, describe, test } from "node:test";
 
+import { eq } from "drizzle-orm";
+
 import * as schema from "@/db/schema";
-import { loadMovedClubPageSlug, loadPublishedClubPage, loadPublishedClubPages } from "@/lib/club-pages-server";
+import { clubPageBySlug, loadMovedClubPageSlug, loadPublishedClubPage, loadPublishedClubPageById, loadPublishedClubPages } from "@/lib/club-pages-server";
 import { withWrite } from "@/lib/write/audit-write";
 import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 
@@ -65,6 +67,25 @@ describe("club pages", () => {
     assert.equal(await loadPublishedClubPage("melnraksts"), null);
     assert.equal(await loadPublishedClubPage("nav-tadas"), null);
     assert.deepEqual((await loadPublishedClubPages()).map((page) => page.slug), ["atbalstitaji", "akademija", "vesture"]);
+  });
+});
+
+describe("what the club page cache is keyed by", () => {
+  test("a missing or draft slug never reaches the cached load; a published one reaches it with the page id", async () => {
+    const ids: number[] = [];
+    const load = async (id: number) => { ids.push(id); return loadPublishedClubPageById(id); };
+    assert.equal(await clubPageBySlug("nav-tadas", load), null);
+    assert.equal(await clubPageBySlug("melnraksts", load), null);
+    assert.deepEqual(ids, []);
+    const page = await clubPageBySlug("vesture", load);
+    assert.equal(page?.title, "Vēsture");
+    const [stored] = await db.select({ id: schema.clubPages.id }).from(schema.clubPages).where(eq(schema.clubPages.slug, "vesture"));
+    assert.deepEqual(ids, [stored.id]);
+  });
+
+  test("the load by id opens only a published page", async () => {
+    const [draft] = await db.select({ id: schema.clubPages.id }).from(schema.clubPages).where(eq(schema.clubPages.slug, "melnraksts"));
+    assert.equal(await loadPublishedClubPageById(draft.id), null);
   });
 });
 

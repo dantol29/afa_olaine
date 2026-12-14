@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { APPROXIMATE_DATE_NOTE, type MatchablePlayer, noteWithApproximateDate } from "@/lib/preview/person-match";
 import {
-  type Answers, buildRosterPlan, confirmSuggested, initialAnswers, previewLines, resolvePlan, rosterChange, type RosterRowState, rowStatus,
+  type Answers, buildRosterPlan, confirmSuggested, initialAnswers, previewLines, resolvePlan, rosterChange, type RosterRowState, rowStatus, splitSureRows,
 } from "@/lib/preview/roster-plan";
 
 // The preview of a pasted roster without the database: who each row may be, when the preview picks by itself (only
@@ -172,5 +172,24 @@ describe("pasted lines that cannot be saved as they are", () => {
       "2. rinda (Oskars Paraudziņš)", "3. rinda (blablabla)", "4. rinda (Trešais Bezdatuma)", "5. rinda (Izdomātais)",
     ]);
     assert.match(error, /3\. rinda \(blablabla\): nav atpazīts/);
+  });
+});
+
+describe("rows that need no choice are folded away", () => {
+  // Sure (name + date), a namesake question, a hint without a date, nobody on file (a new player), sure again.
+  const text = "Pēteris Paraugs 02.08.2012\nPēteris Paraugs\nKārlis Izdomātais\nJana Nezināmā 01.01.2012\nSaša Garais 02.02.2012";
+
+  test("only the reliable picks are folded; every row that asks something stays open", () => {
+    const built = plan(text);
+    const { sure, open } = splitSureRows(built, new Set());
+    assert.deepEqual(sure.map((row) => row.line.lineNumber), [1, 5]);
+    assert.deepEqual(open.map((row) => row.line.lineNumber), [2, 3, 4]);
+  });
+
+  test("a row that came back out of date is open", () => {
+    const built = plan(text);
+    const { sure, open } = splitSureRows(built, new Set([built.rows[0].key]));
+    assert.deepEqual(sure.map((row) => row.line.lineNumber), [5]);
+    assert.deepEqual(open.map((row) => row.line.lineNumber), [1, 2, 3, 4]);
   });
 });

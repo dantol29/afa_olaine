@@ -11,10 +11,13 @@ import {
   players, seasons, sourceLinks, sources, sports, syncRuns, teamRosters, teams, venueAliases, venues,
 } from "@/db/schema";
 import { lastSetterOf } from "@/lib/admin-record-history";
+import { readHomeChoice } from "@/lib/home-championship-server";
 import { compareLatvian, sortByName } from "@/lib/ordering";
 import { compareSeasonsFreshestFirst } from "@/lib/rules/player-display";
 import { entryGuestIds, unlinkedEntryTeams } from "@/lib/rules/guest";
 import type { Executor } from "@/lib/write/table-keys";
+import { loadRunChanges } from "@/lib/admin-run-changes";
+import { lastRunLine } from "@/lib/admin-sync/run-format";
 
 // What the Sports screens of the admin (Čempionāti, Pretinieki, Vietas) read. The lists are small (tens or a few
 // hundred rows), so each screen gets them whole. Read-only.
@@ -187,9 +190,9 @@ export async function loadSeasonChoices(): Promise<SeasonChoice[]> {
     .map(({ id, name, sportId, sportName }) => ({ id, name, sportId, sportName }));
 }
 
-/** Sport → season → championships with our entries. Championships of a season by order, then name; entries by name. */
+/** Sport → season → championships with our entries. Championships of a season: the main one first, then by name. */
 export async function loadChampionshipList() {
-  const [sportRows, seasonRows, championshipRows, entryRows, teamRows, rosterRows, sourceRows, gameRows] = await Promise.all([
+  const [sportRows, seasonRows, championshipRows, entryRows, teamRows, rosterRows, sourceRows, gameRows, { mainId }] = await Promise.all([
     db.select({ id: sports.id, name: sports.name, currentSeasonId: sports.currentSeasonId }).from(sports).orderBy(asc(sports.id)),
     db.select({ id: seasons.id, name: seasons.name, sortOrder: seasons.sortOrder, sportId: seasons.sportId }).from(seasons),
     db.select().from(championships),
@@ -198,6 +201,7 @@ export async function loadChampionshipList() {
     db.select({ entryId: entryRosters.entryId, value: count() }).from(entryRosters).groupBy(entryRosters.entryId),
     db.select({ entryId: sources.entryId, type: sources.type, isEnabled: sources.isEnabled, isScheduled: sources.isScheduled }).from(sources).orderBy(asc(sources.id)),
     db.select({ home: games.homeEntryId, away: games.awayEntryId }).from(games),
+    readHomeChoice(db),
   ]);
   const players = new Map(rosterRows.map((row) => [row.entryId, row.value]));
   const entryLines = sortByName(entryRows, (entry) => entry.name).map((entry) => ({
@@ -208,7 +212,7 @@ export async function loadChampionshipList() {
     // A game of two of our entries is a game of both.
     games: gameRows.filter((game) => game.home === entry.id || game.away === entry.id).length,
   }));
-  const ordered = championshipRows.sort((a, b) => compareSortOrder(a.sortOrder, b.sortOrder) || compareLatvian(a.name, b.name));
+  const ordered = championshipRows.sort(compareChampionshipList(mainId)).map((championship) => ({ ...championship, isMain: championship.id === mainId }));
   return sportRows.map((sport) => ({
     sport,
     seasons: seasonRows
@@ -224,12 +228,10 @@ export async function loadChampionshipList() {
   }));
 }
 
-/** An empty order goes after the filled ones (as on the homepage). */
-function compareSortOrder(a: number | null, b: number | null): number {
-  if (a === b) return 0;
-  if (a === null) return 1;
-  if (b === null) return -1;
-  return a - b;
+/** The order of championships in the admin's lists within their sport and season: the main one first, then by name. */
+export function compareChampionshipList(mainId: number | null) {
+  return (a: { id: number; name: string }, b: { id: number; name: string }): number =>
+    Number(b.id === mainId) - Number(a.id === mainId) || compareLatvian(a.name, b.name);
 }
 
 /** The league logos already stored, to link one again without uploading it; `usedBy` is empty for one nothing has yet. */
@@ -254,7 +256,6 @@ export async function loadChampionshipCard(championshipId: number) {
     id: championships.id, name: championships.name, seasonId: championships.seasonId, logoUrl: photos.url,
     playersPerSide: championships.playersPerSide, periods: championships.periods, periodMinutes: championships.periodMinutes,
     isCurrent: championships.isCurrent, isFriendly: championships.isFriendly, isScoreless: championships.isScoreless,
-    sortOrder: championships.sortOrder,
     seasonName: seasons.name, sportId: seasons.sportId, sportName: sports.name,
   })
     .from(championships)
@@ -304,16 +305,20 @@ export async function loadEntryCard(entryId: number) {
 
 /** Championships an entry may move to: every other one of the same sport, with season and sport, freshest season first. */
 export async function loadMoveChoices(currentChampionshipId: number, sportId: number) {
-  const rows = await db.select({
-    id: championships.id, name: championships.name, seasonName: seasons.name, sortOrder: seasons.sortOrder, seasonId: seasons.id,
-    sportId: sports.id, sportName: sports.name,
-  })
-    .from(championships)
-    .innerJoin(seasons, eq(seasons.id, championships.seasonId))
-    .innerJoin(sports, eq(sports.id, seasons.sportId));
+  const [rows, { mainId }] = await Promise.all([
+    db.select({
+      id: championships.id, name: championships.name, seasonName: seasons.name, sortOrder: seasons.sortOrder, seasonId: seasons.id,
+      sportId: sports.id, sportName: sports.name,
+    })
+      .from(championships)
+      .innerJoin(seasons, eq(seasons.id, championships.seasonId))
+      .innerJoin(sports, eq(sports.id, seasons.sportId)),
+    readHomeChoice(db),
+  ]);
+  const compare = compareChampionshipList(mainId);
   return rows
     .filter((row) => row.id !== currentChampionshipId && row.sportId === sportId)
-    .sort((a, b) => compareSeasonsFreshestFirst({ id: a.seasonId, name: a.seasonName, sortOrder: a.sortOrder }, { id: b.seasonId, name: b.seasonName, sortOrder: b.sortOrder }) || compareLatvian(a.name, b.name))
+    .sort((a, b) => compareSeasonsFreshestFirst({ id: a.seasonId, name: a.seasonName, sortOrder: a.sortOrder }, { id: b.seasonId, name: b.seasonName, sortOrder: b.sortOrder }) || compare(a, b))
     .map((row) => ({ id: row.id, label: `${row.sportName} · ${row.seasonName} · ${row.name}` }));
 }
 
@@ -374,10 +379,16 @@ export async function loadEntrySources(entryId: number) {
     db.select({ sourceId: gameSources.sourceId, value: count() }).from(gameSources).where(inArray(gameSources.sourceId, sourceIds)).groupBy(gameSources.sourceId),
     readOpenProposals(db, sourceIds),
   ]);
+  const lastRuns = sourceIds.flatMap((id) => runs.find((run) => run.sourceId === id) ?? []);
+  const changes = await loadRunChanges(lastRuns);
+  const lineOf = (sourceId: number) => {
+    const run = lastRuns.find((candidate) => candidate.sourceId === sourceId);
+    return run ? lastRunLine(run, changes[run.id]) : null;
+  };
   return sourceRows.map((source) => ({
     ...source,
     links: links.filter((link) => link.sourceId === source.id),
-    lastRun: runs.find((run) => run.sourceId === source.id) ?? null,
+    lastRunText: lineOf(source.id),
     games: gameLinks.find((row) => row.sourceId === source.id)?.value ?? 0,
     // What taking the connection off the schedule would close (source-writes.ts): not the "read again" marks.
     openProposals: countCards(open.filter((view) => view.sourceId === source.id && view.kind !== "reread")),

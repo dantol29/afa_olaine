@@ -4,6 +4,8 @@ import { eq, inArray, or } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { championships, entries, games, seasons } from "@/db/schema";
+import { compareChampionshipList } from "@/lib/admin-sports-data";
+import { readHomeChoice } from "@/lib/home-championship-server";
 import { compareLatvian } from "@/lib/ordering";
 import { compareSeasonsFreshestFirst } from "@/lib/rules/player-display";
 import type { Executor } from "@/lib/write/table-keys";
@@ -33,8 +35,9 @@ export async function loadOurEntryChoices(opponentId: number, sportId: number, e
   const withGames = new Set(gameRows.flatMap((row) => [row.homeEntryId, row.awayEntryId])
     .flatMap((id) => (id === null || !championshipOfEntry.has(id) ? [] : [championshipOfEntry.get(id)!])));
   const seasonOrder = [...seasonRows].sort(compareSeasonsFreshestFirst).map((season) => season.id);
+  const compare = compareChampionshipList((await readHomeChoice(executor)).mainId);
   return championshipRows
-    .sort((a, b) => seasonOrder.indexOf(a.seasonId) - seasonOrder.indexOf(b.seasonId) || compareLatvian(a.name, b.name))
+    .sort((a, b) => seasonOrder.indexOf(a.seasonId) - seasonOrder.indexOf(b.seasonId) || compare(a, b))
     .map((row) => ({
       id: row.id, name: row.name, seasonName: seasonRows.find((season) => season.id === row.seasonId)!.name, withGames: withGames.has(row.id),
       entries: entryRows.filter((entry) => entry.championshipId === row.id).sort((a, b) => compareLatvian(a.name, b.name)).map(({ id, name }) => ({ id, name })),

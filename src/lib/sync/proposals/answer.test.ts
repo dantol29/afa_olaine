@@ -4,12 +4,13 @@ import { beforeEach, describe, test } from "node:test";
 import { and, eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
+import { buildCards, cardReady, QUESTION_KINDS } from "@/lib/admin-sync/cards";
 import { handleCreateAll } from "@/lib/admin-sync/handlers";
 import { OUTCOME_TEXTS } from "@/lib/admin-sync/outcome";
 import { violaCalendarPath } from "@/lib/sync/parsers/viola/calendar";
 import { toStoredProposal } from "@/lib/sync/proposals/store";
 import { START } from "@/lib/sync/run/run-test-support";
-import { applyAnswers, applyProposal, CHOICE_TEXTS, type Choice, isCalendarDate, rejectProposal } from "@/lib/sync/proposals/answer";
+import { applyAnswers, applyProposal, CHOICE_TEXTS, type Choice, isCalendarDate, rejectProposal, viewOf } from "@/lib/sync/proposals/answer";
 import { proposalVersion } from "@/lib/sync/proposals/version";
 import { withWrite } from "@/lib/write/audit-write";
 import { BLACK_TEAM_URL, ORANGE_TEAM_URL, PEOPLE } from "../../../../test/sync-database";
@@ -296,11 +297,30 @@ describe("«who is it?» in a protocol (requirement 12 with answers)", () => {
     world.harness.clock = START + 3 * DAY;
     setProtocol(world, played, goalsOf(stranger, stranger));
     await runOnce(world);
-    assert.deepEqual(await apply(await onlyOpen("protocol_changed")), { ok: true });
+    // A card stored before the questions were kept: it replaces the rows and leaves the question as it was.
+    const card = await onlyOpen("protocol_changed");
+    const after = JSON.parse(card.afterJson!);
+    delete after.questions;
+    const [older] = await world.main.update(schema.syncProposals).set({ afterJson: JSON.stringify(after) }).where(eq(schema.syncProposals.id, card.id)).returning();
+    assert.deepEqual(await apply(older), { ok: true });
     const mark = await journalMark();
     const result = await apply(await proposal(question.id), { kind: "player", playerId: world.sync.players.midfielder });
     assert.ok("stale" in result && result.stale.current?.status === "outdated");
     assert.deepEqual((await journalSince(mark)).filter(([table]) => table === "game_events"), []);
+  });
+
+  test("an accepted protocol asks its open question again with the new version; the card shown before is refused", async () => {
+    setProtocol(world, played, goalsOf(stranger, striker));
+    await runOnce(world);
+    const question = await onlyOpen("unknown_person");
+    world.harness.clock = START + 3 * DAY;
+    setProtocol(world, played, goalsOf(stranger, stranger));
+    await runOnce(world);
+    assert.deepEqual(await apply(await onlyOpen("protocol_changed")), { ok: true });
+    const asked = (await openProposals()).filter((row) => row.kind === "unknown_person");
+    assert.equal(asked.length, 2);
+    assert.ok("stale" in await apply(question, { kind: "player", playerId: world.sync.players.midfielder }));
+    assert.deepEqual(await apply(asked.find((row) => row.id === question.id)!, { kind: "player", playerId: world.sync.players.midfielder }), { ok: true });
   });
 
   test("a deferred goalkeeper: the answer with a new player creates the player (admin) and the line-up row (sync)", async () => {
@@ -685,10 +705,10 @@ describe("more questions about names and games", () => {
   });
 
   test("which team is ours on Viola: the team's number and name become the entry's; the question is not asked again", async () => {
-    const tournament = "https://viola.example.lv/kalendars/?season=9";
+    const tournament = "https://jelgavascempionats.jfcviola.lv/kalendars/?season=9";
     const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, isScheduled: true, createdAt: START }).returning();
     await world.main.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: tournament, createdAt: START });
-    world.pages[`https://viola.example.lv${violaCalendarPath("9")}`] = readSyncFixture("viola/calendar-full.json");
+    world.pages[`https://jelgavascempionats.jfcviola.lv${violaCalendarPath("9")}`] = readSyncFixture("viola/calendar-full.json");
     await runOnce(world, { kind: "source", sourceId: viola.id });
     const question = await onlyOpen("our_team_unknown");
     const mark = await journalMark();
@@ -766,7 +786,7 @@ describe("more questions about names and games", () => {
   });
 });
 
-const VIOLA_TOURNAMENT = "https://viola.example.lv/kalendars/?season=9";
+const VIOLA_TOURNAMENT = "https://jelgavascempionats.jfcviola.lv/kalendars/?season=9";
 const VIOLA_FIELDS = ["idGame", "Date", "Time", "Ended", "idTeam1", "Team1", "idTeam2", "Team2", "Result1", "Result2", "Place", "League_idLeague", "League", "idSeasonTeam1", "TeamLogo1", "idSeasonTeam2", "TeamLogo2"];
 /** A Viola calendar row of Black (team 7) at home against the opponent (team 8); the date as Viola writes it. */
 const violaRow = (game: { id: string; date: string; time: string }) =>
@@ -777,7 +797,7 @@ async function addViola(rows: string[][]): Promise<number> {
   const [viola] = await world.main.insert(schema.sources).values({ entryId: world.sync.entries.black, type: "viola", isEnabled: true, isScheduled: true, createdAt: START }).returning();
   await world.main.insert(schema.sourceLinks).values({ sourceId: viola.id, name: "tournament", url: VIOLA_TOURNAMENT, createdAt: START });
   await world.main.insert(schema.entryAliases).values({ ownerId: world.sync.entries.black, kind: "external_id", sourceType: "viola", value: "7", createdAt: START });
-  world.pages[`https://viola.example.lv${violaCalendarPath("9")}`] = JSON.stringify({ total: String(rows.length), shown: rows.length, fields: VIOLA_FIELDS, items: rows });
+  world.pages[`https://jelgavascempionats.jfcviola.lv${violaCalendarPath("9")}`] = JSON.stringify({ total: String(rows.length), shown: rows.length, fields: VIOLA_FIELDS, items: rows });
   return viola.id;
 }
 
@@ -821,7 +841,8 @@ describe("guards of the answers", () => {
       const question = await onlyOpen("same_game");
       await withWrite({ actor: "admin", userId: TEST_ADMIN_ID, afterCommit: () => {} }, async (writer) => {
         await writer.insert(schema.gameSources, { gameId, sourceId: violaId, externalId: null, url: null, lastSeenAt: START, createdAt: START });
-        await writer.update(schema.games, { id: gameId }, { startTime: "11:00" });
+        // The game is still as the question showed it, and its time is the admin's: a "yes" has nothing to write.
+        await writer.recordSet(schema.games, { id: gameId }, ["startTime"]);
       }, world.main);
       const mark = await journalMark();
       const result = await apply(question, { kind: "sameGame", gameId });
@@ -962,6 +983,8 @@ describe("guards of the answers", () => {
     const [older] = await world.main.update(schema.syncProposals).set({ afterJson: JSON.stringify(after) }).where(eq(schema.syncProposals.id, black.id)).returning();
     assert.deepEqual(await apply(older), { ok: true });
     assert.deepEqual((await openProposals()).filter((row) => row.kind === "unknown_person"), []);
+    // The waiting row is not silently lost: its protocol is ordered to be read again, whatever the game's age.
+    assert.deepEqual(JSON.parse((await onlyOpen("reread")).afterJson!).confirm, true);
     await nextRun();
     assert.match((await onlyOpen("unknown_person")).subjectKey, /\|lineup\|/);
   });
@@ -1020,4 +1043,268 @@ describe("guards of the answers", () => {
     assert.deepEqual(await journalSince(mark), [], "the outdated mark is no data change");
     assert.deepEqual([(await proposal(who.id)).status, (await proposal(time.id)).status], ["open", "outdated"]);
   });
+});
+
+describe("an answer to a question the source has since taken back", () => {
+  test("«take Black's time» after Black went back to the stored one: refused, the time stays", async () => {
+    await runOnce(world);
+    const at = async (black: string, orange: string) => {
+      blackPage([played, { ...shared, time: black }]);
+      orangePage([{ ...shared, time: orange }, orangeOnly]);
+      await nextRun();
+    };
+    await at("13:00", "14:00");
+    const black = (await openProposals()).find((row) => row.kind === "sources_disagree" && row.sourceId === world.sync.sources.black)!;
+    await at("11:00", "14:00");
+    const result = await apply(black);
+    assert.ok("stale" in result);
+    assert.equal((await proposal(black.id)).status, "outdated");
+    assert.equal((await gamesOn(shared.date))[0].startTime, "11:00");
+    assert.deepEqual((await openProposals()).map((row) => [row.sourceId, row.kind]), [[world.sync.sources.orange, "sources_disagree"]]);
+  });
+
+  const later: PageGame = { id: "9040", date: "2026-05-30", time: "10:00", home: CLUBS.black, away: CLUBS.opponent, score: [3, 1], protocol: null };
+  const askSameGame = async () => {
+    const [row] = await world.main.insert(schema.games).values({
+      homeEntryId: world.sync.entries.black, awayOpponentId: world.sync.opponents.main, venueId: world.sync.venue, date: later.date, startTime: "10:00", createdAt: START,
+    }).returning();
+    blackPage([played, shared, later]);
+    await runOnce(world);
+    return { gameId: row.id, question: await onlyOpen("same_game") };
+  };
+  const links = async (gameId: number) => world.main.select().from(schema.gameSources).where(eq(schema.gameSources.gameId, gameId));
+  const moves: [string, Partial<typeof schema.games.$inferInsert>][] = [["date", { date: "2026-07-30" }], ["time", { startTime: "18:00" }]];
+  for (const [what, change] of moves) {
+    test(`«yes, this game» after the game's ${what} changed: refused, no link`, async () => {
+      const { gameId, question } = await askSameGame();
+      await adminEdit(schema.games, gameId, change);
+      const result = await apply(question, { kind: "sameGame", gameId });
+      assert.ok("stale" in result);
+      assert.equal((await proposal(question.id)).status, "outdated");
+      assert.deepEqual(await links(gameId), []);
+    });
+  }
+
+  test("a question stored before the sides were kept is still checked by date, time and venue; the sides when kept", async () => {
+    const { gameId, question } = await askSameGame();
+    const before = JSON.parse(question.beforeJson!);
+    assert.deepEqual([before.candidates[0].home, before.candidates[0].away], [{ kind: "entry", entryId: world.sync.entries.black }, { kind: "opponent", opponentId: world.sync.opponents.main }]);
+    delete before.candidates[0].home;
+    delete before.candidates[0].away;
+    const [older] = await world.main.update(schema.syncProposals).set({ beforeJson: JSON.stringify(before) }).where(eq(schema.syncProposals.id, question.id)).returning();
+    assert.deepEqual(await apply(older, { kind: "sameGame", gameId }), { ok: true });
+    assert.equal((await links(gameId)).length, 1);
+  });
+
+  test("«yes, this game» after its sides changed: refused", async () => {
+    const { gameId, question } = await askSameGame();
+    await adminEdit(schema.games, gameId, { awayOpponentId: null, awayEntryId: world.sync.entries.orange });
+    assert.ok("stale" in await apply(question, { kind: "sameGame", gameId }));
+    assert.deepEqual(await links(gameId), []);
+  });
+});
+
+describe("an accepted protocol keeps the rows waiting for their person", () => {
+  const report = (names: string[]): PageReport => ({ home: names.map((name, index) => ({ number: index + 9, name })), away: [] });
+  const changed = async (names: string[], referees: string[]) => {
+    world.harness.clock = START + 20 * DAY;
+    setProtocol(world, played, goalsOf(striker, striker), referees, report(names));
+    await runOnce(world);
+  };
+  const lineups = async () => (await world.main.select().from(schema.gameLineups)
+    .where(eq(schema.gameLineups.gameId, (await gamesOn(played.date))[0].id))).map((row) => [row.playerId, row.number]);
+  const openKinds = async () => (await openProposals()).map((row) => row.kind).sort();
+
+  test("apply asks about the unknown player at once; the answer creates the line-up row, though the protocol is not read again", async () => {
+    await runOnce(world);
+    // The score changes, so the protocol page is read long after the window.
+    await adminEdit(schema.games, (await gamesOn(played.date))[0].id, { homeScore: 3 });
+    await changed(["Gatis Nezināmais"], ["Cits Tiesnesis"]);
+    const card = await onlyOpen("protocol_changed");
+    assert.deepEqual(await apply(card), { ok: true });
+    const asked = await onlyOpen("unknown_person");
+    assert.deepEqual(await apply(asked, { kind: "player", playerId: world.sync.players.midfielder }), { ok: true });
+    assert.deepEqual(await lineups(), [[world.sync.players.midfielder, 9]]);
+  });
+
+  test("a waiting row the new protocol no longer has: its question closes as outdated on apply, not before", async () => {
+    setProtocol(world, played, goalsOf(striker, striker), undefined, report(["Gatis Nezināmais"]));
+    await runOnce(world);
+    const asked = await onlyOpen("unknown_person");
+    world.harness.clock += HOUR;
+    setProtocol(world, played, goalsOf(striker, striker));
+    await runOnce(world);
+    assert.deepEqual(await openKinds(), ["protocol_changed", "unknown_person"], "the only waiting row is not dropped by itself");
+    assert.deepEqual(await apply(await onlyOpen("protocol_changed")), { ok: true });
+    assert.equal((await proposal(asked.id)).status, "outdated");
+    assert.deepEqual(await openProposals(), []);
+  });
+
+  const older = async (change: (after: { questions?: unknown; deferred: unknown[] }) => void) => {
+    await runOnce(world);
+    await adminEdit(schema.games, (await gamesOn(played.date))[0].id, { homeScore: 3 });
+    await changed(["Gatis Nezināmais"], ["Cits Tiesnesis"]);
+    const card = await onlyOpen("protocol_changed");
+    const after = JSON.parse(card.afterJson!);
+    delete after.questions;
+    change(after);
+    const [row] = await world.main.update(schema.syncProposals).set({ afterJson: JSON.stringify(after) }).where(eq(schema.syncProposals.id, card.id)).returning();
+    return row;
+  };
+
+  test("an older card without questions and with waiting rows: outdated, nothing written, the protocol is read again and proposed anew", async () => {
+    const card = await older(() => {});
+    const mark = await journalMark();
+    assert.ok("stale" in await apply(card));
+    assert.equal((await proposal(card.id)).status, "outdated");
+    assert.deepEqual(await journalSince(mark), []);
+    const order = await onlyOpen("reread");
+    assert.equal(order.gameId, card.gameId);
+    // Older than the 14 days of protocols read by themselves, with the same score as stored: only the order reads it.
+    await adminEdit(schema.games, card.gameId!, { homeScore: 2 });
+    await nextRun();
+    assert.equal((await proposal(order.id)).status, "applied");
+    const anew = await onlyOpen("protocol_changed");
+    assert.equal(JSON.parse(anew.afterJson!).questions.length, 1);
+    assert.deepEqual(await lineups(), []);
+    assert.deepEqual(await apply(anew), { ok: true });
+    assert.equal((await onlyOpen("unknown_person")).gameId, card.gameId);
+  });
+
+  const rejectedCopy = async (row: Row) => {
+    const { id: _id, ...values } = row;
+    void _id;
+    await world.main.insert(schema.syncProposals).values({ ...values, status: "rejected", resolvedAt: START });
+  };
+  const accepted = async () => {
+    await runOnce(world);
+    await adminEdit(schema.games, (await gamesOn(played.date))[0].id, { homeScore: 3 });
+    await changed(["Gatis Nezināmais"], ["Cits Tiesnesis"]);
+    return onlyOpen("protocol_changed");
+  };
+
+  test("a question rejected before stays out; an open one of the same row is refreshed even so", async () => {
+    setProtocol(world, played, goalsOf(striker, striker), undefined, report(["Gatis Nezināmais"]));
+    await runOnce(world);
+    const open = await onlyOpen("unknown_person");
+    await rejectedCopy(open);
+    await adminEdit(schema.games, (await gamesOn(played.date))[0].id, { homeScore: 3 });
+    await changed(["Gatis Nezināmais"], ["Cits Tiesnesis"]);
+    assert.deepEqual(await apply(await onlyOpen("protocol_changed")), { ok: true });
+    const asked = await onlyOpen("unknown_person");
+    assert.equal(asked.id, open.id);
+    assert.notEqual(asked.beforeJson, open.beforeJson);
+  });
+
+  test("a question asked by accepting and rejected before the next load does not come back", async () => {
+    assert.deepEqual(await apply(await accepted()), { ok: true });
+    const asked = await onlyOpen("unknown_person");
+    assert.deepEqual(await reject(asked), { ok: true });
+    // A score unlike the source's: the next load reads this old game's protocol and asks its questions in full.
+    await adminEdit(schema.games, asked.gameId!, { homeScore: 4 });
+    await nextRun();
+    assert.deepEqual((await openProposals()).filter((row) => row.kind === "unknown_person"), []);
+  });
+
+  test("an older card without questions and without waiting rows is applied", async () => {
+    const card = await older((after) => { after.deferred = []; });
+    assert.deepEqual(await apply(card), { ok: true });
+  });
+});
+
+describe("answers that could not be given", () => {
+  test("an older card offering an empty score: refused as outdated, the game untouched", async () => {
+    await runOnce(world);
+    world.harness.clock = START + 6 * DAY;
+    blackPage([played, { ...shared, score: [2, 0] }]);
+    orangePage([{ ...shared, score: [2, 1] }, orangeOnly]);
+    await runOnce(world);
+    const card = (await openProposals()).find((row) => row.kind === "sources_disagree" && row.sourceId === world.sync.sources.black)!;
+    const [older] = await world.main.update(schema.syncProposals).set({ afterJson: JSON.stringify({ value: null, values: [] }) })
+      .where(eq(schema.syncProposals.id, card.id)).returning();
+    const mark = await journalMark();
+    assert.ok("stale" in await apply(older));
+    assert.equal((await proposal(card.id)).status, "outdated");
+    assert.deepEqual(await journalSince(mark), []);
+  });
+
+  test("a new game without a time and without a venue: both asked and both written as the admin's", async () => {
+    const bare: PageGame = { id: "9012", date: "2026-06-23", time: null, venue: null, home: CLUBS.black, away: CLUBS.opponent, protocol: null };
+    blackPage([played, shared, bare]);
+    await runOnce(world);
+    const question = await onlyOpen("no_time");
+    const mark = await journalMark();
+    assert.deepEqual(await apply(question, { kind: "newGame", time: "15:30" }), { error: "Norādiet, kur notiek spēle." });
+    assert.deepEqual(await apply(question, { kind: "newGame", venueId: world.sync.venue }), { error: "Norādiet spēles laiku." });
+    assert.deepEqual(await journalSince(mark), []);
+    assert.deepEqual(await apply(question, { kind: "newGame", time: "15:30", venueId: world.sync.venue }), { ok: true });
+    assert.deepEqual((await gamesOn(bare.date)).map((game) => [game.startTime, game.venueId]), [["15:30", world.sync.venue]]);
+    const marked = (await auditRows(world.main)).filter((row) => row.actor === "admin").at(-1)!;
+    assert.deepEqual(JSON.parse(marked.afterJson!), { start_time: "15:30", venue_id: world.sync.venue });
+    await assertSettled();
+  });
+});
+
+describe("one game gone from two connections", () => {
+  let gameId: number;
+  let black: Row;
+  let orange: Row;
+  beforeEach(async () => {
+    await runOnce(world);
+    [{ id: gameId }] = await gamesOn(shared.date);
+    blackPage([played]);
+    orangePage([orangeOnly]);
+    await nextRun();
+    const rows = (await openProposals()).filter((row) => row.kind === "game_missing");
+    black = rows.find((row) => row.sourceId === world.sync.sources.black)!;
+    orange = rows.find((row) => row.sourceId === world.sync.sources.orange)!;
+  });
+  const linked = async () => (await world.main.select().from(schema.gameSources).where(eq(schema.gameSources.gameId, gameId))).map((link) => link.sourceId);
+
+  test("removing one link leaves the other question open; the next runs do not bring the removed one back", async () => {
+    assert.deepEqual(await apply(black, { kind: "unlinkGame" }), { ok: true });
+    assert.deepEqual(await linked(), [world.sync.sources.orange]);
+    assert.equal((await proposal(orange.id)).status, "open");
+    await assertSettled();
+    assert.deepEqual((await openProposals()).map((row) => [row.id, row.kind]), [[orange.id, "game_missing"]]);
+    assert.deepEqual(await apply(await proposal(orange.id), { kind: "unlinkGame" }), { ok: true });
+    assert.deepEqual(await linked(), []);
+  });
+
+  test("cancelling the game closes both", async () => {
+    assert.deepEqual(await apply(black, { kind: "cancelGame" }), { ok: true });
+    assert.equal((await proposal(orange.id)).status, "outdated");
+    assert.deepEqual(await openProposals(), []);
+  });
+});
+
+describe("«which side?» of an own goal, with the choices the form builds", () => {
+  for (const counted of ["home", "away"] as const) {
+    test(`counted for ${counted === "home" ? "our" : "the other"} side`, async () => {
+      setProtocol(world, played, [...goalsOf(striker, striker), { side: "home", kind: "missedPenalty", minute: 77, player: { name: "Bez Puses" } }]);
+      await runOnce(world);
+      const [first] = await gamesOn(played.date);
+      const stored = await onlyOpen("side_unknown");
+      // No page gives an own goal without a side, so the stored question is made one.
+      const after = JSON.parse(stored.afterJson!);
+      after.content.kind = "own_goal";
+      after.deferred.row.kind = "own_goal";
+      const [question] = await world.main.update(schema.syncProposals).set({ afterJson: JSON.stringify(after) }).where(eq(schema.syncProposals.id, stored.id)).returning();
+      // Black is at home: the players the screen read for the sides of the game.
+      const players = [{ id: world.sync.players.striker, name: PEOPLE.striker.name }];
+      const [card] = buildCards([viewOf(question)], QUESTION_KINDS, {
+        connectionNames: {}, connectionInfo: {}, gameLabels: {}, venueNames: {}, personCandidates: {}, sidePlayers: { [first.id]: { home: players, away: null } },
+      });
+      assert.ok(card.input.type === "side");
+      assert.equal(card.input.ownGoal, true);
+      // An own goal counted for the visitors was scored by our (home) player, and the other way round.
+      const offered = card.input[counted];
+      assert.deepEqual(offered?.map((player) => player.id) ?? null, counted === "away" ? [world.sync.players.striker] : null);
+      const draft = { kind: "side" as const, side: counted, playerId: offered?.[0]?.id ?? null };
+      assert.equal(cardReady(card, draft, null), true);
+      assert.deepEqual(await apply(question, draft as Choice), { ok: true });
+      const [goal] = (await world.main.select().from(schema.gameEvents).where(eq(schema.gameEvents.gameId, first.id))).filter((event) => event.kind === "own_goal");
+      assert.deepEqual([goal.side, goal.playerId], [counted, counted === "away" ? world.sync.players.striker : null]);
+    });
+  }
 });

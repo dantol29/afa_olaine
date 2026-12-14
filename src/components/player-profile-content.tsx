@@ -9,7 +9,6 @@ import { formatFullDate } from "@/lib/date-display";
 import type { PlayerProfile, StaffProfile } from "@/lib/public-profile-data";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { FORMER_PLAYER_NOTE } from "@/lib/rules/player-display";
-import { formerStaffNote } from "@/lib/rules/staff-role";
 
 type ProfileStat = { value: ReactNode; label: string; wide?: boolean };
 type PersonProfile = { name: string; number: number | null; subtitle: string | null; note?: string; photoUrl: string | null; stats: ProfileStat[]; descriptionHtml?: string | null };
@@ -18,15 +17,6 @@ type PersonProfile = { name: string; number: number | null; subtitle: string | n
 function formatBirthdate(value: string): string {
   const shown = formatFullDate(value);
   return shown === value ? value : `${shown}.`;
-}
-
-/** A country code as its Latvian name; free text as written. Empty stays empty: the tile shows a dash, no guess. */
-function nationalityLabel(value: string | null): string {
-  const nationality = value?.trim() ?? "";
-  if (!nationality) return "—";
-  return /^[a-z]{2}$/i.test(nationality)
-    ? new Intl.DisplayNames(["lv"], { type: "region", fallback: "code" }).of(nationality.toUpperCase()) ?? nationality
-    : nationality;
 }
 
 /** "in football", "in futsal" in Latvian; the club has no other sport. */
@@ -60,7 +50,8 @@ export function PlayerProfileContent({ player }: { player: PlayerProfile }) {
           // A former player plays no current season: the tile would always say zero.
           ...(player.isFormer ? [] : [{ value: goalsValue(player), label: "Gūtie vārti šosezon" }]),
           { value: formatBirthdate(player.birthdate), label: "Dzimšanas datums" },
-          { value: nationalityLabel(player.nationality), label: "Pilsonība", wide: true },
+          // All the player's teams in one tile (rules/player-teams); citizenship is not shown on the site.
+          ...(player.teams === null ? [] : [{ value: player.teams, label: "Komanda", wide: true }]),
         ],
       }}
     />
@@ -76,7 +67,7 @@ export function StaffProfileContent({ person }: { person: StaffProfile }) {
         name: person.name,
         number: null,
         subtitle: person.mainRole,
-        note: person.isFormer ? formerStaffNote(person.positions.map((position) => position.role)) : undefined,
+        note: person.formerNote ?? undefined,
         photoUrl: person.photoUrl,
         descriptionHtml: person.description,
         stats: person.positions.map((position) => ({ value: position.team, label: position.role, wide: true })),

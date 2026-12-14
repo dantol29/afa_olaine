@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { savedHref } from "@/lib/admin-saved";
 import { requireAdmin } from "@/lib/admin-session";
+import { buildArticlePreview } from "@/lib/article-preview-server";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
@@ -37,4 +38,10 @@ export async function deleteArticle(id: number): Promise<{ error?: string }> {
   const user = await requireAdmin();
   const result = await deleteArticleRow(id, { userId: user.id, afterCommit: resetArticlePages });
   return "error" in result ? result : {};
+}
+
+/** «Priekšskatīt»: the article as its page would show it. Nothing is written. */
+export async function prepareArticlePreview(id: number | null, formData: FormData) {
+  await requireAdmin();
+  return buildArticlePreview(id, formData);
 }

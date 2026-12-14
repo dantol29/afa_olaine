@@ -16,7 +16,7 @@ import {
 import {
   previewRosterImport as buildRosterImportPlan, type RosterImportResult, saveRosterImport as saveRosterImportRows,
 } from "./roster-import-writes";
-import { deleteTeam as deleteTeamRow, saveTeam } from "./team-writes";
+import { deleteTeam as deleteTeamRow, saveTeam, saveTeamOrder } from "./team-writes";
 
 /**
  * Runs after a committed write. A team shows on /komanda, /akademija, /futzals, in game cards, filters, profiles,
@@ -57,6 +57,13 @@ export async function updateTeam(id: number, _prevState: FormState, formData: Fo
   redirect(savedHref("/admin/komandas"));
 }
 
+/** "Saglabāt izmaiņas" of the arrows. */
+export async function saveTeamPlaces(formData: FormData): Promise<BatchResult> {
+  const user = await requireAdmin();
+  const result = await saveTeamOrder(formData, { userId: user.id, afterCommit: resetTeamPages });
+  return "error" in result ? result : {};
+}
+
 export async function deleteTeam(id: number): Promise<FormState> {
   const user = await requireAdmin();
   const result = await deleteTeamRow(id, { userId: user.id, afterCommit: resetTeamPages });
@@ -89,12 +96,12 @@ export async function copyRoster(teamId: number, seasonId: number, _prevState: F
 }
 
 /** "Importēt sarakstu" → "Pārbaudīt": the plan of the pasted text; nothing is written. */
-export async function previewRosterImport(teamId: number, seasonId: number, text: string) {
+export async function previewRosterImport(teamId: number, seasonId: number, text: string, surnameFirst: boolean) {
   await requireAdmin();
-  return buildRosterImportPlan(teamId, seasonId, text);
+  return buildRosterImportPlan(teamId, seasonId, text, surnameFirst);
 }
 
-/** "Importēt sarakstu" → "Saglabāt": the pasted text with the admin's answers and the row versions shown. */
+/** "Importēt sarakstu" → "Saglabāt": the pasted text and its name order with the admin's answers and the row versions shown. */
 export async function saveRosterImport(teamId: number, seasonId: number, submission: unknown): Promise<RosterImportResult> {
   const user = await requireAdmin();
   return saveRosterImportRows(teamId, seasonId, submission, { userId: user.id, afterCommit: resetRosterPages });

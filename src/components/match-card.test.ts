@@ -31,3 +31,15 @@ test("a venue without an address leaves the card without a second line or a link
   assert.equal($("a").length, 0);
   assert.equal($("p").last().text(), "Parauga stadions");
 });
+
+test("a shootout stands beside the score, home before away; without one only the score", () => {
+  const $ = render({ ...GAME, homeScore: 2, awayScore: 2, homePenalties: 3, awayPenalties: 4 });
+  const score = $("[aria-label^='Rezultāts']");
+  assert.equal(score.text(), "2 : 2(3:4 pen.)");
+  assert.equal(score.attr("aria-label"), "Rezultāts 2 pret 2, pēcspēles sitieni 3 pret 4");
+  for (const without of [{}, { homePenalties: null, awayPenalties: null }]) {
+    const plain = render({ ...GAME, homeScore: 2, awayScore: 2, ...without })("[aria-label^='Rezultāts']");
+    assert.deepEqual([plain.text(), plain.attr("aria-label")], ["2 : 2", "Rezultāts 2 pret 2"]);
+  }
+  assert.ok(!render({ ...GAME, homePenalties: 3, awayPenalties: 4 }).text().includes("pen."), "no shootout without a score");
+});

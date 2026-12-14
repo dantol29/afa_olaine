@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 
 import { teamRosters } from "@/db/schema";
 import type { SaveResult } from "@/lib/admin-content-write";
-import { parseImportText, parseRosterImportSubmission } from "@/lib/admin-input/roster-import";
+import { parseImportText, parseRosterImportSubmission, parseSurnameFirst } from "@/lib/admin-input/roster-import";
 import { type PreviewSaveResult, previewLines, type RosterPlan, type RowOrigin } from "@/lib/preview/roster-plan";
 import { previewRoster, type RosterTarget, saveRosterPreview } from "@/lib/preview/roster-save";
 import type { AdminWrite } from "@/lib/write/audit-write";
@@ -39,16 +39,20 @@ function teamTarget(teamId: number, seasonId: number): RosterTarget {
 }
 
 /** "Pārbaudīt": the plan of the pasted text. Reads only. */
-export async function previewRosterImport(teamId: number, seasonId: number, rawText: unknown): Promise<SaveResult<RosterPlan>> {
+export async function previewRosterImport(
+  teamId: number, seasonId: number, rawText: unknown, rawSurnameFirst: unknown,
+): Promise<SaveResult<RosterPlan>> {
   const parsed = parseImportText(rawText);
   if ("error" in parsed) return parsed;
-  return previewRoster(teamTarget(teamId, seasonId), previewLines(parsed.text), ORIGIN);
+  const order = parseSurnameFirst(rawSurnameFirst);
+  if ("error" in order) return order;
+  return previewRoster(teamTarget(teamId, seasonId), previewLines(parsed.text, order), ORIGIN);
 }
 
 /** "Saglabāt": all or nothing. A row whose basis changed since the preview comes back "novecojis" with a fresh plan. */
 export async function saveRosterImport(teamId: number, seasonId: number, raw: unknown, by: AdminWrite): Promise<RosterImportResult> {
   const parsed = parseRosterImportSubmission(raw);
   if ("error" in parsed) return parsed;
-  const { text, answers, versions } = parsed.submission;
-  return saveRosterPreview({ target: teamTarget(teamId, seasonId), lines: previewLines(text), origin: ORIGIN, answers, versions, by });
+  const { text, surnameFirst, answers, versions } = parsed.submission;
+  return saveRosterPreview({ target: teamTarget(teamId, seasonId), lines: previewLines(text, { surnameFirst }), origin: ORIGIN, answers, versions, by });
 }

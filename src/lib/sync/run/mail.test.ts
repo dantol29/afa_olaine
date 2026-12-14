@@ -57,9 +57,11 @@ describe("text of the letter", () => {
       labels: new Map([[1, "Black"]]),
     });
     assert.ok(mail);
-    assert.match(mail.subject, /^AFA Olaine: ielāde 2026-06-01 12:00$/, "Riga time: summer is UTC+3");
-    assert.match(mail.text, /Jauni priekšlikumi un jautājumi:\n- Black: 2/);
-    assert.match(mail.text, /Ielādes kļūdas.*:\n- Avots 2: notThisPage cid 5001≠5002/);
+    assert.equal(mail.subject, "AFA Olaine: nepieciešama jūsu atbilde (2)", "what to do comes first");
+    assert.match(mail.text, /^Ielāde sākta 2026-06-01 12:00\./, "Riga time: summer is UTC+3");
+    assert.match(mail.text, /atbilde: 2\.\n- Black: 2\nJautājumi: https?:\/\/[^\s]+\/admin\/ielade\/parbaude\nIeteikumi: https?:\/\/[^\s]+\/admin\/ielade\/ieteikumi/);
+    assert.match(mail.text, /Ielādes kļūda.*:\n- Avots 2: notThisPage cid 5001≠5002\nVēsture: https?:\/\/[^\s]+\/admin\/ielade\/vesture/);
+    assert.equal(buildRunMail({ startedAt: START, facts: [fact({ errorText: "x", newErrorSeries: true })] })?.subject, "AFA Olaine: ielādes kļūda");
   });
 
   test("an error that goes on is not a reason; a new one is", () => {

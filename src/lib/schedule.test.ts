@@ -12,6 +12,7 @@ import {
   filterScheduleByTeam,
   parseScheduleTeamParam,
   pickHomeEntries,
+  pickHomeGames,
   scheduleTeamOptions,
   splitSchedule,
   type ScheduleEvent,
@@ -45,7 +46,7 @@ function event(id: number, rawDate: string, startTime: string, team: typeof MAIN
   const teams = team === null ? [] : Array.isArray(team) ? team : [team];
   return {
     id, title: `Pasākums ${id}`, day: "", month: "", year: "", rawDate, rawEndDate: null, startTime, endTime: "18:00",
-    location: "Olaine", teams, href: null, isPast,
+    location: "Olaine", address: null, teams, href: null, isPast,
   };
 }
 
@@ -151,6 +152,24 @@ describe("scheduleTeamOptions", () => {
   });
 });
 
+describe("pickHomeGames", () => {
+  const played = [game(10, "2026-10-01", "12:00", MAIN, true), game(11, "2026-10-08", "12:00", U10, true), game(12, "2026-10-15", "12:00", MAIN, true)];
+  const coming = [game(1, "2026-12-01", "12:00", U10), game(2, "2026-12-05", "12:00", WU8), game(3, "2026-12-12", "12:00", MAIN)];
+  const shown = (upcoming: number) => keys(pickHomeGames(buildSchedule([...played, ...coming.slice(0, upcoming)], []), 3));
+
+  test("fills the row with the latest results when fewer games are coming than it has room for", () => {
+    assert.deepEqual(shown(0), ["game-12", "game-11", "game-10"]);
+    assert.deepEqual(shown(1), ["game-1", "game-12", "game-11"]);
+    assert.deepEqual(shown(2), ["game-1", "game-2", "game-12"]);
+    assert.deepEqual(shown(3), ["game-3", "game-1", "game-2"]);
+  });
+
+  test("shows fewer cards, or none, when there are no more games", () => {
+    assert.deepEqual(keys(pickHomeGames(buildSchedule([coming[0]], []), 3)), ["game-1"]);
+    assert.deepEqual(keys(pickHomeGames(buildSchedule([], []), 3)), []);
+  });
+});
+
 describe("pickHomeEntries", () => {
   test("puts the main team's next game first, then the nearest others", () => {
     const { upcoming } = splitSchedule(buildSchedule(
@@ -223,4 +242,15 @@ describe("the month of the calendar", () => {
   test("loads its year with the neighbouring days the January and December grids show", () => {
     assert.deepEqual(calendarYearRange(2026), { from: "2025-12-25", to: "2027-01-07" });
   });
+});
+
+test("monthIndex goes no further than a year after an item's start, whatever end is stored", () => {
+  const index = monthIndex([{ date: "2026-05-10", endDate: "9999-12-31", teams: [{ id: 1 }] }]);
+  assert.equal(index.length, 13);
+  assert.equal(index.at(-1)?.month, "2027-05");
+});
+
+test("monthIndex marks every month of the longest event that can be saved", () => {
+  const index = monthIndex([{ date: "2027-03-01", endDate: "2028-03-01", teams: [] }]);
+  assert.equal(index.at(-1)?.month, "2028-03");
 });

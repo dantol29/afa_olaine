@@ -58,6 +58,14 @@ export function isRereadExpired(proposal: RereadProposal, now: number): boolean 
 }
 
 /**
+ * A "read again" ordered only to ask what an older card could not (proposals/answer.ts): what is read is proposed, never
+ * written over the stored protocol by itself. Any other one (our side changed) lifts the window.
+ */
+export function onlyAsks(proposal: Pick<StoredProposal, "after">): boolean {
+  return (proposal.after as { confirm?: unknown } | null)?.confirm === true;
+}
+
+/**
  * An open, not expired "read again" of the game: "Tā ir mūsu komanda" moved one of its sides from an opponent to our
  * entry, so its protocol is read in the next run whatever its age (the rule above would skip a game older than 14 days).
  */
@@ -97,8 +105,17 @@ export type ProtocolPeopleContext = {
   answers: GameAnswers;
 };
 
-/** "Who is it?" answers: occurrence → person; "which side?" answers: occurrence → side and the person, if named. */
-export type GameAnswers = { who: ReadonlyMap<string, number>; side: ReadonlyMap<string, { side: Side; personId: number | null }> };
+/**
+ * One applied answer: `of` — how many rows of the same content the protocol had when it was asked, `named` — the rows
+ * among them the source named itself then (occurrence.named).
+ */
+export type Answered<Value> = { of: number; value: Value; named?: Readonly<Record<string, number>> };
+type AnswersByRow<Value> = ReadonlyMap<string, ReadonlyMap<number, Answered<Value>>>;
+/**
+ * Applied answers by row content (the occurrence key without its number), then by occurrence number. "Who is it?"
+ * gives a person; "which side?" gives a side and the person, if named.
+ */
+export type GameAnswers = { who: AnswersByRow<number>; side: AnswersByRow<{ side: Side; personId: number | null }> };
 export const NO_ANSWERS: GameAnswers = { who: new Map(), side: new Map() };
 
 /** The roster rows a player of our entry may be: entry_rosters ∪ this run's read rows (unanswered ones too). */
@@ -113,9 +130,51 @@ export function candidatesRosterOf(entryId: number, ctx: Pick<ProtocolPeopleCont
 const WHO_PREFIX = /^who:game:\d+\|/;
 const SIDE_PREFIX = /^side:game:\d+\|/;
 
-/** The occurrence part of a question key without the game: the same for every version that has the row. */
-export function occurrenceKey(occurrence: Occurrence, kind: "who" | "side" = "who"): string {
-  return kind === "who" ? whoGameKey(0, occurrence).replace(WHO_PREFIX, "") : sideGameKey(0, occurrence).replace(SIDE_PREFIX, "");
+/** The content part of a question key, without the game and the occurrence number: the same in every version. */
+export function rowsKey(occurrence: Occurrence, kind: "who" | "side" = "who"): string {
+  const key = kind === "who" ? whoGameKey(0, occurrence).replace(WHO_PREFIX, "") : sideGameKey(0, occurrence).replace(SIDE_PREFIX, "");
+  return key.slice(0, key.lastIndexOf("|"));
+}
+
+/**
+ * Whether the answer given for place `n` may still be read by its place while the source names some of the equal rows
+ * (`named`). With another count of rows the place says nothing. Neither does an answer giving a person the source now
+ * puts in another row, unless the admin gave it knowing that, or said himself that the other row is that person's too
+ * (a player scoring twice).
+ */
+export function answerHolds<Value>(
+  answers: ReadonlyMap<number, Answered<Value>>, n: number, of: number | undefined, named: Readonly<Record<string, number>>,
+): boolean {
+  const answer = answers.get(n);
+  const others = Object.entries(named);
+  if (answer === undefined || others.length === 0) return answer !== undefined;
+  if (of !== undefined && answer.of !== of) return false;
+  return !others.some(([place, person]) => Number(place) !== n && answer.value === person
+    && answers.get(Number(place))?.value !== person && answer.named?.[place] !== person);
+}
+
+/**
+ * The answer for one row of a protocol version. Rows of equal content are told apart only by their order, so once there
+ * are fewer of them than when the admin answered, nothing says which of them left: an answer is carried over only if
+ * every one of those rows got the same one; otherwise the rows are asked about again. So they are when the source now
+ * names one of them (`named`) as somebody else than the answer for its place did: the order no longer holds. While any
+ * of them is named, an answer is taken by its place only as `answerHolds` allows.
+ */
+export function carriedAnswer<Value>(
+  answers: ReadonlyMap<number, Answered<Value>> | undefined, occurrence: Occurrence, named: Readonly<Record<string, number>> = {},
+): Value | null {
+  if (!answers) return null;
+  const contradicted = Object.entries(named).some(([n, person]) => {
+    const answer = answers.get(Number(n));
+    return answer !== undefined && answer.value !== person;
+  });
+  if (contradicted) return null;
+  if (Object.keys(named).length > 0) return answerHolds(answers, occurrence.n, occurrence.of, named) ? answers.get(occurrence.n)!.value : null;
+  const all = [...answers.values()];
+  const asked = Math.max(...all.map((answer) => answer.of));
+  if ((occurrence.of ?? asked) >= asked) return answers.get(occurrence.n)?.value ?? null;
+  const same = all.length === asked && all.every((answer) => canonicalJson(answer.value) === canonicalJson(all[0].value));
+  return same ? all[0].value : null;
 }
 
 type Slot = {
@@ -142,6 +201,11 @@ const ourEntry = (sides: [SideMatch, SideMatch], side: Side): number | null => {
   return match.kind === "entry" ? match.entryId : null;
 };
 
+const opposite = (side: Side): Side => (side === "home" ? "away" : "home");
+
+/** The side of an event's author: an own goal is stored on the side it counts for, its author plays for the other. */
+export const authorSide = (kind: string, side: Side): Side => (kind === "own_goal" ? opposite(side) : side);
+
 /**
  * Builds the protocol to store. Our sides' people are matched (reliable sign, else the applied answer of the same
  * occurrence, else a question); opponents stay text; lineups and staff are kept for our sides only; referees for all.
@@ -164,11 +228,12 @@ export function buildProtocol(observed: ObservedProtocol, sides: [SideMatch, Sid
     for (const slot of [entry.main, entry.second, entry.side]) if (slot) slots.push(slot);
     eventSlots.set(event.sequence, entry);
   }
-  const lineupSlots = new Map<number, Slot>();
+  // Keyed by side too: one table row of the page holds a player of each side under the same sequence number.
+  const lineupSlots = new Map<string, Slot>();
   for (const row of lineups) {
     if (ourEntry(sides, row.side) === null) continue;
     const slot = slotOf(row.sequence, { rowKind: "lineup", role: "main", side: row.side, name: row.person.name, number: row.number, personId: row.person.personId });
-    lineupSlots.set(row.sequence, slot);
+    lineupSlots.set(`${row.side}|${row.sequence}`, slot);
     slots.push(slot);
   }
   const coachSlots = new Map<string, Slot>();
@@ -179,7 +244,11 @@ export function buildProtocol(observed: ObservedProtocol, sides: [SideMatch, Sid
     slots.push(slot);
   }
   const numbered = new Map<Slot, Occurrence>();
-  assignOccurrences(slots).forEach((slot, index) => numbered.set(slots[index], { ...slot.occurrence, n: slot.n }));
+  const assigned = assignOccurrences(slots);
+  const alike = (occurrence: Omit<Occurrence, "n">) => `${occurrence.rowKind}|${occurrence.role}|${occurrence.side}|${occurrence.hash}`;
+  const totals = new Map<string, number>();
+  for (const { occurrence } of assigned) totals.set(alike(occurrence), (totals.get(alike(occurrence)) ?? 0) + 1);
+  assigned.forEach((slot, index) => numbered.set(slots[index], { ...slot.occurrence, n: slot.n, of: totals.get(alike(slot.occurrence))! }));
 
   const questions: ProtocolQuestion[] = [];
   const deferred: DeferredRow[] = [];
@@ -192,20 +261,40 @@ export function buildProtocol(observed: ObservedProtocol, sides: [SideMatch, Sid
   };
   const pendingOf = (side: Side, name: string) =>
     pendingNamesakes(name, candidatesRosterOf(ourEntry(sides, side)!, ctx)).map(({ sourceId, sequence, name: pendingName, birthDate }) => ({ sourceId, sequence, name: pendingName, birthDate }));
-  const answerOf = (occurrence: Occurrence) => ctx.answers.who.get(occurrenceKey(occurrence)) ?? null;
+  const answerOf = (occurrence: Occurrence) => carriedAnswer(ctx.answers.who.get(rowsKey(occurrence)), occurrence, named.get(rowsKey(occurrence)));
   const toCandidates = (list: { id: number; name: string; birthdate?: string }[]) =>
     list.map((candidate) => ({ id: candidate.id, name: candidate.name, birthdate: candidate.birthdate ?? null }));
 
-  // Events: our people are matched; an unknown one stays text in the event and gets a question.
+  // Events: our people are matched; an unknown one stays text in the event and gets a question. All are matched before
+  // any answer is used: what the source says about one row decides whether the answers of its equals still hold.
+  const matches = new Map<Slot, { playsFor: Side; match: ReturnType<typeof matchSourcePlayer> }>();
+  const named = new Map<string, Record<string, number>>();
+  for (const event of events) {
+    if (event.side === null) continue;
+    const { main, second } = eventSlots.get(event.sequence)!;
+    for (const [person, slot] of [[event.player, main], [event.secondPlayer, second]] as const) {
+      if (!person || !slot) continue;
+      const playsFor = slot.content.role === "main" ? authorSide(event.kind, event.side) : event.side;
+      if (ourEntry(sides, playsFor) === null) continue;
+      const match = matchSourcePlayer({ name: person.name, personId: person.personId, birthDate: null }, playerCtx(playsFor, new Set()));
+      matches.set(slot, { playsFor, match });
+      if (match.playerId === null) continue;
+      const occurrence = numbered.get(slot)!;
+      // Added to in place: it is complete before anything reads it.
+      const known = named.get(rowsKey(occurrence));
+      if (known) known[occurrence.n] = match.playerId;
+      else named.set(rowsKey(occurrence), { [occurrence.n]: match.playerId });
+    }
+  }
   const eventRows: ProtocolEventRow[] = [];
   for (const event of events) {
     const entry = eventSlots.get(event.sequence)!;
     if (event.side === null) {
       const occurrence = numbered.get(entry.side!)!;
-      const answered = ctx.answers.side.get(occurrenceKey(occurrence, "side"));
+      const answered = carriedAnswer(ctx.answers.side.get(rowsKey(occurrence, "side")), occurrence);
       if (answered) {
         // The admin named the side (and maybe the person): the row is stored like any other, as the answer wrote it.
-        const ours = ourEntry(sides, answered.side) !== null;
+        const ours = ourEntry(sides, authorSide(event.kind, answered.side)) !== null;
         eventRows.push({
           kind: event.kind, side: answered.side,
           playerId: ours ? answered.personId : null, playerName: ours && answered.personId !== null ? null : event.player?.name ?? null,
@@ -223,15 +312,16 @@ export function buildProtocol(observed: ObservedProtocol, sides: [SideMatch, Sid
       questions.push({ kind: "side_unknown", occurrence, content: entry.side!.content, deferred: row, candidates: [], pending: [] });
       continue;
     }
-    const ours = ourEntry(sides, event.side) !== null;
     const person = (observedPerson: ObservedPerson | null, slot: Slot | undefined): { id: number | null; name: string | null } => {
       if (!observedPerson || !slot) return { id: null, name: null };
-      if (!ours) return { id: null, name: observedPerson.name };
+      const found = matches.get(slot);
+      if (!found) return { id: null, name: observedPerson.name };
+      const { playsFor, match } = found;
       const occurrence = numbered.get(slot)!;
-      const match = matchSourcePlayer({ name: observedPerson.name, personId: observedPerson.personId, birthDate: null }, playerCtx(event.side!, new Set()));
       const id = match.playerId ?? answerOf(occurrence);
       if (id !== null) return { id, name: null };
-      questions.push({ kind: "unknown_person", occurrence, content: slot.content, deferred: null, candidates: toCandidates(match.candidates), pending: pendingOf(event.side!, observedPerson.name) });
+      const others = named.get(rowsKey(occurrence));
+      questions.push({ kind: "unknown_person", occurrence: others ? { ...occurrence, named: others } : occurrence, content: slot.content, deferred: null, candidates: toCandidates(match.candidates), pending: pendingOf(playsFor, observedPerson.name) });
       return { id: null, name: observedPerson.name };
     };
     const main = person(event.player, entry.main);
@@ -265,7 +355,7 @@ export function buildProtocol(observed: ObservedProtocol, sides: [SideMatch, Sid
       let id: number | null = null;
       if (first !== null && once(reliableIds, first)) id = first;
       else if (first === null && byRoster !== null && once(secondIds, byRoster)) id = byRoster;
-      const occurrence = numbered.get(lineupSlots.get(row.sequence)!)!;
+      const occurrence = numbered.get(lineupSlots.get(`${side}|${row.sequence}`)!)!;
       id ??= answerOf(occurrence);
       if (id !== null && [...picked.values()].includes(id)) id = null;
       picked.set(row.sequence, id);
@@ -279,7 +369,7 @@ export function buildProtocol(observed: ObservedProtocol, sides: [SideMatch, Sid
       } };
       deferred.push(deferredRow);
       questions.push({
-        kind: "unknown_person", occurrence, content: lineupSlots.get(row.sequence)!.content, deferred: deferredRow,
+        kind: "unknown_person", occurrence, content: lineupSlots.get(`${side}|${row.sequence}`)!.content, deferred: deferredRow,
         candidates: toCandidates(firstPass[index].candidates), pending: pendingOf(side, row.person.name),
       });
     });
@@ -358,6 +448,42 @@ export function storedDeferred(gameId: number, proposals: readonly StoredProposa
   });
 }
 
+/** A waiting row as compared between versions: an event's place on the page is no part of it (canonicalProtocol). */
+function deferredKey(row: DeferredRow): string {
+  if (row.rowKind !== "event") return canonicalJson(row);
+  const { sequence: _sequence, ...rest } = row.row;
+  void _sequence;
+  return canonicalJson({ rowKind: row.rowKind, row: rest });
+}
+
+/** The source's row a question is about, as compared to tell whether the admin has turned this question down. */
+export function questionRow(after: unknown): string {
+  const { content, deferred } = after as { content: RowContent; deferred: DeferredRow | null };
+  return canonicalJson({ content, deferred: deferred ? deferredKey(deferred) : null });
+}
+
+/** Every waiting row of the stored version is still among the built ones, each as many times. */
+export function coversDeferred(built: readonly DeferredRow[], stored: readonly DeferredRow[]): boolean {
+  const left = built.map(deferredKey);
+  return stored.every((row) => {
+    const at = left.indexOf(deferredKey(row));
+    if (at < 0) return false;
+    left.splice(at, 1);
+    return true;
+  });
+}
+
+/**
+ * A question as a proposal about the whole protocol keeps it, to ask it when the protocol is taken. Without the
+ * candidates and the roster rows still unanswered: they move from run to run, and the version of the proposal and the
+ * memory of a rejection are made of all it holds. The screen finds candidates anew; the next run that reads the
+ * protocol fills both.
+ */
+export function keptQuestion({ kind, occurrence, content, deferred }: ProtocolQuestion) {
+  return { kind, occurrence, content, deferred };
+}
+export type KeptQuestion = ReturnType<typeof keptQuestion>;
+
 /**
  * Complete enough to replace the stored protocol by itself inside the window: the goals of the feed per side equal the
  * score (not checked for a technical result, a game without a score, or a protocol without a feed), and no kind of rows
@@ -383,20 +509,34 @@ export function questionKey(gameId: number, question: ProtocolQuestion): string 
   return question.kind === "side_unknown" ? sideGameKey(gameId, question.occurrence) : whoGameKey(gameId, question.occurrence);
 }
 
-/** Applied answers of one game by occurrence (the key without the game id). */
+/**
+ * Applied answers of one game, later ones over earlier ones. An answer given when there were fewer rows of a content
+ * replaces the answers given when there were more: those rows are not the ones of then.
+ */
 export function answersOf(gameId: number | null, proposals: readonly StoredProposal[]): GameAnswers {
-  const who = new Map<string, number>();
-  const side = new Map<string, { side: Side; personId: number | null }>();
+  const who = new Map<string, Map<number, Answered<number>>>();
+  const side = new Map<string, Map<number, Answered<{ side: Side; personId: number | null }>>>();
   if (gameId === null) return { who, side };
-  const whoPrefix = `who:game:${gameId}|`;
-  const sidePrefix = `side:game:${gameId}|`;
-  for (const proposal of proposals) {
-    if (proposal.status !== "applied") continue;
-    if (proposal.subjectKey.startsWith(whoPrefix) && proposal.answerPersonId !== null) {
-      who.set(proposal.subjectKey.slice(whoPrefix.length), proposal.answerPersonId);
-    } else if (proposal.subjectKey.startsWith(sidePrefix) && proposal.answerSide) {
-      side.set(proposal.subjectKey.slice(sidePrefix.length), { side: proposal.answerSide, personId: proposal.answerPersonId });
+  const applied = [...proposals].filter((proposal) => proposal.status === "applied").sort((a, b) => a.id - b.id);
+  const collect = <Value>(into: Map<string, Map<number, Answered<Value>>>, prefix: string, valueOf: (proposal: StoredProposal) => Value | null) => {
+    const found = applied.flatMap((proposal) => {
+      const value = proposal.subjectKey.startsWith(prefix) ? valueOf(proposal) : null;
+      if (value === null) return [];
+      const rest = proposal.subjectKey.slice(prefix.length);
+      const at = rest.lastIndexOf("|");
+      const { of, named } = (proposal.before as { occurrence?: Occurrence } | null)?.occurrence ?? {};
+      return [{ key: rest.slice(0, at), n: Number(rest.slice(at + 1)), of, named, value }];
+    });
+    for (const { key, n, of, named, value } of found) {
+      // A question stored before the count was kept: there were at least as many rows as its highest answered number.
+      const total = of ?? Math.max(...found.filter((other) => other.key === key && other.of === undefined).map((other) => other.n)) + 1;
+      const rows = into.get(key) ?? new Map<number, Answered<Value>>();
+      for (const [other, answer] of rows) if (answer.of > total) rows.delete(other);
+      rows.set(n, { of: total, value, ...(named ? { named } : {}) });
+      into.set(key, rows);
     }
-  }
+  };
+  collect(who, `who:game:${gameId}|`, (proposal) => proposal.answerPersonId);
+  collect(side, `side:game:${gameId}|`, (proposal) => (proposal.answerSide ? { side: proposal.answerSide, personId: proposal.answerPersonId } : null));
   return { who, side };
 }

@@ -5,12 +5,13 @@ import { redirect } from "next/navigation";
 
 import { db } from "@/db/client";
 import { LOGIN_PATH } from "@/lib/admin-only";
-import { signIn } from "@/lib/admin-sign-in";
+import { endSessions, signIn } from "@/lib/admin-sign-in";
 import {
   PASSWORD_PATH,
   SESSION_COOKIE_NAME,
   createSessionToken,
   sessionCookieOptions,
+  verifySessionToken,
 } from "@/lib/auth";
 import { clientIpFromForwardedFor } from "@/lib/client-ip";
 
@@ -40,6 +41,9 @@ export async function login(
 
 export async function logout() {
   const cookieStore = await cookies();
+  const session = await verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  // A busy database must not keep the person signed in on this device: the cookie goes either way.
+  if (session) await endSessions(db, session).catch((error) => console.error("Could not end the sessions at sign-out", error));
   cookieStore.delete(SESSION_COOKIE_NAME);
   redirect(LOGIN_PATH);
 }

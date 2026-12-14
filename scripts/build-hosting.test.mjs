@@ -39,7 +39,7 @@ test("a killed build leaves the live build, previous backup, and dependency link
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("successful builds retain a rollback and restart only after promotion", async () => {
+test("successful builds retain a rollback and restart only after promotion", async (t) => {
   const root = fixture();
   try {
     await buildForHosting({ root, logDir: path.join(root, "logs"), runBuild: async ({ cwd }) => {
@@ -53,7 +53,12 @@ test("successful builds retain a rollback and restart only after promotion", asy
     // The diagnostics bundle reads the commit and time of the build from here.
     const info = JSON.parse(readFileSync(path.join(root, ".next/build-info.json"), "utf8"));
     assert.deepEqual(Object.keys(info).sort(), ["builtAt", "commit", "dirty"]);
+    const log = t.mock.method(console, "log", () => {});
     rollbackBuild(root);
+    const said = log.mock.calls.map((call) => call.arguments.join(" ")).join("\n");
+    log.mock.restore();
+    assert.match(said, /Previous build restored/);
+    assert.match(said, /Database: keep it unless db:migrate of this deploy changed it/);
     assert.equal(readFileSync(path.join(root, ".next/BUILD_ID"), "utf8"), "working-build");
     assert.equal(readFileSync(path.join(root, ".next.previous/BUILD_ID"), "utf8"), "new-build");
   } finally { rmSync(root, { recursive: true, force: true }); }

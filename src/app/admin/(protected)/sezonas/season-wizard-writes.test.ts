@@ -380,11 +380,11 @@ describe("making the draft current", () => {
     assert.ok(!(await loadAttention()).hints.find((group) => group.key === "draftSeason")?.items.some((item) => item.key === String(season.id)));
     // The old season is now a past season: its rows are still there.
     assert.equal((await rosterOf(data.seasons.football)).length > 0, true);
-    assert.deepEqual(await makeSeasonCurrent(data.sports.football, season.id, by), { error: "Šī sezona jau ir pašreizējā." });
+    assert.deepEqual(await makeSeasonCurrent(data.sports.football, season.id, by), { error: "Šī sezona jau ir mājaslapā." });
     // And it cannot be switched back to: only a draft may become current.
     const back = await makeSeasonCurrent(data.sports.football, data.seasons.football, by);
     assert.ok("error" in back);
-    assert.match(back.error, /tikai melnraksta sezona/);
+    assert.match(back.error, /tikai melnraksta sezonu/);
   });
 
   test("a season of another sport and a broken id are refused", async () => {

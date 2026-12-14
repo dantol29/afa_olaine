@@ -33,13 +33,13 @@ export function CalendarDatePicker({ value, onSelect }: {
         setYear(String(value.getUTCFullYear()).padStart(4, "0"));
       }
     }}>
-      <Popover.Trigger aria-label="Izvēlēties datumu" className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-full bg-slate-100 text-sm font-semibold text-club-navy transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-club-red sm:h-10 sm:w-auto sm:px-4">
+      <Popover.Trigger aria-label="Izvēlēties datumu" className="flex size-9 shrink-0 items-center justify-center gap-2 rounded-full bg-slate-100 text-sm font-semibold text-club-navy transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-club-red sm:w-auto sm:px-4">
         <CalendarDays className="size-4" aria-hidden="true" />
         <span className="hidden sm:inline">Izvēlēties datumu</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={8} align="end" className="z-50">
-          <Popover.Popup className="w-[320px] max-w-[calc(100vw-32px)] rounded-2xl border border-slate-200 bg-white p-4 text-club-navy shadow-xl outline-none">
+          <Popover.Popup className="w-[320px] max-w-[calc(100vw-32px)] rounded-2xl border border-slate-200 bg-white p-4 text-club-navy shadow-xl outline-none [color-scheme:light]">
             <Popover.Title className="mb-3 text-sm font-semibold">Pāriet uz datumu</Popover.Title>
             <div className="mb-3 flex items-center gap-1">
               <button type="button" aria-label="Iepriekšējais mēnesis" disabled={!validYear} onClick={() => moveMonth(-1)} className={navClass}><ChevronLeft className="size-4" /></button>

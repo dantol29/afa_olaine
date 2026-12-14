@@ -7,7 +7,7 @@ import { events, eventTeams, photos, venues } from "@/db/schema";
 import { copySourceId } from "@/lib/admin-copy";
 import { getEventTitleHints, getTeamGroups, getTeamOptions, getVenueOptions } from "@/lib/admin-form-hints";
 import { requireAdmin } from "@/lib/admin-session";
-import { loadEventGallery } from "@/lib/gallery-server";
+import { loadEventGalleryRows } from "@/lib/gallery-server";
 import { getEventBorderStripe } from "@/lib/schedule-server";
 import type { SearchParamValue } from "@/lib/url-state";
 
@@ -34,9 +34,9 @@ async function findEvent(eventId: number): Promise<EventFormValues | undefined> 
   if (!event) return undefined;
   const [teamRows, gallery] = await Promise.all([
     db.select({ teamId: eventTeams.teamId }).from(eventTeams).where(eq(eventTeams.eventId, eventId)),
-    loadEventGallery(eventId),
+    loadEventGalleryRows(eventId),
   ]);
-  return { ...event, teamIds: teamRows.map((row) => row.teamId), gallery: gallery.map((photo) => photo.src) };
+  return { ...event, teamIds: teamRows.map((row) => row.teamId), gallery: gallery.map(({ id, src, caption }) => ({ id, src, caption: caption ?? "" })) };
 }
 
 export default async function AdminEventFormPage({

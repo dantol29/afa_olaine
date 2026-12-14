@@ -1,11 +1,11 @@
 "use client";
 
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { ImageUploadField } from "@/components/admin/image-upload";
 import { SaveButton } from "@/components/admin/save-button";
 import { PersonPhoto } from "@/components/admin/person-photo";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { HelpTip } from "@/components/admin/help-tip";
-import { handleImageInputChange } from "@/lib/client-image-resize";
 import { type PersonStatus, STATUS_LABELS } from "@/lib/club-labels";
 import { MAX_BODY_LENGTH } from "@/lib/content-limits";
 
@@ -82,14 +82,7 @@ export function StaffForm(
         {person?.photoUrl && (
           <PersonPhoto src={person.photoUrl} name={person.name} size="card" className="mt-1.5" />
         )}
-        <input
-          type="file"
-          onChange={handleImageInputChange}
-          name="photo"
-          data-change-label="Foto"
-          accept="image/*"
-          className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
-        />
+        <ImageUploadField name="photo" kind="person" changeLabel="Foto" />
         {person?.photoUrl && (
           <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
             <input type="checkbox" name="removePhoto" />

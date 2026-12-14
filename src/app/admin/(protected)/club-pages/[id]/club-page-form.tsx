@@ -22,7 +22,6 @@ type ClubPage = {
   body: string;
   /** Layout, photos and buttons, edited together below the text. */
   media: ClubPageMedia;
-  displayOrder: number;
   isPublished: boolean;
 };
 
@@ -79,10 +78,6 @@ export function ClubPageForm(props: { mode: "create" } | { mode: "edit"; page: C
       </div>
       <PageActionsEditor initialActions={media.actions} />
       <PagePhotosEditor media={media} />
-      <label className="mt-4 block max-w-40 text-sm font-semibold text-club-navy">
-        Secība <span className="whitespace-nowrap">izvēlnē <HelpTip topic="clubPage.order" label="Secība izvēlnē" /></span>
-        <input type="number" name="displayOrder" step={1} defaultValue={page?.displayOrder ?? 0} className={FIELD} />
-      </label>
       <label className="mt-4 flex items-center gap-3 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="isPublished" defaultChecked={page?.isPublished ?? false} className="h-4 w-4 accent-club-red" />
         <span>Publicēta un redzama <span className="whitespace-nowrap">izvēlnē <HelpTip topic="clubPage.published" label="Publicēta un redzama izvēlnē" /></span></span>

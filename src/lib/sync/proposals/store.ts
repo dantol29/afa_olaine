@@ -4,7 +4,7 @@ import { and, eq, gte, inArray, lt, ne } from "drizzle-orm";
 
 import { entryRosters, syncProposals } from "@/db/schema";
 import { canonicalJson, sweepScopeOf } from "@/lib/sync/keys";
-import { rejectionKey } from "@/lib/sync/proposals/would-create";
+import { isRejectedAs } from "@/lib/sync/proposals/would-create";
 import { REREAD_EXPIRED_MESSAGE } from "@/lib/sync/solve/protocol";
 import type { ProposalDraft, ProposalKind, ProposalRef, ProposalStatus, Side, StoredProposal, SweepScope } from "@/lib/sync/types";
 import type { ServiceWriter } from "@/lib/write/service-write";
@@ -68,8 +68,7 @@ export async function upsertProposal(
   }
   const rejected = await executor.select({ afterJson: syncProposals.afterJson }).from(syncProposals)
     .where(and(sameSubject(ref), eq(syncProposals.status, "rejected")));
-  const rejectedAs = rejectionKey(draft.kind, values.afterJson);
-  if (rejected.some((row) => rejectionKey(draft.kind, row.afterJson) === rejectedAs)) return "skippedRejected";
+  if (rejected.some((row) => isRejectedAs(draft.kind, row.afterJson, values.afterJson))) return "skippedRejected";
   if (resolvedSince !== undefined) {
     const [resolved] = await executor.select({ id: syncProposals.id }).from(syncProposals)
       .where(and(sameSubject(ref), ne(syncProposals.status, "open"), gte(syncProposals.resolvedAt, resolvedSince))).limit(1);

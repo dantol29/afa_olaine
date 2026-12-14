@@ -7,8 +7,9 @@ import { championships, entries, entryAliases, games, opponentAliases, opponents
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
 import { parseOurEntryInput, type OurEntryTarget } from "@/lib/admin-input/our-entry";
 import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
-import { countOpenRows, openProposalsReferring } from "@/lib/admin-merge/proposals";
+import { countOpenRows, openProposalsReferring, rewriteOneGameAnswers } from "@/lib/admin-merge/proposals";
 import { entryUsingAlias, type EntryAlias } from "@/lib/entry-alias-owners";
+import { keepMainChampionship } from "@/lib/home-championship-write";
 import { nameKey } from "@/lib/player-import";
 import { versionOf } from "@/lib/preview/version";
 import { hasGameStarted } from "@/lib/rules/time";
@@ -33,6 +34,8 @@ import { writeTeamLinks } from "../cempionati/entry-writes";
 // - every game of this championship with the opponent on one side gets our entry on that side (home stays home, so the
 //   score and the protocol's sides keep their meaning); a game where the entry already is the other side refuses the
 //   plan. Games of the opponent in other championships are not touched;
+// - the «Tā ir viena spēle» answers of this championship's connections that name the opponent are moved to our entry
+//   (the sync finds an answer by a key naming both sides);
 // - the sync's open questions that name the opponent are closed as outdated: of every championship when the opponent
 //   is deleted (nothing may point at it any more), else of this championship's connections only (it still plays
 //   elsewhere); and this championship's "who is this opponent?" questions about its name or one of its variants. The
@@ -301,6 +304,12 @@ async function writeRows(writer: AuditWriter, rows: OurEntryRows, championshipId
       : { awayOpponentId: null, awayEntryId: entryId }, { mark });
   }
   for (const alias of rows.aliases) await writer.insert(entryAliases, { ownerId: entryId, ...alias, createdAt: now }, { mark });
+  // «Tā ir viena spēle» answers of this championship's connections now name our entry; elsewhere it stays an opponent.
+  const connections = await writer.tx.select({ id: sources.id }).from(sources).innerJoin(entries, eq(entries.id, sources.entryId))
+    .where(eq(entries.championshipId, championshipId));
+  await rewriteOneGameAnswers(writer, {
+    from: { kind: "opponent", opponentId: rows.opponent.id }, to: { kind: "entry", entryId }, sourceIds: connections.map((row) => row.id),
+  });
   if (rows.proposalIds.length > 0) {
     await writer.service.update(syncProposals).set({ status: "outdated", resolvedAt: now })
       .where(and(inArray(syncProposals.id, rows.proposalIds), eq(syncProposals.status, "open")));
@@ -328,11 +337,12 @@ export async function saveOurEntry(
 ): Promise<SaveResult<{ entryId: number; opponentRemoved: boolean; rereads: number }>> {
   const parsed = parseOurEntryInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
-  return saveAsAdmin([], by, async (writer) => {
+  // A new entry with the main team may let a former main championship back among the candidates: the current one stays.
+  return saveAsAdmin([], by, (writer) => keepMainChampionship(writer, async () => {
     const now = Date.now();
     const rows = await readRows(writer.tx, opponentId, parsed.target, now);
     if (planOf(rows).version !== parsed.version) throw new AdminInputError(OUR_ENTRY_STALE_MESSAGE);
     const { entryId, rereads } = await writeRows(writer, rows, parsed.target.championshipId, now);
     return { entryId, opponentRemoved: rows.otherGameIds.length === 0, rereads };
-  });
+  }));
 }

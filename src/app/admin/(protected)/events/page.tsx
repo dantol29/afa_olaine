@@ -13,7 +13,7 @@ import { events } from "@/db/schema";
 import { copyHref } from "@/lib/admin-copy";
 import { SHOW_ALL_PAST_PARAM, isShowAllPast, splitAdminSchedule } from "@/lib/admin-schedule-list";
 import { requireAdmin } from "@/lib/admin-session";
-import { toDateKey } from "@/lib/calendar";
+import { teamNamesWithSport } from "@/lib/article-teams";
 import { getTeamsByEvent } from "@/lib/event-teams";
 import { firstSearchParam, type SearchParamValue } from "@/lib/url-state";
 
@@ -38,17 +38,17 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
     getTeamsByEvent(),
   ]);
   // Several teams read "A, B"; none belongs to no team.
-  const rows = eventRows.map((row) => ({ ...row, teamName: teamsByEvent.get(row.id)?.map((team) => team.name).join(", ") || null }));
+  const rows = eventRows.map((row) => ({ ...row, teamName: teamNamesWithSport(teamsByEvent.get(row.id) ?? []) || null }));
   const { upcoming, past, hiddenPastCount } = splitAdminSchedule(
     rows,
-    toDateKey(new Date()),
+    new Date(),
     isShowAllPast(firstSearchParam(query[SHOW_ALL_PAST_PARAM])),
   );
 
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold text-club-navy"><CountLabel label="Notikumi" count={rows.length} /></h1>
+        <h1 className="text-2xl font-extrabold text-club-navy"><CountLabel label="Pasākumi" count={rows.length} /></h1>
         <AdminLink
           href="/admin/events/new"
           className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark"
@@ -56,13 +56,13 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
           + Pievienot
         </AdminLink>
       </div>
-      <AdminSearch placeholder="Meklēt notikumus…" />
+      <AdminSearch placeholder="Meklēt pasākumus…" />
 
       <TableScroll>
         <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
           <thead>
             <tr className="border-b border-slate-200 text-slate-400">
-              <th className="p-4 font-semibold"><span className="whitespace-nowrap">Nosaukums <HelpTip topic="events.list" label="Notikumu saraksts" /></span></th>
+              <th className="p-4 font-semibold"><span className="whitespace-nowrap">Nosaukums <HelpTip topic="events.list" label="Pasākumu saraksts" /></span></th>
               <th className="p-4 font-semibold">Datums</th>
               <th className="p-4 font-semibold">Laiks</th>
               <th className="p-4 font-semibold">Komandas</th>
@@ -75,7 +75,7 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
             hiddenPastCount={hiddenPastCount}
             columnCount={5}
             basePath="/admin/events"
-            emptyText="Vēl nav neviena notikuma."
+            emptyText="Vēl nav neviena pasākuma."
             renderRow={(event) => (
               <tr data-admin-search-item={`${event.title} ${event.date} ${formatEventSpan(event.date, event.startTime, event.endDate, event.endTime)} ${event.teamName ?? ""}`} key={event.id} className="border-b border-slate-100 last:border-0">
                 <td className="p-4 font-semibold text-club-navy"><TextLink href={`/admin/events/${event.id}`}>{event.title}</TextLink></td>
@@ -95,12 +95,12 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
                 <td className="p-4 text-slate-500">{event.teamName ?? "—"}</td>
                 <td className="p-4 text-right">
                   <div className="flex items-center justify-end gap-4">
-                    <CopyRowLink href={copyHref("events", event.id)} label={`Kopēt notikumu "${event.title}"`} />
+                    <CopyRowLink href={copyHref("events", event.id)} label={`Kopēt pasākumu "${event.title}"`} />
                     <DeleteAction
                       compact
                       action={deleteEvent.bind(null, event.id)}
-                      title={`Dzēst notikumu „${event.title}”?`}
-                      siteEffects={["Notikums pazudīs no sarakstiem un kalendāra."]}
+                      title={`Dzēst pasākumu „${event.title}”?`}
+                      siteEffects={["Pasākums pazudīs no sarakstiem un kalendāra."]}
                     />
                   </div>
                 </td>

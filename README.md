@@ -1,27 +1,17 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AFA Olaine website
 
-## Getting Started
+The public site of the club AFA Olaine and its admin area: Next.js, a SQLite database and the shared
+`@olaine/database` schema package.
 
-First, run the development server:
+## Local development
+
+Use the isolated local setup: its own database with invented data, an admin sign-in, the LFF sync and a mail sink that
+delivers nothing. See [docs/local-development.md](docs/local-development.md).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run local:setup   # once
+npm run local:dev     # http://localhost:3000
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-For an isolated local setup with admin, LFF sync and a local mail sink, see
-[docs/local-development.md](docs/local-development.md).
 
 ## Tests
 
@@ -39,34 +29,25 @@ database URL) in your shell is not a `file:` URL, and always replaces it with an
 
 Run `npm test && npm run lint` before pushing and before building for production.
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
 ## Deploying on cPanel
 
-This app is deployed via cPanel's "Setup Node.js App" (Phusion Passenger), running `next start` as a persistent process — not a static export or serverless functions. Two things need somewhere to live outside the deployed app folder so a redeploy never wipes them:
+This app is deployed via cPanel's "Setup Node.js App" (Phusion Passenger), running `next start` as a persistent process — not a static export or serverless functions. Two things need a place that a redeploy or `git pull` never wipes:
 
-- **Database** (`TURSO_DATABASE_URL`) — a local SQLite file works fine (no Turso account needed) since the process is long-running. Point it at an absolute path in a sibling folder, e.g. `file:/home/youruser/afa_olaine-data/app.db`; the parent directory is created automatically on startup if missing. Leave `TURSO_AUTH_TOKEN` empty. Back the file up yourself (e.g. a cPanel cron job copying it out on a schedule) — a local file has no built-in replication. See `.env.example` for the full comment.
-- **Uploaded photos** (`UPLOADS_DIR`) — same idea: an absolute path outside the app folder, ideally inside `public_html/` so Apache/LiteSpeed can serve the files directly. A relative path such as `public/uploads` also works; it is resolved against the app folder. See `.env.example`.
+- **Database** (`TURSO_DATABASE_URL`) — a local SQLite file works fine (no Turso account needed) since the process is long-running. Point it at an absolute path in a sibling folder, e.g. `file:/home/youruser/afa_olaine-data/app.db`; the parent directory is created automatically on startup if missing. Leave `TURSO_AUTH_TOKEN` empty. A local file has no built-in replication; copies are made with `scripts/db-ops.mjs`, never by copying the file while the site runs (see "Backups" in [docs/hosting.md](docs/hosting.md)). See `.env.example` for the full comment.
+- **Uploaded photos** (`UPLOADS_DIR`) — a folder that a redeploy leaves alone, never one the web server serves by itself (such as `public_html/`): every photo goes through the site, which is what keeps them behind the "admin only" mode. On the current host it is `public/uploads` (a relative path is resolved against the app folder; git does not track it). See `.env.example`.
 
 Set both env vars (plus `SESSION_SECRET`, `CRON_SECRET`, `SITE_URL`, and the `SMTP_*` vars below) in the Node.js App's environment variable UI. The schema comes only from the `@olaine/database` package through `npm run db:migrate` (see "Database changes" in `docs/hosting.md`); there is no `drizzle-kit push`. It creates a database only with `npm run db:migrate -- --new-install`. On the host it first requires a fresh copy set of the site's database, so a new site gets its database by a snapshot installation (`docs/hosting.md`), not by this command.
 
 `SITE_URL` should be the real public domain (`https://afaolaine.lv`, no trailing slash) — `robots.txt` and `sitemap.xml` build their absolute links from it.
 
-League-source logos and the main-league flag (`is_main_league`) are set under **Līgu avoti**. Uploaded league logos use the existing uploads directory and image limits. The main-league flag is stored per source and does not enforce uniqueness. The homepage sponsor strip uses the first marked source in display order for its league logo. Match cards use the logo of the source matching their team and league name. If no logo is saved, the sponsor strip omits the league mark and match cards show the league name.
+League logos are set on the championship (**Čempionāti**) and use the existing uploads directory and image limits. The logo in the homepage sponsor strip and the league table belong to the homepage's main championship, chosen by the rule in `src/lib/rules/home-championship.ts`; there is no separate flag for it.
 
 ### Updating production
 
 Deployment is manual, from the cPanel terminal (there is no automatic deploy hook).
 Before pushing the change you deploy, run `npm test && npm run lint` on your machine (see "Tests").
 
-**Back up the database and the photos first.** `scripts/db-ops.mjs backup --role prod` writes a copy set `backup-<UTC date-time>` into `~/afa_olaine-backups`: a consistent copy of the database, all photos in `uploads.tar.gz` and `manifest.json` with the hashes. It refuses before writing anything when the active environment, the database or the photos folder belong to another site, and keeps the newest 10 sets. It prints the set and its database hash; the build prints the command that restores it. See "Backups" in [docs/hosting.md](docs/hosting.md).
+**Back up the database and the photos first.** `scripts/db-ops.mjs backup --role prod` writes a manual copy set `manual-<UTC date-time>` into `~/afa_olaine-backups`: a consistent copy of the database and `manifest.json` with the hashes; the photos go once each into the folder's photo store. It refuses before writing anything when the active environment, the database or the photos folder belong to another site, and keeps the newest 10 manual sets. It prints the set and its database hash; the build prints the command that restores it. A nightly copy (`nightly`, from cron) keeps 10 nightly and 12 monthly sets besides; they never count as the copy before a deploy. Schedule, place, disk space and restoring: "Backups" and "Rolling back" in [docs/hosting.md](docs/hosting.md).
 
 ```sh
 source ~/nodevenv/repositories/afa_olaine/24/bin/activate && cd ~/repositories/afa_olaine
@@ -74,7 +55,7 @@ git pull
 node scripts/db-ops.mjs backup --role prod
 ```
 
-To roll the data back, stop the app in **Setup Node.js App**, run the `node scripts/db-ops.mjs install … --app-stopped` command that `npm run build:hosting` printed, and start the app again.
+To roll the data back, follow "Restoring a copy" in [docs/hosting.md](docs/hosting.md): stop the app in **Setup Node.js App**, run the `node scripts/db-ops.mjs install … --app-stopped` command that `npm run build:hosting` printed, check it with `check-install`, and before the site opens for everyone run `node scripts/admin-user.mjs list`: a restored copy also brings back the admin users as they were then, **old passwords included**, so redo the disabled accounts and password changes made since the copy.
 
 Then build and install the update:
 
@@ -88,7 +69,7 @@ nohup npm run build:hosting > ~/deploy-afa.out 2>&1 & sleep 2; tail --pid=$! -f 
 cat .next/BUILD_ID; echo; ls -l --time-style=long-iso .next/BUILD_ID .next.previous/BUILD_ID
 ```
 
-`build:hosting` and `db:migrate` first run `scripts/check-hosting-env.mjs`: on the host they stop if no environment or another site's environment is active (Node gets the settings of the activated environment, not of the current folder) and print the database they will use. See `docs/hosting.md` for the server layout, the settings and the normal build noise.
+`build:hosting` and `db:migrate` first run `scripts/check-hosting-env.mjs`: on the host they stop if no environment or another site's environment is active (Node gets the settings of the activated environment, not of the current folder) or if the database setting is not a file in the site's own data folder, and print the database they will use. See `docs/hosting.md` for the server layout, the settings and the normal build noise.
 
 `build:hosting` (`scripts/build-hosting.mjs`, the same script FK Olaine uses) keeps the site running while it builds
 the new version in a separate copy under `.build-work`. It installs the new build only when the build finished, has a
@@ -115,8 +96,10 @@ npm run build:rollback
 ## Shared database package
 
 The source of truth is the private repository https://github.com/dantol29/olaine-database
-(local checkout: ../olaine_database). Both websites install the same exact release from
-GitHub Packages using the npm alias `@olaine/database` → `@dantol29/database`.
+(local checkout: ../olaine-database). Each website installs an exact release from
+GitHub Packages using the npm alias `@olaine/database` → `@dantol29/database`;
+1.0.0 is for this site only, the other site stays on 0.1.x. Tests and the type check use the installed
+package. While changing the package, run the tests with `OLAINE_DATABASE_DIR=../olaine-database`.
 Do not edit the installed package or maintain a separate schema in either website.
 
 ### Installing and deploying

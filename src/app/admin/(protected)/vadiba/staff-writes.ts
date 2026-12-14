@@ -172,14 +172,15 @@ export async function deleteAlias(aliasId: number, by: AdminWrite): Promise<Save
 
 const SAME_NAME_MESSAGE = "Loma ar šādu nosaukumu jau ir. Ja divas lomas mainās nosaukumiem, saglabājiet to divās reizēs.";
 
-/** Creates a role (roleId null) or saves its name and order. Role names are unique. */
+/** Creates a role (roleId null), last in the order, or saves its name; the arrows set the order. Names are unique. */
 async function writeRole(writer: AuditWriter, roleId: number | null, formData: FormData): Promise<number> {
   const parsed = parseRoleInput(formData);
   if (parsed.error !== undefined) throw new AdminInputError(parsed.error);
   const [sameName] = await writer.tx.select({ id: staffRoles.id }).from(staffRoles).where(eq(staffRoles.name, parsed.name));
   if (sameName && sameName.id !== roleId) throw new AdminInputError(SAME_NAME_MESSAGE);
-  if (roleId === null) return (await writer.insert(staffRoles, { name: parsed.name, sortOrder: parsed.sortOrder, createdAt: Date.now() })).id;
-  return (await writer.update(staffRoles, { id: roleId }, { name: parsed.name, sortOrder: parsed.sortOrder })).id;
+  if (roleId !== null) return (await writer.update(staffRoles, { id: roleId }, { name: parsed.name })).id;
+  const places = (await writer.tx.select({ sortOrder: staffRoles.sortOrder }).from(staffRoles)).map((role) => role.sortOrder ?? 0);
+  return (await writer.insert(staffRoles, { name: parsed.name, sortOrder: Math.max(0, ...places) + 1, createdAt: Date.now() })).id;
 }
 
 /** What the Lomas tab shows of a role and may change. */
@@ -187,7 +188,8 @@ export const roleVersion = (row: { name: string; sortOrder: number | null }) => 
 
 /**
  * "Saglabāt izmaiņas" of Vadība → Lomas (row kind "r"). A role that only moved arrives with its number alone; the
- * arrows number the roles 1, 2, 3… in the shown order. A role used by positions is not deleted.
+ * arrows number the roles 1, 2, 3… in the shown order. While they are not used, the number field says "kept" and the
+ * stored number stays. A role used by positions is not deleted.
  */
 export function saveRoleChanges(formData: FormData, by: AdminWrite): Promise<BatchSaveResult> {
   return saveBatch(formData, ["r"], by, async (writer) => ({
@@ -203,12 +205,11 @@ export function saveRoleChanges(formData: FormData, by: AdminWrite): Promise<Bat
           await writer.remove(staffRoles, { id });
         },
         update: async (id, data) => {
-          if (data.has("name")) {
-            await writeRole(writer, id, data);
-            return;
-          }
-          const sortOrder = parseOptionalInteger(data.get("sortOrder"));
-          if (sortOrder === "invalid") throw new AdminInputError("Secībai jābūt veselam skaitlim.");
+          if (data.has("name")) await writeRole(writer, id, data);
+          const place = data.get("sortOrder");
+          if (place === null || place === "kept") return;
+          const sortOrder = parseOptionalInteger(place);
+          if (sortOrder === "invalid" || sortOrder === null) throw new AdminInputError("Nederīgi dati. Pārlādējiet lapu.");
           await writer.update(staffRoles, { id }, { sortOrder });
         },
         add: (data) => writeRole(writer, null, data),

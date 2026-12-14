@@ -7,8 +7,12 @@ import { requireSport, requireSportLinks } from "@/lib/admin-club-write";
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
 import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseSeasonInput, parseSportInput } from "@/lib/admin-input/sports";
+import { keepMainChampionship } from "@/lib/home-championship-write";
+import { type OrderCircle, saveListOrder } from "@/lib/admin-list-order";
+import { compareSeasonsFreshestFirst } from "@/lib/rules/player-display";
 import { nextSeasonSortOrder } from "@/lib/rules/season";
 import type { AdminWrite } from "@/lib/write/audit-write";
+import type { Executor } from "@/lib/write/table-keys";
 
 // Saves of the Sezonas screen, kept apart from the Server Actions so tests can run them. The sport's card is the only
 // place that edits the section description (the futsal page text) and picks the main team and the current season;
@@ -20,7 +24,8 @@ export async function saveSport(sportId: number | null, formData: FormData, by: 
   if (parsed.error !== undefined) return { error: parsed.error };
   const { key, ...fields } = parsed;
 
-  return saveAsAdmin([], by, async (writer) => {
+  // Another main team may let a former main championship back among the candidates: the current one stays.
+  return saveAsAdmin([], by, (writer) => keepMainChampionship(writer, async () => {
     if (sportId !== null) await requireSport(writer, sportId);
     const otherSports = await writer.tx.select({ key: sports.key, name: sports.name }).from(sports)
       .where(sportId === null ? undefined : ne(sports.id, sportId));
@@ -34,7 +39,7 @@ export async function saveSport(sportId: number | null, formData: FormData, by: 
       : await writer.update(sports, { id: sportId }, fields);
     await requireSportLinks(writer, "sport", [id]);
     return { id };
-  });
+  }));
 }
 
 /** Deletes a sport nothing refers to (no seasons, teams or opponents). Already gone: nothing. */
@@ -49,7 +54,8 @@ export async function deleteSport(sportId: number, by: AdminWrite): Promise<Save
   });
 }
 
-/** Creates a season of `sportId` (seasonId null) or saves its name and order; its sport never changes. */
+/** Creates a season of `sportId` (seasonId null), freshest of the sport, or saves its name; its sport never changes,
+ *  and its place only by the arrows (saveSeasonOrder). */
 export async function saveSeason(seasonId: number | null, sportId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parseSeasonInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
@@ -68,13 +74,10 @@ export async function saveSeason(seasonId: number | null, sportId: number | null
       .where(and(eq(seasons.sportId, seasonSportId), eq(seasons.name, parsed.name)));
     if (sameName && sameName.id !== seasonId) throw new AdminInputError("Šim sporta veidam jau ir sezona ar šādu nosaukumu.");
 
-    // A new season left without an order gets the next one, as in the wizard, which would not see it otherwise.
-    const sortOrder = seasonId === null && parsed.sortOrder === null
-      ? nextSeasonSortOrder(await writer.tx.select({ sortOrder: seasons.sortOrder }).from(seasons).where(eq(seasons.sportId, seasonSportId)))
-      : parsed.sortOrder;
-    const { id } = seasonId === null
-      ? await writer.insert(seasons, { ...parsed, sortOrder, sportId: seasonSportId, createdAt: Date.now() })
-      : await writer.update(seasons, { id: seasonId }, parsed);
+    if (seasonId !== null) return { id: (await writer.update(seasons, { id: seasonId }, parsed)).id };
+    // Without an order the wizard would not see it as the freshest.
+    const sortOrder = nextSeasonSortOrder(await writer.tx.select({ sortOrder: seasons.sortOrder }).from(seasons).where(eq(seasons.sportId, seasonSportId)));
+    const { id } = await writer.insert(seasons, { ...parsed, sortOrder, sportId: seasonSportId, createdAt: Date.now() });
     return { id };
   });
 }
@@ -87,5 +90,23 @@ export async function deleteSeason(seasonId: number, by: AdminWrite): Promise<Sa
     await requireDeletable(writer, "season", seasonId);
     await writer.remove(seasons, { id: seasonId });
     return null;
+  });
+}
+
+/** The seasons of each sport as Sezonas lists them: numbered together and moved as one list. */
+export async function readSeasonCircles(executor: Executor): Promise<OrderCircle[]> {
+  const rows = await executor.select({ id: seasons.id, sportId: seasons.sportId, name: seasons.name, sortOrder: seasons.sortOrder }).from(seasons);
+  rows.sort(compareSeasonsFreshestFirst);
+  return [...new Set(rows.map((row) => row.sportId))].map((sportId) => {
+    const own = rows.filter((row) => row.sportId === sportId);
+    return { rows: own.map((row) => ({ id: row.id, place: row.sortOrder })), groups: { [`s${sportId}`]: own.map((row) => row.id) } };
+  });
+}
+
+/** "Saglabāt izmaiņas" of the arrows on Sezonas. */
+export function saveSeasonOrder(formData: FormData, by: AdminWrite) {
+  return saveListOrder({
+    formData, by, numbering: "season", read: readSeasonCircles,
+    write: (writer, id, sortOrder) => writer.update(seasons, { id }, { sortOrder }),
   });
 }

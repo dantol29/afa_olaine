@@ -1,13 +1,13 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 
 import { HelpTip } from "@/components/admin/help-tip";
 import { KIND_HELP } from "@/components/admin/sync/kind-help";
 import { isRowInput, NewPersonFields, ProposalInput, RowInput } from "@/components/admin/sync/proposal-inputs";
 import { TextLink } from "@/components/admin/text-link";
 import type { AnswerOptions } from "@/lib/admin-sync-data";
-import { canApply, cardReady, draftReady, type ProposalCard } from "@/lib/admin-sync/cards";
+import { applyLabel, canApply, cardReady, draftReady, type ProposalCard } from "@/lib/admin-sync/cards";
 import type { AnswerDraft } from "@/lib/admin-sync/drafts";
 import { alsoText, newPersonDraft, rowName } from "@/lib/admin-sync/questions";
 import { STATUS_LABELS } from "@/lib/club-labels";
@@ -28,7 +28,13 @@ const EMPTY_FACTS: ReadonlySet<string> = new Set(["pozīcijas avotā nav", "dzim
 /** "date time" of a game's text "date time, home – away". */
 const whenOf = (game: string) => game.split(",")[0];
 
-/** What helps to answer, in one line: what the source says of a person, or the games that wait for a name. */
+/** The «?» after a text, kept on one line with its last word so that it never wraps alone. */
+function withHelp(text: string, help: ReactNode) {
+  const cut = text.lastIndexOf(" ") + 1;
+  return <>{text.slice(0, cut)}<span className="whitespace-nowrap">{text.slice(cut)} {help}</span></>;
+}
+
+/** What helps to answer: what the source says of a person, or the games that wait for a name. */
 function factsOf(card: ProposalCard): string[] {
   const facts = [...(card.origin ? [card.origin] : []), ...(card.subject?.facts ?? []).filter((fact) => !EMPTY_FACTS.has(fact))];
   const games = isRowInput(card.input.type) ? card.notCreated?.games : undefined;
@@ -63,6 +69,8 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
   // What would be created is repeated under the row only when it is no longer what the source says.
   const edited = newPerson !== null && card.input.type === "person" && JSON.stringify(newPerson) !== JSON.stringify(newPersonDraft(card.input));
   const name = rowName(card);
+  const titled = !PLAIN_KINDS.has(card.kind) && name !== card.title;
+  const help = PLAIN_KINDS.has(card.kind) ? null : <HelpTip topic={KIND_HELP[card.kind]} label={card.title} />;
   const label = `${card.title} № ${card.proposalId}`;
   const ready = cardReady(card, draft, null);
   const ownRoom = !isRowInput(card.input.type) && card.input.type !== "rejectOnly";
@@ -72,13 +80,12 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
       <div className="flex flex-col gap-2 md:grid md:grid-cols-[minmax(0,1fr)_16rem_auto] md:items-center md:gap-4">
         <div className="min-w-0">
           <p className="break-words text-sm font-bold text-club-navy">
-            {name}
+            {help && !titled ? withHelp(name, help) : name}
             {card.samePerson && <span className="ml-2 text-xs font-semibold text-slate-500">{alsoText(card.samePerson)}</span>}
-            {!PLAIN_KINDS.has(card.kind) && name !== card.title && <span className="ml-2 font-normal text-slate-500">{card.title}</span>}
-            {!PLAIN_KINDS.has(card.kind) && <> <HelpTip topic={KIND_HELP[card.kind]} label={card.title} /></>}
+            {titled && <span className="ml-2 font-normal text-slate-500">{help ? withHelp(card.title, help) : card.title}</span>}
             {stale && <span className="ml-2 rounded-full bg-club-red px-2 py-0.5 text-xs font-semibold text-white">novecojis</span>}
           </p>
-          <p className="line-clamp-2 break-words text-xs text-slate-500 md:line-clamp-none">
+          <p className="break-words text-xs text-slate-500">
             {factsOf(card).map((fact) => <Fragment key={fact}>{fact} · </Fragment>)}
             {card.gameId !== null && (
               <>
@@ -107,8 +114,8 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
           </div>
           <div className="flex shrink-0 items-center justify-end gap-2">
             {canApply(card) && (
-              <button type="button" aria-label={`Piemērot: ${label}`} title={ready ? undefined : "Vispirms izvēlieties atbildi"} disabled={pending || !ready} onClick={onApply} className={APPLY_CLASS}>
-                Piemērot
+              <button type="button" aria-label={`${applyLabel(card)}: ${label}`} title={ready ? undefined : "Vispirms izvēlieties atbildi"} disabled={pending || !ready} onClick={onApply} className={APPLY_CLASS}>
+                {applyLabel(card)}
               </button>
             )}
             <button type="button" aria-label={`Noraidīt: ${label}`} disabled={pending} onClick={onReject} className={REJECT_CLASS}>Noraidīt</button>

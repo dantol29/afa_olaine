@@ -18,12 +18,12 @@ const SPORT_LINK_MESSAGES: Record<SportLinkSide, Record<SportLinkProblem, string
   sport: {
     "main-team-other-sport": "Pamatkomandai jābūt šī sporta veida komandai.",
     "main-team-inactive": "Pamatkomandai jābūt aktīvai komandai.",
-    "season-other-sport": "Pašreizējai sezonai jābūt šī sporta veida sezonai.",
+    "season-other-sport": "Sezonai mājaslapā jābūt šī sporta veida sezonai.",
   },
   team: {
     "main-team-other-sport": "Šī ir sporta veida pamatkomanda: sporta veidu var mainīt tikai pēc tam, kad sadaļā Sezonas → Sporta veidi izvēlēta cita pamatkomanda.",
     "main-team-inactive": "Šī ir sporta veida pamatkomanda: to var padarīt neaktīvu tikai pēc tam, kad sadaļā Sezonas → Sporta veidi izvēlēta cita pamatkomanda.",
-    "season-other-sport": "Pašreizējai sezonai jābūt šī sporta veida sezonai.",
+    "season-other-sport": "Sezonai mājaslapā jābūt šī sporta veida sezonai.",
   },
 };
 

@@ -31,6 +31,8 @@ export type GamePreviewValues = {
   status: string;
   homeScore: string;
   awayScore: string;
+  homePenalties: string;
+  awayPenalties: string;
 };
 
 export type GamePreviewChoices = {
@@ -74,6 +76,8 @@ export function buildGamePreview(values: GamePreviewValues, choices: GamePreview
     leagueLogoUrl: friendly ? null : championship.logoUrl,
     homeScore: parseScore(values.homeScore),
     awayScore: parseScore(values.awayScore),
+    homePenalties: parseScore(values.homePenalties),
+    awayPenalties: parseScore(values.awayPenalties),
     isTechnical: values.status === "technical",
     isPostponed: values.status === "postponed",
   };
@@ -87,6 +91,8 @@ export type EventPreviewValues = {
   startTime: string;
   endTime: string;
   location: string;
+  /** The chosen venue's address; null for a new venue or one without an address. */
+  address: string | null;
   /** Ticked teams; none means the event belongs to no team. */
   teamIds: readonly number[];
 };
@@ -102,6 +108,7 @@ export function buildEventPreview(values: EventPreviewValues, teams: readonly { 
     startTime: values.startTime || EMPTY_TIME,
     endTime: values.endTime || EMPTY_TIME,
     location: values.location.trim() || PLACEHOLDER.location,
+    address: values.address?.trim() || null,
     teams: teams.filter((team) => values.teamIds.includes(team.id)).map((team, sort) => ({ id: team.id, name: team.name, sort })),
     href: null,
     isPast: false,

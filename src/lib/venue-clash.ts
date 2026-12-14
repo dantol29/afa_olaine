@@ -115,6 +115,8 @@ export function venueClashPairs(bookings: readonly VenueBooking[]): VenueClashPa
   return pairs.sort((a, b) => wallClockMinutes(a.first.date, a.first.startTime) - wallClockMinutes(b.first.date, b.first.startTime));
 }
 
+const MAX_CLASH_DAYS = 366;
+
 function dateKeyOfDay(day: number): string {
   return new Date(day * DAY_MS).toISOString().slice(0, 10);
 }
@@ -134,6 +136,9 @@ export function clashDates(first: PlannedBooking, second: PlannedBooking): strin
   // A span ending exactly at midnight does not reach into the next day.
   const lastMinute = to > from ? to - 1 : to;
   const dates: string[] = [];
-  for (let day = Math.floor(from / MINUTES_PER_DAY); day <= Math.floor(lastMinute / MINUTES_PER_DAY); day++) dates.push(dateKeyOfDay(day));
+  const firstDay = Math.floor(from / MINUTES_PER_DAY);
+  // A year of days at most: a longer booking stored before the limit must not list thousands of them.
+  const lastDay = Math.min(Math.floor(lastMinute / MINUTES_PER_DAY), firstDay + MAX_CLASH_DAYS);
+  for (let day = firstDay; day <= lastDay; day++) dates.push(dateKeyOfDay(day));
   return dates;
 }

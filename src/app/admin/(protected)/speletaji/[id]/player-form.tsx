@@ -6,7 +6,7 @@ import { useConfirmedForm } from "@/components/admin/confirmed-form";
 import { SaveButton } from "@/components/admin/save-button";
 import { PersonPhoto } from "@/components/admin/person-photo";
 import { HelpTip } from "@/components/admin/help-tip";
-import { handleImageInputChange } from "@/lib/client-image-resize";
+import { ImageUploadField } from "@/components/admin/image-upload";
 import { MIN_SHIRT_NUMBER, type PersonStatus, STATUS_LABELS } from "@/lib/club-labels";
 import { positionOptions } from "@/lib/player-positions";
 import { playerSiteText } from "@/lib/rules/player-site";
@@ -111,14 +111,7 @@ export function PlayerForm(props: { mode: "create" } | { mode: "edit"; player: P
         {player?.photoUrl && (
           <PersonPhoto src={player.photoUrl} name={player.name} size="card" className="mt-1.5" />
         )}
-        <input
-          type="file"
-          onChange={handleImageInputChange}
-          name="photo"
-          data-change-label="Galvenais foto"
-          accept="image/*"
-          className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
-        />
+        <ImageUploadField name="photo" kind="person" changeLabel="Galvenais foto" />
         {player?.photoUrl && (
           <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
             <input type="checkbox" name="removePhoto" />

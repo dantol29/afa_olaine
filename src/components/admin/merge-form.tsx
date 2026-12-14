@@ -8,6 +8,7 @@ import { useConfirmStep } from "@/components/admin/confirmed-action";
 import { DisabledReason } from "@/components/admin/disabled-reason";
 import { Busy } from "@/components/admin/spinner";
 import type { MergePlan } from "@/lib/admin-directory-write";
+import { mergeButtonsDisabled } from "@/lib/merge-buttons";
 
 // "Apvienot ar…" of a directory record (a venue, an opponent): pick the record that stays → "Pārbaudīt" shows what
 // moves to it → "Apvienot" moves it and deletes this record. The plan's version goes with the merge, so the server
@@ -37,6 +38,7 @@ export function MergeForm({
   const step = useConfirmStep<{ form: HTMLFormElement; plan: MergePlan; target: string }>(merging, state?.error);
   const target = targets.find((candidate) => String(candidate.id) === targetId);
   const current = shown && shown.targetId === targetId ? shown.plan : null;
+  const disabled = mergeButtonsDisabled({ canCheck: Boolean(targetId), canMerge: Boolean(current), checking, merging });
 
   const check = () => startCheck(async () => {
     setPlanError(null);
@@ -55,7 +57,7 @@ export function MergeForm({
   };
   const planText = (shownPlan: MergePlan, targetName: string) => (
     <>
-      Uz „{targetName}” pāries: spēles — {shownPlan.games}, notikumi — {shownPlan.events}, varianti — {shownPlan.aliases}. „{recordName}” tiks dzēsts.
+      Uz „{targetName}” pāries: spēles — {shownPlan.games}, pasākumi — {shownPlan.events}, varianti — {shownPlan.aliases}. „{recordName}” tiks dzēsts.
       {shownPlan.proposals > 0 && ` Fona jautājumi par „${recordName}” tiks aizvērti: ${shownPlan.proposals}.`}
     </>
   );
@@ -84,7 +86,7 @@ export function MergeForm({
           <button
             type="button"
             onClick={check}
-            disabled={!targetId || checking}
+            disabled={disabled.check}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50 disabled:opacity-50"
           >
             {checking ? <Busy>Pārbaudīt</Busy> : "Pārbaudīt"}
@@ -92,7 +94,7 @@ export function MergeForm({
           <DisabledReason text={!targetId && "Vispirms izvēlieties, kurš paliek"} />
           <button
             type="submit"
-            disabled={!current || merging}
+            disabled={disabled.merge}
             className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
           >
             {merging ? <Busy>Apvieno...</Busy> : "Apvienot"}

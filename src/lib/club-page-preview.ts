@@ -2,10 +2,6 @@
 // with the photos not yet uploaded as files. Browser code and tests share it.
 import type { ClubPageMedia, PagePhoto } from "@/lib/club-page-media";
 
-/** The message the admin window sends into the preview frame, and the frame's "I am here". */
-export const PREVIEW_MESSAGE = "club-page-preview";
-export const PREVIEW_READY_MESSAGE = "club-page-preview-ready";
-
 export type ClubPagePreview = { title: string; description: string; bodyHtml: string; media: ClubPageMedia };
 
 const text = (value: FormDataEntryValue | null | undefined) => String(value ?? "").trim();

@@ -1,14 +1,14 @@
 import "server-only";
 import { cachePublicData } from "@/lib/public-data-cache";
 import { desc, eq, inArray, ne, type SQL } from "drizzle-orm";
+import { cache } from "react";
 
 import { db } from "@/db/client";
 import { articles, photos, staff, staffPositions, staffRoles } from "@/db/schema";
 import { articleAddress, articleIdFromAddress, articlePath } from "@/lib/article-path";
-import { staffProfilePath } from "@/lib/club-paths";
 import { getTeamsByArticle } from "@/lib/article-teams";
 import { loadArticleGallery } from "@/lib/gallery-server";
-import { formatArticleDate, type Article, type ArticlePage, type ArticleTeam } from "@/lib/jaunumi";
+import { formatArticleDate, publicAuthor, type Article, type ArticlePage, type ArticleTeam } from "@/lib/jaunumi";
 import { mainRole } from "@/lib/rules/staff-role";
 
 // Articles with their cover (photos), teams and their sports, and author (staff). An article without a team is
@@ -44,7 +44,7 @@ function selectArticles(where: SQL | undefined, limit?: number) {
 type ArticleRow = Awaited<ReturnType<typeof selectArticles>>[number];
 
 /** The main role name of each author (see rules/staff-role); authors without positions are not in the map. */
-async function loadAuthorRoles(staffIds: number[]): Promise<Map<number, string>> {
+export async function loadAuthorRoles(staffIds: number[]): Promise<Map<number, string>> {
   if (staffIds.length === 0) return new Map();
   const rows = await db
     .select({ staffId: staffPositions.staffId, teamId: staffPositions.teamId, id: staffRoles.id, name: staffRoles.name, sortOrder: staffRoles.sortOrder })
@@ -71,11 +71,10 @@ function toArticle(row: ArticleRow, teams: ArticleTeam[], authorRoles: Map<numbe
     category: row.category,
     teams,
     image: row.image,
-    authorName: row.authorName ?? undefined,
-    authorPosition: row.authorId === null ? undefined : authorRoles.get(row.authorId),
-    // A hidden person has no public profile: the name is shown without a link (plan §6, hidden and former).
-    authorPath: row.authorId !== null && row.authorVisible ? staffProfilePath(row.authorId) : undefined,
-    body: row.body,
+    ...publicAuthor(
+      row.authorId === null ? null : { id: row.authorId, name: row.authorName!, isVisible: row.authorVisible! },
+      row.authorId === null ? undefined : authorRoles.get(row.authorId),
+    ),
   };
 }
 
@@ -93,29 +92,51 @@ export async function loadArticles(limit?: number): Promise<Article[]> {
 /** All articles for the /jaunumi directory, newest first. */
 export const getArticles = cachePublicData("articles", loadArticles);
 
-/** The article an address opens, and whether the address is its current one (/jaunumi/<slug>-<id>); any other
- *  address that opens it moves there. Ids and slugs are kept by the translation to schema 1.0.0, so an address saved
- *  before it opens the same article. */
-export async function loadArticleByAddress(address: string): Promise<{ article: ArticlePage; isCurrentAddress: boolean } | null> {
-  const findOne = async (where: SQL) => (await selectArticles(where, 1))[0];
-  const toResult = async (row: ArticleRow) => {
-    const [article] = await toArticles([row]);
-    return { article: { ...article, gallery: await loadArticleGallery(row.id) }, isCurrentAddress: articleAddress(row) === address };
-  };
+/** The id of the article an address opens. Its current address is /jaunumi/<slug>-<id>; any other address that opens
+ *  it moves there. Ids and slugs are kept by the translation to schema 1.0.0, so an address saved before it opens the
+ *  same article. Light lookups, never cached: see articleByAddress. */
+export async function findArticleIdByAddress(address: string): Promise<number | null> {
+  const findOne = async (where: SQL) => (await db.select({ id: articles.id, slug: articles.slug }).from(articles).where(where).limit(1))[0];
   // The current address first: "<slug>-<id>" with the id of this very article.
   const id = articleIdFromAddress(address);
   const byId = id === null ? undefined : await findOne(eq(articles.id, id));
-  if (byId && articleAddress(byId) === address) return toResult(byId);
+  if (byId && articleAddress(byId) === address) return byId.id;
   // An old address was the slug alone (which may itself end in a number, such as a year or a score).
   const bySlug = await findOne(eq(articles.slug, address));
-  if (bySlug) return toResult(bySlug);
+  if (bySlug) return bySlug.id;
   // The id with an older slug: the article was renamed after the address was shared.
-  return byId ? toResult(byId) : null;
+  return byId?.id ?? null;
+}
+
+/** One article with its text and gallery, by id; null when there is none. */
+export async function loadArticlePage(id: number): Promise<ArticlePage | null> {
+  const [row] = await selectArticles(eq(articles.id, id), 1);
+  if (!row) return null;
+  const [article] = await toArticles([row]);
+  return { ...article, body: row.body, gallery: await loadArticleGallery(row.id) };
+}
+
+/** The address is looked up first and only a found article is loaded through `loadPage`, by its id. The public
+ *  cache writes a file per key, so keying it by the address would let any made-up address add one; keyed by
+ *  id, an article has one entry however it is reached, and an address that opens nothing has none.
+ *  Whether the address is current is judged by the loaded article itself: were it a moment older than the lookup,
+ *  the page still never sends a visitor to the address it came from. */
+export async function articleByAddress(address: string, loadPage: (id: number) => Promise<ArticlePage | null>): Promise<{ article: ArticlePage; isCurrentAddress: boolean } | null> {
+  const id = await findArticleIdByAddress(address);
+  const article = id === null ? null : await loadPage(id);
+  return article ? { article, isCurrentAddress: articleAddress(article) === address } : null;
+}
+
+export function loadArticleByAddress(address: string) {
+  return articleByAddress(address, loadArticlePage);
 }
 
 /** Public article data is shared across requests for 60 seconds and expires immediately after an admin content
  *  update. */
-export const getArticleByAddress = cachePublicData("article-by-address", loadArticleByAddress);
+const getArticlePage = cachePublicData("article-page", loadArticlePage);
+
+/** For the article page: its metadata and body share one lookup per request. */
+export const getArticleByAddress = cache((address: string) => articleByAddress(address, getArticlePage));
 
 export type RelatedArticle = { slug: string; path: string; title: string; date: string; image: string };
 

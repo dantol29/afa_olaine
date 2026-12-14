@@ -8,6 +8,7 @@ import { HelpTip } from "@/components/admin/help-tip";
 import { db } from "@/db/client";
 import { championships } from "@/db/schema";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { mainChangeOf, readHomeState } from "@/lib/home-championship-server";
 import { requireAdmin } from "@/lib/admin-session";
 import { championshipHasGames, loadChampionshipCard, loadLeagueLogoChoices, loadSeasonChoices } from "@/lib/admin-sports-data";
 import { sourceTypeLabel } from "@/lib/source-types";
@@ -56,7 +57,13 @@ export default async function AdminChampionshipCardPage({
           count: candidate.key === "pieteikumi" ? championship.entries.length : undefined,
         }))}
       />
-      {active === "pamati" && <ChampionshipForm mode="edit" championship={championship} seasons={seasons} hasGames={await championshipHasGames(db, championship.id)} logos={await loadLeagueLogoChoices()} />}
+      {active === "pamati" && (
+        <ChampionshipForm
+          mode="edit" championship={championship} seasons={seasons} hasGames={await championshipHasGames(db, championship.id)} logos={await loadLeagueLogoChoices()}
+          // Without «Aktuāls» or as friendly the championship cannot be the main one: the same change either way.
+          mainIfDropped={mainChangeOf(await readHomeState(db), { kind: "championship", championshipId: championship.id, isCurrent: false })}
+        />
+      )}
       {active === "pieteikumi" && (
         <section aria-label="Pieteikumi">
           <TableScroll>

@@ -3,9 +3,9 @@
 import Image from "next/image";
 
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { ImageUploadField } from "@/components/admin/image-upload";
 import { SaveButton } from "@/components/admin/save-button";
 import { HelpTip } from "@/components/admin/help-tip";
-import { handleImageInputChange } from "@/lib/client-image-resize";
 
 import { siteEffectLines } from "@/lib/admin-site-effects";
 import { createOpponent, updateOpponent } from "../actions";
@@ -62,14 +62,7 @@ export function OpponentForm(
             {opponent.logoSetter && <p className="mt-1 text-xs text-slate-500">{SETTER_LABELS[opponent.logoSetter]}</p>}
           </>
         )}
-        <input
-          type="file"
-          onChange={handleImageInputChange}
-          name="logo"
-          data-change-label="Logo"
-          accept="image/*"
-          className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
-        />
+        <ImageUploadField name="logo" kind="logo" changeLabel="Logo" buttonLabel="Izvēlēties logo" />
         {opponent?.logoUrl && (
           <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
             <input type="checkbox" name="removeLogo" />

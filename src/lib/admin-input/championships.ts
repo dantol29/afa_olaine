@@ -1,5 +1,6 @@
 import { parseOptionalId, parseOptionalInteger } from "@/lib/admin-input/sports";
 import { PLAYERS_PER_SIDE } from "@/lib/club-labels";
+import { regulationProblems } from "@/lib/record-checks";
 
 // Form input of Čempionāti: the championship's card and an entry's Pamati. Checks that need the database (unique
 // names, games that block a season change or a move) are made in the write.
@@ -10,7 +11,6 @@ export function parseChampionshipInput(formData: FormData) {
   const playersPerSide = parseOptionalInteger(formData.get("playersPerSide"));
   const periods = parseOptionalInteger(formData.get("periods"));
   const periodMinutes = parseOptionalInteger(formData.get("periodMinutes"));
-  const sortOrder = parseOptionalInteger(formData.get("sortOrder"));
   const isCurrent = formData.get("isCurrent") === "on";
   const isFriendly = formData.get("isFriendly") === "on";
   const isScoreless = formData.get("isScoreless") === "on";
@@ -26,9 +26,11 @@ export function parseChampionshipInput(formData: FormData) {
   }
   // The end of a game is computed only when both are known, so one without the other is a typing slip.
   if ((periods === null) !== (periodMinutes === null)) return { error: "Norādiet gan puslaiku skaitu, gan minūtes, vai nevienu." } as const;
-  if (sortOrder === "invalid") return { error: "Secībai jābūt veselam skaitlim." } as const;
 
-  return { name, seasonId, playersPerSide, periods, periodMinutes, sortOrder, isCurrent, isFriendly, isScoreless, removeLogo } as const;
+  const [problem] = regulationProblems(periods, periodMinutes);
+  if (problem) return { error: problem.message } as const;
+
+  return { name, seasonId, playersPerSide, periods, periodMinutes, isCurrent, isFriendly, isScoreless, removeLogo } as const;
 }
 
 export function parseEntryInput(formData: FormData) {

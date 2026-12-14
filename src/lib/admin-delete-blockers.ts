@@ -21,7 +21,7 @@ type Rule = { table: SQLiteTable; /** The record as the object of "nevar dzēst"
 const RULES: Record<DeletableKind, Rule> = {
   // A main team or a current season is always one of the sport's own teams or seasons, so they block here too.
   sport: { table: sports, what: "Sporta veidu", advice: "Sporta veidu ar sezonām vai komandām dzēst nevar." },
-  season: { table: seasons, what: "Sezonu", advice: "Sezonu ar sastāviem vai čempionātiem dzēst nevar; pašreizējo sezonu vispirms nomainiet." },
+  season: { table: seasons, what: "Sezonu", advice: "Sezonu ar sastāviem vai čempionātiem dzēst nevar; mājaslapas sezonu vispirms nomainiet." },
   championship: { table: championships, what: "Čempionātu", advice: "Čempionātu ar vēsturi atzīmējiet kā neaktuālu." },
   entry: { table: entries, what: "Pieteikumu", advice: "Pieteikumu ar spēlēm atstājiet vēsturei." },
   source: { table: sources, what: "Avotu", advice: "Avots jau ir strādājis — noņemiet «Ielādēt automātiski», vēsture paliek." },

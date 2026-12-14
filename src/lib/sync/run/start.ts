@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { sources } from "@/db/schema";
 
 import type { RequestMeasure, RunDeps } from "@/lib/sync/run/deps";
+import { failureName } from "@/lib/failure-name";
 import { endProgress, startProgress } from "@/lib/sync/run/live-progress";
 import { readRunMailFacts } from "@/lib/sync/run/history";
 import { buildRunMail, deliverRunMail, type MailOutcome } from "@/lib/sync/run/mail";
@@ -76,12 +77,12 @@ export async function continueRun(run: RunHandle, scope: RunScope, deps: RunDeps
     await deps.checkpoint("locked");
     ({ changedData: mayHaveChanged } = await work(run, scope, deps));
   } catch (error) {
-    console.error("Sync run failed", { runId: run.runId, error });
+    console.error("Sync run failed", { runId: run.runId, failure: failureName(error) });
     if (!(error instanceof RunExpiredError)) {
       try {
         await withBusyRetry(() => finishRun(deps, run, { errorText: failureText(error) }));
       } catch (closeError) {
-        console.error("Sync run could not be closed", { runId: run.runId, error: closeError });
+        console.error("Sync run could not be closed", { runId: run.runId, failure: failureName(closeError) });
       }
     }
   }
@@ -90,7 +91,7 @@ export async function continueRun(run: RunHandle, scope: RunScope, deps: RunDeps
   try {
     deps.resetCache();
   } catch (error) {
-    console.error("Cache reset after a sync run failed", error);
+    console.error("Cache reset after a sync run failed", { runId: run.runId, failure: failureName(error) });
   }
 }
 

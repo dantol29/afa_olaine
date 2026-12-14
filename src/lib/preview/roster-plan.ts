@@ -175,6 +175,16 @@ export function buildRosterPlan(scope: RosterScope, lines: readonly PreviewLine[
   return { scope, rows, rosterRows: shownRosterRows };
 }
 
+/**
+ * The rows of a preview in two groups: `sure` — picked by name and date, nothing to choose, shown folded; `open` —
+ * everything that asks something. `reopened` are rows that came back out of date. The split does not follow the
+ * admin's answers, so a row never moves while it is being looked at.
+ */
+export function splitSureRows(plan: RosterPlan, reopened: ReadonlySet<string>): { sure: PlanRow[]; open: PlanRow[] } {
+  const isSure = (row: PlanRow) => row.autoPlayerId !== null && !reopened.has(row.key);
+  return { sure: plan.rows.filter(isSure), open: plan.rows.filter((row) => !isSure(row)) };
+}
+
 /** The answer in force: the admin's, or the reliable pick of a row the admin left alone. */
 export function effectiveAnswer(row: PlanRow, answers: Answers): PersonAnswer | null {
   return answers[row.key] ?? (row.autoPlayerId === null ? null : { kind: "player", playerId: row.autoPlayerId });

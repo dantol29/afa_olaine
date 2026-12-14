@@ -1,5 +1,6 @@
 import { TextLink } from "@/components/admin/text-link";
 import { TableScroll } from "@/components/admin/table-scroll";
+import { GAME_TITLE_WRAP_CLASS, keepNumberWithName } from "@/lib/game-title-wrap";
 import type { GameLine } from "@/lib/admin-sports-data";
 import { formatFullDate } from "@/lib/date-display";
 
@@ -25,7 +26,7 @@ export function GameLinesTable({ games, empty = "Spēļu nav." }: { games: GameL
             <tr key={game.id} className="border-b border-slate-100 last:border-0">
               <td className="whitespace-nowrap p-4 text-slate-500">{formatFullDate(game.date)} {game.startTime}</td>
               <td className="p-4 font-semibold text-club-navy">
-                <TextLink href={`/admin/speles/${game.id}`}>{game.home} — {game.away}</TextLink>
+                <TextLink href={`/admin/speles/${game.id}`} className={GAME_TITLE_WRAP_CLASS}>{keepNumberWithName(`${game.home} — ${game.away}`)}</TextLink>
                 {STATUS_LABELS[game.status] && <span className="ml-2 text-xs font-normal text-club-red">{STATUS_LABELS[game.status]}</span>}
               </td>
               <td className="p-4 text-slate-500">{game.score ?? "—"}</td>

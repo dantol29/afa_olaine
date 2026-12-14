@@ -16,7 +16,7 @@ import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
 import { saveOpponent } from "../pretinieki/opponent-writes";
-import { createFriendlyEntry as createFriendlyEntryRow, deleteGame as deleteGameRow, type GameSaveResult, saveGame, saveQuickScore as saveQuickScoreRow, swapGameSides as swapGameSidesRow } from "./game-writes";
+import { createFriendlyEntry as createFriendlyEntryRow, deleteGame as deleteGameRow, GAME_CHANGED_TEXT, type GameSaveResult, saveGame, saveQuickScore as saveQuickScoreRow, swapGameSides as swapGameSidesRow } from "./game-writes";
 import {
   saveGameStaffChanges as saveGameStaffRows, saveLineupChanges as saveLineupRows, saveProtocolChanges as saveProtocolRows,
 } from "./protocol-writes";
@@ -35,11 +35,12 @@ function resetGamePages() {
   revalidatePath("/admin");
 }
 
-export type GameFormState = { error?: string; message?: string; isClash?: boolean } | undefined;
+export type GameFormState = { error?: string; message?: string; isClash?: boolean; isOutdated?: boolean } | undefined;
 type FormState = { error?: string; message?: string } | undefined;
 
 function formStateOf(result: GameSaveResult): GameFormState {
-  return "error" in result ? { error: result.error, isClash: "clashes" in result && result.clashes.length > 0 } : undefined;
+  if (!("error" in result)) return undefined;
+  return { error: result.error, isClash: "clashes" in result && result.clashes.length > 0, isOutdated: result.error === GAME_CHANGED_TEXT };
 }
 
 export async function createGame(_prevState: GameFormState, formData: FormData): Promise<GameFormState> {

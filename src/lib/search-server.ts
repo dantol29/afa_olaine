@@ -1,11 +1,12 @@
 import "server-only";
 
-import { and, desc, eq, inArray, like, or } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { articles, photos, players, sports, staff, staffPositions, staffRoles, teamRosters, teams } from "@/db/schema";
 import { articlePath } from "@/lib/article-path";
 import { FOOTBALL_SPORT_KEY, teamPagePath } from "@/lib/club-paths";
+import { foldText } from "@/lib/fold-text";
 import { sortByName, uniqueSortedLabels } from "@/lib/ordering";
 import { loadProfilePhotoIds } from "@/lib/public-profile-data";
 import { loadPhotoUrls } from "@/lib/public-team-data";
@@ -27,6 +28,9 @@ export type SearchResults = {
   teams: { id: number; name: string; sport: string; path: string }[];
 };
 
+/** Whether a stored text contains what was typed, both folded (lib/fold-text.ts). */
+type Matches = (text: string) => boolean;
+
 /** SQL cannot order Latvian names, so every name match is loaded and the first results are taken after sorting. */
 function firstByName<T>(rows: T[], getName: (row: T) => string): T[] {
   return sortByName(rows, getName).slice(0, RESULT_LIMIT);
@@ -34,15 +38,14 @@ function firstByName<T>(rows: T[], getName: (row: T) => string): T[] {
 
 const EMPTY_RESULTS: SearchResults = { articles: [], players: [], staff: [], teams: [] };
 
-async function searchArticles(pattern: string): Promise<SearchResults["articles"]> {
+async function searchArticles(matches: Matches): Promise<SearchResults["articles"]> {
   const rows = await db
     .select({ id: articles.id, slug: articles.slug, title: articles.title, excerpt: articles.excerpt, image: photos.url })
     .from(articles)
     .innerJoin(photos, eq(photos.id, articles.photoId))
-    .where(or(like(articles.title, pattern), like(articles.excerpt, pattern)))
-    .orderBy(desc(articles.date), desc(articles.createdAt), desc(articles.id))
-    .limit(RESULT_LIMIT);
-  return rows.map((row) => ({ slug: row.slug, path: articlePath(row), title: row.title, excerpt: row.excerpt, image: row.image }));
+    .orderBy(desc(articles.date), desc(articles.createdAt), desc(articles.id));
+  const found = rows.filter((row) => matches(row.title) || matches(row.excerpt)).slice(0, RESULT_LIMIT);
+  return found.map((row) => ({ slug: row.slug, path: articlePath(row), title: row.title, excerpt: row.excerpt, image: row.image }));
 }
 
 /** Team names of each player's current rosters (not left, active team), as the team pages list them. Football and
@@ -70,13 +73,11 @@ async function loadCurrentTeamLabels(playerIds: number[]): Promise<Map<number, s
   return labels;
 }
 
-async function searchPlayers(pattern: string): Promise<SearchResults["players"]> {
-  const rows = firstByName(
-    await db.select({ id: players.id, name: players.name, photoId: players.photoId, status: players.status })
-      .from(players)
-      .where(and(eq(players.isVisible, true), like(players.name, pattern))),
-    (player) => player.name,
-  );
+async function searchPlayers(matches: Matches): Promise<SearchResults["players"]> {
+  const visible = await db.select({ id: players.id, name: players.name, photoId: players.photoId, status: players.status })
+    .from(players)
+    .where(eq(players.isVisible, true));
+  const rows = firstByName(visible.filter((player) => matches(player.name)), (player) => player.name);
   // The photo is the one the profile shows: without a main photo, a roster photo stands in.
   const [teamLabels, photoIds] = await Promise.all([
     loadCurrentTeamLabels(rows.map((row) => row.id)),
@@ -98,13 +99,11 @@ async function searchPlayers(pattern: string): Promise<SearchResults["players"]>
   });
 }
 
-async function searchStaff(pattern: string): Promise<SearchResults["staff"]> {
-  const rows = firstByName(
-    await db.select({ id: staff.id, name: staff.name, photoId: staff.photoId })
-      .from(staff)
-      .where(and(eq(staff.isVisible, true), like(staff.name, pattern))),
-    (person) => person.name,
-  );
+async function searchStaff(matches: Matches): Promise<SearchResults["staff"]> {
+  const visible = await db.select({ id: staff.id, name: staff.name, photoId: staff.photoId })
+    .from(staff)
+    .where(eq(staff.isVisible, true));
+  const rows = firstByName(visible.filter((person) => matches(person.name)), (person) => person.name);
   if (rows.length === 0) return [];
   const [positions, urls] = await Promise.all([
     db.select({ staffId: staffPositions.staffId, teamId: staffPositions.teamId, role: { id: staffRoles.id, name: staffRoles.name, sortOrder: staffRoles.sortOrder } })
@@ -121,13 +120,13 @@ async function searchStaff(pattern: string): Promise<SearchResults["staff"]> {
   }));
 }
 
-async function searchTeams(pattern: string): Promise<SearchResults["teams"]> {
+async function searchTeams(matches: Matches): Promise<SearchResults["teams"]> {
   const rows = await db
     .select({ id: teams.id, name: teams.name, sportKey: sports.key, sportName: sports.name, sportMainTeamId: sports.mainTeamId })
     .from(teams)
     .innerJoin(sports, eq(sports.id, teams.sportId))
-    .where(and(eq(teams.isActive, true), like(teams.name, pattern)));
-  return firstByName(rows, (team) => team.name).map((team) => ({
+    .where(eq(teams.isActive, true));
+  return firstByName(rows.filter((team) => matches(team.name)), (team) => team.name).map((team) => ({
     id: team.id,
     name: team.name,
     sport: team.sportName,
@@ -139,18 +138,19 @@ async function searchTeams(pattern: string): Promise<SearchResults["teams"]> {
   }));
 }
 
-/** Simple case-insensitive substring search across the site's public content — players, staff, teams, and news
+/** Substring search, blind to letter case and diacritics, across the site's public content — players, staff, teams, and news
  *  articles. Good enough for a club site's content volume; no need for a real search index. */
 export async function searchSite(query: string): Promise<SearchResults> {
-  const q = query.trim();
-  if (q.length < 2) return EMPTY_RESULTS;
+  // Counted after folding: marks typed apart from their letter would otherwise pass, and "" matches every text.
+  const needle = foldText(query.trim());
+  if (needle.trim().length < 2) return EMPTY_RESULTS;
 
-  const pattern = `%${q}%`;
+  const matches: Matches = (text) => foldText(text).includes(needle);
   const [articleResults, playerResults, staffResults, teamResults] = await Promise.all([
-    searchArticles(pattern),
-    searchPlayers(pattern),
-    searchStaff(pattern),
-    searchTeams(pattern),
+    searchArticles(matches),
+    searchPlayers(matches),
+    searchStaff(matches),
+    searchTeams(matches),
   ]);
   return { articles: articleResults, players: playerResults, staff: staffResults, teams: teamResults };
 }

@@ -2,6 +2,7 @@
 
 import { Copy } from "lucide-react";
 import { AdminLink } from "@/components/admin/admin-link";
+import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useState } from "react";
 
 const UNSAVED_COPY_WARNING = "Kopija tiks veidota no nesaglabātās versijas. Oriģināls netiks mainīts.";
@@ -11,16 +12,39 @@ const UNSAVED_COPY_WARNING = "Kopija tiks veidota no nesaglabātās versijas. Or
 export function useFormCopy() {
   const [isCopy, setIsCopy] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  /** The copy waiting for the warning's answer; kept in a function so it can clear what was asked for it. */
+  const [asked, setAsked] = useState<{ onCopy?: () => void } | null>(null);
 
-  /** `onCopy` clears what a copy must not carry over; it runs only once the copy is confirmed. */
-  function startCopy(onCopy?: () => void) {
-    if (isDirty && !window.confirm(UNSAVED_COPY_WARNING)) return;
+  function copyNow(onCopy?: () => void) {
     onCopy?.();
     setIsCopy(true);
     window.scrollTo({ top: 0 });
   }
 
-  return { isCopy, startCopy, markDirty: () => setIsDirty(true) };
+  /** `onCopy` clears what a copy must not carry over; it runs only once the copy is confirmed. */
+  function startCopy(onCopy?: () => void) {
+    if (isDirty) setAsked({ onCopy });
+    else copyNow(onCopy);
+  }
+
+  const dialog = (
+    <ConfirmDialog
+      open={asked !== null}
+      title="Kopēt ar nesaglabātām izmaiņām?"
+      confirmLabel="Kopēt"
+      pending={false}
+      danger
+      onConfirm={() => {
+        setAsked(null);
+        copyNow(asked?.onCopy);
+      }}
+      onClose={() => setAsked(null)}
+    >
+      <p>{UNSAVED_COPY_WARNING}</p>
+    </ConfirmDialog>
+  );
+
+  return { isCopy, startCopy, dialog, markDirty: () => setIsDirty(true) };
 }
 
 export function CopyFormButton({ onClick }: { onClick: () => void }) {
@@ -51,7 +75,7 @@ export function CopyRowLink({ href, label }: { href: string; label: string }) {
       href={href}
       aria-label={label}
       title="Kopēt"
-      className="flex h-8 w-8 items-center justify-center rounded-lg text-club-navy transition hover:bg-club-gray-light"
+      className="flex size-8 items-center justify-center rounded-lg text-club-navy transition hover:bg-club-gray-light"
     >
       <Copy className="h-4 w-4" />
     </AdminLink>

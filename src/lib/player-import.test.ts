@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { nameKey, parseRoster } from "@/lib/player-import";
+import { nameKey, parseRoster, swapNameOrder } from "@/lib/player-import";
 
 // Made-up names in the shapes coaches send.
 const YEARS_LIST = `U12
@@ -142,5 +142,23 @@ describe("entry documents", () => {
   test("a position letter never takes an initial with a dot", () => {
     const [line] = parseRoster("A. Ozols 01.02.2012 A", { positionLetters: true }).lines;
     assert.deepEqual([line.name, line.position], ["A Ozols", "Aizsargs"]);
+  });
+});
+
+describe("surname first", () => {
+  test("moves the first word to the end", () => {
+    assert.equal(swapNameOrder("Ozola Anna"), "Anna Ozola");
+    assert.equal(swapNameOrder("Bērziņš Jānis Pēteris"), "Jānis Pēteris Bērziņš");
+  });
+
+  test("leaves a one-word name and drops extra spaces", () => {
+    assert.equal(swapNameOrder("Anna"), "Anna");
+    assert.equal(swapNameOrder("  Ozola   Anna  "), "Anna Ozola");
+  });
+
+  test("applies to every parsed row only when asked", () => {
+    const text = "Ozola Anna Nr 7\nKalniņa Līga";
+    assert.deepEqual(parseRoster(text, { surnameFirst: true }).lines.map((line) => line.name), ["Anna Ozola", "Līga Kalniņa"]);
+    assert.deepEqual(parseRoster(text).lines.map((line) => line.name), ["Ozola Anna", "Kalniņa Līga"]);
   });
 });

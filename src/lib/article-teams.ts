@@ -27,3 +27,8 @@ export function articleTeamNames(list: readonly ArticleTeam[]): string {
   const shared = (name: string) => list.filter((team) => team.name === name).length > 1;
   return list.map((team) => (shared(team.name) ? `${team.name} (${team.sport})` : team.name)).join(", ");
 }
+
+/** "U15 (Futbols), U9 (Futzāls)": the admin's lists name each team's sport. */
+export function teamNamesWithSport(list: readonly { name: string; sport: string }[]): string {
+  return list.map((team) => `${team.name} (${team.sport})`).join(", ");
+}

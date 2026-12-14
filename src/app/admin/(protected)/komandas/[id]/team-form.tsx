@@ -3,9 +3,9 @@
 import Image from "next/image";
 
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { ImageUploadField } from "@/components/admin/image-upload";
 import { SaveButton } from "@/components/admin/save-button";
 import { HelpTip } from "@/components/admin/help-tip";
-import { handleImageInputChange } from "@/lib/client-image-resize";
 import { GENDER_LABELS, type TeamGender } from "@/lib/club-labels";
 
 import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
@@ -16,10 +16,11 @@ type Team = {
   name: string;
   sportId: number;
   gender: TeamGender;
-  sort: number;
   isActive: boolean;
   isMain: boolean;
   groupPhotoUrl: string | null;
+  /** Why the sport cannot change; null when it can. */
+  sportLock: string | null;
 };
 type SportOption = { id: number; name: string };
 
@@ -49,11 +50,14 @@ export function TeamForm(
 
       <label className="mt-4 block text-sm font-semibold text-club-navy">
         Sporta veids
-        <select name="sportId" required defaultValue={team?.sportId ?? ""} className={FIELD_CLASS}>
+        {/* A closed list sends nothing, so the sport then goes in the hidden field below. */}
+        <select name={team?.sportLock ? undefined : "sportId"} required disabled={Boolean(team?.sportLock)} defaultValue={team?.sportId ?? ""} className={`${FIELD_CLASS} disabled:opacity-60`}>
           <option value="" disabled>Izvēlies...</option>
           {props.sportOptions.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
         </select>
+        {team?.sportLock && <span className="mt-1 block text-xs font-normal text-slate-400">{team.sportLock}</span>}
       </label>
+      {team?.sportLock && <input type="hidden" name="sportId" value={team.sportId} />}
 
       <fieldset className="mt-4">
         <legend className="text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Dzimums <HelpTip topic="team.gender" label="Dzimums" /></span></legend>
@@ -67,12 +71,6 @@ export function TeamForm(
         </div>
         <p className="mt-1 text-xs text-slate-400">Tikai informācijai: mājaslapā to nerāda.</p>
       </fieldset>
-
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
-        <span className="whitespace-nowrap">Secība <HelpTip topic="team.sort" label="Secība" /></span>
-        <input type="number" name="sort" step={1} defaultValue={team?.sort ?? 0} className={FIELD_CLASS} />
-        <span className="mt-1 block text-xs font-normal text-slate-400">Mazāks skaitlis — augstāk sarakstos un filtros.</span>
-      </label>
 
       <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-club-navy">
         <input type="checkbox" name="isActive" data-change-label="Aktīva" defaultChecked={team?.isActive ?? true} />
@@ -95,14 +93,7 @@ export function TeamForm(
             className="mt-1.5 aspect-video w-60 rounded-lg bg-club-gray-light object-contain"
           />
         )}
-        <input
-          type="file"
-          onChange={handleImageInputChange}
-          name="photo"
-          data-change-label="Komandas foto"
-          accept="image/*"
-          className="mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200"
-        />
+        <ImageUploadField name="photo" kind="wide" changeLabel="Komandas foto" />
         {team?.groupPhotoUrl && (
           <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
             <input type="checkbox" name="removePhoto" />

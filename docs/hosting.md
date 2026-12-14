@@ -12,7 +12,7 @@ seen on the server on the date given; values of secrets are never written here.
 | Application folder (the code the site runs from, a git checkout of `main`) | `~/repositories/afa_olaine` | `~/repositories/fk_olaine_code` |
 | Node.js environment (Node 24) | `~/nodevenv/repositories/afa_olaine/24` | `~/nodevenv/repositories/fk_olaine_code/24` |
 | Database (`TURSO_DATABASE_URL`) | `~/afa_olaine-data/app.db` | `~/fk_olaine-data/app.db` |
-| Database copies and photo archives (AFA: `scripts/db-ops.mjs`; FK: its `scripts/backup-db.sh`) | `~/afa_olaine-backups` | `~/fk_olaine-backups` |
+| Database copies and their photo store (AFA: `scripts/db-ops.mjs`, see "Backups"; FK: its `scripts/backup-db.sh`) | `~/afa_olaine-backups` | `~/fk_olaine-backups` |
 | Uploaded photos (`UPLOADS_DIR=public/uploads`) | `~/repositories/afa_olaine/public/uploads` | `~/repositories/fk_olaine_code/public/uploads` |
 | Build logs (`npm run build:hosting`) | `~/build-<date>-<time>.log` | same |
 | Application log (Passenger) | `~/logs/afa_passenger.log` | not located yet |
@@ -25,7 +25,7 @@ seen on the server on the date given; values of secrets are never written here.
   `--data-urlencode`, `node_modules.backup/`) are harmless.
 - *Checked 2026-11-23:* the uploaded photos are ordinary folders inside the application folders (not links). They are
   untracked by git, so `git pull` leaves them alone, but never run `git clean -fdx` or an rsync with `--delete` over an
-  application folder. The copy sets (see "Backups") archive them.
+  application folder. The copies (see "Backups") keep them in their photo store.
 - *Checked 2026-12-09:* the AFA test site (test.afaolaine.lv) runs from `~/repositories/afa_olaine_test` with the
   database `~/afa_olaine_test-data/app.db`, `UPLOADS_DIR=public/uploads` and Production mode; its copies go to
   `~/afa_olaine_test-backups`. A running site shows in `ps -u "$USER" -o args=` as
@@ -38,7 +38,7 @@ seen on the server on the date given; values of secrets are never written here.
 *Checked 2026-12-09* in cPanel → **Resource Usage** (the host raised the limits; the earlier ones are in brackets).
 Both sites, the build and everything else on the account share:
 
-- **memory: 3 GB** in total (was 2 GB). Each site's Passenger process takes about 270–290 MB;
+- **memory: 3 GB** in total (the host raised it). Each site's Passenger process takes about 270–290 MB;
 - **CPU: 200%**, two cores (was one). A build still slows the other site down meanwhile;
 - **files (inodes): 800,000** (was 250,000). About 235,000 were used on 2026-11-24, measured under the old limit. Most
   are in `~/nodevenv` (both sites' packages), `~/public_html`, `~/repositories/fk_olaine_code` (mostly
@@ -82,10 +82,15 @@ Set only in **Setup Node.js App** of each site. There are no `.env` files in the
   200 with a directory listing ("Index of /", only `cgi-bin/`), every other address — pages, login, admin, API, photos,
   `/api/cron/*` — 404. Visitors see no maintenance page; scheduled jobs reach nothing.
 - The database is not touched: its time, size, hash and the background-job status rows stayed the same.
-- The Node process is not ended at once: `Passenger NodeApp: <application folder>` stayed in `ps` for several minutes
-  (still there 3 minutes after the last start, gone after about 12) until Passenger closed it as idle. While it is
-  listed, `db-ops.mjs install` refuses; wait and check with
-  `ps -u "$USER" -o pid,etime,args | grep 'Passenger NodeApp' | grep -v grep`.
+- The Node process is not ended at once: `Passenger NodeApp: <application folder>` stays in `ps` after Stop App until
+  Passenger closes it as idle. *Checked:* on the first test it was gone after about 12 minutes, but later it stayed for
+  more than an hour (test site) and on production for over 7 hours after the start, still there 40 minutes after Stop
+  App. There is no reliable time to wait. While it is listed, `db-ops.mjs install` refuses; check with
+  `ps -u "$USER" -o pid,etime,args | grep '[P]assenger NodeApp: <application folder>$'`. If it does not end, name its exact
+  number: `db-ops.mjs install … --app-stopped --lingering-pid <pid>` (test and prod). The install replaces the database
+  file; then send that process `kill -TERM <pid>` and check that Passenger started one with another number before
+  pressing Start App. *Checked on production 2026-12-11:* the old number was replaced at once, the new process read the
+  installed database.
 
 ## How terminal commands see the settings
 
@@ -105,9 +110,14 @@ Set only in **Setup Node.js App** of each site. There are no `.env` files in the
   settings, so an AFA migration would change FK's database. The prompt shows the active environment, e.g.
   `[repositories/fk_olaine_code (24)]`. A new or reconnected terminal has no environment active.
 
-`scripts/check-hosting-env.mjs` (shared) guards against this. `npm run build:hosting` and `npm run db:migrate` run it
-first; on the host it stops when no environment or another site's environment is active, or when the database is not
-an absolute path, and prints the database it will use. Run it alone with `node scripts/check-hosting-env.mjs`.
+`scripts/check-hosting-env.mjs` (shared) guards against this. `npm run build:hosting`, `npm run db:migrate` and
+`node scripts/admin-user.mjs` run it first; on the host it stops when no environment or another site's environment is
+active, and when the database setting is not a plain `file:/…` (or `file:///…`) path that, with links resolved, lies in
+the site's own data folder (`~/afa_olaine-data/` for prod, `~/afa_olaine_test-data/` for the test site; `libsql://`,
+`https://` and relative paths are refused there), and prints the database it will use. All three commands refuse with
+the same words. It guards these commands only: the running site does not check its setting. It needs only Node (no
+`node_modules`), so it also runs right after `git pull`, before `npm install`. Run it alone with
+`node scripts/check-hosting-env.mjs`.
 
 Always start a deploy with the site's own environment:
 
@@ -116,13 +126,25 @@ source ~/nodevenv/repositories/afa_olaine/24/bin/activate && cd ~/repositories/a
 source ~/nodevenv/repositories/fk_olaine_code/24/bin/activate && cd ~/repositories/fk_olaine_code  # FK Olaine
 ```
 
+## Mail check
+
+With the site's environment active, one test letter with the site's own settings:
+
+```bash
+npm run mail:test -- <address>
+```
+
+It prints the server's port and whether the connection is encrypted, never the password, and says whether the letter was
+accepted; then check that it arrived. On any port but 465 the connection must switch to encryption (STARTTLS), else
+nothing is sent. Only a server named `localhost`, `127.0.0.1` or `::1` may stay unencrypted: nothing crosses a network then.
+
 ## Building
 
 - Use `npm run build:hosting`, never plain `npm run build`, on the host (`scripts/build-hosting.mjs`, shared). It builds
   in `.build-work`, installs the new `.next` only after success and a clean log, keeps the previous build in
   `.next.previous` (`npm run build:rollback`) and restarts Passenger through `tmp/restart.txt`.
 - **One build at a time on the whole account.** Both developers deploy to it, and two builds (or a build while the
-  other site is busy) do not fit into the 2 GB. On the host `build:hosting` stops, changing nothing, when another build
+  other site is busy) do not reliably fit into the account's 3 GB. On the host `build:hosting` stops, changing nothing, when another build
   of either site runs (this script or `next build`; it lists them). To look yourself:
   `ps -u "$USER" -o pid,etime,args | grep -E 'build-hosting|next build' | grep -v grep`.
 - **Run it in the background**, so a closed or reloaded terminal page does not cut it off, and follow the output:
@@ -136,7 +158,8 @@ source ~/nodevenv/repositories/fk_olaine_code/24/bin/activate && cd ~/repositori
 - **Memory settings.** Both sites' `next.config.ts` use the same low-memory profile (`cpus: 1`,
   `webpackMemoryOptimizations`, `webpackBuildWorker`, `staticGenerationMaxConcurrency: 1`,
   `staticGenerationMinPagesPerWorker: 50`) and turn Webpack's filesystem cache off when `NEXT_LOW_MEMORY_BUILD=1`, which
-  `build-hosting.mjs` sets together with a 512 MB heap per compiler process (`BUILD_HEAP_MB`). *Checked 2026-11-24:*
+  `build-hosting.mjs` sets together with a 512 MB heap per compiler process (`BUILD_HEAP_MB`; on schema 1.0.0 the build
+  needs more: `BUILD_HEAP_MB=1536` was enough on both AFA sites, *checked* 2026-12-11). *Checked 2026-11-24:*
   AFA's build without this profile, with and without a reused cache, was killed (`Next.js build worker exited with
   code: null and signal: SIGKILL`) while FK was running; with it, it passed. A `SIGKILL` therefore means memory: check
   that nothing else builds, then try again.
@@ -148,8 +171,8 @@ source ~/nodevenv/repositories/fk_olaine_code/24/bin/activate && cd ~/repositori
   cannot load; Next.js falls back to WASM), "multiple lockfiles" (the separate build copy), "Retrying 1/3…",
   "Retrying 2/3…" and `write EPIPE` (a build worker hit the account's limits and was retried).
 - Before building it stops, changing nothing, when the shared database package is not installed in the version
-  `package.json` pins (run `npm install`) or, on the host, when the site's newest copy set is older than two hours,
-  belongs to another site or was altered (run `node scripts/db-ops.mjs backup --role prod` — `test` on the test site;
+  `package.json` pins (run `npm install`) or, on the host, when the site's newest manual copy set (not a nightly or
+  monthly one) is older than two hours, belongs to another site or was altered (run `node scripts/db-ops.mjs backup --role prod` — `test` on the test site;
   `BUILD_WITHOUT_BACKUP=1 npm run build:hosting` builds anyway). It prints the database, the commit it builds and the
   last copy set.
 - Only the database package is checked. *Checked* on 2026-11-24: the host's npm (CloudLinux) ignores
@@ -173,24 +196,150 @@ source ~/nodevenv/repositories/fk_olaine_code/24/bin/activate && cd ~/repositori
 `node scripts/db-ops.mjs` (AFA from database 1.0.0 on; FK keeps its own `scripts/backup-db.sh`) works only with the
 folders of the site it runs for. `--role prod` or `--role test` names the site; before writing anything it checks that
 the active environment, the database setting, the photos folder and the copies folder all belong to that site, with no
-links to other folders, and otherwise refuses. It needs only Node, so it can also run from a release bundle.
+links to other folders, and otherwise refuses. It needs only Node (no `node_modules`), so it can also run from a release
+bundle and from cron.
 
-- `backup --role prod|test`: a copy set `backup-<UTC date-time>` in the site's copies folder: `app.db` (a consistent
-  copy, the live database opened read-only), `uploads.tar.gz` (all photos) and `manifest.json` (the site, the paths,
-  sizes and SHA-256 of the database and the copy, the photo inventory). The newest 10 sets are kept. Run it before every
-  deploy; `npm run build:hosting` and `npm run db:migrate` accept a set less than two hours old by the time in its
-  record, made from this site's database and matching its hashes. Nothing runs it on a schedule.
-- `t0|release|return --role …`: the same, as a snapshot that is never rotated or replaced (read-only files). `release`
-  and `return` need the application stopped.
+### What is kept
+
+Everything lies in the site's copies folder (`~/afa_olaine-backups`, test: `~/afa_olaine_test-backups`):
+
+| Folder | Made by | Kept |
+| --- | --- | --- |
+| `manual-<UTC date-time>` | `backup --role …`, by hand before every deploy | the newest 10 |
+| `nightly-<UTC date-time>` | `nightly --role …`, from cron once a night | the newest 10 |
+| `monthly-<UTC date-time>` | the first successful nightly of a month (UTC), automatically | the newest 12 |
+| `photo-store/` | every copy above: each photo once, under the SHA-256 of its content | while a kept copy needs it |
+| `t0-…`, `release-…`, `return-…` | snapshots for moving a database between the sites | never removed |
+| `backup-…` | copies of the old kind (before this version), photos in `uploads.tar.gz` | never removed by this db-ops; the previous one keeps its newest 10 |
+
+- A `manual-`, `nightly-` or `monthly-` set holds `app.db` (a consistent copy, the live database opened read-only) and
+  `manifest.json` (the site, the paths, size and SHA-256 of the database and of the copy, and every photo: path, size,
+  SHA-256). The photos are in `photo-store/<first two characters>/<SHA-256>`, read-only. A copy adds only photos the
+  store does not have yet: the second copy of an unchanged site writes only its database. A cleaned photo with the same
+  name is new content, so a new store file; the old one stays as long as an older copy needs it.
+- Each queue pushes out only its own oldest set, and only after a new set of that queue is complete. A store file is
+  removed only when no kept set refers to it. If a set's record cannot be read, nothing is removed from the store and
+  the command ends with code 1, naming the folder.
+- The old `backup-` sets keep the photos as they were before the clean-up of shooting places: they are removed by hand
+  after the update is accepted, by the owner's word, not by this db-ops. The previous db-ops (used for a rollback and
+  in step 6 of "Restoring a copy") still keeps only its newest 10 `backup-` sets each time it makes one, so the deploy's
+  first copy, the only one with the originals of the cleaned photos, goes after ten more runs of it.
+- **Until the clean-up of shooting places of this update is done** (see "Shooting places in old photos"), take the copy
+  before a deploy step with the previous db-ops (`backup-`), not with this one: a `manual-` copy made earlier puts the
+  photos with their shooting places into the store, where they stay until that set leaves its queue (ten manual copies
+  later). If one was made, remove that `manual-` set by hand (`rm -r`) after the clean-up and the first new copy; the
+  next copy removes its store files.
+- A copy **counts** only when it is whole: its database passed the integrity check, holds no running load (a
+  `sync_runs` row in status `running`; a run started more than an hour ago was cut off and does not count), and the
+  photo list, taken **after** the database copy, has every photo the copy's database refers to. Otherwise the command
+  says why, removes its own half-written set and touches nothing else. A copy is also refused while the last
+  installation did not finish (`check-install`). A set is written under `.partial-<name>` and gets its name only when
+  complete; what an interrupted run left is removed by the next run.
+- **One lock:** `.lock` in the copies folder. Copies, snapshots, `install`, `verify` of a `manual-`/`nightly-`/
+  `monthly-` set and the clean-up of shooting places take it; a second one is refused and names the holder. A lock left
+  by a killed run is taken over by the next run, which prints "Took over the lock …", but only when that is certain:
+  its record names this machine and process space and a process number that no longer exists (or the server has
+  restarted since). Otherwise (another machine or process space, no full record, or a `.lock-breaker` left over) the
+  run refuses and prints the path: if `ps -u "$USER" -o pid,args | grep '[d]b-ops'` shows nothing, remove it with
+  `rm -r <copies>/.lock`. *Not checked on the server yet:* that cron and the terminal see one process space (if not, a
+  lock left by one is not taken over by the other, and the next run says so).
 - A database copy holds the admin users' password hashes: the copies folder, its sets and their files are readable by
-  the hosting account only, and an installed database is `0600`. Keep them that way when copying a set elsewhere.
-- `verify <set>`: checks a set against its manifest.
-- `install <set> --role … --expect <database SHA-256> --app-stopped`: puts a set in place of the site's database and
-  photos (see "Rolling back"). It refuses while the site runs (`ps`), when the hash is not the one printed when the set
-  was made, for a set of another site (only prod's `t0-` to the test site and the test site's `release-` to prod are
-  allowed) and when a photo with the same name and other content exists. `check-install --role …` tells a finished
+  the hosting account only, and an installed database is `0600`. Keep them that way when copying a set elsewhere. A
+  `manual-`, `nightly-` or `monthly-` set is not complete on its own: its photos are in `photo-store`, so copy the
+  whole copies folder, not one set.
+- **Run long commands with `nohup`**, like the build: a closed or reloaded terminal page ends a running `backup` or
+  `install` at once (*checked locally:* it leaves `.lock` and a `.partial-` set). For example
+  `nohup node scripts/db-ops.mjs backup --role prod > ~/db-ops-backup.out 2>&1 & sleep 2; tail --pid=$! -f ~/db-ops-backup.out`.
+  After a run that was cut off, the next one takes over its lock (see above) and removes its half-written set.
+- **"The store file … is damaged":** every copy that needs that photo refuses until it is dealt with. Move the named
+  file out of `photo-store` (do not delete it), then run the copy again: if the photo on the site is unchanged, the copy
+  puts it back; `verify` names the older sets that needed the damaged file.
+
+### Commands
+
+- `backup --role prod|test`: a `manual-` set. Run it before every deploy; `npm run build:hosting` and
+  `npm run db:migrate` accept the newest **manual** copy (a `manual-` or old `backup-` set, or a snapshot) less than
+  two hours old by the time in its record, made from this site's database and matching its hashes. A nightly or
+  monthly copy never counts for this, however new. It prints the set and its database hash.
+- `nightly --role prod|test`: the same as a `nightly-` set, plus the month's `monthly-` set when the month has none.
+- `t0|release|return --role …`: a snapshot in the old format (photos in `uploads.tar.gz`, read-only files, never
+  rotated or replaced). `release` and `return` need the application stopped. A `release` needs schema 1.0.0
+  (`user_version` 1); `t0` and `return` may also be of the old schema (`user_version` 0), for a rollback.
+- `verify <set>`: checks a set against its record; for a set in the store, every photo it needs is read in full and
+  checked against its SHA-256 (a damaged store file is named with the photos on it). A nightly copy checks store files
+  it already has by their size only; run `verify` on a copy to check it fully.
+- `install <set> --role … --expect <database SHA-256> --app-stopped`: see "Rolling back". It refuses while the site runs
+  (`ps`), when the hash is not the one printed when the set was made, for a set of another site (only prod's `t0-` to
+  the test site and the test site's `release-` to prod are allowed; a set in the store only on its own site) and when a
+  photo with the same name and other content exists. Before replacing anything it checks the whole set, every store
+  file by its hash included, and the set's database the same way as a copy: a `release-` set must be `user_version` 1,
+  any set of schema 1.0.0 must hold no running load, an old-schema set is installed for a rollback as before. With
+  `--lingering-pid` the **live** database must show no running load either. `check-install --role …` tells a finished
   installation from an interrupted one; `npm run db:migrate` waits until it is finished.
 - `compare <t0 set> <later set>`: what changed on a site since T0; only what the background jobs write is allowed.
+
+### Schedule (one line per site)
+
+The nightly copy runs from the account's crontab, at a time that does not meet the fixture sync (every 6 hours at :15)
+nor the other site's copy: test about 03:30, prod about 04:00 by the server's clock (check with `date` first). The lock
+is per site, so the two must not be given the same minute. The lines (each site gets only its own):
+
+```
+30 3 * * * cd ~/repositories/afa_olaine_test && ~/nodevenv/repositories/afa_olaine_test/24/bin/node scripts/db-ops.mjs nightly --role test >> ~/db-ops-nightly_afa_olaine_test.log 2>&1
+0 4 * * * cd ~/repositories/afa_olaine && ~/nodevenv/repositories/afa_olaine/24/bin/node scripts/db-ops.mjs nightly --role prod >> ~/db-ops-nightly_afa_olaine.log 2>&1
+```
+
+*Not checked on the server yet:* that the environment's `node` gives a cron run the site's settings as it does in the
+terminal. Before adding the line, run it once by hand the way cron does, without an activated environment (for prod:
+`env -i HOME="$HOME" PATH=/usr/bin:/bin sh -c 'cd ~/repositories/afa_olaine && ~/nodevenv/repositories/afa_olaine/24/bin/node scripts/db-ops.mjs nightly --role prod'`);
+it makes a real `nightly-` set (and the month's `monthly-`). If it refuses with "needs the environment", the line has
+to activate the environment first. Add the line only the safe way (save `crontab -l` to a file, add one line,
+`diff`, install, compare): one command once erased the whole crontab, and it holds a secret.
+
+A failed night shows in that log and in the age of the newest `nightly-` set; no letter is sent. Check now and then:
+`ls -1d ~/afa_olaine-backups/nightly-* | tail -1`.
+
+### Space
+
+- Disk: `df -h ~` (free space) and `du -sh ~/afa_olaine-backups ~/afa_olaine_test-backups`. The store grows by the
+  photos added since the last copy; each set adds one database copy.
+- Files (the account's limit is 800,000 inodes, see "Account limits"): every distinct photo is one file in the store
+  (the old `backup-` sets were one archive each), plus at most 256 small folders.
+  `find ~/afa_olaine-backups | wc -l` counts them.
+
+The owner can delete unused photos in the admin ("Neizmantotie foto"): records nothing refers to, and files under the
+uploads folder that the database does not know (images only, older than an hour). That is the one place the running
+site deletes saved files. A deleted file is not coming back from the site; only a copy set made before still holds it.
+`compare` reports such a removal as a change made by hand, so delete nothing between T0 and the switch, and
+`check-install` run after a deletion reports the deleted files as missing from the installed set.
+
+## Shooting places in old photos
+
+The site removes where a photo was taken from every upload (`src/lib/photo-location.mjs`). Photos uploaded before that
+still carry it; `scripts/photo-location.mjs` finds and cleans them with the same function, so a cleaned file is byte for
+byte what an upload of it stores now. Addresses stay; only hidden data goes (orientation, date, camera and colour
+profile stay). With the site's environment active:
+
+1. `node scripts/photo-location.mjs --role prod` (`test` on the test site): the report, nothing is written. Three groups:
+   (a) GPS coordinates in EXIF; (b) the clean-up changes the file, but no coordinates (XMP, IPTC, Photoshop, PNG text,
+   damaged or appended data); (c) files it cannot read (not JPEG, PNG or WebP, links, larger than 64 MB), left as they
+   are. Files where a work limit dropped whole blocks are named apart.
+2. `node scripts/photo-location.mjs --role prod --clean` cleans (a) and (b). Before the first write it needs: the
+   newest `backup-` copy of the site made **today by the server's clock** with the previous db-ops (the deploy's first
+   copy, before `git pull`), intact (`verify`), holding every file about to change with its present content, so each
+   original stays in a copy; the lock of the copies folder (no copy or install runs meanwhile); a finished
+   installation; at least the largest of those files plus 64 MB free on the disk and 100 free files (the disk's
+   figures: the account's own quota is checked by hand, see the deploy plan). Otherwise it refuses and changes nothing.
+3. Each file is written next to the photo as `.photo-location-cleaning`, flushed, recorded in
+   `<copies>/photo-location-<UTC>.jsonl` (path, SHA-256 before, SHA-256 after; the first line names the `backup-` copy
+   with the originals), then put in place with one rename. The line is written before the rename, so a file that was
+   deleted or changed meanwhile, or cut off by a stop, has a line but was not replaced: the file's own SHA-256 is what
+   counts. A cut-off run leaves at most that one temporary file and
+   its lock, which the next run removes and takes over; the next run cleans only what is still not clean. After a full
+   clean-up the report shows nothing in (a) and (b). There is no "undo": the originals are in that `backup-` copy.
+4. Right after it, make the first copy of the new kind (`db-ops.mjs backup`): the photo store then holds the cleaned
+   photos. Check one cleaned photo from outside (download it, compare its SHA-256 with the file on the server): no
+   cache in between still serves the old file.
 
 ## Scheduled jobs
 
@@ -226,13 +375,55 @@ with "Ielādēt automātiski" ticked.
 build:rollback` prints the database step again.
 
 - **Build**, in seconds: `npm run build:rollback` swaps `.next` and `.next.previous`. It does not touch the database or
-  the packages.
-- **Database**, only when the deploy ran `db:migrate` (an old build cannot read a migrated database): stop the app in
-  Setup Node.js App, run the `db-ops.mjs install … --app-stopped` command the build printed (it removes the newer
-  `-journal`/`-wal`/`-shm` files before putting the copy in place, so SQLite does not replay them onto it), start the
-  app.
-- **Code and packages together**: `git checkout <commit before the deploy> && npm install && npm run build:hosting`
-  (the build prints that commit; `git reflog` shows it too), and later `git checkout main`.
+  the packages: a build rollback keeps the database. Not when this deploy's `npm install` changed Next.js or React (the
+  update to database 1.0.0 did): the previous build would run on the new packages. Then roll back code and packages
+  together.
+- **Database**, only when `db:migrate` of this deploy actually changed it (an old build cannot read a changed schema).
+  After "nothing was changed" or a refusal that left the file alone, keep the current database. **Restoring a copy loses
+  everything entered after it was made**: games, scores, users, loaded data. To restore: check that the copy was made
+  before the deploy, stop the app in Setup Node.js App, run the `db-ops.mjs install … --app-stopped` command the build
+  printed (it removes the newer `-journal`/`-wal`/`-shm` files before putting the copy in place, so SQLite does not
+  replay them onto it). A copy also holds the admin users as they were then, **old passwords and accounts switched off
+  since included**: after the install change `SESSION_SECRET` (old sign-ins could work again), run
+  `node scripts/admin-user.mjs list` and repeat the resets and switch-offs made since the copy (`docs/admin-users.md`).
+  All of this from the terminal, before Start App (or with `SITE_ADMIN_ONLY=1` until it is done).
+
+### Restoring a copy (database and photos)
+
+Any set can be put back the same way: a `manual-`, `nightly-` or `monthly-` set, or an old `backup-` set or snapshot.
+`ls ~/afa_olaine-backups` lists them. The database hash for `--expect` is `copy.database.sha256` in the set's
+`manifest.json` (not `source.database.sha256`, which is also there):
+`node -e 'console.log(require(process.argv[1]).copy.database.sha256)' ~/afa_olaine-backups/<set>/manifest.json`.
+
+1. `node scripts/db-ops.mjs verify <set>`: "Set matches its manifest." Anything else: take another set.
+2. Stop the app in Setup Node.js App and check with `ps` that its process is gone (see "A stopped application").
+3. `node scripts/db-ops.mjs install <set> --role prod --expect <database SHA-256> --app-stopped` (`test` on the test
+   site). It checks the whole set first; then it replaces the database and copies back every photo of the set that is
+   missing from `public/uploads`. Photos already there with the same content are kept; one with the same name and other
+   content stops it before anything is written (it never overwrites a photo). The photos folder may be empty or
+   missing: it is filled from the set.
+4. `node scripts/db-ops.mjs check-install --role prod`: "The installation is complete and matches its set." If the
+   install stopped half way (a closed terminal, a full disk), this names what is missing; fix the cause and run the
+   same `install` again, it finishes the work (it takes over the lock the cut-off run left, see "Backups"). No
+   copy is made until it is complete. With many photos run `install` under `nohup` (see "Backups").
+5. **Before the site opens for everyone:** `node scripts/admin-user.mjs list`, and repeat the switch-offs and password
+   changes made after the copy's date (the copy brings back the old passwords); change `SESSION_SECRET` (Setup Node.js
+   App → the site → its variables; a new value from
+   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`, never the other site's value).
+6. If the photos came back into an empty or incomplete folder from a copy made **before the clean-up of shooting
+   places**, run that clean-up again (first only the report, then the clean-up, see "Shooting places in old photos").
+   It needs a `backup-` copy made that day, which only the previous db-ops makes (this one makes `manual-` copies):
+   `mkdir -p ~/db-ops-previous && git show 2501329:scripts/db-ops.mjs > ~/db-ops-previous/db-ops.mjs`, then
+   `node ~/db-ops-previous/db-ops.mjs backup --role prod` and `verify` it. Putting such a copy back over cleaned
+   photos does not happen: `install` refuses ("exists with other content").
+7. Start App.
+- **Code and packages together**: `git checkout <commit before the deploy> && npm install`, then a copy with the
+  db-ops of that commit (`node scripts/db-ops.mjs backup --role prod`; after the checkout it is the previous one, and
+  the previous build accepts only a copy of its own kind less than two hours old), then the build as in "Building"
+  (`nohup`, nothing else building; on schema 1.0.0 `BUILD_HEAP_MB=1536`). The build prints a commit from `HEAD@{1}`,
+  which any later git command moves: take the one written in the deploy journal before the pull. If that commit's
+  db-ops has no `nightly` (before database 1.0.0), remove the site's nightly line from the crontab the safe way
+  ("Schedule"). Later back with `git checkout <the branch the build came from>` (the build names it).
 
 ## When the site misbehaves
 

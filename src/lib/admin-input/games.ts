@@ -3,6 +3,7 @@ import { GAME_EVENT_KINDS, GAME_STATUSES, SIDES } from "@/db/schema";
 import { parseOptionalId, parseOptionalInteger } from "@/lib/admin-input/sports";
 import { parseBirthdateIso } from "@/lib/birthdate";
 import { MIN_SHIRT_NUMBER, PLAYERS_PER_SIDE } from "@/lib/club-labels";
+import { isIsoDate, MAX_EVENT_PLACE_LENGTH, MAX_PERIOD_MINUTES, MAX_PERIODS } from "@/lib/record-limits";
 
 // Form input of the Spēles screens: the game's header and the parts of its protocol (events, lineup, staff, referees).
 // Everything here is checked without the database; what needs it (the entry belongs to the championship, the player is
@@ -10,11 +11,12 @@ import { MIN_SHIRT_NUMBER, PLAYERS_PER_SIDE } from "@/lib/club-labels";
 // as "HH:MM" whatever the form shows; any other shape is refused, so a date typed as "09.05.2026" never reaches the
 // database.
 
+export { isIsoDate };
+
 export type Side = (typeof SIDES)[number];
 export type GameStatus = (typeof GAME_STATUSES)[number];
 export type GameEventKind = (typeof GAME_EVENT_KINDS)[number];
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_NAME_LENGTH = 120;
 const MAX_NOTE_LENGTH = 500;
@@ -24,8 +26,6 @@ const MAX_ADDED_MINUTES = 30;
 const MAX_SECOND = 59;
 const MAX_ATTENDANCE = 200_000;
 const MAX_SHIRT_NUMBER = 999;
-const MAX_PERIODS = 6;
-const MAX_PERIOD_MINUTES = 120;
 const MAX_SCORE = 99;
 /** A known end further from the start than this is a typing slip (17:50 for a game from 18:00), not a game. */
 export const MAX_KNOWN_GAME_MINUTES = 6 * 60;
@@ -34,14 +34,6 @@ const MINUTES_PER_DAY = 24 * 60;
 function clockMinutes(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + minutes;
-}
-
-/** A real calendar date in the stored shape; "2026-02-30" and "09.05.2026" are not. */
-export function isIsoDate(value: string): boolean {
-  const match = ISO_DATE.exec(value);
-  if (!match) return false;
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  return date.toISOString().slice(0, 10) === value;
 }
 
 function text(formData: FormData, name: string): string {
@@ -129,7 +121,8 @@ export function parseGameInput(formData: FormData) {
     }
   }
   if (!venue) return { error: "Vieta ir obligāta." } as const;
-  if (venue.length > MAX_NAME_LENGTH) return { error: "Vietas nosaukums ir pārāk garš." } as const;
+  // The venue's own limit ("Vietas" allows names this long), so the games there stay saveable.
+  if (venue.length > MAX_EVENT_PLACE_LENGTH) return { error: "Vietas nosaukums ir pārāk garš." } as const;
   if (!(GAME_STATUSES as readonly string[]).includes(status)) return { error: "Nederīgs spēles stāvoklis." } as const;
   if (homeScore === "invalid" || awayScore === "invalid") return { error: `Rezultātam jābūt veselam skaitlim no 0 līdz ${MAX_SCORE}.` } as const;
   if ((homeScore === null) !== (awayScore === null)) return { error: "Norādiet abu pušu rezultātu vai nevienu." } as const;
@@ -228,7 +221,8 @@ export function parseLineupInput(formData: FormData) {
   if (!newBirthdate) return { error: "Jaunam spēlētājam dzimšanas datums ir obligāts." } as const;
   const birthdate = parseBirthdateIso(newBirthdate);
   if (!birthdate.ok) return { error: birthdate.error } as const;
-  return { side, ...details, player: { kind: "new", name: newName, birthdate: birthdate.value } } as const;
+  const approximateDate = formData.has("newApproximateDate");
+  return { side, ...details, player: { kind: "new", name: newName, birthdate: birthdate.value, approximateDate } } as const;
 }
 
 /** The club's people in a game: one of the staff, or a new hidden one by name; the role as the protocol writes it. */

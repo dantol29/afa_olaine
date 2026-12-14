@@ -235,10 +235,28 @@ describe("roles", () => {
     assert.deepEqual(await deleteRole(created.ok.id, by), { ok: null });
   });
 
+  test("a new role stands last; a rename keeps the place, and a rename with a move writes both", async () => {
+    const place = async (id: number) => (await db.select().from(schema.staffRoles).where(eq(schema.staffRoles.id, id)))[0].sortOrder;
+    const last = Math.max(...(await db.select().from(schema.staffRoles)).map((role) => role.sortOrder ?? 0));
+    const created = await saveRole(null, formData({ name: "Fizioterapeits" }), by);
+    assert.ok("ok" in created);
+    assert.equal(await place(created.ok.id), last + 1);
+
+    assert.ok("ok" in await saveRole(created.ok.id, formData({ name: "Masieris", sortOrder: "kept" }), by));
+    assert.equal(await place(created.ok.id), last + 1, "the place field of an unmoved role is not written");
+    assert.ok("ok" in await saveRole(created.ok.id, formData({ name: "Ārsts" }), by));
+    assert.equal(await place(created.ok.id), last + 1);
+
+    assert.ok("ok" in await saveRole(created.ok.id, formData({ name: "Kluba ārsts", sortOrder: "7" }), by));
+    assert.equal(await place(created.ok.id), 7);
+    assert.ok("ok" in await deleteRole(created.ok.id, by));
+  });
+
   test("moving a role renumbers the order as shown: roles without a number follow by name and get a place", async () => {
+    const keeperCoach = await saveRole(null, formData({ name: "Vārtsargu treneris" }), by);
     const assistant = await saveRole(null, formData({ name: "Asistents" }), by);
-    const keeperCoach = await saveRole(null, formData({ name: "Vārtsargu treneris", sortOrder: "2" }), by);
     assert.ok("ok" in assistant && "ok" in keeperCoach);
+    await db.update(schema.staffRoles).set({ sortOrder: null }).where(eq(schema.staffRoles.id, assistant.ok.id));
     // Shown: Galvenais treneris (1), Vārtsargu treneris (2), Asistents (none).
     const mark = await journalMark();
     assert.deepEqual(await moveRole(assistant.ok.id, "up", by), { ok: null });

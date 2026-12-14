@@ -25,6 +25,9 @@ type Game = typeof games.$inferSelect;
 
 export type GameSaveResult = SaveResult<{ id: number }> | { error: string; clashes: GameClash[] };
 
+/** A screen that shows the game as it no longer is: its save is refused. */
+export const GAME_CHANGED_TEXT = "Spēle pa šo laiku ir mainīta. Pārlādējiet lapu un mēģiniet vēlreiz.";
+
 export async function requireGame(executor: Executor, gameId: number): Promise<Game> {
   const [game] = await executor.select().from(games).where(eq(games.id, gameId));
   if (!game) throw new AdminInputError("Spēle nav atrasta.");
@@ -100,8 +103,19 @@ async function requireProtocolFitsSides(executor: Executor, gameId: number, colu
   }
 }
 
+/** Everything the game's card writes. A card showing something else is refused: saving it would put back what it shows
+ *  over a newer entry (the quick score, another admin, the load). */
+export function gameVersion(game: Game): string {
+  return versionOf([
+    game.homeEntryId, game.homeOpponentId, game.awayEntryId, game.awayOpponentId, game.venueId, game.date, game.startTime,
+    game.endTime, game.homeScore, game.awayScore, game.extraTime, game.homePenalties, game.awayPenalties, game.status,
+    game.round, game.playersPerSide, game.periods, game.periodMinutes, game.attendance, game.notes,
+  ]);
+}
+
 /**
- * Creates the game (gameId null) or saves its header. A game that gets in the way of another game or an event at the
+ * Creates the game (gameId null) or saves its header. A save carries `version`, the gameVersion of the card it was
+ * typed on, and is refused when the game has been changed since, «Saglabāt tik un tā» too. A game that gets in the way of another game or an event at the
  * same venue (less than half an hour apart counts) is refused with what it clashes with, and saved when the same form is
  * sent again with `saveAnyway` ("Saglabāt tik un tā").
  */
@@ -111,6 +125,7 @@ export async function saveGame(gameId: number | null, formData: FormData, by: Ad
   let clashes: GameClash[] = [];
   const result = await saveAsAdmin([], by, async (writer) => {
     const existing = gameId === null ? null : await requireGame(writer.tx, gameId);
+    if (existing !== null && formData.get("version") !== gameVersion(existing)) throw new AdminInputError(GAME_CHANGED_TEXT);
     const { championship, columns } = await resolveSides(writer.tx, parsed);
     if (gameId !== null) await requireProtocolFitsSides(writer.tx, gameId, columns);
     const venueId = await resolveVenue(writer, parsed.venue);
@@ -166,7 +181,7 @@ export function sidesVersion(game: Pick<Game, "homeEntryId" | "homeOpponentId" |
 export async function swapGameSides(gameId: number, expectedVersion: string, by: AdminWrite): Promise<SaveResult<null>> {
   return saveAsAdmin([], by, async (writer) => {
     const game = await requireGame(writer.tx, gameId);
-    if (sidesVersion(game) !== expectedVersion) throw new AdminInputError("Spēle pa šo laiku ir mainīta. Pārlādējiet lapu un mēģiniet vēlreiz.");
+    if (sidesVersion(game) !== expectedVersion) throw new AdminInputError(GAME_CHANGED_TEXT);
     await writer.update(games, { id: gameId }, {
       homeEntryId: game.awayEntryId, homeOpponentId: game.awayOpponentId, awayEntryId: game.homeEntryId, awayOpponentId: game.homeOpponentId,
       homeScore: game.awayScore, awayScore: game.homeScore, homePenalties: game.awayPenalties, awayPenalties: game.homePenalties,

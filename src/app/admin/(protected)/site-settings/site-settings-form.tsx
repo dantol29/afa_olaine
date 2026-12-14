@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { ImageUploadField } from "@/components/admin/image-upload";
 import { SaveButton } from "@/components/admin/save-button";
 import { HelpTip } from "@/components/admin/help-tip";
 import type { ReactNode } from "react";
-import { handleImageInputChange } from "@/lib/client-image-resize";
 
 import { siteEffectLines } from "@/lib/admin-site-effects";
 import type { SiteSettings } from "@/lib/site-settings";
@@ -116,10 +116,10 @@ export function SiteSettingsForm({ settings, homepagePhoto }: { settings: SiteSe
           <HelpTip topic="settings.homepagePhoto" label="Sākumlapas attēls" />
         </div>
         <Image src={homepagePhoto || "/info-akademija.jpg"} alt="Pašreizējais sākumlapas attēls" width={640} height={360} className="mb-4 aspect-video w-full object-cover" />
-        <label className="block text-sm font-semibold text-club-navy">
-          Augšupielādēt attēlu (JPEG, PNG vai WebP, līdz 5 MB)
-          <input key={homepagePhoto ?? ""} type="file" name="homepagePhoto" data-change-label="Sākumlapas attēls" accept="image/jpeg,image/png,image/webp" onChange={handleImageInputChange} className={FIELD_CLASS} />
-        </label>
+        <div className="text-sm font-semibold text-club-navy">
+          Augšupielādēt attēlu (JPEG, PNG vai WebP)
+          <ImageUploadField key={homepagePhoto ?? ""} name="homepagePhoto" kind="wide" changeLabel="Sākumlapas attēls" />
+        </div>
         {homepagePhoto && (
           <label className="mt-3 flex items-center gap-2 text-sm text-club-navy">
             <input key={homepagePhoto} type="checkbox" name="resetHomepagePhoto" />

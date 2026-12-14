@@ -9,10 +9,12 @@ import {
   type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
 import { parseMediaInput, parsePageInput } from "@/lib/admin-input/club-pages";
+import { type OrderCircle, saveListOrder } from "@/lib/admin-list-order";
 import { isClubPageSlugTaken } from "@/lib/admin-slugs";
 import type { ClubPageMedia, PageAction } from "@/lib/club-page-media";
 import { loadClubPageGallery } from "@/lib/gallery-server";
 import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
+import type { Executor } from "@/lib/write/table-keys";
 
 // Saves of the club pages screen, kept apart from the Server Actions so tests can run them. A page's layout, photos
 // (with alt and caption) and buttons are rows of their own; the form keeps editing them as one "media" block, as before.
@@ -46,7 +48,8 @@ async function writeActions(writer: AuditWriter, clubPageId: number, actions: re
   for (const row of current.slice(actions.length)) await writer.remove(clubPageActions, { id: row.id });
 }
 
-/** Creates the page (pageId null) or saves its edit. Slugs are chosen by the admin, so a taken one is refused. */
+/** Creates the page (pageId null), last in the menu, or saves its edit; the arrows of Kluba lapas set the order. Slugs
+ *  are chosen by the admin, so a taken one is refused. */
 export async function saveClubPage(pageId: number | null, formData: FormData, by: AdminWrite): Promise<SaveResult<{ id: number }>> {
   const parsed = parsePageInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
@@ -75,7 +78,9 @@ export async function saveClubPage(pageId: number | null, formData: FormData, by
     const now = Date.now();
     let id: number;
     if (pageId === null) {
-      ({ id } = await writer.insert(clubPages, { ...parsed, layout: media.layout, createdAt: now, updatedAt: now }));
+      const places = (await writer.tx.select({ displayOrder: clubPages.displayOrder }).from(clubPages)).map((row) => row.displayOrder);
+      const displayOrder = places.length === 0 ? 0 : Math.max(...places) + 1;
+      ({ id } = await writer.insert(clubPages, { ...parsed, displayOrder, layout: media.layout, createdAt: now, updatedAt: now }));
     } else {
       ({ id } = await writer.update(clubPages, { id: pageId }, { ...parsed, layout: media.layout, updatedAt: now }));
     }
@@ -103,5 +108,20 @@ export async function deleteClubPage(pageId: number, by: AdminWrite): Promise<Sa
     const [existing] = await writer.tx.select({ id: clubPages.id }).from(clubPages).where(eq(clubPages.id, pageId));
     if (existing) await writer.remove(clubPages, { id: pageId });
     return null;
+  });
+}
+
+/** All pages are one list, in the menu's order. */
+export async function readClubPageCircles(executor: Executor): Promise<OrderCircle[]> {
+  const rows = await executor.select({ id: clubPages.id, displayOrder: clubPages.displayOrder }).from(clubPages)
+    .orderBy(asc(clubPages.displayOrder), asc(clubPages.title));
+  return [{ rows: rows.map((row) => ({ id: row.id, place: row.displayOrder })), groups: { pages: rows.map((row) => row.id) } }];
+}
+
+/** "Saglabāt izmaiņas" of the arrows on Kluba lapas. */
+export function saveClubPageOrder(formData: FormData, by: AdminWrite) {
+  return saveListOrder({
+    formData, by, numbering: "fromZero", read: readClubPageCircles,
+    write: (writer, id, displayOrder) => writer.update(clubPages, { id }, { displayOrder }),
   });
 }

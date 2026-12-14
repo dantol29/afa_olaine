@@ -4,12 +4,14 @@ import { before, describe, test } from "node:test";
 import { asc, eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
+import { ORDER_FIELD } from "@/lib/admin-batch-fields";
+import { listVersion } from "@/lib/admin-list-order";
 
 import { fileExists, filesIn, journalMark, journalSince, journalSummary, pngFile } from "../../../../../test/admin-content";
 import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
-import { deleteClubPage, loadClubPageMedia, saveClubPage } from "./club-page-writes";
+import { deleteClubPage, loadClubPageMedia, readClubPageCircles, saveClubPage, saveClubPageOrder } from "./club-page-writes";
 
 // Club page saves: page, photos (with alt and caption) and buttons are rows of their own, all journaled as the admin;
 // an unchanged button or photo is not rewritten; a removed photo keeps its file (plan §7, required change 7).
@@ -17,7 +19,7 @@ import { deleteClubPage, loadClubPageMedia, saveClubPage } from "./club-page-wri
 const afterCommit = () => {};
 const by = { userId: TEST_ADMIN_ID, afterCommit };
 
-const FIELDS = { title: "Vēsture", slug: "vesture", description: "Kluba vēsture", body: "<p>Teksts</p>", displayOrder: "1", isPublished: "on" };
+const FIELDS = { title: "Vēsture", slug: "vesture", description: "Kluba vēsture", body: "<p>Teksts</p>", isPublished: "on" };
 const BUTTONS = JSON.stringify([{ label: "Pieteikties", href: "/klubs/pieteikties", style: "primary", newTab: false }]);
 
 before(async () => {
@@ -67,6 +69,28 @@ describe("saveClubPage", () => {
     assert.deepEqual(result, { error: 'Saite "vesture" jau tiek izmantota.' });
     assert.deepEqual(filesIn("club-pages"), before);
     assert.deepEqual(await journalSince(mark), []);
+  });
+});
+
+describe("a page's place in the menu", () => {
+  const places = async () => (await db.select().from(schema.clubPages).orderBy(asc(schema.clubPages.displayOrder), asc(schema.clubPages.title)))
+    .map((page) => [page.slug, page.displayOrder] as const);
+
+  test("a new page stands last, an edit keeps the place, the arrows number all pages from 0", async () => {
+    for (const slug of ["treneri", "noteikumi"]) {
+      assert.ok("ok" in await saveClubPage(null, formData({ ...FIELDS, title: slug, slug, actionButtons: "[]" }), by));
+    }
+    const before = await places();
+    assert.deepEqual(before.map(([, place]) => place), before.map((_, index) => before[0][1] + index));
+    const [first] = await db.select().from(schema.clubPages).where(eq(schema.clubPages.slug, "noteikumi"));
+    assert.ok("ok" in await saveClubPage(first.id, formData({ ...FIELDS, title: "Noteikumi", slug: "noteikumi", actionButtons: "[]", displayOrder: "-5" }), by));
+    assert.deepEqual(await places(), before);
+
+    const circles = await readClubPageCircles(db);
+    const order = [...circles[0].groups.pages].reverse();
+    const result = await saveClubPageOrder(formData({ [ORDER_FIELD]: listVersion(circles), "order:pages": order.join() }), by);
+    assert.ok("ok" in result, JSON.stringify(result));
+    assert.deepEqual((await places()).map(([slug, place]) => [slug, place]), [...before].reverse().map(([slug], index) => [slug, index]));
   });
 });
 

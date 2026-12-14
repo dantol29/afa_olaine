@@ -54,7 +54,7 @@ describe("old event addresses (acceptance criterion 8)", () => {
       const found = await loadEventByAddress(address);
       assert.equal(found?.event.id, CAMP_ID, address);
       assert.equal(found?.isCurrentAddress, false, address);
-      assert.equal(eventPath(found.event.id, found.event.title), `/notikumi/ziemas-nometne-${CAMP_ID}`);
+      assert.equal(eventPath(found.event.id, found.event.title), `/pasakumi/ziemas-nometne-${CAMP_ID}`);
     }
   });
 

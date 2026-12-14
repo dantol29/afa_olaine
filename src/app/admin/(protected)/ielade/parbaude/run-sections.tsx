@@ -18,7 +18,7 @@ export async function Questions({ ofRun }: { ofRun?: RunDetail }) {
   const [{ cards, options }, allUnfinished, names] = await Promise.all([loadQuestionBoard(ofRun?.sourceIds), loadUnfinishedConnections(), loadConnectionNames()]);
   const unfinished = allUnfinished.filter((id) => !ofRun || ofRun.sourceIds.includes(id));
   return (
-    <section aria-label="Jautājumi" className="mb-8">
+    <section id="jautajumi" aria-label="Jautājumi" className="mb-8">
       <h2 className="mb-3 text-lg font-extrabold text-club-navy"><CountLabel label="Jautājumi" count={cards.length} tone="attention" /> <HelpTip topic="ielade.questionsAndSuggestions" label="Jautājumi" /></h2>
       {ofRun && <p className="mb-3 text-xs text-slate-500">Rādīti šīs ielādes pieslēgumu atvērtie jautājumi. <TextLink href="/admin/ielade/parbaude" className="font-semibold text-club-red">Rādīt visus</TextLink></p>}
       {unfinished.map((id) => (

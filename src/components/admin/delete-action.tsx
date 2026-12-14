@@ -2,11 +2,12 @@
 
 import { Trash2 } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
-import { type ReactNode, useRef, useState, useTransition } from "react";
+import { type ReactNode, useContext, useRef, useState, useTransition } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { NO_ANSWER_TEXT } from "@/components/admin/confirmed-action";
 import { DisabledReason } from "@/components/admin/disabled-reason";
+import { OrderLockContext } from "@/components/admin/order-contexts";
 import { announceSaved } from "@/components/admin/saved-notice";
 import { Busy } from "@/components/admin/spinner";
 import { cn } from "@/lib/utils";
@@ -16,9 +17,10 @@ import { cn } from "@/lib/utils";
 // rule again inside the write, and its answer is shown in the window, never dropped.
 
 const IRREVERSIBLE_TEXT = "Atgriezt nevarēs. Vecās vērtības paliek Žurnālā.";
+const UNSAVED_ORDER_TEXT = "Vispirms saglabājiet vai atmetiet secības izmaiņas";
 const CHECK_FAILED_TEXT = "Neizdevās pārbaudīt, vai var dzēst. Aizveriet un mēģiniet vēlreiz.";
 
-export function DeleteAction({ action, title, what, siteEffects, irreversible = IRREVERSIBLE_TEXT, blocked, check, compact = false }: {
+export function DeleteAction({ action, title, what, siteEffects, irreversible = IRREVERSIBLE_TEXT, blocked, check, compact = false, before }: {
   action: () => Promise<{ error?: string } | undefined>;
   title: string;
   /** What goes with the record. */
@@ -31,7 +33,11 @@ export function DeleteAction({ action, title, what, siteEffects, irreversible = 
   check?: () => Promise<string | null>;
   /** In a table row. */
   compact?: boolean;
+  /** Stands on the button's line (a row's arrows): the reason below does not push it aside. */
+  before?: ReactNode;
 }) {
+  const isOrderUnsaved = useContext(OrderLockContext);
+  const reason = blocked ?? (isOrderUnsaved ? UNSAVED_ORDER_TEXT : null);
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -69,19 +75,22 @@ export function DeleteAction({ action, title, what, siteEffects, irreversible = 
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <button
-        type="button"
-        onClick={ask}
-        disabled={Boolean(blocked)}
-        className={cn(
-          "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 font-semibold text-club-red transition hover:bg-club-red/10 disabled:cursor-not-allowed disabled:opacity-40",
-          compact ? "text-xs" : "text-sm",
-        )}
-      >
-        <Trash2 className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} aria-hidden="true" />
-        Dzēst
-      </button>
-      <DisabledReason text={blocked} />
+      <div className="flex items-center gap-2">
+        {before}
+        <button
+          type="button"
+          onClick={ask}
+          disabled={Boolean(reason)}
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 admin-delete font-semibold transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40",
+            compact ? "admin-row-button text-xs" : "text-sm",
+          )}
+        >
+          <Trash2 className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} aria-hidden="true" />
+          Dzēst
+        </button>
+      </div>
+      <DisabledReason text={reason} />
       <ConfirmDialog
         open={open}
         title={found ? "Nevar dzēst" : title}

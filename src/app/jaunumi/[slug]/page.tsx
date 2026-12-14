@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 
 import { ArticlePageContent } from "@/components/article-page-content";
+import { RelatedArticles } from "@/components/related-articles";
 import { SiteEnding } from "@/components/site-ending";
 import { SiteHeader } from "@/components/site-header";
 import { getArticleByAddress, getRelatedArticles } from "@/lib/jaunumi-server";
@@ -82,15 +82,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       ]} />
       <SiteHeader />
       <ArticlePageContent article={article} />
-      {relatedArticles.length > 0 && <section aria-labelledby="related-news-title" className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-16 md:w-[calc(100%-10rem)]">
-        <h2 id="related-news-title" className="font-heading text-[30px] font-semibold uppercase leading-none sm:text-[40px]">Lasīt arī</h2>
-        <div className="mt-7 grid gap-5 md:grid-cols-3">
-          {relatedArticles.map((related) => <Link key={related.slug} href={related.path} className="block bg-[#19191b] p-5 transition-colors hover:text-[#fbb040] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbb040]">
-            <p className="mb-3 font-sans text-sm text-white/60">{related.date}</p>
-            <h3 className="font-heading text-[25px] font-semibold uppercase leading-tight">{related.title}</h3>
-          </Link>)}
-        </div>
-      </section>}
+      <RelatedArticles articles={relatedArticles} />
       <SiteEnding />
     </main>
   );

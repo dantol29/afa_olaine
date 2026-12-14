@@ -130,10 +130,10 @@ describe("clicks are not edits of club data", () => {
 async function render(node: Promise<ReactNode>) {
   return load(renderToStaticMarkup(createElement("div", null, await node)));
 }
-/** The «Kas» cells, top row first; the second line follows after " | ". */
+/** Who of each entry, top first; the second line follows after " | ". A history is a table, the journal a feed. */
 function whoCells($: ReturnType<typeof load>) {
-  return $("tbody tr").map((_, row) => {
-    const cell = $(row).children("td").eq(1);
+  return $("tbody tr, li").map((_, row) => {
+    const cell = $(row).is("li") ? $(row).children("div").first() : $(row).children("td").eq(1);
     const note = cell.children("span").text();
     return note ? `${cell.text().slice(0, -note.length)} | ${note}` : cell.text();
   }).get();
@@ -169,7 +169,7 @@ describe("«Kas» in the journal and in a record's history", () => {
     assert.ok("ok" in await rejectProposal({ proposalId: proposal.id, version: proposalVersion(proposal) }, { userId: second, afterCommit }));
     const journal = await render(AdminJournalPage({ searchParams: Promise.resolve({ tabula: "sync_proposals", ieraksts: String(proposal.id) }) }));
     assert.deepEqual(whoCells(journal), ["Otrā Persona (konts atslēgts)"]);
-    const row = journal("tbody tr").text();
+    const row = journal("li").text();
     for (const words of [`Ieteikums № ${proposal.id}`, "Vieta nav zināma", "noraidīts"]) assert.ok(row.includes(words), `${words} in: ${row}`);
   });
 

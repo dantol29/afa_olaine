@@ -11,10 +11,9 @@ const FILES = ROOTS.flatMap((root) => (readdirSync(root, { recursive: true }) as
 const read = (file: string) => readFileSync(file, "utf8");
 
 describe("confirmations", () => {
-  test("the browser's confirm is left only where nothing is written", () => {
-    const allowed = ["form-copy.tsx", "rich-text-editor.tsx"].map((name) => `src/components/admin/${name}`);
+  test("the browser's confirm window is used nowhere", () => {
     const found = FILES.filter((file) => /(window\.|(?<![.\w]))confirm\(\s*["'`A-Z_]/.test(read(file)));
-    assert.deepEqual(found.sort(), allowed);
+    assert.deepEqual(found, []);
   });
 
   test("the old delete buttons are gone", () => {

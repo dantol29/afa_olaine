@@ -240,8 +240,8 @@ describe("a write that cannot be done does not stop the run", () => {
 
   test("busy twice on the questions not tied to a game: their connection is an error and not swept; the run closes", async () => {
     const strange: PageGame = { id: "9005", date: "2026-06-14", time: "10:00", home: CLUBS.black, away: CLUBS.opponent, venue: "Svešs laukums", protocol: null };
-    // The list repeats the shared game: its note stays next to the error.
-    setTeamPage(world, BLACK_TEAM_URL, CLUBS.black, [shared, strange, shared], [roster(PEOPLE.striker), roster(PEOPLE.midfielder)]);
+    // The list gives the shared game's number twice with other data: its note stays next to the error.
+    setTeamPage(world, BLACK_TEAM_URL, CLUBS.black, [shared, strange, { ...shared, time: "18:00" }], [roster(PEOPLE.striker), roster(PEOPLE.midfielder)]);
     busyBetween((point) => point === "write:identity", (point) => point !== "write:identity");
     await runOnce(world);
     const { whole, black } = await lastRun();

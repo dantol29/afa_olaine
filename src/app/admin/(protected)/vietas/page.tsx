@@ -32,7 +32,7 @@ export default async function AdminVenuesPage() {
               <th className="p-4 font-semibold">Nosaukums</th>
               <th className="p-4 font-semibold">Adrese</th>
               <th className="p-4 font-semibold"><span className="whitespace-nowrap">Spēles <HelpTip topic="venues.usageColumns" label="Spēles" /></span></th>
-              <th className="p-4 font-semibold">Notikumi</th>
+              <th className="p-4 font-semibold">Pasākumi</th>
               <th className="p-4" />
             </tr>
           </thead>

@@ -86,11 +86,46 @@ type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const collapse = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** A label's own words: what is inside its elements (options, hints under the field) is not the field's name. */
+/** A choice's own words: what is inside the label's elements (a note beside the choice) is not said with it. */
 function ownText(element: Element | null | undefined): string {
   if (!element) return "";
   const words = Array.from(element.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent ?? "");
   return collapse(words.join(""));
+}
+
+/** What `labelWords` reads of a node; the browser's nodes have it, and so do a parsed document's in a test. */
+export type LabelNode = { nodeType: number; nodeValue: string | null; tagName?: string; childNodes?: ArrayLike<LabelNode> };
+
+const ELEMENT_NODE = 1;
+const TEXT_NODE = 3;
+const FIELD_TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
+
+const isField = (node: LabelNode) => FIELD_TAGS.has(node.tagName?.toUpperCase() ?? "");
+const holdsField = (node: LabelNode): boolean => isField(node) || Array.from(node.childNodes ?? []).some(holdsField);
+
+/**
+ * A field's name from its label or legend: the words before the field, or after it where none stand before (a tick
+ * box). Wrappers are read through, as the «?» sits in one together with the last word; what follows the field (a hint)
+ * and what is inside it (options) is not the name.
+ */
+export function labelWords(label: LabelNode | null | undefined): string {
+  let before = "";
+  let after = "";
+  let passed = false;
+  const walk = (node: LabelNode) => {
+    for (const child of Array.from(node.childNodes ?? [])) {
+      if (child.nodeType === TEXT_NODE) {
+        if (passed) after += child.nodeValue ?? "";
+        else before += child.nodeValue ?? "";
+      } else if (child.nodeType === ELEMENT_NODE) {
+        // A box around the field («/klubs/» before an address) is the field itself, not part of the name.
+        if (holdsField(child)) passed = true;
+        else walk(child);
+      }
+    }
+  };
+  if (label) walk(label);
+  return collapse(before) || collapse(after);
 }
 
 function kindOf(field: Field): FieldKind {
@@ -104,8 +139,8 @@ function kindOf(field: Field): FieldKind {
 }
 
 function labelOf(field: Field, kind: FieldKind): string {
-  const legend = field.type === "radio" || kind === "multi" ? ownText(field.closest("fieldset")?.querySelector("legend")) : "";
-  const label = field.dataset.changeLabel || field.getAttribute("aria-label") || legend || ownText(field.labels?.[0]) || field.name;
+  const legend = field.type === "radio" || kind === "multi" ? labelWords(field.closest("fieldset")?.querySelector("legend")) : "";
+  const label = field.dataset.changeLabel || field.getAttribute("aria-label") || legend || labelWords(field.labels?.[0]) || field.name;
   // "(nav obligāts)" helps while filling the form, not when naming what changed.
   return label.replace(/\s*\(nav obligāt[a-zā]*\)/, "");
 }

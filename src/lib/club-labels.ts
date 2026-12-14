@@ -29,3 +29,7 @@ export const PLAYERS_PER_SIDE = [5, 7, 9, 11] as const;
 export function teamWithSport(name: string, sportName: string): string {
   return `${name} (${sportName})`;
 }
+
+/** Why a team's sport cannot change: said by its form, which closes the choice, and by the save. */
+export const TEAM_SPORT_HAS_ROSTERS = "Komandai ir sastāvi, tāpēc sporta veidu mainīt nevar.";
+export const TEAM_SPORT_HAS_ENTRIES = "Komanda ir saistīta ar čempionātu pieteikumiem, tāpēc sporta veidu mainīt nevar.";

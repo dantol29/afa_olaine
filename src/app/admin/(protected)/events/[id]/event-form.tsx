@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { ImageUploadField } from "@/components/admin/image-upload";
 import { SaveButton } from "@/components/admin/save-button";
 import { CopyFormButton, CopyNotice, useFormCopy } from "@/components/admin/form-copy";
 import { FormWithPreview } from "@/components/admin/form-preview";
@@ -11,16 +12,18 @@ import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { SuggestInput } from "@/components/admin/suggest-input";
 import { TimeSelect } from "@/components/admin/time-select";
 import { VenueLoad } from "@/components/admin/venue-load";
+import { EventPreviewButton } from "@/components/admin/event-preview";
 import { EventCard } from "@/components/event-card";
 import { buildEventPreview } from "@/lib/admin-preview";
 import { pickVenue, type VenueChoice } from "@/lib/admin-venue-choice";
 import { DEFAULT_DURATION_MINUTES, defaultEndTime } from "@/lib/admin-time";
-import { handleImageInputChange } from "@/lib/client-image-resize";
 import { MAX_BODY_LENGTH } from "@/lib/content-limits";
+import { MAX_EVENT_PLACE_LENGTH, MAX_EVENT_TITLE_LENGTH } from "@/lib/record-limits";
 
 import { NEW_RECORD_EFFECTS, siteEffectLines } from "@/lib/admin-site-effects";
 import { createEvent, updateEvent } from "../actions";
 import { DateField } from "@/components/admin/date-field";
+import { GalleryEditor, type GalleryEditorPhoto } from "@/components/admin/gallery-editor";
 import { HelpTip } from "@/components/admin/help-tip";
 
 export type EventFormValues = {
@@ -38,15 +41,14 @@ export type EventFormValues = {
   description: string | null;
   /** Main photo address. */
   image: string | null;
-  /** Gallery photo addresses, in order. */
-  gallery: string[];
+  /** Saved gallery rows, in order. */
+  gallery: GalleryEditorPhoto[];
 };
 type TeamOption = { id: number; name: string };
 type TeamGroup = { sport: string; options: TeamOption[] };
 /** Values used before, offered while typing, and the stripe the card preview draws. */
-const FILE_INPUT_CLASS = "mt-1.5 block w-full text-sm text-club-navy file:mr-3 file:rounded-lg file:border-0 file:bg-club-gray-light file:px-3 file:py-2 file:text-sm file:font-semibold file:text-club-navy hover:file:bg-slate-200";
 
-export type EventFormHints = { titles: string[]; venues: (VenueChoice & { id: number })[]; borderStripe: string };
+export type EventFormHints = { titles: string[]; venues: (VenueChoice & { id: number; address: string | null })[]; borderStripe: string };
 
 export function EventForm(
   props: { teamOptions: TeamOption[]; teamGroups: TeamGroup[]; hints: EventFormHints } & (
@@ -62,7 +64,7 @@ export function EventForm(
     props.mode === "edit" && !copy.isCopy ? updateEvent.bind(null, props.eventId) : createEvent,
     {
       mode: isCreate ? "create" : "edit",
-      title: props.mode === "edit" && !copy.isCopy ? `Saglabāt notikumu „${props.event.title}”?` : (data) => `Izveidot notikumu „${data.get("title")}”?`,
+      title: props.mode === "edit" && !copy.isCopy ? `Saglabāt pasākumu „${props.event.title}”?` : (data) => `Izveidot pasākumu „${data.get("title")}”?`,
       effects: isCreate ? NEW_RECORD_EFFECTS.event : (changes) => siteEffectLines("event", changes),
     },
   );
@@ -83,7 +85,7 @@ export function EventForm(
   const venue = pickVenue(props.hints.venues, location);
   const venueNames = props.hints.venues.map((option) => option.name);
   const preview = buildEventPreview(
-    { title, date, endDate: isMultiDay ? endDate : "", startTime, endTime, location, teamIds },
+    { title, date, endDate: isMultiDay ? endDate : "", startTime, endTime, location, address: venue?.address ?? null, teamIds },
     props.teamOptions,
   );
   // Picking a suggestion fires no input event, so it marks the form as edited here.
@@ -102,10 +104,10 @@ export function EventForm(
   const form = (
     <form ref={formRef} onSubmit={onSubmit} onInput={copy.markDirty} className="max-w-md">
       {/* A saved event's card has its own heading; a copy started on it is a new record and says so. */}
-      {isCreate && <CopyHeading className="mb-6 text-2xl font-extrabold text-club-navy">Jauns notikums{isCopy ? " (kopija)" : ""}</CopyHeading>}
+      {isCreate && <CopyHeading className="mb-6 text-2xl font-extrabold text-club-navy">Jauns pasākums{isCopy ? " (kopija)" : ""}</CopyHeading>}
       {isCopy && <CopyNotice />}
 
-      <SuggestInput name="title" label="Nosaukums" required value={title} onChange={edit(setTitle)} options={props.hints.titles} />
+      <SuggestInput name="title" label="Nosaukums" required value={title} onChange={edit(setTitle)} options={props.hints.titles} maxChars={MAX_EVENT_TITLE_LENGTH} />
 
       <DateField name="date" label="Datums" required value={date} onChange={edit(setDate)} className="mt-4" />
 
@@ -131,7 +133,7 @@ export function EventForm(
         <TimeSelect name="endTime" label="Beigu laiks" value={endTime} onChange={setEndTime} />
       </div>
 
-      <SuggestInput name="location" label="Vieta" help={<HelpTip topic="event.venue" label="Vieta" />} required value={location} onChange={edit(setLocation)} options={venueNames} className="mt-4" />
+      <SuggestInput name="location" label="Vieta" help={<HelpTip topic="event.venue" label="Vieta" />} required value={location} onChange={edit(setLocation)} options={venueNames} maxChars={MAX_EVENT_PLACE_LENGTH} className="mt-4" />
       {location.trim() && !venue && (
         <p className="mt-1 text-xs text-slate-500">Jauna vieta: saglabājot tā tiks pievienota vietu sarakstam.</p>
       )}
@@ -143,7 +145,7 @@ export function EventForm(
 
       <fieldset className="mt-4">
         <legend className="text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Komandas <HelpTip topic="event.teams" label="Komandas" /></span></legend>
-        <p className="text-xs text-slate-500">Nav obligātas. Notikumu bez komandām rāda visu komandu filtros un kalendāros; ar atzīmētām — tikai to.</p>
+        <p className="text-xs text-slate-500">Nav obligātas. Pasākumu bez komandām rāda visu komandu filtros un kalendāros; ar atzīmētām — tikai to.</p>
         {props.teamGroups.map((group) => (
           <div key={group.sport} role="group" aria-label={group.sport} className="mt-2">
             <span className="text-xs font-bold uppercase tracking-wide text-slate-400">{group.sport}</span>
@@ -182,18 +184,18 @@ export function EventForm(
         <RichTextEditor
           name="description"
           label="Apraksts"
-          placeholder="Ko dalībniekiem un vecākiem būtu jāzina par notikumu…"
+          placeholder="Ko dalībniekiem un vecākiem būtu jāzina par pasākumu…"
           defaultValue={event?.description ?? ""}
           maxLength={MAX_BODY_LENGTH}
         />
-        <span className="mt-1 block text-xs font-normal text-slate-400">Redzams notikuma lapā. Jauna rindkopa: Enter. Jauna rinda tajā pašā rindkopā: Shift + Enter.</span>
+        <span className="mt-1 block text-xs font-normal text-slate-400">Redzams pasākuma lapā. Jauna rindkopa: Enter. Jauna rinda tajā pašā rindkopā: Shift + Enter.</span>
       </div>
 
       <div className="mt-4">
         <span className="block text-sm font-semibold text-club-navy">Galvenais attēls (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="event.image" label="Galvenais attēls" /></span></span>
         {/* A copy starts without photos: files are not copied. */}
         {savedImage && <Image src={savedImage} alt="" width={120} height={80} className="mt-1.5 h-20 w-32 rounded-lg bg-club-gray-light object-contain" />}
-        <input type="file" onChange={handleImageInputChange} name="image" data-change-label="Galvenais attēls" accept="image/*" className={FILE_INPUT_CLASS} />
+        <ImageUploadField name="image" kind="wide" changeLabel="Galvenais attēls" />
         {savedImage && (
           <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
             <input type="checkbox" name="removeImage" />
@@ -202,28 +204,18 @@ export function EventForm(
         )}
       </div>
 
-      <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Galerija (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="content.gallery" label="Galerija" /></span></span>
-        {savedGallery.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap gap-2">
-            {savedGallery.map((url) => <Image key={url} src={url} alt="" width={60} height={60} className="h-14 w-14 rounded-lg object-cover" />)}
-          </div>
-        )}
-        <input type="file" onChange={handleImageInputChange} name="gallery" data-change-label="Galerija" accept="image/*" multiple className={FILE_INPUT_CLASS} />
-        <p className="mt-1 text-xs text-slate-400">Jaunu attēlu augšupielāde aizstās esošos.</p>
-        {savedGallery.length > 0 && (
-          <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
-            <input type="checkbox" name="removeGallery" />
-            Noņemt esošos attēlus
-          </label>
-        )}
-      </div>
+      {/* A copy is a new event: it starts without the original's gallery, keeping the photos chosen for it. */}
+      <GalleryEditor saved={savedGallery} isCopy={copy.isCopy} coverInputName="image" coverName="galvenais attēls" />
 
       {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
 
-      <SaveButton label={isCreate ? "Izveidot notikumu" : "Saglabāt"} {...saveButton} className="mt-6" />
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <SaveButton label={isCreate ? "Izveidot pasākumu" : "Saglabāt"} {...saveButton} />
+        <EventPreviewButton formRef={formRef} eventId={props.mode === "edit" && !copy.isCopy ? props.eventId : null} />
+      </div>
       {dialog}
       {!isCreate && <CopyFormButton onClick={copy.startCopy} />}
+      {copy.dialog}
     </form>
   );
 

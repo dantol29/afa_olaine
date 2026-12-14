@@ -12,32 +12,22 @@ import { announceSaved } from "@/components/admin/saved-notice";
 import { PREVIEW_BUTTON_CLASS, PREVIEW_SECONDARY_BUTTON_CLASS } from "@/components/admin/preview/roster-preview";
 import { HelpTip } from "@/components/admin/help-tip";
 import { Busy } from "@/components/admin/spinner";
-import { seasonChangeWarning } from "@/lib/admin-season-warning";
-import { minBirthYear } from "@/lib/rules/warnings";
+import { inactiveTeamsNote, seasonChangeWarning } from "@/lib/admin-season-warning";
+import { type Choice, NOWHERE, outgrownRows, SAME_TEAM, targetOf, withoutOutgrown } from "@/lib/season-wizard-targets";
 
 import { makeSeasonCurrentAction, previewNewSeason, saveNewSeason } from "../../../actions";
 import type { WizardSetup } from "../../../season-wizard-data";
 import type { WizardPlan, WizardSaved } from "../../../season-wizard-writes";
 
 // "Jauna sezona" of one sport: 1) the season (a new name or a draft that exists), 2) where each team's players go,
-// 3) "Pārbaudīt" shows the plan, 4) "Izveidot sastāvus" saves it once, 5) "Padarīt par pašreizējo" switches the
+// 3) "Pārbaudīt" shows the plan, 4) "Izveidot sastāvus" saves it once, 5) "Rādīt mājaslapā" switches the
 // site. Changing anything after the check hides the plan: the saved plan is always the one that was shown.
 
 const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 const SELECT_CLASS = "rounded-lg border border-slate-200 px-2 py-1 text-sm text-club-navy outline-none focus:border-club-red";
 
 const NEW_SEASON = "new";
-const SAME_TEAM = "same";
-const NOWHERE = "none";
 const OUTCOME_LABELS = { create: "izveidos", exists: "jau ir", left: "aizgājis — izlaists" } as const;
-
-type Choice = string;
-
-function targetOf(choice: Choice, fromTeamId: number): number | null {
-  if (choice === SAME_TEAM) return fromTeamId;
-  if (choice === NOWHERE) return null;
-  return Number(choice);
-}
 
 function ruleText(choice: Choice): string {
   if (choice === NOWHERE) return "netiks pārnests";
@@ -62,16 +52,11 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
 
   const sourceTeams = setup.teams.filter((team) => team.isActive);
 
-  // The same age rule as the Sākums hint, for the season being filled. Without a year in its name there is no limit
-  // to show: the current year would be the old season's.
+  // The same age rule as the Sākums hint, for the season being filled.
   const targetSeasonName = seasonChoice === NEW_SEASON ? seasonName : setup.drafts.find((draft) => String(draft.id) === seasonChoice)?.name ?? "";
   const hasSeasonYear = /\d{4}/.test(targetSeasonName);
-  /** The first birth year the chosen team allows, when the player is older than that; else null. */
-  const tooOldFor = (row: WizardSetup["rows"][number], choice: Choice): number | null => {
-    const team = setup.teams.find((candidate) => candidate.id === targetOf(choice, row.teamId));
-    const minYear = team && hasSeasonYear ? minBirthYear(team.name, targetSeasonName, 0) : null;
-    return minYear !== null && row.birthYear < minYear ? minYear : null;
-  };
+  const choices = { teams: setup.teams, rows: setup.rows, teamChoice, rowChoice, seasonName: targetSeasonName };
+  const outgrown = outgrownRows(choices);
 
   const input = useMemo(() => ({
     sportId: setup.sportId,
@@ -132,13 +117,13 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
       <TextLink href="/admin/sezonas" className="text-sm font-semibold text-slate-500">← Sezonas</TextLink>
       <h1 className="mt-2 text-2xl font-extrabold text-club-navy">Jauna sezona: {setup.sportName}</h1>
       <p className="mt-1 text-sm text-slate-500">
-        Sastāvi tiek pārnesti no pašreizējās sezonas ({setup.currentSeasonName ?? "nav izvēlēta"}); tās rindas netiek mainītas.
-        Pašreizējā sezona nemainās, kamēr nenospiežat „Padarīt par pašreizējo”.
+        Sastāvi tiek pārnesti no mājaslapas sezonas ({setup.currentSeasonName ?? "nav izvēlēta"}); tās rindas netiek mainītas.
+        Sezona mājaslapā nemainās, kamēr nenospiežat „Rādīt mājaslapā”.
       </p>
 
       {setup.currentSeasonName === null ? (
         <p role="alert" className="mt-6 rounded-xl bg-white p-4 text-sm font-semibold text-club-red shadow-sm">
-          Vispirms izvēlieties pašreizējo sezonu: nav, no kuras pārnest sastāvus.{" "}
+          Vispirms izvēlieties mājaslapas sezonu: nav, no kuras pārnest sastāvus.{" "}
           <TextLink href={`/admin/sezonas/veids/${setup.sportId}`}>Sporta veida kartīte</TextLink>
         </p>
       ) : (
@@ -155,7 +140,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
             {seasonChoice === NEW_SEASON && (
               <label className="mt-3 block text-sm font-semibold text-club-navy">
                 Jaunās sezonas nosaukums
-                <input type="text" value={seasonName} onChange={(event) => changed(setSeasonName)(event.target.value)} placeholder="2027" className={FIELD_CLASS} />
+                <input type="text" value={seasonName} onChange={(event) => changed(setSeasonName)(event.target.value)} placeholder="Piemēram, 2027" className={FIELD_CLASS} />
               </label>
             )}
           </section>
@@ -172,13 +157,14 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
               </label>
             </div>
             <p className="mt-1 text-xs text-slate-400">
-              Tajā pašā komandā numurs, pozīcija un foto tiek pārnesti; citā komandā rinda sākas tukša. Aizgājušie netiek pārnesti.
+              Tajā pašā komandā numurs, pozīcija un foto tiek pārnesti; citā komandā rinda sākas tukša. Aizgājušie netiek pārnesti. {inactiveTeamsNote(setup.teams.filter((team) => !team.isActive).map((team) => team.name))}
               {!hasSeasonYear && " Ierakstiet sezonas nosaukumu ar gadu, lai redzētu, kurš izvēlētajā komandā būs par vecu."}
             </p>
+            <OutgrownButton count={outgrown.size} disabled={pending} onConfirm={() => changed(setRowChoice)(withoutOutgrown(choices))} />
             {sourceTeams.map((team) => {
               const teamRows = setup.rows.filter((row) => row.teamId === team.id);
               const teamValue = teamChoice[team.id] ?? SAME_TEAM;
-              const tooOld = teamRows.filter((row) => tooOldFor(row, rowChoice[row.rowId] || teamValue) !== null).length;
+              const tooOld = teamRows.filter((row) => outgrown.has(row.rowId)).length;
               return (
                 <fieldset key={team.id} className="mt-4 border-t border-slate-100 pt-3">
                   <legend className="sr-only">{team.name}</legend>
@@ -201,7 +187,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
                     {teamRows.map((row) => {
                       const own = rowChoice[row.rowId] ?? "";
                       const effective = own || teamValue;
-                      const minYear = tooOldFor(row, effective);
+                      const minYear = outgrown.get(row.rowId) ?? null;
                       return (
                         <li key={row.rowId} className="flex flex-wrap items-center gap-3 text-sm">
                           <span className="w-56 text-club-navy">{row.playerName} <span className="text-slate-400">{row.birthYear}</span></span>
@@ -223,7 +209,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
                         </li>
                       );
                     })}
-                    {teamRows.length === 0 && <li className="text-xs text-slate-400">Pašreizējā sastāvā nav neviena spēlētāja.</li>}
+                    {teamRows.length === 0 && <li className="text-xs text-slate-400">Mājaslapas sezonas sastāvā nav neviena spēlētāja.</li>}
                   </ul>
                 </fieldset>
               );
@@ -246,7 +232,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
         <section aria-labelledby="wizard-plan" className="mt-6 rounded-xl bg-white p-4 shadow-sm">
           <h2 id="wizard-plan" className="text-sm font-bold text-club-navy">Plāns: sezona „{plan.season.name}”</h2>
           <p role="status" className="mt-1 text-sm text-club-navy">
-            {plan.season.isNew ? `Tiks izveidota jauna sezona (secība ${plan.season.sortOrder}). ` : "Sezona jau ir. "}
+            {plan.season.isNew ? "Tiks izveidota jauna sezona (sarakstā augšā). " : "Sezona jau ir. "}
             Izveidos {plan.counts.create}, jau ir {plan.counts.exists}{plan.counts.left > 0 ? `, aizgājuši melnrakstā (izlaisti) ${plan.counts.left}` : ""}
             {plan.skipped > 0 ? `; netiks pārnesti ${plan.skipped}` : ""}.
           </p>
@@ -289,7 +275,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
       {saved && (
         <p role="status" className="mt-6 rounded-xl bg-white p-4 text-sm font-semibold text-club-navy shadow-sm">
           Sezona „{saved.seasonName}”: izveidoti {saved.counts.create}, jau bija {saved.counts.exists}, aizgājuši (izlaisti) {saved.counts.left}.
-          Mājaslapa vēl rāda iepriekšējo sezonu: zemāk nospiediet „Padarīt par pašreizējo”.
+          Mājaslapa vēl rāda iepriekšējo sezonu: zemāk nospiediet „Rādīt mājaslapā”.
         </p>
       )}
 
@@ -306,13 +292,34 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
             {saveStep.asked.season.isNew && <p>Tiks izveidota jauna sezona.</p>}
             <p>Sastāvu rindas: izveidos {saveStep.asked.counts.create}, jau ir {saveStep.asked.counts.exists}.</p>
             {saveStep.asked.skipped > 0 && <p>Netiks pārnesti: {saveStep.asked.skipped}.</p>}
-            <p>Pašreizējā sezona un mājaslapa nemainās.</p>
+            <p>Sezona mājaslapā nemainās.</p>
           </>
         )}
       </ConfirmDialog>
 
       <CurrentSeasonStep sportId={setup.sportId} drafts={setup.drafts} done={madeCurrent} onDone={setMadeCurrent} />
     </div>
+  );
+}
+
+/** «Nepārnest visus par vecu»: every marked row goes «nekur» at once, after a window; each may still be changed back. */
+export function OutgrownButton({ count, disabled, onConfirm }: { count: number; disabled: boolean; onConfirm: () => void }) {
+  const step = useConfirmStep<number>(false, null);
+  if (count === 0) return null;
+  return (
+    <>
+      <button type="button" disabled={disabled} onClick={() => step.ask(count)} className={`mt-3 ${PREVIEW_SECONDARY_BUTTON_CLASS}`}>
+        Nepārnest visus par vecu ({count})
+      </button>
+      <ConfirmDialog
+        {...step.dialogState}
+        title="Nepārnest visus, kas ir par vecu?"
+        confirmLabel="Nepārnest"
+        onConfirm={() => { onConfirm(); step.close(); }}
+      >
+        {step.asked !== null && <p>Spēlētāji, kuriem tiks izvēlēts „nekur”: {step.asked}. Līdz „Izveidot sastāvus” nekas netiek saglabāts, un izvēli vēl var mainīt.</p>}
+      </ConfirmDialog>
+    </>
   );
 }
 
@@ -331,28 +338,28 @@ function CurrentSeasonStep({ sportId, drafts, done, onDone }: { sportId: number;
       setError(NO_ANSWER_TEXT);
     }
   });
-  if (drafts.length === 0) return done ? <p role="status" className="mt-6 text-sm font-semibold text-club-navy">Sezona „{done}” ir pašreizējā.</p> : null;
+  if (drafts.length === 0) return done ? <p role="status" className="mt-6 text-sm font-semibold text-club-navy">Sezona „{done}” ir mājaslapā.</p> : null;
 
   return (
     <section aria-labelledby="wizard-current" className="mt-6 rounded-xl bg-white p-4 shadow-sm">
       <div className="flex items-center gap-1">
-        <h2 id="wizard-current" className="text-sm font-bold text-club-navy">5. Padarīt par pašreizējo</h2>
-        <HelpTip topic="wizard.makeCurrent" label="Padarīt par pašreizējo" />
+        <h2 id="wizard-current" className="text-sm font-bold text-club-navy">5. Rādīt mājaslapā</h2>
+        <HelpTip topic="wizard.makeCurrent" label="Rādīt mājaslapā" />
       </div>
       <p className="mt-1 text-xs text-slate-400">Līdz tam mājaslapa rāda iepriekšējo sezonu.</p>
       {drafts.map((draft) => (
         <div key={draft.id} className="mt-3 flex flex-wrap items-center gap-3 text-sm">
           <span className="font-semibold text-club-navy">{draft.name}</span>
           {draft.emptyTeams.length > 0 && <span className="text-xs text-club-red">{draft.emptyTeams.length === 1 ? "1 aktīvajai komandai" : `${draft.emptyTeams.length} aktīvajām komandām`} sastāvs ir tukšs: {draft.emptyTeams.join(", ")}</span>}
-          <button type="button" disabled={pending} onClick={() => { setError(null); step.ask(draft); }} className={PREVIEW_SECONDARY_BUTTON_CLASS}>Padarīt par pašreizējo</button>
+          <button type="button" disabled={pending} onClick={() => { setError(null); step.ask(draft); }} className={PREVIEW_SECONDARY_BUTTON_CLASS}>Rādīt mājaslapā</button>
         </div>
       ))}
-      {done && <p role="status" className="mt-3 text-sm font-semibold text-club-navy">Sezona „{done}” ir pašreizējā.</p>}
+      {done && <p role="status" className="mt-3 text-sm font-semibold text-club-navy">Sezona „{done}” ir mājaslapā.</p>}
       {error && <p role="alert" className="mt-3 text-sm font-semibold text-club-red">{error}</p>}
       <ConfirmDialog
         {...step.dialogState}
-        title={`Padarīt sezonu „${step.asked?.name ?? ""}” par pašreizējo?`}
-        confirmLabel="Padarīt par pašreizējo"
+        title={`Rādīt sezonu „${step.asked?.name ?? ""}” mājaslapā?`}
+        confirmLabel="Rādīt mājaslapā"
         // The saved current season is never one of the drafts, so choosing a draft is always a change.
         siteEffects={step.asked ? seasonChangeWarning(null, step.asked) ?? [] : []}
         onConfirm={() => { if (step.asked) makeCurrent(step.asked); }}

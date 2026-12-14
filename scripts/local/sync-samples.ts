@@ -20,6 +20,7 @@ import { SCHEMA_STATEMENTS, SCHEMA_VERSION } from "@olaine/database/schema-sql";
 
 import * as schema from "../../src/db/schema";
 import { createSamplesFetcher } from "../../src/lib/sync/fetch";
+import { VIOLA_HOSTS } from "../../src/lib/sync/registry";
 import { scratchRefusal } from "../../src/lib/sync/samples-scratch";
 import { runSync } from "../../src/lib/sync/pipeline";
 import { noCheckpoint, type RunDeps } from "../../src/lib/sync/run/deps";
@@ -29,7 +30,8 @@ const SAMPLES_DIR = process.env.AFA_SAMPLES_DIR;
 const WORKING_FILE = "sync-samples.db";
 const WORKING_FILE_MODE = 0o600;
 const CREATED_AT = Date.UTC(2026, 0, 1);
-const PLACEHOLDER_VIOLA_ORIGIN = "https://viola.example";
+// A Viola link is taken from its own host only; the pages still come from the samples folder.
+const PLACEHOLDER_VIOLA_ORIGIN = `https://${VIOLA_HOSTS[0]}`;
 const CLUB_NAME = "AFA Olaine";
 
 if (!SAMPLES_DIR || !existsSync(SAMPLES_DIR)) {

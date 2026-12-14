@@ -24,11 +24,8 @@ export function LeagueStandingsRail({ url, standings }: { url: string; standings
   };
 
   return (
-    <section aria-labelledby="league-table-heading" className="overflow-hidden bg-[#050505] pb-5 pt-2 text-white xl:pb-8 xl:pt-4">
+    <>
       <div className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] md:w-[calc(100%-10rem)]">
-        <p className="mb-20 flex items-center justify-center gap-[0.12em] whitespace-nowrap font-heading text-[42px] font-semibold uppercase leading-none tracking-[-0.03em] text-white min-[390px]:text-[48px] sm:text-[72px] lg:text-[96px] xl:mb-28">
-          Anno <span className="bg-gradient-to-r from-[#fbb040] via-white to-[#fbb040] bg-clip-text text-transparent">2013</span>
-        </p>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           <div className="flex items-center gap-3 sm:gap-5">
             <h2 id="league-table-heading" className="font-heading text-[32px] font-semibold uppercase leading-none sm:text-[42px]">Tabula</h2>
@@ -60,12 +57,12 @@ export function LeagueStandingsRail({ url, standings }: { url: string; standings
               {team.isOurs && team.logo && <Image src="/afaolaine-logo-outline.png" alt="" fill aria-hidden="true" className="pointer-events-none object-contain p-5 opacity-[0.3]" />}
               <span className="relative z-10 font-heading text-[64px] font-semibold leading-none text-white sm:text-[76px]">{team.pos}</span>
               <TeamLogo src={team.logo} name={team.team} width={64} height={64} className="absolute right-5 top-6 z-10 size-[52px] object-contain sm:right-6 sm:top-7 sm:size-[64px]" fallbackClassName="absolute right-5 top-6 z-10 grid size-[52px] place-items-center rounded-full border border-white/30 font-heading text-xl sm:right-6 sm:top-7 sm:size-[64px]" />
-              <h3 className="relative z-10 mt-auto max-w-[190px] font-heading text-[24px] font-semibold uppercase leading-[0.98] sm:text-[29px]">{team.team}</h3>
+              <h3 className="relative z-10 mt-auto max-w-[190px] font-heading text-[24px] font-semibold uppercase leading-[1.12] sm:text-[29px]">{team.team}</h3>
               <dl className="relative z-10 mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-[18px] leading-none sm:text-[21px]"><dt className="text-white/85">Punkti</dt><dd className="font-semibold">{team.points}</dd><dt className="text-white/65">Spēles</dt><dd className="text-white/80">{team.played}</dd></dl>
             </article>
           </SwiperSlide>
         ))}
       </FullWidthGallery>
-    </section>
+    </>
   );
 }

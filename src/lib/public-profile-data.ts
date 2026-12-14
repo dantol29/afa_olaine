@@ -1,14 +1,16 @@
 import "server-only";
 
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { auditLog, championships, entries, entryRosters, gameEvents, games, players, seasons, sports, staff, staffPositions, staffRoles, teamRosters, teams } from "@/db/schema";
+import { auditLog, championships, entries, entryRosters, entryTeams, gameEvents, games, players, seasons, sports, staff, staffPositions, staffRoles, teamRosters, teams } from "@/db/schema";
+import { articleTeamNames } from "@/lib/article-teams";
 import { loadPhotoUrls } from "@/lib/public-team-data";
 import { profileDetails, profilePhotoId } from "@/lib/rules/player-display";
 import { PLAYER_GOAL_KINDS, playerGoals } from "@/lib/rules/player-stats";
+import { playerTeams, type PlayerGoalEvent, type PlayerGoalGame } from "@/lib/rules/player-teams";
 import { currentSeasonIds } from "@/lib/rules/season";
-import { mainRole, sortPositions } from "@/lib/rules/staff-role";
+import { formerStaffNote, mainRole, sortPositions } from "@/lib/rules/staff-role";
 import { MERGE_INTO_KEY } from "@/lib/write/merge-mark";
 import { richTextHasContent } from "@/lib/rich-text";
 
@@ -24,13 +26,14 @@ export type PlayerProfile = {
   number: number | null;
   position: string | null;
   birthdate: string;
-  nationality: string | null;
   photoUrl: string | null;
   /** Goals of the current seasons, all sports together. */
   goals: number;
   /** The same by sport, for the sports the player plays this season: in a team's roster, in a championship entry, or
    *  with a goal there. */
   sportGoals: { sportKey: string; goals: number }[];
+  /** The "Komanda" tile, "1. līga, U-17" (rules/player-teams); null for a former player or one without an active team. */
+  teams: string | null;
   isFormer: boolean;
 };
 
@@ -41,17 +44,18 @@ export type StaffProfile = {
   description: string | null;
   mainRole: string | null;
   positions: { team: string; role: string }[];
-  isFormer: boolean;
+  /** "Bijušais treneris" or "Vairs nav klubā" for a former person (rules/staff-role); null otherwise. */
+  formerNote: string | null;
 };
 
 type CurrentSport = { key: string; currentSeasonId: number | null };
 
 /** Goals from the event feed, of each sport's current season only (the director's rule); a game's championship, and
  *  with it the season and "friendly", is the one of its entries. */
-async function loadPlayerGoals(playerId: number, currentSports: readonly CurrentSport[]): Promise<Pick<PlayerProfile, "goals" | "sportGoals">> {
+async function loadPlayerGoals(playerId: number, currentSports: readonly CurrentSport[]): Promise<Pick<PlayerProfile, "goals" | "sportGoals"> & { events: PlayerGoalEvent[]; games: PlayerGoalGame[] }> {
   const seasonIds = [...currentSeasonIds(currentSports)];
   const [events, inTeams, inEntries] = await Promise.all([
-    db.select({ gameId: gameEvents.gameId, kind: gameEvents.kind, playerId: gameEvents.playerId })
+    db.select({ gameId: gameEvents.gameId, kind: gameEvents.kind, side: gameEvents.side, playerId: gameEvents.playerId })
       .from(gameEvents)
       .where(and(eq(gameEvents.playerId, playerId), inArray(gameEvents.kind, [...PLAYER_GOAL_KINDS]))),
     db.select({ seasonId: teamRosters.seasonId }).from(teamRosters)
@@ -61,10 +65,15 @@ async function loadPlayerGoals(playerId: number, currentSports: readonly Current
       .innerJoin(championships, eq(championships.id, entries.championshipId))
       .where(and(eq(entryRosters.playerId, playerId), inArray(championships.seasonId, seasonIds))),
   ]);
-  const eventGames = events.length === 0 ? [] : await db.select({ id: games.id, status: games.status, isFriendly: championships.isFriendly, seasonId: championships.seasonId })
+  // Both entries of a game are of one championship, so either gives its season; which side scored is the team rule's.
+  const eventGames = events.length === 0 ? [] : await db.select({
+    id: games.id, status: games.status, isFriendly: championships.isFriendly, seasonId: championships.seasonId,
+    sportId: seasons.sportId, homeEntryId: games.homeEntryId, awayEntryId: games.awayEntryId,
+  })
     .from(games)
     .innerJoin(entries, eq(entries.id, sql`coalesce(${games.homeEntryId}, ${games.awayEntryId})`))
     .innerJoin(championships, eq(championships.id, entries.championshipId))
+    .innerJoin(seasons, eq(seasons.id, championships.seasonId))
     .where(and(inArray(games.id, [...new Set(events.map((event) => event.gameId))]), inArray(championships.seasonId, seasonIds)));
   const joined = new Set([...inTeams, ...inEntries].map((row) => row.seasonId));
   const sportGoals = currentSports.flatMap(({ key, currentSeasonId }) => {
@@ -72,7 +81,30 @@ async function loadPlayerGoals(playerId: number, currentSports: readonly Current
     const goals = playerGoals(playerId, events, eventGames.filter((game) => game.seasonId === currentSeasonId));
     return goals > 0 || joined.has(currentSeasonId) ? [{ sportKey: key, goals }] : [];
   });
-  return { goals: playerGoals(playerId, events, eventGames), sportGoals };
+  return { goals: playerGoals(playerId, events, eventGames), sportGoals, events, games: eventGames };
+}
+
+/** The "Komanda" tile (rules/player-teams): this season's rosters and the entries the player scored for. */
+async function loadPlayerTeams(playerId: number, currentSeasons: ReadonlySet<number>, scored: { events: PlayerGoalEvent[]; games: PlayerGoalGame[] }): Promise<string | null> {
+  const entryIds = [...new Set(scored.games.flatMap((game) => [game.homeEntryId, game.awayEntryId]).filter((id) => id !== null))];
+  const [rosters, links] = await Promise.all([
+    db.select({ teamId: teamRosters.teamId, seasonId: teamRosters.seasonId, hasLeft: teamRosters.hasLeft }).from(teamRosters)
+      .where(and(eq(teamRosters.playerId, playerId), inArray(teamRosters.seasonId, [...currentSeasons]))),
+    entryIds.length === 0 ? [] : db.select({ entryId: entryTeams.entryId, teamId: entryTeams.teamId }).from(entryTeams).where(inArray(entryTeams.entryId, entryIds)),
+  ]);
+  const teamIds = [...new Set([...rosters, ...links].map((row) => row.teamId))];
+  if (teamIds.length === 0) return null;
+  const candidates = await db.select({ id: teams.id, name: teams.name, sort: teams.sort, sport: sports.name, sportId: teams.sportId, isActive: teams.isActive })
+    .from(teams)
+    .innerJoin(sports, eq(sports.id, teams.sportId))
+    .where(inArray(teams.id, teamIds));
+  const entryTeamIds = new Map<number, number[]>();
+  for (const link of links) entryTeamIds.set(link.entryId, [...(entryTeamIds.get(link.entryId) ?? []), link.teamId]);
+  const shown = playerTeams({
+    playerId, currentSeasonIds: currentSeasons, rosters, events: scored.events, games: scored.games, entryTeamIds,
+    teams: new Map(candidates.map((team) => [team.id, team])),
+  });
+  return shown.length === 0 ? null : articleTeamNames(shown);
 }
 
 /** Roster rows as the profile photo rule needs them (rules/player-display). */
@@ -117,9 +149,15 @@ export async function loadPlayerProfile(id: number): Promise<PlayerProfile | nul
     selectProfileRosters(eq(teamRosters.playerId, id)),
     db.select({ key: sports.key, currentSeasonId: sports.currentSeasonId }).from(sports).orderBy(sports.id),
   ]);
-  const scored = await loadPlayerGoals(id, allSports);
-  const shown = profileDetails(player, rosters, currentSeasonIds(allSports));
-  const urls = await loadPhotoUrls([shown.photoId]);
+  const currentSeasons = currentSeasonIds(allSports);
+  const { events, games: eventGames, ...scored } = await loadPlayerGoals(id, allSports);
+  const isFormer = player.status === "former";
+  const shown = profileDetails(player, rosters, currentSeasons);
+  const [urls, teamNames] = await Promise.all([
+    loadPhotoUrls([shown.photoId]),
+    // A former player plays for no team now: no tile, as there is no goals tile.
+    isFormer ? null : loadPlayerTeams(id, currentSeasons, { events, games: eventGames }),
+  ]);
 
   return {
     id: player.id,
@@ -127,10 +165,10 @@ export async function loadPlayerProfile(id: number): Promise<PlayerProfile | nul
     number: shown.number,
     position: shown.position,
     birthdate: player.birthdate,
-    nationality: player.nationality,
     photoUrl: shown.photoId === null ? null : urls.get(shown.photoId) ?? null,
     ...scored,
-    isFormer: player.status === "former",
+    teams: teamNames,
+    isFormer,
   };
 }
 
@@ -138,7 +176,9 @@ export async function loadStaffProfile(id: number): Promise<StaffProfile | null>
   const [person] = await db.select().from(staff).where(and(eq(staff.id, id), eq(staff.isVisible, true)));
   if (!person) return null;
 
-  const [positions, urls] = await Promise.all([
+  // Positions in inactive teams are not shown (no row, and no main role under the name); a club position has no team
+  // and always counts.
+  const [positions, urls, allRoles] = await Promise.all([
     db.select({
       teamId: staffPositions.teamId,
       role: { id: staffRoles.id, name: staffRoles.name, sortOrder: staffRoles.sortOrder },
@@ -149,8 +189,11 @@ export async function loadStaffProfile(id: number): Promise<StaffProfile | null>
       .innerJoin(staffRoles, eq(staffRoles.id, staffPositions.roleId))
       .leftJoin(teams, eq(teams.id, staffPositions.teamId))
       .leftJoin(sports, eq(sports.id, teams.sportId))
-      .where(eq(staffPositions.staffId, id)),
+      .where(and(eq(staffPositions.staffId, id), or(isNull(staffPositions.teamId), eq(teams.isActive, true)))),
     loadPhotoUrls([person.photoId]),
+    // The former-person note reads every role, inactive teams' too: it is about the person, not the teams.
+    db.select({ name: staffRoles.name }).from(staffPositions).innerJoin(staffRoles, eq(staffRoles.id, staffPositions.roleId))
+      .where(eq(staffPositions.staffId, id)),
   ]);
 
   // Football and futsal may both have a "U15": a name shared by two listed teams gets its sport added.
@@ -172,7 +215,7 @@ export async function loadStaffProfile(id: number): Promise<StaffProfile | null>
     description: person.description && richTextHasContent(person.description) ? person.description : null,
     mainRole: mainRole(positions)?.name ?? null,
     positions: sortPositions(positions).map((position) => ({ team: teamLabel(position), role: position.role.name })),
-    isFormer: person.status === "former",
+    formerNote: person.status === "former" ? formerStaffNote(allRoles.map((role) => role.name)) : null,
   };
 }
 

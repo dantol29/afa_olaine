@@ -6,7 +6,7 @@
 //   (db-ops.mjs findTargetProblems), and the target file must lie in the test site's data folder without links on the
 //   way. The file is named with --database: on the host a setting given on the command line never reaches Node (the
 //   CloudLinux wrapper sets the application's values over it, checked 2026-12-09), so the setting cannot name it.
-// - A copy set (db-ops.mjs) must have been made from exactly this file in its current state: same path, size and
+// - A copy set (db-ops.mjs, of any queue or format) must have been made from exactly this file in its current state: same path, size and
 //   SHA-256 as the source the set's manifest records. A fresh copy of another file, or of this file before a later
 //   write, does not count.
 // - Locally (no hosting environment) the target must lie in the project's .local folder, which git ignores; the

@@ -47,7 +47,7 @@ export function NewsCards({ articles, headingLevel = "h2" }: { articles: Article
             </div>
             <div className="relative min-h-[132px] px-4 pb-5 pt-4 sm:min-h-[146px] sm:px-5">
               <p className="flex flex-wrap gap-x-2 font-sans text-sm leading-5"><span className="font-semibold text-[#fbb040]">{article.category}</span><time dateTime={article.dateKey} className="text-white/60">{article.date}</time></p>
-              <Heading className="mt-3 line-clamp-3 font-heading text-[25px] font-semibold uppercase leading-[1.03] sm:text-[28px]">{article.title}</Heading>
+              <Heading className="mt-3 line-clamp-3 pt-[0.12em] font-heading text-[25px] font-semibold uppercase leading-[1.12] sm:text-[28px]">{article.title}</Heading>
             </div>
           </article>
         </Link>

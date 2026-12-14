@@ -47,6 +47,8 @@ export function HelpTip({ topic, label, className }: {
         setOpen(nextOpen);
       }}
     >
+      {/* The icon centres on the capitals of its label: `middle` follows lower-case letters and sits low beside
+          uppercase headings. The icon is 1rem, hence the half rem. */}
       <Popover.Trigger
         nativeButton={false}
         render={<span ref={trigger} />}
@@ -54,7 +56,7 @@ export function HelpTip({ topic, label, className }: {
         // preventDefault keeps a surrounding label from clicking its field (or a <summary> from toggling).
         onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
         className={cn(
-          "-my-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full align-middle text-slate-500 hover:text-club-red focus-visible:outline-2 focus-visible:outline-club-red data-popup-open:text-club-red",
+          "-my-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full align-middle supports-[height:1cap]:align-[calc(0.5cap-0.5rem)] text-slate-500 hover:text-club-red focus-visible:outline-2 focus-visible:outline-club-red data-popup-open:text-club-red",
           className,
         )}
       >

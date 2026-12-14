@@ -10,6 +10,8 @@ export type PageGame = {
   venue?: string | null; score?: [number, number] | null; round?: string | null;
   /** Path of the protocol page, e.g. "/speles/game-9001/"; null — no link. */
   protocol?: string | null;
+  /** A result mark written on both clubs instead of a score («Pārcelts»). */
+  mark?: string;
 };
 export type PageRosterRow = { personId: string; name: string; birthDate: string; group?: string; goals?: number };
 export type PagePerson = { name: string; id?: string };
@@ -21,7 +23,9 @@ export type PageReport = {
 };
 /** A missed penalty carries no side in the feed: LFF finds it in the line-ups, so without them the side is unknown. */
 export type PageEvent = {
-  side: "home" | "away"; kind: "goal" | "yellow" | "missedPenalty"; minute: number | null; player: PagePerson;
+  side: "home" | "away"; kind: "goal" | "ownGoal" | "yellow" | "missedPenalty"; minute: number | null; player: PagePerson;
+  /** An own goal only: the running score as written, when it is to disagree with the row's club. */
+  running?: string;
 };
 
 const MONTHS = ["jan", "feb", "mar", "apr", "mai", "jūn", "jūl", "aug", "sep", "okt", "nov", "dec"];
@@ -45,7 +49,7 @@ const dottedDate = (iso: string) => {
 function fixtureRow(game: PageGame, cid: string): string {
   const { year, month, day } = dateParts(game.date);
   const score = game.score ?? null;
-  const club = (club: PageClub, result: number | undefined, at: 1 | 2) => `<div class="club"><div class="title"><span><a href="${clubHref(club, cid)}">${escape(club.name)}</a></span></div><div class="logo"><img alt="" src="${club.logo ?? LOGO}" /></div><div class="result">${result === undefined ? "" : `<span class="res${at}">${result}</span>`}</div></div>`;
+  const club = (club: PageClub, result: number | undefined, at: 1 | 2) => `<div class="club"><div class="title"><span><a href="${clubHref(club, cid)}">${escape(club.name)}</a></span></div><div class="logo"><img alt="" src="${club.logo ?? LOGO}" /></div><div class="result">${game.mark ? `<span class="res${at}">${game.mark}</span>` : result === undefined ? "" : `<span class="res${at}">${result}</span>`}</div></div>`;
   const round = game.round === undefined ? "1. kārta" : game.round;
   return `<div class="tr match "${game.id === null ? "" : ` data-id="${game.id}"`}><div><div class="date"><h4>sestdiena</h4><h5>${day}</h5><h6>${month}</h6><div class="h7">${game.time ?? ""}</div><div class="h8">${year}</div></div></div><div><div class="competition">Parauga līga 2026 1. posms${round === null ? "" : `, ${round}`}</div><div class="clubs">${club(game.home, score?.[0], 1)}${club(game.away, score?.[1], 2)}</div><div class="stadium">${escape(game.venue === undefined ? "Parauga stadions" : game.venue ?? "")}</div></div><div>${game.protocol ? `<a href="${game.protocol}">&nbsp;</a>` : ""}</div></div>`;
 }
@@ -129,6 +133,11 @@ export function lffProtocolPage(input: {
     }
     if (event.kind === "yellow") {
       return `<div class="tr event ${sideClass}"><div class="minute"><h4 class="">${minute}</h4></div><div class="yellow"><h3>Dzeltenā kartīte</h3> <div><div class="icon"></div><span><b>${personHtml(event.player)}</b></span></div></div><div class="background"></div></div>`;
+    }
+    if (event.kind === "ownGoal") {
+      // The row stands on the scorer's own club; the goal counts for the other side.
+      running[event.side === "home" ? "away" : "home"] += 1;
+      return `<div class="tr event ${sideClass} own_goal"><div class="minute"><h4 class="">${minute}</h4></div><div class="own_goal"><h3 class="big">Savi vārti &nbsp;${event.running ?? `${running.home}:${running.away}`}</h3> <span><b>${personHtml(event.player)}</b></span></div><div class="background"></div></div>`;
     }
     running[event.side] += 1;
     return `<div class="tr event ${sideClass} goal"><div class="minute"><h4 class="">${minute}</h4></div><div class="goal"><h3 class="big">Vāāāārti! &nbsp;${running.home}:${running.away}</h3> <span>Vārtus guva <b>${personHtml(event.player)}</b></span></div><div class="background"></div></div>`;

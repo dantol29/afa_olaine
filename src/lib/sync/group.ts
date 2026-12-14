@@ -11,17 +11,20 @@
 //      its time was set by the admin and the numbers do not contradict; otherwise a question "is it this game?" — the
 //      run never creates a second copy of one real game by itself. A game of that date and sides without a link of
 //      this type (a manual one, or another source type's) is the same question, whatever its time. Otherwise a new game.
-//   Two rows of one read with the same date, time and sides (and no number) are one question "same time".
+//   Two rows of one read with the same date, time and sides (and no number) are one question "same time": they are set
+//   aside before steps 1–3, so none of them takes the stored game and leaves the others to be created anew. Rows the
+//   same in every value may be answered "it is one game": from then on such rows of that connection with that date, time
+//   and sides are one observation, while they stay the same as each other.
 // Before step 1, a row whose (source type, number) the admin deleted (sync_ignored_games) is dropped, unless a game
 // links that number again (the admin linked it by hand): it creates no game, asks nothing, links to nothing. A row
 // without a number cannot be remembered and is never dropped. Its number stays in the run's raw list (`rawNumbers`),
 // which is harmless: that list is only compared with the numbers of links, and a dropped number has none.
 // Pure.
-import { canonicalJson, ignoredNumberKey, sidesKeyPart } from "@/lib/sync/keys";
+import { canonicalJson, ignoredNumberKey, newGameKey, sideKeyPart, sidesKeyPart } from "@/lib/sync/keys";
 import { matchSide, sideContext } from "@/lib/sync/match/sides";
 import type {
   Connection, ConnectionRead, GameGroup, KnownGame, Observation, ObservedGame, RunContext, SideMatch, SideRef, SourceType,
-  SyncSnapshot,
+  SyncSnapshot, StoredProposal,
 } from "@/lib/sync/types";
 
 const isRef = (side: SideMatch): side is SideRef => side.kind === "entry" || side.kind === "opponent";
@@ -54,6 +57,15 @@ export function observationsOf(read: Extract<ConnectionRead, { state: "read" }>,
       : isRef(side) && isOwnEntry(side, conn.entryId)));
     return ours ? [{ game, sides }] : [];
   });
+}
+
+/** "<connection>|<subject key>" of every connection whose identical rows the admin called one game. */
+function answeredOneGame(proposals: readonly StoredProposal[]): Set<string> {
+  return new Set(proposals.filter((proposal) => proposal.kind === "same_time" && proposal.status === "applied").flatMap((proposal) => {
+    const sourceIds = (proposal.after as { observations: { sourceId: number }[] }).observations.map((observation) => observation.sourceId);
+    // Only a connection that itself gave the row more than once was asked about.
+    return sourceIds.filter((sourceId, index) => sourceIds.indexOf(sourceId) !== index).map((sourceId) => `${sourceId}|${proposal.subjectKey}`);
+  }));
 }
 
 type Draft = Omit<GameGroup, "connections" | "context">;
@@ -105,6 +117,11 @@ function numberOrientation(sides: readonly SideMatch[], stored: [SideRef, SideRe
   const other = sides[1 - observedAt];
   if (other.kind === "conflict" || (isRef(other) && !sameRef(other, stored[1 - storedAt]))) return null;
   return observedAt === storedAt ? "same" : "reversed";
+}
+
+/** Whether rows of one list say the same in every value (the protocol aside: one failed read must not tell them apart). */
+export function identicalRows(games: readonly ObservedGame[]): boolean {
+  return new Set(games.map((game) => canonicalJson({ ...game, protocol: null }))).size === 1;
 }
 
 export function groupObservations(reads: readonly ConnectionRead[], snapshot: SyncSnapshot, context: RunContext): GameGroup[] {
@@ -169,9 +186,42 @@ export function groupObservations(reads: readonly ConnectionRead[], snapshot: Sy
   const isClaimed = (sourceId: number, gameId: number) => claimed.has(`${sourceId}|${gameId}`);
   const linkOf = (game: KnownGame, sourceId: number) => game.links.find((link) => link.sourceId === sourceId);
 
+  // Numberless rows one list gives twice with other values (same date, time, sides either way round): which is which cannot be told.
+  const twinKey = ({ conn, observation: { game, sides } }: Pending) =>
+    canonicalJson([conn.sourceId, game.date, game.time, [sideKeyPart(sides[0], game.home.name), sideKeyPart(sides[1], game.away.name)].sort()]);
+  const numberlessRows = new Map<string, Pending[]>();
+  for (const pending of all) {
+    if (pending.observation.game.externalId !== null) continue;
+    // Appended in place: copying the list for every row is quadratic on a source that repeats one row thousands of times.
+    const key = twinKey(pending);
+    const rows = numberlessRows.get(key);
+    if (rows) rows.push(pending);
+    else numberlessRows.set(key, [pending]);
+  }
+  // «It is one game», answered before (the applied "same time" proposal is its memory): the repeats are dropped.
+  const oneGame = answeredOneGame(snapshot.proposals);
+  const repeats = new Set<Pending>();
+  for (const rows of numberlessRows.values()) {
+    const { conn, observation: { game, sides } } = rows[0];
+    const key = newGameKey(game, sidesKeyPart(sides, [game.home.name, game.away.name]));
+    if (rows.length > 1 && oneGame.has(`${conn.sourceId}|${key}`) && identicalRows(rows.map((row) => row.observation.game))) {
+      for (const repeat of rows.splice(1)) repeats.add(repeat);
+    }
+  }
+  const kept = all.filter((pending) => !repeats.has(pending));
+  const isTwin = (pending: Pending) => pending.observation.game.externalId === null && numberlessRows.get(twinKey(pending))!.length > 1;
+  for (const { observation } of kept.filter(isTwin)) {
+    const { game, sides } = observation;
+    // The stored games they may be are not "gone" for this connection (maybeSeenBy below).
+    add(`new:${observation.game.sourceType}|${game.date}|${game.time ?? ""}|${sidesKeyPart(sides, [game.home.name, game.away.name])}`, {
+      gameId: null, sides, question: "sameTime",
+      candidateGameIds: sameDaySides(game.date, sides).map((candidate) => candidate.game.id),
+    }, observation);
+  }
+
   // Step 1: known numbers.
   const rest: Pending[] = [];
-  for (const pending of all) {
+  for (const pending of kept.filter((candidate) => !isTwin(candidate))) {
     const { conn, observation } = pending;
     const known = observation.game.externalId === null ? undefined : byNumber.get(`${conn.type}|${observation.game.externalId}`);
     if (known === undefined) {
@@ -241,14 +291,6 @@ export function groupObservations(reads: readonly ConnectionRead[], snapshot: Sy
     if (manual.length > 0) ask(questionKey, manual, observation);
     else if (game.externalId !== null) add(`new:${conn.type}|${game.externalId}`, { gameId: null, sides: observation.sides }, observation);
     else add(`new:${conn.type}|${game.date}|${game.time ?? ""}|${sidesText}`, { gameId: null, sides: observation.sides }, observation);
-  }
-
-  // Two rows of one read with the same date, time and sides (and no number) cannot be told apart: one question.
-  for (const draft of drafts.values()) {
-    const numberless = draft.observations.filter((observation) => observation.game.externalId === null);
-    const perSource = new Map<number, number>();
-    for (const observation of numberless) perSource.set(observation.game.sourceId, (perSource.get(observation.game.sourceId) ?? 0) + 1);
-    if ([...perSource.values()].some((count) => count > 1)) draft.question = "sameTime";
   }
 
   // Who may have seen a game without it being matched: its number in their raw list, or it is a candidate of their question.

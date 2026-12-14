@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Oswald, Titillium_Web } from "next/font/google";
 import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
@@ -40,6 +40,9 @@ export const metadata: Metadata = {
     images: ["/match-stadium.jpg"],
   },
 };
+
+/** Phone browsers that colour their bars by this rather than by the page (globals.css, --site-ink). */
+export const viewport: Viewport = { themeColor: "#050505" };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const customPages = await getPublishedClubPages();

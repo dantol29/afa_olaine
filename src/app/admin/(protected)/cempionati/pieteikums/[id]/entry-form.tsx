@@ -1,11 +1,13 @@
 "use client";
 
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
+import { MainChangeWarning } from "@/components/admin/main-change-warning";
 import { SaveButton } from "@/components/admin/save-button";
 import { type TeamCheckOption, TeamChecks, useTeamChecks } from "@/components/admin/team-checks";
 import { HelpTip } from "@/components/admin/help-tip";
 import { ENTRY_WITHOUT_TEAM_WARNING } from "@/lib/admin-entry-texts";
 import { siteEffectLines } from "@/lib/admin-site-effects";
+import type { MainChange } from "@/lib/rules/home-championship";
 
 import { updateEntry } from "../../actions";
 
@@ -14,11 +16,13 @@ import { updateEntry } from "../../actions";
 const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
 
 export function EntryForm({
-  entry, teams, championshipSportId,
+  entry, teams, championshipSportId, mainIfUnlinked,
 }: {
   entry: { id: number; name: string; teamIds: number[] };
   teams: TeamCheckOption[];
   championshipSportId: number;
+  /** The homepage's main championship if the main team were taken off this entry; null when nothing would change. */
+  mainIfUnlinked: { teamId: number; change: MainChange } | null;
 }) {
   const { checked, toggle } = useTeamChecks(entry.teamIds);
   const { formRef, onSubmit, saveButton, state, dialog } = useConfirmedForm(updateEntry.bind(null, entry.id), {
@@ -26,7 +30,12 @@ export function EntryForm({
     title: `Saglabāt pieteikumu „${entry.name}”?`,
     effects: (changes) => siteEffectLines("entry", changes),
     // Read when the window opens, after the ticks below were last drawn.
-    extra: () => checked.size === 0 && <p className="font-semibold text-club-red">Uzmanību: {ENTRY_WITHOUT_TEAM_WARNING}</p>,
+    extra: () => (
+      <>
+        {checked.size === 0 && <p className="font-semibold text-club-red">Uzmanību: {ENTRY_WITHOUT_TEAM_WARNING}</p>}
+        {mainIfUnlinked && !checked.has(mainIfUnlinked.teamId) && <MainChangeWarning change={mainIfUnlinked.change} />}
+      </>
+    ),
   });
   return (
     <form ref={formRef} onSubmit={onSubmit} className="max-w-md">

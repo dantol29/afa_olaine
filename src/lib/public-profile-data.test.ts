@@ -38,10 +38,10 @@ test("a visible player's profile: main number and position, main photo, goals fr
     number: 9,
     position: "Uzbrucējs",
     birthdate: "2011-03-14",
-    nationality: null,
     photoUrl: "/uploads/players/paraugs-a.png",
     goals: 2,
     sportGoals: [{ sportKey: "football", goals: 2 }, { sportKey: "futsal", goals: 0 }],
+    teams: "U15 (Futbols), U15 (Futzāls)",
     isFormer: false,
   });
   assert.equal((await loadPlayerProfile(data.players.namesakeYounger))?.goals, 0, "the namesake has his own record and no goals");
@@ -169,15 +169,96 @@ test("criterion 7: a hidden staff member has no profile", async () => {
 
 test("fix 6: empty optional values break nothing and are not filled in", async () => {
   const player = await loadPlayerProfile(data.players.namesakeYounger);
-  assert.equal(player?.nationality, null);
   const $player = load(renderToStaticMarkup(createElement(PlayerProfileContent, { player: { ...player!, photoUrl: null } })));
   assert.match($player.root().text(), /02\.08\.2012\./, "ISO birthdate shown as DD.MM.YYYY.");
-  assert.match($player.root().text(), /—\s*Pilsonība/, "no nationality: a dash, no guessed country");
 
   const [bare] = await db.insert(schema.staff).values({ name: "Jānis Bezamata", status: "active", isVisible: true, ...at }).returning();
   const person = await loadStaffProfile(bare.id);
-  assert.deepEqual(person, { id: bare.id, name: "Jānis Bezamata", photoUrl: null, description: null, mainRole: null, positions: [], isFormer: false });
+  assert.deepEqual(person, { id: bare.id, name: "Jānis Bezamata", photoUrl: null, description: null, mainRole: null, positions: [], formerNote: null });
   const $staff = load(renderToStaticMarkup(createElement(StaffProfileContent, { person: person! })));
   assert.equal($staff("#player-profile-title + p").length, 0, "no positions: no role line");
   assert.equal($staff("#player-stats-title").length, 0, "nothing to list: no Info block");
+});
+
+test("no «Pilsonība» on the profile: citizenship stays in the database and does not reach the page", async () => {
+  await db.update(schema.players).set({ nationality: "LV" }).where(eq(schema.players.id, data.players.namesakeYounger));
+  try {
+    const player = await loadPlayerProfile(data.players.namesakeYounger);
+    assert.equal(player && "nationality" in player, false);
+    const text = load(renderToStaticMarkup(createElement(PlayerProfileContent, { player: player! }))).root().text();
+    assert.doesNotMatch(text, /Pilsonība|Latvija/);
+    const [stored] = await db.select({ nationality: schema.players.nationality }).from(schema.players).where(eq(schema.players.id, data.players.namesakeYounger));
+    assert.equal(stored.nationality, "LV");
+  } finally {
+    await db.update(schema.players).set({ nationality: null }).where(eq(schema.players.id, data.players.namesakeYounger));
+  }
+});
+
+test("one «Komanda» tile with all the player's teams; a former player has none", async () => {
+  const player = (await loadPlayerProfile(data.players.namesakeOlder))!;
+  const tiles = (profile: typeof player) => {
+    const $ = load(renderToStaticMarkup(createElement(PlayerProfileContent, { player: profile })));
+    return $("#player-stats-title ~ div > div").toArray().map((tile) => $(tile).find("p").text());
+  };
+  assert.deepEqual(tiles(player), ["Gūtie vārti šosezon", "Dzimšanas datums", "Komanda"]);
+  assert.match(renderToStaticMarkup(createElement(PlayerProfileContent, { player })), /U15 \(Futbols\), U15 \(Futzāls\)/);
+  assert.deepEqual(tiles({ ...player, teams: null }), ["Gūtie vārti šosezon", "Dzimšanas datums"], "no active team: no tile");
+
+  await db.update(schema.players).set({ status: "former" }).where(eq(schema.players.id, data.players.namesakeOlder));
+  try {
+    const former = (await loadPlayerProfile(data.players.namesakeOlder))!;
+    assert.equal(former.teams, null);
+    assert.deepEqual(tiles(former), ["Dzimšanas datums"]);
+  } finally {
+    await db.update(schema.players).set({ status: "active" }).where(eq(schema.players.id, data.players.namesakeOlder));
+  }
+});
+
+test("a goal's team is the one of the entry on the goal's side; an inactive team is left out", async () => {
+  const [cup] = await db.insert(schema.championships).values({ seasonId: data.seasons.football, name: "Parauga kauss", ...at }).returning();
+  const [homeEntry] = await db.insert(schema.entries).values({ championshipId: cup.id, name: "AFA Olaine", ...at }).returning();
+  const [awayEntry] = await db.insert(schema.entries).values({ championshipId: cup.id, name: "AFA Olaine-2", ...at }).returning();
+  const [u17] = await db.insert(schema.teams).values({ sportId: data.sports.football, name: "U17", gender: "male", sort: 5, ...at }).returning();
+  await db.insert(schema.entryTeams).values([{ entryId: homeEntry.id, teamId: data.teams.main }, { entryId: awayEntry.id, teamId: u17.id }]);
+  const venue = await insertVenue({ name: "Kausa laukums" });
+  const [derby] = await db.insert(schema.games).values({ homeEntryId: homeEntry.id, awayEntryId: awayEntry.id, venueId: venue.id, date: "2026-08-01", startTime: "12:00", homeScore: 0, awayScore: 1, ...at }).returning();
+  await db.insert(schema.gameEvents).values({ gameId: derby.id, kind: "goal", side: "away", playerId: data.players.goalkeeper, ...at });
+
+  const teamsOf = async () => (await loadPlayerProfile(data.players.goalkeeper))?.teams;
+  assert.equal(await teamsOf(), "U15, U17", "his roster's team and the guests' team he scored for, not the hosts'");
+  await db.update(schema.teams).set({ isActive: false }).where(eq(schema.teams.id, u17.id));
+  assert.equal(await teamsOf(), "U15");
+  await db.update(schema.teams).set({ isActive: false }).where(eq(schema.teams.id, data.teams.footballU15));
+  try {
+    assert.equal(await teamsOf(), null, "no active team: no tile");
+  } finally {
+    await db.update(schema.teams).set({ isActive: true }).where(eq(schema.teams.id, data.teams.footballU15));
+    await db.delete(schema.gameEvents).where(eq(schema.gameEvents.gameId, derby.id));
+  }
+});
+
+test("a coach's profile leaves out positions in inactive teams; with all of them inactive, no rows and no role line", async () => {
+  const [person] = await db.insert(schema.staff).values({ name: "Izdomāts Divkomandu", status: "active", isVisible: true, ...at }).returning();
+  const [role] = await db.insert(schema.staffRoles).values({ name: "Treneris", sortOrder: 3, ...at }).returning();
+  const [u12] = await db.insert(schema.teams).values({ sportId: data.sports.football, name: "U12", gender: "male", sort: 7, ...at }).returning();
+  const [u13] = await db.insert(schema.teams).values({ sportId: data.sports.football, name: "U13", gender: "male", sort: 8, ...at }).returning();
+  await db.insert(schema.staffPositions).values([
+    { staffId: person.id, roleId: role.id, teamId: u12.id, ...at },
+    { staffId: person.id, roleId: role.id, teamId: u13.id, ...at },
+  ]);
+  const shown = async () => {
+    const profile = (await loadStaffProfile(person.id))!;
+    const $ = load(renderToStaticMarkup(createElement(StaffProfileContent, { person: profile })));
+    return { rows: profile.positions.map((position) => position.team), mainRole: profile.mainRole, roleLine: $("#player-profile-title + p").text(), info: $("#player-stats-title").length };
+  };
+
+  assert.deepEqual(await shown(), { rows: ["U12", "U13"], mainRole: "Treneris", roleLine: "Treneris", info: 1 }, "all active");
+  await db.update(schema.teams).set({ isActive: false }).where(eq(schema.teams.id, u13.id));
+  assert.deepEqual(await shown(), { rows: ["U12"], mainRole: "Treneris", roleLine: "Treneris", info: 1 }, "one inactive");
+  await db.update(schema.teams).set({ isActive: false }).where(eq(schema.teams.id, u12.id));
+  assert.deepEqual(await shown(), { rows: [], mainRole: null, roleLine: "", info: 0 }, "all inactive");
+
+  // A position of the whole club has no team to be inactive: it stays.
+  await db.insert(schema.staffPositions).values({ staffId: person.id, roleId: role.id, teamId: null, ...at });
+  assert.deepEqual((await shown()).rows, ["Klubs"]);
 });

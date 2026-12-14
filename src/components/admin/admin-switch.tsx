@@ -13,7 +13,7 @@ export type AdminSwitchItem = {
   href?: string;
   count?: number;
   attention?: boolean;
-  /** Said after the number ("pašreizējā"). */
+  /** Said after the number ("mājaslapā"). */
   note?: ReactNode;
 };
 

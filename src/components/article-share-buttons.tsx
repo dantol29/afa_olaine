@@ -4,11 +4,13 @@ import Image from "next/image";
 import { Link2, Send } from "lucide-react";
 import { useState } from "react";
 
-export function ArticleShareButtons({ title }: { title: string }) {
+/** `address`: the path to share where the buttons are not on the page itself (the admin's preview). */
+export function ArticleShareButtons({ title, address }: { title: string; address?: string | null }) {
   const [copyStatus, setCopyStatus] = useState("");
+  const sharedUrl = () => (address ? new URL(address, window.location.origin).href : window.location.href);
 
   function openShare(platform: "facebook" | "telegram") {
-    const pageUrl = encodeURIComponent(window.location.href);
+    const pageUrl = encodeURIComponent(sharedUrl());
     const shareUrl = platform === "facebook"
       ? `https://www.facebook.com/sharer/sharer.php?u=${pageUrl}`
       : `https://t.me/share/url?url=${pageUrl}&text=${encodeURIComponent(title)}`;
@@ -17,7 +19,7 @@ export function ArticleShareButtons({ title }: { title: string }) {
 
   async function copyLink(status = "Saite nokopēta") {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(sharedUrl());
       setCopyStatus(status);
     } catch {
       setCopyStatus("Saiti neizdevās nokopēt");
@@ -27,7 +29,7 @@ export function ArticleShareButtons({ title }: { title: string }) {
   async function shareOnInstagram() {
     if (navigator.share) {
       try {
-        await navigator.share({ title, url: window.location.href });
+        await navigator.share({ title, url: sharedUrl() });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;

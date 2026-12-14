@@ -1,5 +1,6 @@
 import { parseTeamIds } from "@/lib/admin-input/events";
 import { MAX_BODY_LENGTH, MAX_RAW_BODY_LENGTH } from "@/lib/content-limits";
+import { articleFieldProblems } from "@/lib/record-checks";
 import { richTextHasContent, sanitizeRichText } from "@/lib/rich-text";
 
 export const CATEGORIES = ["Klubs", "Komandas", "Spēles", "Treniņi", "Pasākumi"] as const;
@@ -35,6 +36,8 @@ export function parseArticleInput(formData: FormData) {
   if (!title) return { error: "Virsraksts ir obligāts." } as const;
   if (!excerpt) return { error: "Ievads ir obligāts." } as const;
   if (!date) return { error: "Datums ir obligāts." } as const;
+  const [problem] = articleFieldProblems({ title, excerpt, date });
+  if (problem) return { error: problem.message } as const;
   if (!(CATEGORIES as readonly string[]).includes(category)) {
     return { error: "Jāizvēlas kategorija." } as const;
   }

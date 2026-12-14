@@ -75,3 +75,18 @@ describe("parseEventInput", () => {
     assert.deepEqual(parse({ endDate: "2026-10-13" }), { error: "Beigu datums nevar būt pirms sākuma datuma." });
   });
 });
+
+describe("parseEventInput limits", () => {
+  test("title up to 100 and place up to 200 characters", () => {
+    assert.equal(parse({ title: "a".repeat(100), location: "a".repeat(200) }).error, undefined);
+    assert.match(parse({ title: "a".repeat(101) }).error ?? "", /100 zīmēm/);
+    assert.match(parse({ location: "a".repeat(201) }).error ?? "", /200 zīmēm/);
+  });
+
+  test("real dates, HH:MM times and at most a year", () => {
+    assert.match(parse({ date: "2026-13-01" }).error ?? "", /Sākuma datums/);
+    assert.match(parse({ endDate: "2026-10-16", endTime: "25:00" }).error ?? "", /hh:mm/);
+    assert.equal(parse({ endDate: "2027-10-14" }).error, undefined);
+    assert.match(parse({ endDate: "2027-10-15" }).error ?? "", /ilgāk par gadu|vairāk par gadu/);
+  });
+});

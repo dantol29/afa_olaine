@@ -95,3 +95,15 @@ describe("parseArticleInput", () => {
     assert.deepEqual(parse({ title: "!!!" }), { error: "Nederīgs virsraksts saites veidošanai." });
   });
 });
+
+describe("parseArticleInput limits", () => {
+  test("title up to 100 and excerpt up to 250 characters, counted as saved", () => {
+    assert.equal(parse({ title: `  ${"a".repeat(100)}  `, excerpt: `${"a".repeat(248)}\r\nb` }).error, undefined);
+    assert.match(parse({ title: "a".repeat(101) }).error ?? "", /100 zīmēm/);
+    assert.match(parse({ excerpt: "a".repeat(251) }).error ?? "", /250 zīmēm/);
+  });
+
+  test("refuses a date that is not a real YYYY-MM-DD date", () => {
+    for (const date of ["2026-02-30", "12.12.2026"]) assert.deepEqual(parse({ date }), { error: "Datums nav derīgs." });
+  });
+});

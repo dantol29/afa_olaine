@@ -1,12 +1,44 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { Search, X } from "lucide-react";
+import { Search, UserRound, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { playerProfilePath, staffProfilePath } from "@/lib/club-paths";
 import { FORMER_PLAYER_NOTE } from "@/lib/rules/player-display";
 import type { SearchResults } from "@/lib/search-server";
+
+/** The found items by kind. People carry their photo; `null` draws a placeholder of the same size. */
+function groupResults(results: SearchResults) {
+  return [
+    { title: "Jaunumi", items: results.articles.map((item) => ({ key: item.slug, title: item.title, detail: item.excerpt, href: item.path, photo: undefined })) },
+    { title: "Spēlētāji", items: results.players.map((item) => ({ key: String(item.id), title: item.name, detail: item.isFormer ? FORMER_PLAYER_NOTE : item.teams, href: playerProfilePath(item.id), photo: item.photoUrl })) },
+    { title: "Treneri", items: results.staff.map((item) => ({ key: String(item.id), title: item.name, detail: item.role, href: staffProfilePath(item.id), photo: item.photoUrl })) },
+    { title: "Komandas", items: results.teams.map((item) => ({ key: String(item.id), title: item.name, detail: item.sport, href: item.path, photo: undefined })) },
+  ].filter((group) => group.items.length > 0);
+}
+
+export function SearchResultGroups({ results, onNavigate }: { results: SearchResults; onNavigate: () => void }) {
+  return (
+    <div className="mt-8 grid gap-x-12 gap-y-8 sm:grid-cols-2">{groupResults(results).map((group) => <section key={group.title} aria-label={group.title}>
+      <h3 className="mb-3 font-heading text-2xl font-semibold uppercase text-[#fbb040]">{group.title}</h3>
+      <ul className="divide-y divide-white/15 border-t border-white/15">{group.items.map((item) => <li key={item.key}>
+        <Link href={item.href} onClick={onNavigate} className="flex items-center gap-4 py-4 hover:text-[#fbb040] focus-visible:outline-2 focus-visible:outline-[#fbb040]">
+          {item.photo !== undefined && (
+            <span data-search-photo className="relative grid size-14 shrink-0 place-items-center overflow-hidden bg-white/10">
+              {item.photo ? <Image src={item.photo} alt="" fill sizes="56px" className="object-cover object-top" /> : <UserRound className="size-6 text-white/45" aria-hidden="true" />}
+            </span>
+          )}
+          <span className="min-w-0">
+            <span className="block font-sans text-lg font-semibold">{item.title}</span>
+            {item.detail && <span className="mt-1 line-clamp-2 text-sm text-white/65">{item.detail}</span>}
+          </span>
+        </Link>
+      </li>)}</ul>
+    </section>)}</div>
+  );
+}
 
 export function SiteSearch({ className = "", onOpen }: { className?: string; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
@@ -23,11 +55,12 @@ export function SiteSearch({ className = "", onOpen }: { className?: string; onO
   useEffect(() => {
     if (!open || !dialog.current) return;
     const element = dialog.current;
+    const opener = trigger.current;
     const previousOverflow = document.body.style.overflow;
     element.showModal();
     document.body.style.overflow = "hidden";
     input.current?.focus();
-    return () => { element.close(); document.body.style.overflow = previousOverflow; trigger.current?.focus(); };
+    return () => { element.close(); document.body.style.overflow = previousOverflow; opener?.focus(); };
   }, [open]);
 
   useEffect(() => {
@@ -54,12 +87,7 @@ export function SiteSearch({ className = "", onOpen }: { className?: string; onO
     setLoading(value.trim().length >= 2);
   }
 
-  const groups = results ? [
-    { title: "Jaunumi", items: results.articles.map((item) => ({ key: item.slug, title: item.title, detail: item.excerpt, href: item.path })) },
-    { title: "Spēlētāji", items: results.players.map((item) => ({ key: String(item.id), title: item.name, detail: item.isFormer ? FORMER_PLAYER_NOTE : item.teams, href: playerProfilePath(item.id) })) },
-    { title: "Treneri", items: results.staff.map((item) => ({ key: String(item.id), title: item.name, detail: item.role, href: staffProfilePath(item.id) })) },
-    { title: "Komandas", items: results.teams.map((item) => ({ key: String(item.id), title: item.name, detail: item.sport, href: item.path })) },
-  ].filter((group) => group.items.length > 0) : [];
+  const groups = results ? groupResults(results) : [];
 
   return <>
     <button ref={trigger} type="button" aria-label="Meklēt" aria-haspopup="dialog" aria-expanded={open} onClick={() => { onOpen?.(); setResults(null); setError(false); setLoading(term.length >= 2); setOpen(true); }} className={`${className} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbb040]`}><Search className="size-6" aria-hidden="true" /></button>
@@ -79,10 +107,7 @@ export function SiteSearch({ className = "", onOpen }: { className?: string; onO
           <div className="mt-6 text-sm text-white/65" role="status" aria-live="polite">
             {term.length < 2 ? "Ievadi vismaz divus burtus, lai meklētu." : loading ? "Meklē…" : error ? "Neizdevās ielādēt rezultātus. Mēģini mainīt meklēšanas vārdu." : results && groups.length === 0 ? "Nekas nav atrasts. Mēģini citu meklēšanas vārdu." : results ? `Rezultāti: ${groups.reduce((count, group) => count + group.items.length, 0)}` : null}
           </div>
-          {!loading && !error && term.length >= 2 && <div className="mt-8 grid gap-x-12 gap-y-8 sm:grid-cols-2">{groups.map((group) => <section key={group.title} aria-label={group.title}>
-            <h3 className="mb-3 font-heading text-2xl font-semibold uppercase text-[#fbb040]">{group.title}</h3>
-            <ul className="divide-y divide-white/15 border-t border-white/15">{group.items.map((item) => <li key={item.key}><Link href={item.href} onClick={() => setOpen(false)} className="block py-4 hover:text-[#fbb040] focus-visible:outline-2 focus-visible:outline-[#fbb040]"><span className="font-sans text-lg font-semibold">{item.title}</span>{item.detail && <span className="mt-1 line-clamp-2 block text-sm text-white/65">{item.detail}</span>}</Link></li>)}</ul>
-          </section>)}</div>}
+          {!loading && !error && term.length >= 2 && results && <SearchResultGroups results={results} onNavigate={() => setOpen(false)} />}
         </div>
       </dialog>, document.body)}
   </>;

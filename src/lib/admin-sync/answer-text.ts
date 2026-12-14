@@ -4,6 +4,7 @@ import type { ChangeLine } from "@/components/admin/confirm-dialog";
 import { APPLY_EFFECTS } from "@/lib/admin-site-effects";
 import type { Option, ProposalCard } from "@/lib/admin-sync/cards";
 import type { AnswerDraft } from "@/lib/admin-sync/drafts";
+import { NO_CHANGES_TEXT, type ProtocolDiff, protocolWaitingText } from "@/lib/admin-sync/protocol-diff";
 
 type Names = { opponents: Record<number, Option[]>; entries: Record<number, Option[]>; venues: Option[]; players?: Option[] };
 
@@ -34,17 +35,40 @@ export function answerText(card: ProposalCard, draft: AnswerDraft | null, names:
     case "team": return `mūsu komanda: ${(input.type === "team" && input.teams.find((team) => team.externalId === draft.externalId)?.name) || draft.externalId}`;
     case "sameGame": return `jā, tā ir spēle ${(input.type === "sameGame" && input.candidates.find((game) => game.gameId === draft.gameId)?.label) || `№ ${draft.gameId}`}`;
     case "newGame": {
-      if (draft.time !== undefined) return `jauna spēle plkst. ${draft.time}`;
+      if (draft.time !== undefined) {
+        const venue = draft.venueId === undefined ? "" : `, vieta: ${nameOf([names.venues], draft.venueId)}`;
+        return `jauna spēle plkst. ${draft.time}${venue}`;
+      }
       if (draft.venueId !== undefined) return `jauna spēle, vieta: ${nameOf([names.venues], draft.venueId)}`;
       const variant = input.type === "variant" ? input.variants.find((candidateVariant) => candidateVariant.sourceId === draft.sourceId) : undefined;
       return variant ? `jauna spēle: ${variant.text}` : "tā ir cita spēle: izveidot jaunu";
     }
     case "cancelGame": return "atcelt spēli";
-    case "unlinkGame": return "atsaistīt šo avotu no spēles";
+    case "unlinkGame": return input.type === "missing" ? `atsaistīt avotu «${input.connection}» no spēles` : "atsaistīt šo avotu no spēles";
   }
 }
 
-export function applyChanges(card: ProposalCard, draft: AnswerDraft | null, picked: string | null, names: Names): ChangeLine[] {
+/** The protocol a card shows: the member picked, the first until then. */
+export function protocolMember(card: ProposalCard, pick: number | null) {
+  return card.protocol?.members.find((member) => member.proposalId === pick) ?? card.protocol?.members[0];
+}
+
+/** The same list of differences as on the card. */
+function protocolChangeLines(diff: ProtocolDiff): ChangeLine[] {
+  const waiting = protocolWaitingText(diff);
+  return [
+    ...(diff.changes.length === 0 ? [{ label: "Protokols", before: "", after: NO_CHANGES_TEXT }]
+      : diff.changes.map(({ label, was, becomes }) => ({ label, before: was ?? "—", after: becomes ?? "—" }))),
+    ...(waiting === null ? [] : [{ label: "Neatpazītie", before: "", after: waiting }]),
+  ];
+}
+
+/** `pick`: the member of a disagreement chosen, for the protocol whose differences are listed. */
+export function applyChanges(
+  card: ProposalCard, draft: AnswerDraft | null, picked: string | null, names: Names, pick: number | null = null,
+): ChangeLine[] {
+  const protocol = protocolMember(card, pick);
+  if (protocol) return protocolChangeLines(protocol.diff);
   const lines: ChangeLine[] = [];
   const becomes = picked ?? card.becomes;
   if (becomes !== null || card.was !== null) {

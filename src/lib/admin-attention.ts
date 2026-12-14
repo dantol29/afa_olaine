@@ -213,7 +213,7 @@ async function draftSeasonItems(): Promise<AttentionItem[]> {
     .filter((season) => season.isDraft && withRosters.has(season.id))
     .map((season) => ({
       key: String(season.id),
-      text: `${sport.name}: sezona „${season.name}” ir melnraksts ar sastāviem, tā vēl nav pašreizējā.`,
+      text: `${sport.name}: sezona „${season.name}” ir melnraksts ar sastāviem, tā vēl nav mājaslapā.`,
       links: [{ label: "Atvērt jauno sezonu", href: `/admin/sezonas/veids/${sport.id}/jauna-sezona` }],
     })));
 }
@@ -438,7 +438,7 @@ async function venueClashItems(upcomingGames: readonly UpcomingGame[], now: numb
     return `${title} (${formatFullDate(booking.start.date)} ${booking.start.time})`;
   };
   const linkOf = (booking: { kind: "game" | "event"; id: number }): AttentionLink =>
-    booking.kind === "game" ? { label: "Atvērt spēli", href: `/admin/speles/${booking.id}` } : { label: "Atvērt notikumu", href: `/admin/events/${booking.id}` };
+    booking.kind === "game" ? { label: "Atvērt spēli", href: `/admin/speles/${booking.id}` } : { label: "Atvērt pasākumu", href: `/admin/events/${booking.id}` };
   return clashes.map(({ first, second }) => ({
     key: `${first.kind}${first.id}-${second.kind}${second.id}`,
     text: `${titleOf(first)} un ${titleOf(second)}`,

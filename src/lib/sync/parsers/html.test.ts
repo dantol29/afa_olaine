@@ -127,3 +127,34 @@ describe("loading and result helpers", () => {
     assert.deepEqual(result, failed("layoutUnknown", "unexpected error: TypeError: boom"));
   });
 });
+
+describe("the end of a page", () => {
+  // The expression used before, which takes exponential time on some pages: kept here only to compare answers on small ones.
+  const before = (html: string) => /<\/html>\s*(<!--[\s\S]*?-->\s*)*$/i.test(html);
+  const pieces = ["</html>", "</HTML>", "<!--", "-->", " ", "\n", "\u00a0", "x", "-", ">", "<p>", "</htm"];
+
+  test("is answered as before, on whole, cut off and commented pages", () => {
+    const cases = [
+      "<html></html>", "<html></html>\n<!-- 0.12 s -->\n", "<html></html><!-- a --> <!-- b -->\t", "<html><body><p>cut",
+      "<html></html><!-- never closed", "<html></html><!-- <!-- nested --> ", "<html></html><!-- a --> b -->",
+      "<html></html><!-- </html> -->", "<html><!-- </html> -->", "<html></html><!-->", "<html></html><!--->", "", "</html>x",
+    ];
+    // Every string of up to four of the pieces after a page: a few tens of thousands.
+    let grown = [""];
+    for (let length = 0; length < 4; length += 1) {
+      grown = grown.flatMap((head) => pieces.map((piece) => head + piece));
+      cases.push(...grown, ...grown.map((tail) => `<html></html>${tail}`));
+    }
+    const differing = cases.filter((html) => hasPageEnd(html) !== before(html));
+    assert.deepEqual(differing.slice(0, 5), []);
+  });
+
+  test("is answered at once on a page with very many comments and something after them", () => {
+    for (const html of [`<html></html>${"<!-- c -->".repeat(1000)}x`, `<html></html>${"<!---->".repeat(1000)}<!--`, "</html>".repeat(1000) + "x",
+      "<!--".repeat(20000) + "</html><!--".repeat(1000)]) {
+      const started = performance.now();
+      hasPageEnd(html);
+      assert.ok(performance.now() - started < 50, `${Math.round(performance.now() - started)} ms`);
+    }
+  });
+});

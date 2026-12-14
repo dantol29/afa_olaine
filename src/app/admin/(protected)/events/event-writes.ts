@@ -4,7 +4,7 @@ import { eq, inArray } from "drizzle-orm";
 
 import { eventPhotos, events, eventTeams, teams, venueAliases, venues } from "@/db/schema";
 import {
-  AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, writeGallery, type SaveResult, type StoredUpload,
+  AdminInputError, galleryFormInput, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, writeGalleryList, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
 import { parseEventInput } from "@/lib/admin-input/events";
 import { pickVenue } from "@/lib/admin-venue-choice";
@@ -12,8 +12,9 @@ import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 
 // Saves of the events screen, kept apart from the Server Actions so tests can run them. The place is a venue of the
 // directory: the typed name picks the venue it already is (its name or another spelling of it), and a name no venue
-// has creates a new one ("jauna vieta"). Photos work as for news: a new main photo or new gallery photos replace the
-// old ones, the "Noņemt" boxes unlink them; the photos and their files stay (plan §7, required change 7).
+// has creates a new one ("jauna vieta"). A new main photo replaces the old one, "Noņemt attēlu" unlinks it; the gallery
+// is the form's ordered list, as for news (lib/gallery-list.ts). The photos and their files stay (plan §7, required
+// change 7).
 
 const UPLOAD_FOLDER = "events";
 
@@ -51,9 +52,10 @@ export async function saveEvent(eventId: number | null, formData: FormData, by: 
   const parsed = parseEventInput(formData);
   if (parsed.error !== undefined) return { error: parsed.error };
   const [imageFile] = uploadedFiles(formData, "image");
-  const galleryFiles = uploadedFiles(formData, "gallery");
+  const gallery = galleryFormInput(formData);
+  if ("error" in gallery) return { error: gallery.error };
+  const galleryFiles = gallery.files;
   const removeImage = formData.get("removeImage") === "on";
-  const removeGallery = formData.get("removeGallery") === "on";
 
   let uploads: StoredUpload[];
   try {
@@ -74,15 +76,11 @@ export async function saveEvent(eventId: number | null, formData: FormData, by: 
       ({ id } = await writer.insert(events, { ...fields, venueId, photoId: photoId ?? null, createdAt: Date.now() }));
     } else {
       const [existing] = await writer.tx.select({ id: events.id }).from(events).where(eq(events.id, eventId));
-      if (!existing) throw new AdminInputError("Notikums nav atrasts.");
+      if (!existing) throw new AdminInputError("Pasākums nav atrasts.");
       ({ id } = await writer.update(events, { id: eventId }, { ...fields, venueId, photoId }));
     }
     await writeEventTeams(writer, id, teamIds);
-    if (galleryUploads.length > 0 || removeGallery) {
-      const items = [];
-      for (const upload of galleryUploads) items.push({ photoId: await photoIdFor(writer, upload), alt: null, caption: null });
-      await writeGallery(writer, { table: eventPhotos, ownerId: id }, items);
-    }
+    await writeGalleryList(writer, { table: eventPhotos, ownerId: id }, gallery.list, galleryUploads);
     return { id };
   });
 }

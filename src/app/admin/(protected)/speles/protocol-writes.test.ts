@@ -5,6 +5,8 @@ import { asc, eq } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
 import { compareProtocolOrder } from "@/lib/admin-protocol-order";
+import { readMatchablePlayers } from "@/lib/preview/player-snapshot";
+import { matchSourcePlayer } from "@/lib/sync/match/people";
 
 import { journalMark, journalSince, journalSummary } from "../../../../../test/admin-content";
 import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
@@ -181,6 +183,19 @@ describe("the game's lineup", () => {
     assert.deepEqual([player.name, player.birthdate, player.status, player.isVisible], ["Viesis Spēlētājs", "2011-03-14", "external", false]);
     assert.ok("error" in await saveLineupRow(homeWin(), formData({ side: "home", newName: "Bez datuma" }), by));
     assert.ok("error" in await saveLineupRow(homeWin(), formData({ side: "home", playerId: String(data.players.senior), newName: "Abi" }), by));
+  });
+
+  test("«Datums aptuvens» marks the new player's note, so no later load picks him by that date", async () => {
+    const added = await saveLineupRow(homeWin(), formData({ side: "home", newName: "Aptuvens Viesis", newBirthdate: "01.01.2011", newApproximateDate: "on" }), by);
+    assert.ok("ok" in added, JSON.stringify(added));
+    const [player] = await db.select().from(schema.players).where(eq(schema.players.name, "Aptuvens Viesis"));
+    assert.equal(player.adminNote, "datums aptuvens");
+    // The sync's own matcher: neither name + date nor a roster that lists him picks him.
+    const onFile = (await readMatchablePlayers(db)).map((each) => ({ ...each, externalIds: [] }));
+    const match = matchSourcePlayer({ name: player.name, personId: null, birthDate: "2011-01-01" }, {
+      sourceType: "lff", players: onFile, candidatesRoster: [{ kind: "player", playerId: player.id }], rosterListed: new Set([player.id]), takenIds: new Set(),
+    });
+    assert.deepEqual([match.playerId, match.sign, match.candidates.map((candidate) => candidate.id)], [null, "question", [player.id]]);
   });
 
   test("a new player with the name and birthdate of one already in the club is refused, pointing to the list", async () => {

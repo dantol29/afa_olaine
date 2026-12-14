@@ -8,5 +8,5 @@ export const KIND_HELP: Record<ProposalKind, HelpKey> = {
   unknown_opponent: "question.opponent", looks_like_us: "question.opponent", id_conflict: "question.idConflict",
   unknown_venue: "question.venue", our_team_unknown: "question.ourTeam", unknown_person: "question.person", side_unknown: "question.side",
   same_game: "question.sameGame", no_time: "question.newGameData", no_venue: "question.newGameData", new_game_variant: "question.newGameData",
-  roster_missing: "question.rejectOnly", reread: "question.rejectOnly", same_time: "question.rejectOnly",
+  roster_missing: "question.rejectOnly", reread: "question.rejectOnly", same_time: "question.sameTime",
 };

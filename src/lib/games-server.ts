@@ -42,7 +42,7 @@ export type ClubVenue = { id: number; name: string; address: string | null };
 
 export type GameSide = { name: string; logo: string | null; isOurs: boolean };
 
-export type ClubGame = Pick<Game, "id" | "date" | "startTime" | "endTime" | "status" | "homeScore" | "awayScore" | "periods" | "periodMinutes"> & {
+export type ClubGame = Pick<Game, "id" | "date" | "startTime" | "endTime" | "status" | "homeScore" | "awayScore" | "homePenalties" | "awayPenalties" | "periods" | "periodMinutes"> & {
   home: GameSide;
   away: GameSide;
   venue: ClubVenue;
@@ -97,6 +97,8 @@ export async function loadClubSchedule(): Promise<ClubSchedule> {
       status: gamesTable.status,
       homeScore: gamesTable.homeScore,
       awayScore: gamesTable.awayScore,
+      homePenalties: gamesTable.homePenalties,
+      awayPenalties: gamesTable.awayPenalties,
       periods: gamesTable.periods,
       periodMinutes: gamesTable.periodMinutes,
     }).from(gamesTable),
@@ -169,6 +171,8 @@ export async function loadClubSchedule(): Promise<ClubSchedule> {
       status: game.status,
       homeScore: game.homeScore,
       awayScore: game.awayScore,
+      homePenalties: game.homePenalties,
+      awayPenalties: game.awayPenalties,
       periods: game.periods,
       periodMinutes: game.periodMinutes,
       home: sideOf(game.homeEntryId, game.homeOpponentId),

@@ -87,12 +87,12 @@ const text = (value: number | null) => (value === null ? "" : String(value));
 
 const COPY_LEFT_OUT = "Protokols, sastāvi un avoti netiek kopēti.";
 /** What a copy starts without, among the fields the form does not hold in state. */
-const NOT_COPIED_FIELDS = ["homePenalties", "awayPenalties", "attendance"] as const;
+const NOT_COPIED_FIELDS = ["attendance"] as const;
 
 export function GameForm({ choices, game: saved, copyOf, swap }: {
   choices: Choices;
-  /** The saved game; none for a new one. */
-  game?: { id: number; values: GameFormValues };
+  /** The saved game; none for a new one. `version` is sent back with a save (game-writes.ts gameVersion). */
+  game?: { id: number; version: string; values: GameFormValues };
   /** The starting values of a new game copied from another (already without what is not copied). */
   copyOf?: GameFormValues;
   /** For a saved game: what «Samainīt saimniekus un viesus» would turn round. */
@@ -109,6 +109,7 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
     effects: game ? (changes) => siteEffectLines("game", changes) : NEW_RECORD_EFFECTS.game,
     // A clash of the venue may be saved anyway; the window holds the form still, so the slot is the refused one.
     retry: (result) => (result?.isClash ? { confirmLabel: "Saglabāt tik un tā", field: ["saveAnyway", "on"] } : null),
+    isFinal: (result) => Boolean(result?.isOutdated),
     // Only the window offers saving anyway.
     alwaysAsk: true,
   });
@@ -122,6 +123,8 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
   const [status, setStatus] = useState(initial.status);
   const [homeScore, setHomeScore] = useState(text(initial.homeScore));
   const [awayScore, setAwayScore] = useState(text(initial.awayScore));
+  const [homePenalties, setHomePenalties] = useState(text(initial.homePenalties));
+  const [awayPenalties, setAwayPenalties] = useState(text(initial.awayPenalties));
   const [date, setDate] = useState(initial.date);
   const [startTime, setStartTime] = useState(initial.startTime);
   const [endTime, setEndTime] = useState(initial.endTime);
@@ -152,7 +155,7 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
   const regulationHint = championship?.periods && championship.periodMinutes ? `${championship.periods} × ${championship.periodMinutes} min` : "nav norādīts";
 
   const preview = buildGamePreview(
-    { championshipId, home, away, date, startTime, venue: venue?.name ?? venueName, status, homeScore, awayScore },
+    { championshipId, home, away, date, startTime, venue: venue?.name ?? venueName, status, homeScore, awayScore, homePenalties, awayPenalties },
     { ...choices, entries: entryOptions, opponents: opponentOptions },
   );
   const stripes = usePreviewStripes(home, away);
@@ -179,6 +182,8 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
       setStatus(values.status);
       setHomeScore("");
       setAwayScore("");
+      setHomePenalties("");
+      setAwayPenalties("");
       setEndTime("");
       const fields = formRef.current?.elements;
       for (const name of NOT_COPIED_FIELDS) {
@@ -215,6 +220,7 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
 
   const form = (
     <form ref={formRef} onSubmit={onSubmit} onChange={copy.markDirty} className="min-w-0 max-w-2xl">
+      {game && <input type="hidden" name="version" value={game.version} />}
       {!game && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">{isCopy ? "Jauna spēle (kopija)" : "Jauna spēle"}</h1>}
       {isCopy && (
         <>
@@ -295,6 +301,12 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
           <input type="number" name="awayScore" min={0} step={1} value={awayScore} onChange={(event) => setAwayScore(event.target.value)} aria-label="Viesu vārti" className={SCORE_FIELD_CLASS} />
         </div>
         <p className="mt-1 text-xs text-slate-400">Rezultāts ietver papildlaiku; tukšs — spēle bez rezultāta (piemēram, bērnu spēle).</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-club-navy">
+          Pēcspēles sitieni:
+          <input type="number" name="homePenalties" min={0} step={1} value={homePenalties} onChange={(event) => setHomePenalties(event.target.value)} aria-label="Saimnieku pēcspēles sitieni" className={SCORE_FIELD_CLASS} />
+          <span aria-hidden="true">:</span>
+          <input type="number" name="awayPenalties" min={0} step={1} value={awayPenalties} onChange={(event) => setAwayPenalties(event.target.value)} aria-label="Viesu pēcspēles sitieni" className={SCORE_FIELD_CLASS} />
+        </div>
       </fieldset>
 
       <fieldset className="mt-4">
@@ -337,12 +349,6 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
           <input type="checkbox" name="extraTime" defaultChecked={initial.extraTime} />
           Bija papildlaiks
         </label>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-club-navy">
-          Pēcspēles sitieni:
-          <input type="number" name="homePenalties" min={0} step={1} defaultValue={text(initial.homePenalties)} aria-label="Saimnieku pēcspēles sitieni" className={SCORE_FIELD_CLASS} />
-          <span aria-hidden="true">:</span>
-          <input type="number" name="awayPenalties" min={0} step={1} defaultValue={text(initial.awayPenalties)} aria-label="Viesu pēcspēles sitieni" className={SCORE_FIELD_CLASS} />
-        </div>
         <label className="mt-3 block text-sm font-semibold text-club-navy">
           Piezīme (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="game.notes" label="Piezīme" /></span>
           <textarea name="notes" rows={2} defaultValue={initial.notes} className={FIELD_CLASS} />
@@ -359,6 +365,7 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
         </>
       )}
       {dialog}
+      {copy.dialog}
     </form>
   );
 

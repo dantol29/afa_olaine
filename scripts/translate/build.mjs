@@ -1,13 +1,13 @@
 // Builds the translation into one JavaScript file that bare Node 24 runs without any installed package: on the host
-// there is no tsx and no dev dependency, and the site's own @olaine/database is still 0.1.5. Schema 1.0.0 is built in
-// from the olaine-database checkout (scripts/translate/package-path.mjs), together with the SHA-256 of that file and
-// the checkout's commit, which every report repeats.
+// there is no tsx and no dev dependency. Schema 1.0.0 is built in from the database package
+// (scripts/translate/package-path.mjs), together with the SHA-256 of that file and the package's version or, for a
+// checkout, its commit, which every report repeats.
 //
 //   node scripts/translate/build.mjs [--out <file>]     (npm run build:translate; default dist/translate-db.mjs)
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -30,10 +30,13 @@ function git(dir, args) {
 export async function buildTranslate({ outfile = DEFAULT_OUTPUT, env = process.env } = {}) {
   const schemaPackage = findSchemaPackage(env);
   const schemaFile = schemaPackage.resolve("schema-sql");
+  // The installed package has no repository of its own: asking git there would name this site's commit.
+  const checkout = existsSync(path.join(schemaPackage.dir, ".git"));
   const builtFrom = {
+    version: JSON.parse(readFileSync(path.join(schemaPackage.dir, "package.json"), "utf8")).version,
     sha256: createHash("sha256").update(readFileSync(schemaFile)).digest("hex"),
-    commit: git(schemaPackage.dir, ["rev-parse", "--short", "HEAD"]),
-    dirty: git(schemaPackage.dir, ["status", "--porcelain", "--", "src"]) !== "",
+    commit: checkout ? git(schemaPackage.dir, ["rev-parse", "--short", "HEAD"]) : null,
+    dirty: checkout && git(schemaPackage.dir, ["status", "--porcelain", "--", "src"]) !== "",
   };
   const result = await build({
     entryPoints: [path.join(projectRoot, "scripts", "translate", "cli.mjs")],
@@ -63,6 +66,6 @@ export async function buildTranslate({ outfile = DEFAULT_OUTPUT, env = process.e
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const index = process.argv.indexOf("--out");
   const { outfile, builtFrom } = await buildTranslate(index === -1 ? {} : { outfile: path.resolve(process.argv[index + 1]) });
-  console.log(`Built ${outfile} with schema 1.0.0 from olaine-database ${builtFrom.commit ?? "(no git)"}`
+  console.log(`Built ${outfile} with schema 1.0.0 from olaine-database ${builtFrom.commit ?? builtFrom.version}`
     + `${builtFrom.dirty ? " with uncommitted changes" : ""}, schema-sql.mjs ${builtFrom.sha256.slice(0, 12)}…`);
 }

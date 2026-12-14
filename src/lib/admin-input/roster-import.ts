@@ -1,7 +1,7 @@
 import { isPersonStatus } from "@/lib/club-labels";
 import type { Answers, PersonAnswer } from "@/lib/preview/roster-plan";
 
-// Input of "Importēt sarakstu": the pasted text, and on saving the answers and the row versions the admin saw. All of
+// Input of "Importēt sarakstu": the pasted text, the "surname first" tick, and on saving the answers and the row versions the admin saw. All of
 // it comes from the browser, so every shape is checked here and every meaning again against the database in the save.
 
 /** A roster of a few dozen lines fits many times over; a longer text is a wrong paste. */
@@ -9,13 +9,17 @@ export const MAX_IMPORT_TEXT_LENGTH = 20_000;
 
 export const BROKEN_INPUT = "Neizdevās nolasīt importa datus. Atjaunojiet lapu un pārbaudiet vēlreiz.";
 
-export type RosterImportSubmission = { text: string; answers: Answers; versions: Record<string, string> };
+export type RosterImportSubmission = { text: string; surnameFirst: boolean; answers: Answers; versions: Record<string, string> };
 
 export function parseImportText(raw: unknown): { text: string } | { error: string } {
   if (typeof raw !== "string") return { error: BROKEN_INPUT };
   if (!raw.trim()) return { error: "Ielīmējiet sarakstu." };
   if (raw.length > MAX_IMPORT_TEXT_LENGTH) return { error: "Saraksts ir pārāk garš." };
   return { text: raw };
+}
+
+export function parseSurnameFirst(raw: unknown): { surnameFirst: boolean } | { error: string } {
+  return typeof raw === "boolean" ? { surnameFirst: raw } : { error: BROKEN_INPUT };
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -57,7 +61,10 @@ export function parsePreviewAnswers(raw: unknown): { answers: Answers; versions:
 export function parseRosterImportSubmission(raw: unknown): { submission: RosterImportSubmission } | { error: string } {
   const parsed = parsePreviewAnswers(raw);
   if ("error" in parsed) return parsed;
-  const text = parseImportText((raw as Record<string, unknown>).text);
+  const fields = raw as Record<string, unknown>;
+  const text = parseImportText(fields.text);
   if ("error" in text) return text;
-  return { submission: { text: text.text, ...parsed } };
+  const order = parseSurnameFirst(fields.surnameFirst);
+  if ("error" in order) return order;
+  return { submission: { text: text.text, surnameFirst: order.surnameFirst, ...parsed } };
 }

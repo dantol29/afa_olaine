@@ -17,7 +17,7 @@ import {
   teamGameClashes,
   playersWithoutTeam,
   staffPlayerMismatches,
-  venueClashes,
+  venueClashes, seasonYears, seasonYearWarning,
 } from "@/lib/rules/warnings";
 
 type Kind = Parameters<typeof goalCountMismatches>[1][number]["kind"];
@@ -299,4 +299,28 @@ test("opponents without a logo: each once, with its first game of the coming 30 
     game(8, "2026-05-03", null),
   ], opponents, "2026-05-01");
   assert.deepEqual(found.map(({ opponent, game: first }) => [opponent.id, first.id]), [[1, 2], [3, 4]]);
+});
+
+describe("a loaded game of another year than the season's name", () => {
+  test("the years a season name allows: one, or both of a winter season; none without a year", () => {
+    assert.deepEqual(seasonYears("2027"), [2027]);
+    assert.deepEqual(seasonYears("2026/27"), [2026, 2027]);
+    assert.deepEqual(seasonYears("Ziema 2026/2027"), [2026, 2027]);
+    assert.deepEqual(seasonYears("2026-27"), [2026, 2027]);
+    assert.deepEqual(seasonYears("Jaunā sezona"), []);
+  });
+
+  test("a 2026 game in «2027» warns with the count and the dates", () => {
+    assert.equal(seasonYearWarning(["2027-04-01", "2026-05-31"], "2027"), "Brīdinājums: gads neatbilst sezonai „2027”, spēles: 1 (31.05.2026.)");
+    assert.equal(
+      seasonYearWarning(["2026-05-04", "2026-05-03", "2026-05-02", "2026-05-01", "2026-05-01"], "2027"),
+      "Brīdinājums: gads neatbilst sezonai „2027”, spēles: 5 (01.05.2026., 01.05.2026., 02.05.2026. …)",
+    );
+  });
+
+  test("January 2027 in «2026/27», a season without a year and an empty list say nothing", () => {
+    assert.equal(seasonYearWarning(["2027-01-10", "2026-09-01"], "2026/27"), null);
+    assert.equal(seasonYearWarning(["2026-05-31"], "Jaunā"), null);
+    assert.equal(seasonYearWarning([], "2027"), null);
+  });
 });

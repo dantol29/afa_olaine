@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { articleTeamNames } from "@/lib/article-teams";
 import { newsTeamOptions } from "@/lib/news-filters";
-import { loadArticleByAddress, loadArticles, loadRelatedArticles } from "@/lib/jaunumi-server";
+import { articleByAddress, loadArticleByAddress, loadArticlePage, loadArticles, loadRelatedArticles } from "@/lib/jaunumi-server";
 import { insertDataset, type Dataset } from "../../test/dataset";
 import { applySchema, db } from "../../test/db";
 
@@ -33,7 +33,10 @@ before(async () => {
   // An old address (the slug alone) that ends in another article's id.
   await article({ id: YEAR_SLUG_ID, slug: `sezona-${DEBUT_ID}`, title: "Sezona", date: "2025-01-10" });
   const [hidden] = await db.insert(schema.staff).values({ name: "Slēptais Autors", status: "active", isVisible: false, ...at }).returning();
-  await article({ id: HIDDEN_AUTHOR_ID, slug: "bez-saites", title: "Bez saites", date: "2024-11-02", authorStaffId: hidden.id });
+  const [secretRole] = await db.insert(schema.staffRoles).values({ name: "Slēptais amats", sortOrder: 9, ...at }).returning();
+  await db.insert(schema.staffPositions).values({ staffId: hidden.id, roleId: secretRole.id, ...at });
+  // Texts carried over from before hold HTML comments.
+  await article({ id: HIDDEN_AUTHOR_ID, slug: "bez-saites", title: "Bez saites", date: "2024-11-02", authorStaffId: hidden.id, body: "<p>Teksts.</p><!-- slepta-atzime -->" });
 });
 
 describe("old article addresses (acceptance criterion 8)", () => {
@@ -80,6 +83,50 @@ describe("old article addresses (acceptance criterion 8)", () => {
   });
 });
 
+describe("what the article cache is keyed by", () => {
+  /** A stand-in for the cached load by id: records which ids reached it. */
+  function countingLoad() {
+    const ids: number[] = [];
+    return { ids, load: async (id: number) => { ids.push(id); return loadArticlePage(id); } };
+  }
+
+  test("an address that opens nothing never reaches the cached load, so it leaves no cache entry", async () => {
+    const { ids, load } = countingLoad();
+    for (const address of ["nav-tada-999", "nav-tada", `nejausi-${DEBUT_ID}9999`, "%00"]) {
+      assert.equal(await articleByAddress(address, load), null, address);
+    }
+    assert.deepEqual(ids, []);
+  });
+
+  test("every address of one article reaches the cached load with that article's id only", async () => {
+    const { ids, load } = countingLoad();
+    for (const address of [`jauna-sezona-telpas-${DEBUT_ID}`, `jebkas-${DEBUT_ID}`, `cits-teksts-${DEBUT_ID}`]) {
+      const found = await articleByAddress(address, load);
+      assert.equal(found?.article.id, DEBUT_ID, address);
+      assert.equal(found?.isCurrentAddress, address === `jauna-sezona-telpas-${DEBUT_ID}`, address);
+    }
+    assert.deepEqual(ids, [DEBUT_ID, DEBUT_ID, DEBUT_ID]);
+  });
+
+  test("a cached article a moment older than a rename never moves a visitor to the address they came from", async () => {
+    const stale = async (id: number) => ({ ...(await loadArticlePage(id))!, slug: "jauna-sezona-telpas" });
+    await db.update(schema.articles).set({ slug: "sezona-telpas" }).where(eq(schema.articles.id, DEBUT_ID));
+    try {
+      // The old address is the one the cached article still shows: it opens as it did, without a move.
+      assert.equal((await articleByAddress(`jauna-sezona-telpas-${DEBUT_ID}`, stale))?.isCurrentAddress, true);
+      assert.equal((await articleByAddress(`sezona-telpas-${DEBUT_ID}`, stale))?.isCurrentAddress, false);
+    } finally {
+      await db.update(schema.articles).set({ slug: "jauna-sezona-telpas" }).where(eq(schema.articles.id, DEBUT_ID));
+    }
+  });
+
+  test("an old slug-alone address reaches the cached load with the id of its article", async () => {
+    const { ids, load } = countingLoad();
+    assert.equal((await articleByAddress("uzvara-kausa-3-1", load))?.isCurrentAddress, false);
+    assert.deepEqual(ids, [SCORE_ID]);
+  });
+});
+
 describe("an article's page", () => {
   test("reads the cover and the gallery from photos, with alt, caption and saved order", async () => {
     const [second] = await db.insert(schema.photos).values({ url: "/uploads/news/otra.jpg", ...at }).returning();
@@ -100,9 +147,10 @@ describe("an article's page", () => {
     assert.equal(found?.article.authorPath, `/vadiba/${data.staff.coach}`);
   });
 
-  test("a hidden author without positions: the name only, no role line and no link", async () => {
+  test("a hidden author is left out of the article altogether: no name, role or link", async () => {
     const found = await loadArticleByAddress(`bez-saites-${HIDDEN_AUTHOR_ID}`);
-    assert.equal(found?.article.authorName, "Slēptais Autors");
+    assert.doesNotMatch(JSON.stringify(found), /Slēptais/);
+    assert.equal(found?.article.authorName, undefined);
     assert.equal(found?.article.authorPosition, undefined);
     assert.equal(found?.article.authorPath, undefined);
   });
@@ -146,6 +194,21 @@ describe("article lists", () => {
     const related = await loadRelatedArticles("sezonas-sakums", 2);
     assert.deepEqual(related.map((article) => article.path), [`/jaunumi/uzvara-kausa-3-1-${SCORE_ID}`, `/jaunumi/jauna-sezona-telpas-${DEBUT_ID}`]);
     assert.equal(related[0].image, "/uploads/news/sezonas-sakums.jpg");
+  });
+});
+
+describe("what the lists carry", () => {
+  test("no article text and nothing about a hidden author, as the data goes out with the page", async () => {
+    const list = await loadArticles();
+    assert.ok(list.length > 0);
+    assert.deepEqual(list.filter((article) => "body" in article), []);
+    assert.doesNotMatch(JSON.stringify(list), /Slēptais|slepta-atzime/);
+    assert.equal(list.find((article) => article.id === data.articles.seasonStart)?.authorName !== undefined, true);
+  });
+
+  test("the article's own page still has the text", async () => {
+    const found = await loadArticleByAddress(`bez-saites-${HIDDEN_AUTHOR_ID}`);
+    assert.match(found!.article.body, /Teksts.*slepta-atzime/);
   });
 });
 

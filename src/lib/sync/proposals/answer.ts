@@ -12,14 +12,17 @@ import { nameKey } from "@/lib/player-import";
 import { createPreviewPlayer } from "@/lib/preview/roster-save";
 import { isForeignKeyError, missingReferences, noReferences, protocolValues, type References } from "@/lib/sync/apply";
 import { forgetLinkedNumbers, rememberedNumbersOf } from "@/lib/sync/ignored-games";
-import { answerPersonTableOf, canonicalJson, sameCanonical } from "@/lib/sync/keys";
+import { answerPersonTableOf, canonicalJson, gameFieldKey, sameCanonical } from "@/lib/sync/keys";
 import { questionEntryId, samePersonGroups } from "@/lib/sync/proposals/same-person";
 import { type ProposalRow, type StoredAnswer, toStoredProposal, upsertProposal } from "@/lib/sync/proposals/store";
 import { proposalVersion } from "@/lib/sync/proposals/version";
 import { isAllowedLogoUrl } from "@/lib/sync/registry";
 import { readConnections, readKnownGame } from "@/lib/sync/snapshot";
-import { currentValue, fieldColumns, type ObservationSummary, questionDrafts } from "@/lib/sync/solve/game";
-import { canonicalProtocol, type DeferredRow, isEmptyProtocol, type ProtocolQuestion, type RowContent } from "@/lib/sync/solve/protocol";
+import { currentValue, draft, fieldColumns, type ObservationSummary, questionDrafts, storedSide } from "@/lib/sync/solve/game";
+import {
+  answerHolds, answersOf, authorSide, canonicalProtocol, type DeferredRow, isEmptyProtocol, isRereadExpired, type KeptQuestion,
+  type ProtocolQuestion, questionRow, rowsKey, type RowContent,
+} from "@/lib/sync/solve/protocol";
 import type {
   Connection, GameField, GameRow, ObservedRosterRow, SideRef, ObservedSide, Occurrence, ProposalKind, ProposalStatus, ProtocolRows, Side,
   SideMatch, StoredProposal,
@@ -43,7 +46,8 @@ import { type Executor, tableName } from "@/lib/write/table-keys";
 // changes keep following the usual rules. Only what the admin decides or types in is written as the admin: a new
 // player or staff member, cancelling a game or removing its link, a time or venue typed for a new game.
 //
-// Steps 3 and 4 happen before any write of the answer, so marking a proposal outdated never commits half an answer.
+// Steps 3 and 4 happen before any write of the answer, so marking a proposal outdated never commits half an answer
+// (one order to read a protocol again goes with such a mark, see applyProtocolChanged).
 
 type AfterCommit = () => void | Promise<void>;
 type PersonStatus = (typeof players.$inferInsert)["status"];
@@ -452,11 +456,14 @@ async function applyField(ctx: ApplyContext): Promise<ApplyOutcome> {
   const [, gameIdText, field] = proposal.subjectKey.match(GAME_FIELD_KEY) ?? [];
   const gameId = Number(gameIdText);
   if (field === "protocol") {
-    const { rows, questions } = value as { rows: ProtocolRows; questions?: ProtocolQuestion[] };
-    await requireReferences(ctx.tx, protocolReferences(rows));
-    await ctx.sync.replaceProtocol(gameId, protocolValues(rows, now));
-    await askProtocolQuestions(ctx, gameId, questions ?? []);
+    // A value stored before the questions travelled with it has none: the next run that reads the protocol asks them.
+    const { rows, deferred, questions } = value as { rows: ProtocolRows; deferred?: DeferredRow[]; questions?: KeptQuestion[] };
+    const sourceId = questionSourceOf(proposal);
+    await acceptProtocol(ctx, gameId, rows, questions, sourceId);
+    if (questions === undefined && (deferred?.length ?? 0) > 0) await orderReread(ctx, gameId, sourceId);
   } else if (field !== undefined && isGameField(field)) {
+    // No choice offers "nothing" (the sync never proposes it); an older card that did is out of date.
+    if (value === null) return "outdated";
     const columns = fieldColumns(field, value as never);
     if (columns.venueId !== undefined) await requireReferences(ctx.tx, (refs) => refs.venues.add(columns.venueId!));
     await ctx.sync.update(games, { id: gameId }, columns);
@@ -475,26 +482,94 @@ async function applyField(ctx: ApplyContext): Promise<ApplyOutcome> {
 }
 
 /**
- * The questions of a protocol taken from one connection, asked at once with the new version: its deferred rows (a
- * line-up row or coach without a person) live only in them. Asked for the connection the sync asks them for (the
- * smallest id among the connections of the game), so the next run refreshes the same rows.
+ * The one way a protocol is taken from a source: its rows replace the stored ones, its questions are asked at once with
+ * the new version (a line-up row or coach without a person lives only in them), and the open questions of the game that
+ * are not among them are closed as outdated. `sourceId`: the connection the sync asks them for, so the next run
+ * refreshes the same rows. `questions` left out (a value stored before they travelled with it): only the rows.
  */
-async function askProtocolQuestions(ctx: ApplyContext, gameId: number, questions: readonly ProtocolQuestion[]): Promise<void> {
-  if (questions.length === 0) return;
+async function acceptProtocol(
+  ctx: ApplyContext, gameId: number, rows: ProtocolRows, questions: readonly KeptQuestion[] | undefined, sourceId: number,
+): Promise<void> {
+  await requireReferences(ctx.tx, protocolReferences(rows));
+  await ctx.sync.replaceProtocol(gameId, protocolValues(rows, ctx.now));
+  if (questions === undefined) return;
   const [mark] = await ctx.tx.select({ id: auditLog.id }).from(auditLog)
     .where(and(eq(auditLog.tableName, tableName(games)), eq(auditLog.recordKey, String(gameId)))).orderBy(desc(auditLog.id)).limit(1);
-  const { values } = ctx.proposal.after as { values: { sourceId: number }[] };
-  const sourceId = Math.min(...values.map((entry) => entry.sourceId));
-  for (const draft of questionDrafts(questions, sourceId, gameId, mark.id, false)) {
-    await upsertProposal(ctx.admin.service, ctx.tx, draft, ctx.now);
+  const drafts = acceptedDrafts(questions, sourceId, gameId, mark.id);
+  const ofGame = await questionRowsOf(ctx.tx, gameId);
+  for (const draft of drafts) {
+    if (!isTurnedDown(draft, ofGame)) await upsertProposal(ctx.admin.service, ctx.tx, draft, ctx.now);
   }
+  const asked = new Set(drafts.map((draft) => `${draft.sourceId}|${draft.subjectKey}`));
+  for (const row of ofGame) {
+    if (row.status === "open" && !asked.has(`${row.sourceId}|${row.subjectKey}`)) await closeAs(ctx.admin, row.id, "outdated", ctx.now);
+  }
+}
+
+/** The connection the questions of a taken protocol are asked for: the one the sync asks them for. */
+function questionSourceOf(proposal: Pick<StoredProposal, "kind" | "sourceId" | "after">): number {
+  if (proposal.kind !== "sources_disagree") return proposal.sourceId;
+  return Math.min(...(proposal.after as { values: { sourceId: number }[] }).values.map((entry) => entry.sourceId));
+}
+
+/** The questions a taken protocol asks: marked `brief`, having no candidates yet (would-create.ts). */
+function acceptedDrafts(questions: readonly KeptQuestion[], sourceId: number, gameId: number, version: number | null) {
+  const full = questions.map((question): ProtocolQuestion => ({ ...question, candidates: [], pending: [] }));
+  return questionDrafts(full, sourceId, gameId, version, false).map((draft) => ({ ...draft, after: { ...(draft.after as object), brief: true } }));
+}
+
+function questionRowsOf(executor: Executor, gameId: number): Promise<ProposalRow[]> {
+  return executor.select().from(syncProposals)
+    .where(and(eq(syncProposals.gameId, gameId), inArray(syncProposals.kind, ["unknown_person", "side_unknown"])));
+}
+
+/** The admin rejected this question about this very row, and none is open in its place: accepting does not ask it. */
+function isTurnedDown(draft: { sourceId: number; subjectKey: string; after: unknown }, stored: readonly ProposalRow[]): boolean {
+  const same = stored.filter((row) => row.sourceId === draft.sourceId && row.subjectKey === draft.subjectKey);
+  return !same.some((row) => row.status === "open")
+    && same.some((row) => row.status === "rejected" && questionRow(toStoredProposal(row).after) === questionRow(draft.after));
+}
+
+/** How many questions of each protocol card accepting it would leave out, by proposal id, for the card's count. */
+export async function turnedDownQuestions(executor: Executor, views: readonly ProposalView[]): Promise<Record<number, number>> {
+  const result: Record<number, number> = {};
+  for (const view of views) {
+    const offered = view.kind === "protocol_changed" ? view.after
+      : view.kind === "sources_disagree" && view.subjectKey.endsWith("|protocol") ? (view.after as { value?: unknown }).value : null;
+    const questions = (offered as { questions?: KeptQuestion[] } | null)?.questions;
+    if (view.gameId === null || !questions?.length) continue;
+    const stored = await questionRowsOf(executor, view.gameId);
+    const skipped = acceptedDrafts(questions, questionSourceOf(view), view.gameId, null).filter((draft) => isTurnedDown(draft, stored));
+    if (skipped.length > 0) result[view.id] = skipped.length;
+  }
+  return result;
+}
+
+/**
+ * Has the next load read a game's protocol whatever its age, to ask what an older card could not: a card stored without
+ * the questions of its waiting rows. What the load reads is proposed, never written over the stored protocol by itself.
+ */
+async function orderReread(ctx: ApplyContext, gameId: number, sourceId: number): Promise<void> {
+  const open = await ctx.tx.select().from(syncProposals)
+    .where(and(eq(syncProposals.gameId, gameId), eq(syncProposals.kind, "reread"), eq(syncProposals.status, "open")));
+  // One already ordered (our side changed) reads the protocol as well, and says more about what to do with it.
+  if (open.some((row) => !isRereadExpired(toStoredProposal(row), ctx.now))) return;
+  await upsertProposal(ctx.admin.service, ctx.tx, draft("reread", {
+    sourceId, gameId, subjectKey: gameFieldKey(gameId, "reread"), before: null, after: { requestedAt: ctx.now, confirm: true },
+    message: "Protokolā bija rindas bez cilvēka: nākamā ielāde to nolasīs vēlreiz un par tām pajautās",
+  }), ctx.now);
 }
 
 async function applyProtocolChanged(ctx: ApplyContext): Promise<ApplyOutcome> {
   const gameId = keyNumber(GAME_FIELD_KEY, ctx.proposal.subjectKey);
-  const { rows } = ctx.proposal.after as { rows: ProtocolRows };
-  await requireReferences(ctx.tx, protocolReferences(rows));
-  await ctx.sync.replaceProtocol(gameId, protocolValues(rows, ctx.now));
+  const { rows, deferred, questions } = ctx.proposal.after as { rows: ProtocolRows; deferred?: DeferredRow[]; questions?: KeptQuestion[] };
+  // A card stored before the questions were kept cannot ask about its waiting rows: taking it would lose them.
+  if (questions === undefined && (deferred?.length ?? 0) > 0) {
+    // The one write of an outdated answer: without it an older game would never be read, and those rows never asked.
+    await orderReread(ctx, gameId, ctx.proposal.sourceId);
+    return "outdated";
+  }
+  await acceptProtocol(ctx, gameId, rows, questions, ctx.proposal.sourceId);
   return {};
 }
 
@@ -503,6 +578,11 @@ async function applyGameMissing(ctx: ApplyContext): Promise<ApplyOutcome> {
   const gameId = keyNumber(GAME_FIELD_KEY, ctx.proposal.subjectKey);
   if (ctx.choice?.kind === "cancelGame") {
     await ctx.admin.update(games, { id: gameId }, { status: "cancelled" });
+    // The game is off: there is nothing left to ask about the other connections that lost it.
+    await ctx.admin.service.update(syncProposals).set({ status: "outdated", resolvedAt: ctx.now }).where(and(
+      eq(syncProposals.subjectKey, ctx.proposal.subjectKey), eq(syncProposals.kind, "game_missing"),
+      eq(syncProposals.status, "open"), ne(syncProposals.id, ctx.proposal.id),
+    ));
     return {};
   }
   if (ctx.choice?.kind === "unlinkGame") {
@@ -627,9 +707,17 @@ async function findEventRow(ctx: ApplyContext, question: ProtocolQuestionParts, 
   const rows = (await ctx.tx.select().from(gameEvents).where(eq(gameEvents.gameId, gameId)).orderBy(asc(gameEvents.sequence), asc(gameEvents.id)))
     .filter((row) => row.kind === content.kind && row.side === content.side && row.minute === (content.minute ?? null)
       && row.addedMinutes === (content.addedMinutes ?? null) && row.second === (content.second ?? null));
-  const prefix = `who:game:${gameId}|${occurrence.rowKind}|${occurrence.role}|${occurrence.side ?? "none"}|${occurrence.hash}|`;
-  const answered = (await ctx.tx.select().from(syncProposals).where(and(eq(syncProposals.gameId, gameId), eq(syncProposals.status, "applied"))))
-    .filter((row) => row.subjectKey.startsWith(prefix)).map((row) => toStoredProposal(row).answerPersonId);
+  const stored = await ctx.tx.select().from(syncProposals).where(and(eq(syncProposals.gameId, gameId), eq(syncProposals.status, "applied")));
+  // An answer given when there were more rows of this content than now was about rows that are not all here any more.
+  // A row the source named itself holds that person, whatever was answered for its place.
+  const named = occurrence.named ?? {};
+  const answers = answersOf(gameId, stored.map(toStoredProposal)).who.get(rowsKey(occurrence)) ?? new Map();
+  const answered = [
+    ...[...answers]
+      .filter(([n, answer]) => !(n in named) && (occurrence.of === undefined || answer.of <= occurrence.of) && answerHolds(answers, n, occurrence.of, named))
+      .map(([, answer]) => answer.value),
+    ...Object.values(named),
+  ];
   const personOf = (row: typeof rows[number]) => (second ? row.secondPlayerId : row.playerId);
   const nameOf = (row: typeof rows[number]) => (second ? row.secondPlayerName : row.playerName);
   const unbound = (row: typeof rows[number]) => personOf(row) === null && nameKey(nameOf(row) ?? "") === nameKey(content.name ?? "");
@@ -660,6 +748,32 @@ async function protocolNow(ctx: ApplyContext, gameId: number): Promise<ProtocolS
 }
 
 /**
+ * Earlier answers for a place the source has since named as somebody else (`named`, shown when this question was asked)
+ * are no longer used: they would contradict it for good, and must not come back should the source drop the name again.
+ */
+async function dropContradicted(ctx: ApplyContext, gameId: number, occurrence: Occurrence): Promise<void> {
+  if (!occurrence.named) return;
+  const prefix = `who:game:${gameId}|${rowsKey(occurrence)}|`;
+  const applied = await ctx.tx.select().from(syncProposals).where(and(eq(syncProposals.gameId, gameId), eq(syncProposals.status, "applied")));
+  for (const row of applied) {
+    if (!row.subjectKey.startsWith(prefix)) continue;
+    const person = occurrence.named[row.subjectKey.slice(prefix.length)];
+    if (person === undefined || toStoredProposal(row).answerPersonId === person) continue;
+    await ctx.admin.service.update(syncProposals).set({ status: "outdated", resolvedAt: ctx.now }).where(eq(syncProposals.id, row.id));
+  }
+}
+
+/**
+ * Whether the row waiting in a question is the one the question shows: the answer is given to what is shown, so a
+ * question holding another row (an earlier load mixed the two sides of a line-up row) is not applied.
+ */
+function isRowOf(content: RowContent, deferred: DeferredRow): boolean {
+  const name = deferred.rowKind === "event" ? deferred.row.playerName : deferred.row.name;
+  return content.rowKind === deferred.rowKind && content.side === deferred.row.side && nameKey(content.name ?? "") === nameKey(name ?? "")
+    && (deferred.rowKind !== "lineup" || (content.number ?? null) === deferred.row.number);
+}
+
+/**
  * "Who is it?" of a protocol row. An event row is stored with the name as text: the answer binds it. A line-up or
  * staff row cannot be stored without its person: it waits in the question (deferred) and the answer creates it. A row
  * of an older protocol version (replaced since) makes the question outdated.
@@ -674,10 +788,11 @@ async function applyWhoGame(ctx: ApplyContext): Promise<ApplyOutcome> {
     const playerId = await resolvePlayer(ctx);
     const values = question.occurrence.role === "second" ? { secondPlayerId: playerId, secondPlayerName: null } : { playerId, playerName: null };
     await ctx.sync.update(gameEvents, { id: row.id }, values);
+    await dropContradicted(ctx, gameId, question.occurrence);
     await rememberPlayer(ctx, playerId, content.name, content.personId);
     return { answer: { personId: playerId, side: null } };
   }
-  if (deferred === null || current.version !== question.version) return "outdated";
+  if (deferred === null || current.version !== question.version || !isRowOf(content, deferred)) return "outdated";
   if (deferred.rowKind === "lineup") {
     const playerId = await resolvePlayer(ctx);
     const [taken] = await ctx.tx.select({ id: gameLineups.id }).from(gameLineups)
@@ -708,9 +823,10 @@ async function applySide(ctx: ApplyContext): Promise<ApplyOutcome> {
   if (choice?.kind !== "side") return invalid(WRONG_CHOICE);
   const question = protocolQuestion(ctx.proposal, keyNumber(/^side:game:(\d+)\|/, ctx.proposal.subjectKey));
   const { deferred, gameId } = question;
-  if (deferred?.rowKind !== "event" || (await protocolNow(ctx, gameId)).version !== question.version) return "outdated";
+  if (deferred?.rowKind !== "event" || !isRowOf(question.content, deferred) || (await protocolNow(ctx, gameId)).version !== question.version) return "outdated";
   const game = (await gameRow(ctx.tx, gameId))!;
-  const ours = (choice.side === "home" ? game.homeEntryId : game.awayEntryId) !== null;
+  const playsFor = authorSide(deferred.row.kind, choice.side);
+  const ours = (playsFor === "home" ? game.homeEntryId : game.awayEntryId) !== null;
   if (choice.playerId !== null) {
     if (!ours) invalid("Pretinieka pusē spēlētāju neizvēlas: vārds paliek teksts.");
     await requireReferences(ctx.tx, (refs) => refs.players.add(choice.playerId!));
@@ -825,14 +941,26 @@ async function createGame(ctx: ApplyContext, observation: ObservationSummary, ty
   return row.id;
 }
 
+/** A game of "is it this game?" as it was when asked; an older question kept no sides. */
+type Candidate = { gameId: number; date: string; time: string; venueId: number; home?: SideRef; away?: SideRef };
+
+function isAsShown(row: GameRow, { date, time, venueId, home, away }: Candidate): boolean {
+  return row.date === date && row.startTime === time && row.venueId === venueId
+    && (home === undefined || sameCanonical(storedSide(row.homeEntryId, row.homeOpponentId), home))
+    && (away === undefined || sameCanonical(storedSide(row.awayEntryId, row.awayOpponentId), away));
+}
+
 /**
  * "Yes, it is this game": the links, and for an observation without a number whose time differs from the game's,
  * that time (as the connection's sync; not over a time the admin set), so the next run finds the game by date, time
  * and link. An answer that would change nothing is refused: the next run would only ask the same again.
  */
-async function applySameGame(ctx: ApplyContext, gameId: number, observations: readonly ObservationSummary[]): Promise<ApplyOutcome> {
+async function applySameGame(ctx: ApplyContext, candidate: Candidate, observations: readonly ObservationSummary[]): Promise<ApplyOutcome> {
+  const { gameId } = candidate;
   const row = await gameRow(ctx.tx, gameId);
   if (!row) return refuse("missing");
+  // The "yes" was given to the game as the question showed it.
+  if (!isAsShown(row, candidate)) return "outdated";
   if (await numberTaken(ctx.tx, observations, gameId)) return "outdated";
   let written = await linkObservations(ctx, gameId, observations);
   const numberless = observations.find((observation) => observation.externalId === null && observation.time !== null && observation.time !== row.startTime);
@@ -857,10 +985,11 @@ async function applySameGame(ctx: ApplyContext, gameId: number, observations: re
 async function applyNewGame(ctx: ApplyContext): Promise<ApplyOutcome> {
   const { proposal, choice } = ctx;
   const { observations } = proposal.after as { observations: ObservationSummary[] };
-  const candidates = proposal.kind === "same_game" ? (proposal.before as { candidates: { gameId: number }[] }).candidates.map((candidate) => candidate.gameId) : [];
+  const asked = proposal.kind === "same_game" ? (proposal.before as { candidates: Candidate[] }).candidates : [];
+  const candidates = asked.map((candidate) => candidate.gameId);
   if (choice?.kind === "sameGame" && proposal.kind === "same_game") {
-    if (!candidates.includes(choice.gameId)) return invalid(WRONG_CHOICE);
-    return applySameGame(ctx, choice.gameId, observations);
+    const candidate = asked.find((other) => other.gameId === choice.gameId);
+    return candidate ? applySameGame(ctx, candidate, observations) : invalid(WRONG_CHOICE);
   }
   if (choice?.kind !== "newGame") return invalid(WRONG_CHOICE);
   if (await numberTaken(ctx.tx, observations, null)) return "outdated";
@@ -874,7 +1003,8 @@ async function applyNewGame(ctx: ApplyContext): Promise<ApplyOutcome> {
     observation = picked;
   } else if (proposal.kind === "no_time") {
     if (choice.time === undefined) return invalid("Norādiet spēles laiku.");
-    typed = { time: choice.time };
+    // Everything the source does not give is asked on the one card; the venue it does give is not the admin's to type.
+    typed = { time: choice.time, ...(observation.venueId === null && choice.venueId !== undefined ? { venueId: choice.venueId } : {}) };
   } else if (proposal.kind === "no_venue") {
     if (choice.venueId === undefined) return invalid("Norādiet, kur notiek spēle.");
     typed = { venueId: choice.venueId };
@@ -913,7 +1043,10 @@ async function applyKind(ctx: ApplyContext): Promise<ApplyOutcome> {
     case "unknown_person": return WHO_ENTRY_KEY.test(subjectKey) ? applyWhoEntry(ctx) : applyWhoGame(ctx);
     case "side_unknown": return applySide(ctx);
     case "logo_manual": return applyLogo(ctx);
-    // "Two games at one time", "missing from the roster", "read again": nothing to apply, only to reject.
+    // «It is one game», about identical rows only: nothing is written now — the applied question itself is what the next
+    // loads read (group.ts).
+    case "same_time": return (ctx.proposal.before as { identical?: boolean } | null)?.identical ? {} : refuse("unsupported");
+    // Rows that differ at one time, "missing from the roster", "read again": nothing to apply, only to reject.
     default: return refuse("unsupported");
   }
 }
@@ -1014,11 +1147,13 @@ const NAMED_KINDS = new Set<ProposalKind>(["unknown_opponent", "unknown_venue"])
 /**
  * One answer settles the same question of the other connections: an open proposal of the same kind and key (an unknown
  * opponent or venue: of the same name, in the same sport, however each source types its key) closes as 'outdated' in
- * the same transaction, so the card does not come back for another connection. A disagreement of connections is the
- * exception: its other values were already rejected by the answer itself.
+ * the same transaction, so the card does not come back for another connection. Two exceptions: a disagreement of
+ * connections, whose other values were already rejected by the answer itself, and a game gone from the source or
+ * repeated in a list, asked connection by connection (removing one link or merging one list's rows says nothing about
+ * another).
  */
 async function settleSiblings(writer: AuditWriter, proposal: StoredProposal, conn: Connection, now: number): Promise<void> {
-  if (proposal.kind === "sources_disagree") return;
+  if (proposal.kind === "sources_disagree" || proposal.kind === "game_missing" || proposal.kind === "same_time") return;
   const open = await writer.tx.select().from(syncProposals).where(and(eq(syncProposals.kind, proposal.kind), eq(syncProposals.status, "open"), ne(syncProposals.id, proposal.id)));
   const named = NAMED_KINDS.has(proposal.kind);
   const sportOf = named ? new Map((await readConnections(writer.tx, [...new Set(open.map((row) => row.sourceId))])).map((other) => [other.sourceId, other.sportId])) : new Map<number, number>();

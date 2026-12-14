@@ -5,6 +5,7 @@ import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { disableTypes, imageSize } from "image-size";
 
 import { articlePhotos, clubPagePhotos, eventPhotos, photos } from "@/db/schema";
+import { checkGalleryRows, GALLERY_FILES_FIELD, GALLERY_LIST_FIELD, type GalleryList, parseGalleryList } from "@/lib/gallery-list";
 import { deleteUploadedPhoto, EXTENSION_BY_MIME_TYPE, saveUploadedPhoto } from "@/lib/uploads";
 import { type AdminWrite, type AuditWriter, withWrite } from "@/lib/write/audit-write";
 
@@ -13,13 +14,15 @@ import { type AdminWrite, type AuditWriter, withWrite } from "@/lib/write/audit-
 // layer as the admin, so it is journaled.
 //
 // Files are never deleted by a save or a delete (plan §7, required change 7): unlinking a photo or deleting its owner
-// leaves both the file and its `photos` row, which another record may still use. The one file deletion left is the
-// clean-up of this request's own new files when the save does not happen (discardUploads).
+// leaves both the file and its `photos` row, which another record may still use. Saves delete only this request's own
+// new files when the save does not happen (discardUploads). What nothing uses any more the owner removes on
+// Neizmantotie foto (app/admin/(protected)/foto).
 
 // Only jpg/png/webp uploads are accepted (EXTENSION_BY_MIME_TYPE), so every other decoder of image-size is off: the
-// declared type is client-supplied, and image-size has unpatched infinite loops in its ICNS/JXL/HEIF decoders
-// (GHSA-w3rx-r6r6-pgpr, GHSA-5p2g-fcmc-qvqq) with no fixed version.
-disableTypes(["bmp", "cur", "dds", "gif", "heif", "icns", "ico", "j2c", "jp2", "jxl", "jxl-stream", "ktx", "pnm", "psd", "svg", "tga", "tiff"]);
+// declared type is client-supplied, and image-size up to 2.0.2 had infinite loops in its ICNS/JXL/HEIF decoders
+// (GHSA-w3rx-r6r6-pgpr, GHSA-5p2g-fcmc-qvqq). This is a deny-list: a decoder added by a newer image-size (2.3.0 added
+// jxr) is on until it is listed here, so check the package's types folder when updating it.
+disableTypes(["bmp", "cur", "dds", "gif", "heif", "icns", "ico", "j2c", "jp2", "jxl", "jxl-stream", "jxr", "ktx", "pnm", "psd", "svg", "tga", "tiff"]);
 
 export type UploadFolder = Parameters<typeof saveUploadedPhoto>[1];
 
@@ -61,7 +64,7 @@ async function measureImage(file: File): Promise<{ width: number; height: number
   return { width: size.width, height: size.height };
 }
 
-/** Deletes the files stored for a save that did not happen. The only file deletion of the admin (plan §7, required change 7). */
+/** Deletes the files stored for a save that did not happen. The only file deletion of a save (plan §7, required change 7). */
 export async function discardUploads(uploads: readonly StoredUpload[]): Promise<void> {
   for (const upload of uploads) {
     await deleteUploadedPhoto(upload.url).catch((error) => console.error("Could not remove an unused upload", error));
@@ -116,14 +119,18 @@ export async function saveAsAdmin<T>(
 // ---------------------------------------------------------------------------
 
 type GalleryTable = typeof articlePhotos | typeof eventPhotos | typeof clubPagePhotos;
-type GalleryOwner =
+export type GalleryOwner =
   | { table: typeof articlePhotos; ownerId: number }
   | { table: typeof eventPhotos; ownerId: number }
   | { table: typeof clubPagePhotos; ownerId: number };
 
 export type GalleryRow = { id: number; photoId: number; url: string; position: number; alt: string | null; caption: string | null };
-/** One photo of the gallery as it should be after the save, in order. */
-export type GalleryItem = { photoId: number; alt: string | null; caption: string | null };
+/**
+ * One photo of the gallery as it should be after the save, in order. `rowId` names the saved row it is (news and
+ * events: one photo may be in a gallery twice, each row with its own alt and caption); null makes a new row. Without
+ * it a saved row of the same photo is taken (club pages).
+ */
+export type GalleryItem = { rowId?: number | null; photoId: number; alt: string | null; caption: string | null };
 
 function ownerColumn(owner: GalleryOwner): SQLiteColumn {
   if (owner.table === articlePhotos) return articlePhotos.articleId;
@@ -157,7 +164,11 @@ export async function writeGallery(writer: AuditWriter, owner: GalleryOwner, ite
   const current = await readGallery(writer, owner);
   const kept = new Set<number>();
   for (const [position, item] of items.entries()) {
-    const row = current.find((candidate) => candidate.photoId === item.photoId && !kept.has(candidate.id));
+    const row = item.rowId === undefined
+      ? current.find((candidate) => candidate.photoId === item.photoId && !kept.has(candidate.id))
+      : current.find((candidate) => candidate.id === item.rowId && !kept.has(candidate.id));
+    // The saves check the rows first (checkGalleryRows); a row that is not there now is a bug, not a new row.
+    if (!row && item.rowId) throw new Error(`Gallery row ${item.rowId} is not the owner's`);
     if (row) {
       kept.add(row.id);
       await writer.update(owner.table, { id: row.id }, { position, alt: item.alt, caption: item.caption });
@@ -167,4 +178,31 @@ export async function writeGallery(writer: AuditWriter, owner: GalleryOwner, ite
     }
   }
   for (const row of current) if (!kept.has(row.id)) await writer.remove(owner.table, { id: row.id });
+}
+
+/** The gallery list of a news or event form (lib/gallery-list.ts) and its new files, in the list's order. */
+export function galleryFormInput(formData: FormData): { list: GalleryList; files: File[] } | { error: string } {
+  const files = uploadedFiles(formData, GALLERY_FILES_FIELD);
+  const list = parseGalleryList(formData.get(GALLERY_LIST_FIELD), files.length);
+  return "error" in list ? list : { list, files };
+}
+
+/**
+ * Makes the owner's gallery the form's list. Refused when the rows are not those the form opened with (saved meanwhile
+ * in another tab) or one is not the owner's; saved rows keep their alt, `uploads` are the list's new files in order.
+ */
+export async function writeGalleryList(writer: AuditWriter, owner: GalleryOwner, list: GalleryList, uploads: readonly StoredUpload[]): Promise<void> {
+  const current = await readGallery(writer, owner);
+  const problem = checkGalleryRows(list, current.map((row) => row.id));
+  if (problem) throw new AdminInputError(problem);
+  const items: GalleryItem[] = [];
+  for (const entry of list.items) {
+    if (entry.kind === "row") {
+      const row = current.find((candidate) => candidate.id === entry.rowId)!;
+      items.push({ rowId: row.id, photoId: row.photoId, alt: row.alt, caption: entry.caption });
+    } else {
+      items.push({ rowId: null, photoId: await photoIdFor(writer, uploads[entry.fileIndex]), alt: null, caption: entry.caption });
+    }
+  }
+  await writeGallery(writer, owner, items);
 }

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { before, describe, test } from "node:test";
 
+import { desc, eq, isNull } from "drizzle-orm";
+
 import * as schema from "@/db/schema";
-import { loadSyncStats } from "@/lib/admin-sync-data";
+import { loadHomeSources, loadSyncStats } from "@/lib/admin-sync-data";
 import { createMapFetcher, type MapPage } from "@/lib/sync/fetch";
 import { runSync } from "@/lib/sync/pipeline";
 import { createHarness } from "@/lib/sync/run/run-test-support";
@@ -100,4 +102,22 @@ describe("sync statistics", () => {
     assert.equal(orange.failedInARow, 2);
     assert.equal(orange.lastSuccessAt, successAt);
   });
+});
+
+test("Sākums reads the enabled connections, automatic and manual, with their last load and failures, and the latest whole load", async () => {
+  const { sources: home, lastWholeRun } = await loadHomeSources();
+  const stats = (await loadSyncStats()).connections;
+  const automatic = home.filter((row) => row.isScheduled);
+  assert.deepEqual(
+    automatic.map((row) => [row.id, row.label, row.lastSuccessAt, row.failedInARow, row.openQuestions]),
+    stats.map((row) => [row.id, row.label, row.lastSuccessAt, row.failedInARow, row.openQuestions]),
+  );
+  assert.equal(automatic.every((row) => row.lastRun !== null), true);
+  const [latest] = await db.select().from(schema.syncRuns).where(isNull(schema.syncRuns.sourceId)).orderBy(desc(schema.syncRuns.id)).limit(1);
+  assert.deepEqual(lastWholeRun, { status: latest.status, startedAt: latest.startedAt, errorText: latest.errorText });
+  // A manual connection stays, marked; a switched-off one is gone.
+  await db.update(schema.sources).set({ isScheduled: false }).where(eq(schema.sources.id, sync.sources.black));
+  assert.equal((await loadHomeSources()).sources.find((row) => row.id === sync.sources.black)?.isScheduled, false);
+  await db.update(schema.sources).set({ isEnabled: false }).where(eq(schema.sources.id, sync.sources.black));
+  assert.equal((await loadHomeSources()).sources.some((row) => row.id === sync.sources.black), false);
 });

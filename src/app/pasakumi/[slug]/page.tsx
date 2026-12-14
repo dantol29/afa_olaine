@@ -15,7 +15,7 @@ type EventPageProps = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: EventPageProps): Promise<Metadata> {
   const found = await getEventByAddress((await params).slug);
-  if (!found) return { title: "Notikums nav atrasts | AFA Olaine" };
+  if (!found) return { title: "Pasākums nav atrasts | AFA Olaine" };
   const { event } = found;
   const dates = event.endDate ? formatEventDates(event.date, event.endDate) : formatDate(event.date);
   return pageMetadata({
@@ -41,7 +41,7 @@ export default async function EventPage({ params }: EventPageProps) {
     <main className="min-h-screen bg-[#050505] text-white">
       <BreadcrumbData items={[
         { name: "Sākums", path: "/" },
-        { name: "Spēles", path: "/speles" },
+        { name: "Kalendārs", path: "/kalendars" },
         { name: event.title, path: eventPath(event.id, event.title) },
       ]} />
       <SiteHeader />

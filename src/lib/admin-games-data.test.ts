@@ -7,7 +7,7 @@ import * as schema from "@/db/schema";
 import { loadGameCard, loadGameList, parseGameListFilters } from "@/lib/admin-games-data";
 import { withWrite } from "@/lib/write/audit-write";
 
-import { saveGame } from "../app/admin/(protected)/speles/game-writes";
+import { gameVersion, saveGame } from "../app/admin/(protected)/speles/game-writes";
 import { applySchema, db, insertEvent, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 import { type Dataset, insertDataset } from "../../test/dataset";
 import { formData } from "../../test/form";
@@ -134,7 +134,9 @@ describe("the games list", () => {
     assert.deepEqual(delivered?.sourceTypes, ["lff"]);
     assert.equal(delivered?.score, "2:0");
     assert.equal(delivered?.isEditedByAdmin, false, "inserted by the data set, not by the admin");
+    const [shown] = await db.select().from(schema.games).where(eq(schema.games.id, data.games.homeWin));
     const edited = await saveGame(data.games.homeWin, formData({
+      version: gameVersion(shown),
       championshipId: String(data.championships.league), homeKind: "entry", homeEntryId: String(data.entries.first), awayKind: "opponent",
       awayOpponentId: String(data.opponents.paraugciems), date: "2026-05-09", startTime: "11:00", venue: "Olaines pilsētas stadions",
       homeScore: "2", awayScore: "0", round: "3. kārta", attendance: "50",

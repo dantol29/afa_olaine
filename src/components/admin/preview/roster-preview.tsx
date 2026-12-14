@@ -11,7 +11,7 @@ import { Busy } from "@/components/admin/spinner";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import {
   type Answers, changeFor, confirmSuggested, effectiveAnswer, initialAnswers, type PlanRow, type PreviewSaveCounts,
-  type PreviewSaveResult, resolvePlan, type RosterChange, type RosterFields, type RosterPlan, rowStatus,
+  type PreviewSaveResult, resolvePlan, type RosterChange, type RosterFields, type RosterPlan, rowStatus, splitSureRows,
 } from "@/lib/preview/roster-plan";
 
 // The shared preview "Pārbaude" of a roster typed or pasted by the admin (a team's "Importēt sarakstu", an entry's
@@ -22,7 +22,14 @@ import {
 export const PREVIEW_BUTTON_CLASS = "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
 export const PREVIEW_SECONDARY_BUTTON_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50 disabled:opacity-50";
 
-type Preview = { inputKey: string; plan: RosterPlan; answers: Answers; staleKeys: Set<string> };
+type Preview = {
+  inputKey: string;
+  plan: RosterPlan;
+  answers: Answers;
+  staleKeys: Set<string>;
+  /** Rows that came back out of date: they stay open after being answered again. */
+  reopened: ReadonlySet<string>;
+};
 
 /** "Saglabāts. Jauni spēlētāji: 1, …" after a successful save. */
 export function savedMessage(counts: PreviewSaveCounts): string {
@@ -54,6 +61,49 @@ function lineDetails(row: PlanRow): string {
   ].filter(Boolean).join(" · ");
 }
 
+/** The rows of a checked input: those that ask something, and the sure ones folded away under one line. */
+export function PreviewRows({ plan, answers, staleKeys, reopened, onAnswer }: {
+  plan: RosterPlan;
+  answers: Answers;
+  staleKeys: ReadonlySet<string>;
+  reopened: ReadonlySet<string>;
+  onAnswer: (row: PlanRow, value: Answers[string]) => void;
+}) {
+  const { sure, open } = splitSureRows(plan, reopened);
+  const card = (row: PlanRow) => {
+    // An outdated row shows only an explicit answer: its fresh automatic pick stays unchecked (marked), so
+    // one click confirms it.
+    const current = staleKeys.has(row.key) ? answers[row.key] ?? null : effectiveAnswer(row, answers);
+    const change = changeText(changeFor(plan, row, current));
+    return (
+      <div key={row.key} className="rounded-lg border border-slate-200 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400">{row.line.lineNumber}.</span>
+          <span className="font-semibold text-club-navy">{row.line.name}</span>
+          <span className="text-xs text-slate-500">{lineDetails(row)}</span>
+          <span className="ml-auto"><RowStatusBadge status={rowStatus(plan, row, answers, staleKeys)} /></span>
+        </div>
+        <p className="mt-1 truncate font-mono text-xs text-slate-400" title={row.line.text}>{row.line.text}</p>
+        <div className="mt-2">
+          <PersonQuestion row={row} answer={current} onAnswer={(value) => onAnswer(row, value)} />
+        </div>
+        {change && <p className="mt-2 text-xs text-club-navy">{change}</p>}
+      </div>
+    );
+  };
+  return (
+    <>
+      {open.map(card)}
+      {sure.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold text-club-navy">Atrasti pēc vārda un datuma: {sure.length}</summary>
+          <div className="mt-3 flex flex-col gap-3">{sure.map(card)}</div>
+        </details>
+      )}
+    </>
+  );
+}
+
 export function RosterPreview({
   inputKey, canCheck, check, save, onSaved, onCancel, siteEffects, blockedReason,
 }: {
@@ -64,7 +114,7 @@ export function RosterPreview({
   save: (answers: Answers, versions: Record<string, string>) => Promise<PreviewSaveResult>;
   onSaved: (counts: PreviewSaveCounts) => void;
   onCancel: () => void;
-  /** "Mājaslapā" in the window before saving. */
+  /** "Ko tas ietekmēs" in the window before saving. */
   siteEffects?: string[];
   /** Why nothing may be saved now, e.g. unsaved edits of the roster the save would reload. */
   blockedReason?: string | null;
@@ -82,7 +132,7 @@ export function RosterPreview({
       setPreview(null);
       return;
     }
-    setPreview({ inputKey, plan: result.ok, answers: initialAnswers(result.ok), staleKeys: new Set() });
+    setPreview({ inputKey, plan: result.ok, answers: initialAnswers(result.ok), staleKeys: new Set(), reopened: new Set() });
   });
 
   const inputChanged = preview !== null && preview.inputKey !== inputKey;
@@ -119,7 +169,7 @@ export function RosterPreview({
       const kept: Answers = initialAnswers(plan);
       for (const row of plan.rows) if (!stale.has(row.key) && preview.answers[row.key]) kept[row.key] = preview.answers[row.key];
       for (const key of stale) delete kept[key];
-      setPreview({ inputKey: preview.inputKey, plan, answers: kept, staleKeys: stale });
+      setPreview({ inputKey: preview.inputKey, plan, answers: kept, staleKeys: stale, reopened: new Set([...preview.reopened, ...stale]) });
       setError("Kopš pārbaudes dati mainījušies: atzīmētās rindas ir novecojušas. Nekas nav saglabāts — atbildiet tām vēlreiz.");
       return;
     }
@@ -154,27 +204,10 @@ export function RosterPreview({
       {preview && (
         <div className="mt-5 flex flex-col gap-3">
           <h3 className="text-sm font-bold text-club-navy"><span className="whitespace-nowrap">Pārbaude <HelpTip topic="preview.roster" label="Pārbaude" /></span></h3>
-          {preview.plan.rows.map((row) => {
-            // An outdated row shows only an explicit answer: its fresh automatic pick stays unchecked (marked), so
-            // one click confirms it.
-            const current = preview.staleKeys.has(row.key) ? preview.answers[row.key] ?? null : effectiveAnswer(row, preview.answers);
-            const change = changeText(changeFor(preview.plan, row, current));
-            return (
-              <div key={row.key} className="rounded-lg border border-slate-200 p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-slate-400">{row.line.lineNumber}.</span>
-                  <span className="font-semibold text-club-navy">{row.line.name}</span>
-                  <span className="text-xs text-slate-500">{lineDetails(row)}</span>
-                  <span className="ml-auto"><RowStatusBadge status={rowStatus(preview.plan, row, preview.answers, preview.staleKeys)} /></span>
-                </div>
-                <p className="mt-1 truncate font-mono text-xs text-slate-400" title={row.line.text}>{row.line.text}</p>
-                <div className="mt-2">
-                  <PersonQuestion row={row} answer={current} onAnswer={(value) => answer(row, value)} />
-                </div>
-                {change && <p className="mt-2 text-xs text-club-navy">{change}</p>}
-              </div>
-            );
-          })}
+          <PreviewRows
+            plan={preview.plan} answers={preview.answers} staleKeys={preview.staleKeys} reopened={preview.reopened}
+            onAnswer={answer}
+          />
           <div className="flex flex-wrap items-center gap-3">
             {hasSuggestions && (
               <button type="button" onClick={() => setAnswers(confirmSuggested(preview.plan, preview.answers))} className={PREVIEW_SECONDARY_BUTTON_CLASS}>

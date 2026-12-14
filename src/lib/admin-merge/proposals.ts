@@ -4,10 +4,10 @@ import { and, eq, inArray } from "drizzle-orm";
 
 import { syncProposals } from "@/db/schema";
 import { answerPersonTableOf, refersTo, type RecordRef } from "@/lib/admin-merge/proposal-references";
-import { canonicalJson } from "@/lib/sync/keys";
+import { canonicalJson, renameNewGameSide } from "@/lib/sync/keys";
 import { countCards } from "@/lib/admin-sync/cards";
 import { readOpenProposals } from "@/lib/sync/proposals/answer";
-import type { ProposalKind } from "@/lib/sync/types";
+import type { ProposalKind, SideRef } from "@/lib/sync/types";
 import type { AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
@@ -19,7 +19,9 @@ import type { Executor } from "@/lib/write/table-keys";
 // - closes the open proposals that name the removed record (`outdated`); the next run asks again, about the record
 //   that stays, if the question still stands;
 // - points the applied answers about a removed person at the person that stays: the admin's "it is this one" stays
-//   true of the record that now holds that person.
+//   true of the record that now holds that person;
+// - moves the applied «Tā ir viena spēle» answers about a removed opponent to the key of the side that replaces it
+//   (another opponent, or our entry): the sync finds the answer by a key naming both sides (sync/group.ts).
 // Rejected proposals are left as they are: they only keep the sync from asking the same again, and name nothing the
 // database would refuse. Service rows: written through `writer.service`, without the journal.
 
@@ -65,6 +67,34 @@ export async function rewriteAnswers(writer: AuditWriter, change: { table: "play
     if (after?.answer?.personId !== change.from) continue;
     const afterJson = canonicalJson({ ...after, answer: { ...after.answer, personId: change.to } });
     await writer.service.update(syncProposals).set({ afterJson }).where(eq(syncProposals.id, row.id));
+    changed += 1;
+  }
+  return changed;
+}
+
+const sameRef = (value: unknown, ref: SideRef) => canonicalJson(value) === canonicalJson(ref);
+
+/**
+ * Applied «Tā ir viena spēle» answers (`same_time`) that name side `from` now name `to`: the key and the sides of the
+ * stored rows. `sourceIds` limits it to these connections ("Tā ir mūsu komanda" changes one championship only).
+ * Returns how many rows changed. Inside the operation's write.
+ */
+export async function rewriteOneGameAnswers(
+  writer: AuditWriter, change: { from: SideRef; to: SideRef; sourceIds?: readonly number[] },
+): Promise<number> {
+  const applied = await writer.tx.select().from(syncProposals)
+    .where(and(eq(syncProposals.status, "applied"), eq(syncProposals.kind, "same_time"),
+      change.sourceIds ? inArray(syncProposals.sourceId, [...change.sourceIds]) : undefined));
+  let changed = 0;
+  for (const row of applied) {
+    const subjectKey = renameNewGameSide(row.subjectKey, change.from, change.to);
+    if (subjectKey === null) continue;
+    const after = parse(row.afterJson) as { observations?: { sides?: unknown[] }[] } | null;
+    const observations = after?.observations?.map((observation) => (observation.sides
+      ? { ...observation, sides: observation.sides.map((side) => (sameRef(side, change.from) ? change.to : side)) }
+      : observation));
+    const afterJson = after === null ? null : canonicalJson({ ...after, ...(observations ? { observations } : {}) });
+    await writer.service.update(syncProposals).set({ subjectKey, afterJson }).where(eq(syncProposals.id, row.id));
     changed += 1;
   }
   return changed;

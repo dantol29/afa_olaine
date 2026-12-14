@@ -98,7 +98,7 @@ async function TeamRoster({ teamId, sportId, requestedSeasonId, counts }: { team
           count: counts.get(choice.id) ?? 0,
           note: (
             <>
-              {choice.isCurrent && <span className="ml-1.5 text-xs font-normal text-club-red">pašreizējā</span>}
+              {choice.isCurrent && <span className="ml-1.5 text-xs font-normal text-club-red">mājaslapā</span>}
               {choice.isDraft && <span className="ml-1.5 text-xs font-normal text-slate-400">melnraksts</span>}
             </>
           ),
@@ -106,7 +106,7 @@ async function TeamRoster({ teamId, sportId, requestedSeasonId, counts }: { team
       />
       {season.isDraft && (
         <p className="mb-4 rounded-lg bg-club-gray-light px-3 py-2 text-sm text-club-navy">
-          Šī sezona vēl nav pašreizējā: mājaslapa rāda pašreizējās sezonas sastāvu, līdz sezona tiek pārslēgta sadaļā Sezonas.
+          Šī sezona vēl nav mājaslapā: tur rāda iepriekš izvēlētās sezonas sastāvu, līdz sezonu pārslēdz sadaļā Sezonas.
         </p>
       )}
       <RosterEditor

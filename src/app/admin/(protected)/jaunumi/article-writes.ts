@@ -4,15 +4,16 @@ import { eq, inArray } from "drizzle-orm";
 
 import { articlePhotos, articles, articleTeams, staff, teams } from "@/db/schema";
 import {
-  AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, writeGallery, type SaveResult, type StoredUpload,
+  AdminInputError, galleryFormInput, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, writeGalleryList, type SaveResult, type StoredUpload,
 } from "@/lib/admin-content-write";
 import { parseArticleInput } from "@/lib/admin-input/articles";
 import { ensureUniqueArticleSlug } from "@/lib/admin-slugs";
 import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 
 // Saves of the news screen, kept apart from the Server Actions so tests can run them (no session, cookies or cache
-// reset there). The cover is required; a new cover or new gallery photos replace the old ones, and "Noņemt esošos
-// attēlus" empties the gallery, as before — the replaced photos and their files stay (plan §7, required change 7).
+// reset there). The cover is required; a new cover replaces the old one. The gallery is the form's ordered list
+// (lib/gallery-list.ts): photos added, removed, moved and captioned one by one. Replaced and removed photos and their
+// files stay (plan §7, required change 7).
 
 const UPLOAD_FOLDER = "articles";
 
@@ -42,8 +43,9 @@ export async function saveArticle(articleId: number | null, formData: FormData, 
   if (parsed.error !== undefined) return { error: parsed.error };
   const [coverFile] = uploadedFiles(formData, "image");
   if (articleId === null && !coverFile) return { error: "Attēls ir obligāts." };
-  const galleryFiles = uploadedFiles(formData, "highlights");
-  const removeGallery = formData.get("removeHighlights") === "on";
+  const gallery = galleryFormInput(formData);
+  if ("error" in gallery) return { error: gallery.error };
+  const galleryFiles = gallery.files;
 
   let uploads: StoredUpload[];
   try {
@@ -68,11 +70,7 @@ export async function saveArticle(articleId: number | null, formData: FormData, 
       ({ id } = await writer.update(articles, { id: articleId }, { ...fields, photoId: coverId }));
     }
     await writeArticleTeams(writer, id, teamIds);
-    if (galleryUploads.length > 0 || removeGallery) {
-      const items = [];
-      for (const upload of galleryUploads) items.push({ photoId: await photoIdFor(writer, upload), alt: null, caption: null });
-      await writeGallery(writer, { table: articlePhotos, ownerId: id }, items);
-    }
+    await writeGalleryList(writer, { table: articlePhotos, ownerId: id }, gallery.list, galleryUploads);
     return { id };
   });
 }

@@ -93,25 +93,25 @@ describe("protocol pages", () => {
 });
 
 describe("a Viola connection", () => {
-  const link = "https://viola.example.lv/kalendars/?season=9";
+  const link = "https://jelgavascempionats.jfcviola.lv/kalendars/?season=9";
   const viola = connection({ type: "viola", links: { tournament: link } });
 
   test("the tournament link names its host and season; other links are refused", () => {
-    assert.deepEqual(parseViolaTournamentLink(link), { origin: "https://viola.example.lv", seasonId: "9" });
-    assert.equal(parseViolaTournamentLink("https://viola.example.lv/kalendars/"), null);
+    assert.deepEqual(parseViolaTournamentLink(link), { origin: "https://jelgavascempionats.jfcviola.lv", seasonId: "9" });
+    assert.equal(parseViolaTournamentLink("https://jelgavascempionats.jfcviola.lv/kalendars/"), null);
     assert.equal(readableLink(connection({ type: "viola", links: { tournament: "ftp://x/?season=1" } })), null);
-    assert.equal(parseViolaTournamentLink("http://viola.example.lv/kalendars/?season=9"), null, "https only");
-    assert.ok(!isAllowedUrl(viola, "http://viola.example.lv/kalendars/7/"));
-    assert.ok(isAllowedUrl(viola, "https://viola.example.lv/kalendars/7/"));
+    assert.equal(parseViolaTournamentLink("http://jelgavascempionats.jfcviola.lv/kalendars/?season=9"), null, "https only");
+    assert.ok(!isAllowedUrl(viola, "http://jelgavascempionats.jfcviola.lv/kalendars/7/"));
+    assert.ok(isAllowedUrl(viola, "https://jelgavascempionats.jfcviola.lv/kalendars/7/"));
     assert.ok(!isAllowedUrl(viola, "https://lff.lv/kalendars/7/"));
-    assert.ok(!isAllowedUrl(black, "https://viola.example.lv/kalendars/7/"));
+    assert.ok(!isAllowedUrl(black, "https://jelgavascempionats.jfcviola.lv/kalendars/7/"));
   });
 
   test("the season's games answer is read from the tournament's own host", async () => {
     const fetcher = createMapFetcher({});
     const read = await readConnectionList(viola, fetcher);
     assert.equal(read.state, "error");
-    assert.match(fetcher.requests[0], /^https:\/\/viola\.example\.lv\/rmodel\.php\?/);
+    assert.match(fetcher.requests[0], /^https:\/\/jelgavascempionats\.jfcviola\.lv\/rmodel\.php\?/);
     const answer = readSyncFixture("viola/calendar-full.json");
     const ok = await readConnectionList(viola, createMapFetcher({ [fetcher.requests[0]]: answer }));
     assert.equal(ok.state, "read");
@@ -133,7 +133,7 @@ describe("purposes of the requests", () => {
     ]);
 
     measures.length = 0;
-    const viola = connection({ type: "viola", links: { tournament: "https://viola.example.lv/kalendars/?season=9" } });
+    const viola = connection({ type: "viola", links: { tournament: "https://jelgavascempionats.jfcviola.lv/kalendars/?season=9" } });
     const violaFetcher = createMapFetcher({});
     await readConnectionList(viola, violaFetcher, observe);
     assert.deepEqual(measures.map((measure) => measure.purpose), ["viola_list"]);

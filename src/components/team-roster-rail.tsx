@@ -81,7 +81,7 @@ export function TeamRosterRail({ players, title = "Komanda", sectionId = "komand
                 <div className={`pointer-events-none absolute left-[86%] top-12 z-20 hidden items-start whitespace-nowrap transition-[transform,opacity] duration-[360ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none sm:flex ${selectedIndex === index ? "translate-x-0 opacity-100 delay-75 motion-reduce:delay-0" : "translate-x-3 opacity-0"}`}>
                   {player.number !== null && <p className="font-heading text-[94px] font-semibold leading-[0.82] tracking-[-0.08em] text-white sm:text-[142px]">{player.number}</p>}
                   <div className={`${player.number !== null ? "ml-8 sm:ml-10" : "ml-0"} pt-1 sm:pt-2`}>
-                    <h3 className="font-heading text-[22px] font-semibold uppercase leading-[0.88] sm:text-[30px]">{player.name}</h3>
+                    <h3 className="font-heading text-[22px] font-semibold uppercase leading-[1.12] sm:text-[30px]">{player.name}</h3>
                     <p className="mt-2 text-sm text-white/90 sm:text-base">{player.position}</p>
                     {profilePath ? (
                       <Link href={profilePath(player.id)} tabIndex={selectedIndex === index ? 0 : -1} aria-hidden={selectedIndex !== index} className={`${selectedIndex === index ? "pointer-events-auto" : "pointer-events-none"} swiper-no-swiping mt-3 inline-flex bg-white px-3 py-2 font-heading text-[11px] font-semibold uppercase tracking-wide text-[#050505] hover:bg-[#fbb040] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:px-4 sm:text-xs`}>Profils</Link>
@@ -102,7 +102,7 @@ export function TeamRosterRail({ players, title = "Komanda", sectionId = "komand
           <div key={selectedPlayer.id} className="site-player-info-enter flex min-h-[96px] items-end gap-5">
             {selectedPlayer.number !== null && <span className="font-heading text-[78px] font-semibold leading-[0.85] tracking-[-0.06em]">{selectedPlayer.number}</span>}
             <div className="min-w-0 pb-1">
-              <h3 className="font-heading text-[27px] font-semibold uppercase leading-[0.95]">{selectedPlayer.name}</h3>
+              <h3 className="font-heading text-[27px] font-semibold uppercase leading-[1.12]">{selectedPlayer.name}</h3>
               <p className="mt-1 text-[18px] text-white/85">{selectedPlayer.position}</p>
             </div>
           </div>

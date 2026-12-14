@@ -5,14 +5,18 @@ import { AliasesEditor } from "@/components/admin/aliases-editor";
 import { GameLinesTable } from "@/components/admin/game-lines-table";
 import { RecordHistory } from "@/components/admin/record-history";
 import { DeleteAction } from "@/components/admin/delete-action";
+import { MainChangeWarning } from "@/components/admin/main-change-warning";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
+import { db } from "@/db/client";
 import { entries } from "@/db/schema";
 import { loadTeamOptions } from "@/lib/admin-club-data";
 import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
 import { loadUnfinishedConnections } from "@/lib/admin-sync-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { requireAdmin } from "@/lib/admin-session";
+import { mainChangeOf, readHomeState } from "@/lib/home-championship-server";
+import { HOME_SPORT_KEY } from "@/lib/rules/home-championship";
 import { loadEntryCard, loadEntryGames, loadEntryRoster, loadEntrySources, loadMoveChoices, loadUnlinkedEntryTeams } from "@/lib/admin-sports-data";
 import { countEntryTabs } from "@/lib/admin-tab-counts";
 
@@ -104,19 +108,35 @@ async function SourcesTab({ entryId }: { entryId: number }) {
 }
 
 async function EntryBasics({ entry }: { entry: NonNullable<Awaited<ReturnType<typeof loadEntryCard>>> }) {
-  const [teams, moveChoices, deleteBlocked] = await Promise.all([
-    loadTeamOptions(), loadMoveChoices(entry.championshipId, entry.sportId), currentDeleteBlocker("entry", entry.id),
+  const [teams, moveChoices, deleteBlocked, home] = await Promise.all([
+    loadTeamOptions(), loadMoveChoices(entry.championshipId, entry.sportId), currentDeleteBlocker("entry", entry.id), readHomeState(db),
   ]);
+  // What each of the windows below would do to the homepage's main championship.
+  const mainTeamId = home.data.sports.find((sport) => sport.key === HOME_SPORT_KEY)?.mainTeamId ?? null;
+  const mainIfUnlinked = mainTeamId !== null && entry.teamIds.includes(mainTeamId)
+    ? mainChangeOf(home, { kind: "entryTeams", entryId: entry.id, teamIds: entry.teamIds.filter((id) => id !== mainTeamId) })
+    : null;
+  const mainIfDeleted = mainChangeOf(home, { kind: "entryRemoved", entryId: entry.id });
+  const mainIfMoved = Object.fromEntries(moveChoices.flatMap((choice) => {
+    const change = mainChangeOf(home, { kind: "entryMoved", entryId: entry.id, championshipId: choice.id });
+    return change ? [[choice.id, change]] : [];
+  }));
   return (
     <div>
-      <EntryForm key={entry.teamIds.join(",")} entry={entry} teams={teams} championshipSportId={entry.sportId} />
-      <MoveEntryForm entryId={entry.id} championshipName={entry.championshipName} hasGames={entry.gameCount > 0} choices={moveChoices} />
+      <EntryForm
+        key={entry.teamIds.join(",")} entry={entry} teams={teams} championshipSportId={entry.sportId}
+        mainIfUnlinked={mainIfUnlinked && mainTeamId !== null ? { teamId: mainTeamId, change: mainIfUnlinked } : null}
+      />
+      <MoveEntryForm entryId={entry.id} championshipName={entry.championshipName} hasGames={entry.gameCount > 0} choices={moveChoices} mainIfMoved={mainIfMoved} />
       <div className="mt-10 flex max-w-md items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
         <span className="text-sm text-club-navy">Dzēst pieteikumu (tikai bez spēlēm un bez avotiem, kas jau strādājuši)</span>
         <DeleteAction
           action={deleteEntry.bind(null, entry.id)}
           title={`Dzēst pieteikumu „${entry.name}”?`}
-          what="Kopā tiek dzēsti tā sastāvs, saistītās komandas, varianti un avoti."
+          what={<>
+            Kopā tiek dzēsti tā sastāvs, saistītās komandas, varianti un avoti.
+            {mainIfDeleted && <MainChangeWarning change={mainIfDeleted} />}
+          </>}
           blocked={deleteBlocked}
         />
       </div>

@@ -111,7 +111,7 @@ describe("the games the «Noraidīt» window names", () => {
 
   test("the game of a question about itself; for an unknown venue the new games there", async () => {
     await run([{ ...game, away: CLUBS.opponent, time: null }, { ...second, home: CLUBS.opponent, venue: "Nezināms laukums" }]);
-    assert.deepEqual(await notCreated("no_time"), { games: ["13.06.2026 --:--, AFA Parauga Black – " + CLUBS.opponent.name] });
+    assert.deepEqual(await notCreated("no_time"), { games: ["13.06.2026, AFA Parauga Black – " + CLUBS.opponent.name] });
     assert.deepEqual(await notCreated("unknown_venue"), { games: ["20.06.2026 13:00, " + CLUBS.opponent.name + " – AFA Parauga Black"] });
   });
 

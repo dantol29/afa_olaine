@@ -98,7 +98,7 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
           </AdminLink>
         )}
       </form>
-      <p className="-mt-3 mb-5 text-xs text-slate-400">Komanda un sporta veids — jebkurā sezonā. „Bez komandas” — nav aktīvas komandas pašreizējā sezonā (statuss „aktīvs”, bez atzīmes „aizgājis”).</p>
+      <p className="-mt-3 mb-5 text-xs text-slate-400">Komanda un sporta veids — jebkurā sezonā. „Bez komandas” — nav aktīvas komandas mājaslapas sezonā (statuss „aktīvs”, bez atzīmes „aizgājis”).</p>
 
       <AdminSearch placeholder="Meklēt spēlētājus…" />
 

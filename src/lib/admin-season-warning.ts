@@ -6,11 +6,16 @@ export type SeasonChoice = { id: number; name: string; /** Active teams with nob
 export function seasonChangeWarning(savedId: number | null, chosen: SeasonChoice | null): string[] | null {
   if ((chosen?.id ?? null) === savedId) return null;
   if (!chosen) {
-    return ["Bez pašreizējās sezonas spēlētāji pazudīs no visu šī sporta veida komandu lapām, līdz sezonu izvēlēsies atkal. Sastāvi netiek dzēsti."];
+    return ["Bez mājaslapas sezonas spēlētāji pazudīs no visu šī sporta veida komandu lapām, līdz sezonu izvēlēsies atkal. Sastāvi netiek dzēsti."];
   }
   const lines = [`Mājaslapa rādīs sezonas „${chosen.name}” sastāvus.`];
   if (chosen.emptyTeams.length > 0) {
     lines.push(`Šajā sezonā sastāva nav komandām: ${chosen.emptyTeams.join(", ")}. To lapās spēlētāju nebūs.`);
   }
   return lines;
+}
+
+/** What the season wizard says about the teams it leaves out. */
+export function inactiveTeamsNote(names: readonly string[]): string {
+  return names.length === 0 ? "Neaktīvās komandas vednis izlaiž." : `Neaktīvās komandas vednis izlaiž: ${names.join(", ")}.`;
 }

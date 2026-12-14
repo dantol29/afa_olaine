@@ -16,16 +16,18 @@ import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../test/db";
 import { type Dataset, insertDataset } from "../../test/dataset";
 import { formData } from "../../test/form";
 
-// plan §7, required change 7, the source side: a photo file is removed only by the clean-up of a failed upload. The behavioural side
+// plan §7, required change 7, the source side: no save removes a photo file. Only the clean-up of a failed upload and the
+// owner's removal of unused photos (app/admin/(protected)/foto, tested there) do. The behavioural side of the saves
 // (unlinking and deleting leave the files) is in the *-writes.test.ts files of each admin content screen.
 
 const SOURCE_ROOT = path.join(process.cwd(), "src");
 const FILE_DELETION = /\b(?:deleteUploadedPhoto|unlink|unlinkSync|rm|rmSync)\s*\(/;
-/** uploads.ts defines the deletion; admin-content-write.ts calls it only from discardUploads; the diagnostics export
+/** uploads.ts defines the deletion; admin-content-write.ts calls it only from discardUploads; the two foto modules are
+ *  Neizmantotie foto; the diagnostics export
  *  removes only its own temporary folders in the system's temporary directory (diagnostics/export.test.ts). */
-const ALLOWED = ["lib/admin-content-write.ts", "lib/diagnostics/export.ts", "lib/uploads.ts"];
+const ALLOWED = ["app/admin/(protected)/foto/orphan-files.ts", "app/admin/(protected)/foto/photo-writes.ts", "lib/admin-content-write.ts", "lib/diagnostics/export.ts", "lib/uploads.ts"];
 
-test("photo files are deleted only by the clean-up of a failed upload", () => {
+test("photo files are deleted only by the clean-up of a failed upload and by Neizmantotie foto", () => {
   const files = readdirSync(SOURCE_ROOT, { withFileTypes: true, recursive: true })
     .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name))
     .map((entry) => path.relative(SOURCE_ROOT, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"));
@@ -56,7 +58,7 @@ before(async () => {
 });
 
 test("deleting an article, event, club page and partner that share a player's photo leaves the photo readable", async () => {
-  const event = await saveEvent(null, formData({ title: "Sapulce", date: "2026-10-14", startTime: "18:00", endTime: "19:00", location: "Olaines pilsētas stadions" }), by);
+  const event = await saveEvent(null, formData({ title: "Sapulce", date: "2026-10-14", startTime: "18:00", endTime: "19:00", location: "Olaines pilsētas stadions", galleryList: "[]" }), by);
   const page = await saveClubPage(null, formData({ title: "Vēsture", slug: "vesture", description: "Apraksts", body: "<p>Teksts</p>", actionButtons: "[]" }), by);
   assert.ok("ok" in event && "ok" in page);
   await db.insert(schema.eventPhotos).values({ eventId: event.ok.id, photoId: data.photos.shared, position: 0, createdAt: 1 });

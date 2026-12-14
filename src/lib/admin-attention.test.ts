@@ -218,7 +218,7 @@ describe("played games without a score", () => {
     assert.ok((await loadAttention(BEFORE_DERBY)).gamesWithoutScore.some((game) => game.id === waiting.id));
     const [championship] = await db.select().from(schema.championships).where(eq(schema.championships.id, data.championships.league));
     const save = (isScoreless: boolean) => saveChampionship(championship.id, formData({
-      name: championship.name, seasonId: String(championship.seasonId), playersPerSide: "11", periods: "2", periodMinutes: "35", sortOrder: "1",
+      name: championship.name, seasonId: String(championship.seasonId), playersPerSide: "11", periods: "2", periodMinutes: "35",
       isCurrent: "on", ...(isScoreless ? { isScoreless: "on" } : {}),
     }), { userId: TEST_ADMIN_ID, afterCommit: () => {} });
     const saved = await save(true);

@@ -1,7 +1,8 @@
 // What a deploy on the cPanel host needs to know before and after it changes anything: whether the shared database
-// package is installed in the version package.json pins, the newest copy set made by scripts/db-ops.mjs (with the
-// command that restores it), and the commit to go back to. See docs/hosting.md. From database 1.0.0 on, AFA Olaine
-// reads copies through db-ops.mjs; FK Olaine keeps its own version of this file.
+// package is installed in the version package.json pins, the newest copy set made by hand with scripts/db-ops.mjs
+// (a manual- or old backup- set or a snapshot, never a nightly or monthly one) with the command that restores it, and
+// the commit to go back to. See docs/hosting.md. From database 1.0.0 on, AFA Olaine reads copies through db-ops.mjs;
+// FK Olaine keeps its own version of this file.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -46,7 +47,7 @@ export function backupCommand(root, home = os.homedir()) {
   return `node scripts/db-ops.mjs backup --role ${roleOfAppRoot(root, home)}`;
 }
 
-/** The newest copy set of the site in `root` (scripts/db-ops.mjs), or null: its name, age (from its record) and the
+/** The newest manual copy set of the site in `root` (scripts/db-ops.mjs readLatestSet), or null: its name, age (from its record) and the
  *  command that restores it; { problem } when the set or its record does not belong to this site or was altered. */
 export function readLastBackup(root, { env = process.env, home = os.homedir(), now = Date.now() } = {}) {
   return readLatestSet({ role: roleOfAppRoot(root, home), env, home, cwd: root, now });
@@ -73,22 +74,40 @@ export function currentCommit(root) {
   return git(root, ["log", "-1", "--format=%h %s"]) ?? "unknown (not a git checkout)";
 }
 
-/** The commit HEAD pointed to before the last pull or checkout, to go back to the whole previous version. */
+/** The commit HEAD pointed to before the last pull or checkout, to go back to the whole previous version. Only a hint:
+ *  any later git command moves it, so the deploy journal's record of the commit decides. */
 export function previousCommit(root) {
   return git(root, ["rev-parse", "--short", "HEAD@{1}"]);
+}
+
+/** The branch being built ("db_1_0_0"), or null without one (a detached HEAD, not a git checkout). */
+export function currentBranch(root) {
+  const branch = git(root, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  return branch && branch !== "HEAD" ? branch : null;
+}
+
+/** When the database must go back with the code, what that costs, and the command: a restore is not part of an
+ *  ordinary rollback, because it throws away everything entered since the copy was made. */
+export function databaseRecoveryLine(backup, noBackup = "no backup is recorded for this site.") {
+  const rule = "Database: keep it unless db:migrate of this deploy changed it (not after «nothing was changed»).";
+  if (!backup?.restoreDatabase) return `${rule} If it did: ${backup?.problem ?? noBackup}`;
+  // The copy brings back the users as they were then, old passwords and accounts switched off since included.
+  return `${rule} If it did, mind that everything entered after the copy is lost. Stop the app in Setup Node.js App, `
+    + `run: ${backup.restoreDatabase} — then, before the site opens for everyone, run node scripts/admin-user.mjs list, `
+    + "repeat the switch-offs and password changes made after the copy, change SESSION_SECRET, and only then "
+    + `start the app (copy ${backup.ts}, check that it was made before this deploy).`;
 }
 
 /** The lines that tell how to undo a deploy: the build, the database and the packages. */
 export function recoveryLines(root, backup = readLastBackup(root)) {
   const previous = previousCommit(root);
-  const database = backup?.restoreDatabase
-    ? `stop the app in Setup Node.js App, run: ${backup.restoreDatabase} — then start the app (copy ${backup.ts}).`
-    : `no backup recorded; run ${backupCommand(root)} before the next deploy.`;
   return [
     "If the new version misbehaves:",
-    "  - Build (seconds): npm run build:rollback",
-    `  - Database (only if this deploy ran db:migrate; a build rollback does not touch it): ${database}`,
-    `  - Code and packages together: git checkout ${previous ?? "<commit before the deploy, see git reflog>"} && npm install && npm run build:hosting`
-      + " (go back with git checkout main).",
+    "  - Build (seconds): npm run build:rollback; it keeps the database and the packages, so not when this deploy's"
+      + " npm install changed Next.js or React (the previous build would run on the new packages): then code and packages together.",
+    `  - ${databaseRecoveryLine(backup, `run ${backupCommand(root)} before the next deploy.`)}`,
+    `  - Code and packages together: git checkout ${previous ?? "<commit before the deploy, see git reflog>"} && npm install && ${backupCommand(root)} && npm run build:hosting`
+      + " (after the checkout db-ops is that version's, and its build wants its own fresh copy; that commit is where HEAD was before the last git command: check it against the commit written in the deploy"
+      + ` journal before the pull; back to this version: git checkout ${currentBranch(root) ?? "<the branch this was built from>"}).`,
   ];
 }

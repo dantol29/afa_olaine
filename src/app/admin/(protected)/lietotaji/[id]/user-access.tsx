@@ -32,17 +32,19 @@ function useAskedAction(action: () => Promise<Answer>, done: string) {
   return { state, step, confirm: () => startTransition(run) };
 }
 
-function AskedButton({ asked, label, title, confirmLabel, children }: {
+function AskedButton({ asked, label, title, confirmLabel, discards = true, children }: {
   asked: ReturnType<typeof useAskedAction>;
   label: string;
   title: string;
   confirmLabel: string;
+  /** False where the action only gives something back. */
+  discards?: boolean;
   children: ReactNode;
 }) {
   return (
     <>
       <button type="button" onClick={() => asked.step.ask(true)} className={BUTTON}>{label}</button>
-      <ConfirmDialog {...asked.step.dialogState} title={title} confirmLabel={confirmLabel} onConfirm={asked.confirm} discards>
+      <ConfirmDialog {...asked.step.dialogState} title={title} confirmLabel={confirmLabel} onConfirm={asked.confirm} discards={discards}>
         {children}
       </ConfirmDialog>
     </>
@@ -83,7 +85,7 @@ export function UserAccess({ userId, login, isActive, mustChangePassword, isSelf
               <p>Cilvēks uzreiz tiks izrakstīts visās ierīcēs un vairs nevarēs ienākt. Vēlāk piekļuvi var ieslēgt atkal.</p>
             </AskedButton>
           ) : (
-            <AskedButton asked={enable} label="Ieslēgt piekļuvi" title={`Ieslēgt piekļuvi lietotājam „${login}”?`} confirmLabel="Ieslēgt">
+            <AskedButton discards={false} asked={enable} label="Ieslēgt piekļuvi" title={`Ieslēgt piekļuvi lietotājam „${login}”?`} confirmLabel="Ieslēgt">
               <p>Cilvēks atkal varēs ienākt ar savu paroli.</p>
             </AskedButton>
           )}

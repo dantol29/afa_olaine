@@ -128,6 +128,33 @@ describe("signing in and changing the password through the actions", () => {
     assert.equal(cookieJar.has(SESSION_COOKIE_NAME), false);
   });
 
+  test("signing out ends the session on the server, so the old cookie is refused", async () => {
+    const user = await insertAdminUser({ sessionVersion: 3 });
+    const other = await insertAdminUser();
+    const version = async (id: number) => (await db.select().from(adminUsers).where(eq(adminUsers.id, id)))[0].sessionVersion;
+    await setSession(user);
+    const kept = cookieJar.get(SESSION_COOKIE_NAME)!;
+
+    assert.equal(await outcome(logout), "/admin/login");
+    assert.equal(cookieJar.has(SESSION_COOKIE_NAME), false);
+    assert.equal(await version(user.id), 4);
+    assert.equal(await version(other.id), other.sessionVersion);
+
+    cookieJar.set(SESSION_COOKIE_NAME, kept);
+    assert.equal(await outcome(requireAdmin), "/admin/beigt-sesiju");
+  });
+
+  test("signing out with a cookie that no longer counts only removes it", async () => {
+    const user = await insertAdminUser({ sessionVersion: 5 });
+    for (const stale of [await createSessionToken(user.id, 4), "garbage", undefined]) {
+      if (stale) cookieJar.set(SESSION_COOKIE_NAME, { value: stale });
+      assert.equal(await outcome(logout), "/admin/login");
+      assert.equal(cookieJar.has(SESSION_COOKIE_NAME), false);
+    }
+    const [after] = await db.select().from(adminUsers).where(eq(adminUsers.id, user.id));
+    assert.equal(after.sessionVersion, 5);
+  });
+
   test("a refusal keeps the typed login and sets no cookie", async () => {
     await insertAdminUser({ login: "janis", passwordHash: hash });
     const result = await login(undefined, form({ login: "janis", password: "Wrong-guess-1!" }));

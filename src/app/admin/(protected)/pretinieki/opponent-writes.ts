@@ -13,7 +13,7 @@ import {
 } from "@/lib/admin-directory-write";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
-import { countOpenRows, openProposalsReferring, outdateProposalsReferring } from "@/lib/admin-merge/proposals";
+import { countOpenRows, openProposalsReferring, outdateProposalsReferring, rewriteOneGameAnswers } from "@/lib/admin-merge/proposals";
 import { parseMergeInput, parseOpponentInput } from "@/lib/admin-input/directory";
 import { foldForSearch } from "@/lib/admin-suggestions";
 import { isLogoManual } from "@/lib/sync/solve/history";
@@ -196,7 +196,8 @@ async function moveOpponentRows(writer: AuditWriter, rows: OpponentMergeRows): P
 
 /**
  * "Apvienot": moves the merged opponent's games and variants to the target of the same sport, closes the sync's open
- * questions that name the merged opponent, then deletes it, in one write. Refused when anything to move changed since
+ * questions that name the merged opponent, moves its «Tā ir viena spēle» answers to the target, then deletes it, in one
+ * write. Refused when anything to move changed since
  * the admin's "Pārbaudīt".
  */
 export async function mergeOpponent(opponentId: number, formData: FormData, by: AdminWrite): Promise<SaveResult<{ targetId: number }>> {
@@ -207,6 +208,7 @@ export async function mergeOpponent(opponentId: number, formData: FormData, by: 
     if (planOf(rows).version !== parsed.version) throw new AdminInputError(MERGE_STALE_MESSAGE);
     await moveOpponentRows(writer, rows);
     await outdateProposalsReferring(writer, { table: "opponents", id: opponentId }, Date.now());
+    await rewriteOneGameAnswers(writer, { from: { kind: "opponent", opponentId }, to: { kind: "opponent", opponentId: parsed.targetId } });
     await removeMergedRecord(writer, "opponents", opponentId);
     return { targetId: parsed.targetId };
   });

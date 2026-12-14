@@ -16,6 +16,7 @@ import {
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { type PersonStatus, STATUS_LABELS } from "@/lib/club-labels";
 import { nameKey } from "@/lib/player-import";
+import { mergeButtonsDisabled } from "@/lib/merge-buttons";
 
 // "Apvienot spēlētājus": search the duplicate (B) → "Pārbaudīt" shows the plan (both cards, what moves, the conflicts
 // to resolve, the warnings) → "Apvienot". The plan's version goes with the merge, so the server refuses when anything
@@ -100,7 +101,7 @@ export function PlayerMergeForm({
               {selected.name} <span className="text-slate-400">({formatIsoBirthdate(selected.birthdate)}, {STATUS_LABELS[selected.status]}, #{selected.id})</span>
             </span>
             <button type="button" onClick={() => pick(null)} className="text-xs font-semibold text-club-red hover:underline">Mainīt</button>
-            <button type="button" onClick={check} disabled={checking} className={SECONDARY_BUTTON_CLASS}>{checking ? <Busy>Pārbauda...</Busy> : "Pārbaudīt"}</button>
+            <button type="button" onClick={check} disabled={mergeButtonsDisabled({ canCheck: true, canMerge: false, checking, merging }).check} className={SECONDARY_BUTTON_CLASS}>{checking ? <Busy>Pārbauda...</Busy> : "Pārbaudīt"}</button>
           </div>
         ) : (
           <>
@@ -138,7 +139,7 @@ export function PlayerMergeForm({
       </section>
 
       {shown && selected && shown.merged.id === selected.id && (
-        <PlanForm key={shown.version} plan={shown} submit={ask} merging={merging} error={state?.error} />
+        <PlanForm key={shown.version} plan={shown} submit={ask} checking={checking} merging={merging} error={state?.error} />
       )}
       <ConfirmDialog
         {...step.dialogState}
@@ -163,8 +164,8 @@ export function PlayerMergeForm({
   );
 }
 
-function PlanForm({ plan, submit, merging, error }: {
-  plan: PlayerMergePlan; submit: (event: FormEvent<HTMLFormElement>) => void; merging: boolean; error: string | undefined;
+function PlanForm({ plan, submit, checking, merging, error }: {
+  plan: PlayerMergePlan; submit: (event: FormEvent<HTMLFormElement>) => void; checking: boolean; merging: boolean; error: string | undefined;
 }) {
   const [fields, setFields] = useState<Record<CardField, Side>>(plan.defaults);
   const [note, setNote] = useState<NoteChoice>("both");
@@ -299,7 +300,7 @@ function PlanForm({ plan, submit, merging, error }: {
       )}
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={!ready || merging} className={BUTTON_CLASS}>{merging ? <Busy>Apvieno...</Busy> : "Apvienot"}</button>
+        <button type="submit" disabled={mergeButtonsDisabled({ canCheck: true, canMerge: ready, checking, merging }).merge} className={BUTTON_CLASS}>{merging ? <Busy>Apvieno...</Busy> : "Apvienot"}</button>
         <span className="text-xs text-slate-400">
           {ready ? `#${merged.id} tiks dzēsts; viņa profila adrese mājaslapā vedīs uz paliekošā spēlētāja profilu.`
             : [unanswered > 0 && `Izvēlieties rindu konfliktos (atlikuši: ${unanswered}).`, needsTick && "Atzīmējiet „Tas ir viens cilvēks”."].filter(Boolean).join(" ")}

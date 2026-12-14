@@ -13,7 +13,7 @@ export const MAX_MANUAL_ROWS = 60;
 const MAX_SHIRT_NUMBER = 999;
 
 export type EntryRosterInput =
-  | { kind: "paste"; text: string; options: Required<ParseOptions> }
+  | { kind: "paste"; text: string; options: Required<Pick<ParseOptions, "positionLetters" | "firstNumberIsRow" | "surnameFirst">> }
   | { kind: "manual"; rows: ManualRow[] };
 
 export type EntryRosterSubmission = { input: EntryRosterInput; answers: Answers; versions: Record<string, string> };
@@ -40,9 +40,9 @@ export function parseEntryRosterInput(raw: unknown): { input: EntryRosterInput }
     if (typeof raw.text !== "string" || !isRecord(raw.options)) return { error: BROKEN_INPUT };
     if (!raw.text.trim()) return { error: "Ielīmējiet sarakstu." };
     if (raw.text.length > MAX_IMPORT_TEXT_LENGTH) return { error: "Saraksts ir pārāk garš." };
-    const { positionLetters, firstNumberIsRow } = raw.options;
-    if (typeof positionLetters !== "boolean" || typeof firstNumberIsRow !== "boolean") return { error: BROKEN_INPUT };
-    return { input: { kind: "paste", text: raw.text, options: { positionLetters, firstNumberIsRow } } };
+    const { positionLetters, firstNumberIsRow, surnameFirst } = raw.options;
+    if (typeof positionLetters !== "boolean" || typeof firstNumberIsRow !== "boolean" || typeof surnameFirst !== "boolean") return { error: BROKEN_INPUT };
+    return { input: { kind: "paste", text: raw.text, options: { positionLetters, firstNumberIsRow, surnameFirst } } };
   }
   if (raw.kind === "manual") {
     if (!Array.isArray(raw.rows)) return { error: BROKEN_INPUT };

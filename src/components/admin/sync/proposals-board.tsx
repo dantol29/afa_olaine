@@ -14,12 +14,13 @@ import { announceSaved } from "@/components/admin/saved-notice";
 import { FinishButton } from "@/components/admin/sync/finish-button";
 import { KIND_HELP } from "@/components/admin/sync/kind-help";
 import { ProposalInput } from "@/components/admin/sync/proposal-inputs";
+import { ProtocolDifference } from "@/components/admin/sync/protocol-diff";
 import { QuestionList } from "@/components/admin/sync/question-list";
 import { HelpTip } from "@/components/admin/help-tip";
 import type { AnswerOptions } from "@/lib/admin-sync-data";
-import { applyChanges, applyEffects } from "@/lib/admin-sync/answer-text";
+import { applyChanges, applyEffects, protocolMember } from "@/lib/admin-sync/answer-text";
 import { saveSummary, type SaveSummary } from "@/lib/admin-sync/questions";
-import { canApply, cardReady, type CardSubject, type ProposalCard } from "@/lib/admin-sync/cards";
+import { applyLabel, canApply, cardReady, type CardSubject, type ProposalCard } from "@/lib/admin-sync/cards";
 import { type AnswerDraft, dropAnswered, hold, type HeldMap, liveValue, staleCards } from "@/lib/admin-sync/drafts";
 import type { ActionOutcome } from "@/lib/admin-sync/outcome";
 import type { SeenQuestion } from "@/lib/sync/proposals/answer";
@@ -55,7 +56,7 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
   const savingText = `Saglabā atbildes: ${savingCount}…`;
   const refusal = general && !general.ok ? general.message : null;
   const rejecting = useConfirmStep<ProposalCard>(pending, refusal);
-  const applying = useConfirmStep<{ card: ProposalCard; target: Target; draft: AnswerDraft | null; picked: string | null }>(pending, refusal);
+  const applying = useConfirmStep<{ card: ProposalCard; target: Target; draft: AnswerDraft | null; picked: string | null; pick: number | null }>(pending, refusal);
   const creating = useConfirmStep<ProposalCard[]>(pending, refusal);
   const saving = useConfirmStep<SaveSummary>(pending, refusal);
   // Cards that went out of date are shown anew below: the window then only closes, nothing is sent again.
@@ -99,7 +100,7 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
     setGeneral(null);
     const member = picked(card);
     const { proposalId, version } = member ?? card;
-    applying.ask({ card, target: { proposalId, version, samePerson: card.samePerson?.questions }, draft: draftOf(card), picked: member?.valueText ?? null });
+    applying.ask({ card, target: { proposalId, version, samePerson: card.samePerson?.questions }, draft: draftOf(card), picked: member?.valueText ?? null, pick: member?.proposalId ?? null });
   };
 
   // «Noraidīt» settles the whole card: every connection that asks the same, each with its own version; a disagreement
@@ -142,6 +143,7 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
         const draft = draftOf(card);
         const pick = pickOf(card);
         const label = `${card.title} № ${card.proposalId}`;
+        const protocol = protocolMember(card, pick);
         return (
           <section key={card.key} className="rounded-xl bg-white p-5 shadow-sm" aria-label={label}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -158,7 +160,9 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
                 <TextLink href={`/admin/speles/${card.gameId}`} className="font-semibold text-club-red">{card.gameLabel ?? `Spēle ${card.gameId}`}</TextLink>
               </p>
             )}
-            {(card.was !== null || card.becomes !== null) && (
+            {card.seen && <p className="mt-1 text-xs text-slate-500">Avots redzēja: {card.seen}</p>}
+            {protocol && <ProtocolDifference diff={protocol.diff} connection={card.input.type === "pick" ? protocol.connection : null} />}
+            {!protocol && (card.was !== null || card.becomes !== null) && (
               <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                 {card.was !== null && <><dt className="text-slate-400">Bija</dt><dd className="break-all text-club-navy">{card.was}</dd></>}
                 {card.becomes !== null && <><dt className="text-slate-400">{card.was === null ? "Avotā" : "Kļūs"}</dt><dd className="break-all text-club-navy">{card.becomes}</dd></>}
@@ -175,8 +179,8 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
             {card.duplicates.length > 0 && <p className="mt-2 text-xs text-slate-400">Šis jautājums ir arī citiem pieslēgumiem: atbilde vai noraidījums attiecas uz visiem.</p>}
             <div className="mt-4 flex flex-wrap items-center gap-3">
               {canApply(card) && (
-                <button type="button" aria-label={`Piemērot: ${label}`} disabled={pending || !cardReady(card, draft, pick)} onClick={() => askApply(card)} className={BUTTON_CLASS}>
-                  Piemērot
+                <button type="button" aria-label={`${applyLabel(card)}: ${label}`} disabled={pending || !cardReady(card, draft, pick)} onClick={() => askApply(card)} className={BUTTON_CLASS}>
+                  {applyLabel(card)}
                 </button>
               )}
               <button type="button" aria-label={`Noraidīt: ${label}`} disabled={pending || (card.input.type === "pick" && pick === null)} onClick={() => askReject(card)} className={QUIET_BUTTON_CLASS}>
@@ -194,7 +198,7 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
         title="Piemērot?"
         confirmLabel="Piemērot"
         blocked={spent(applying.dialogState.error)}
-        changes={applying.asked ? applyChanges(applying.asked.card, applying.asked.draft, applying.asked.picked, options) : undefined}
+        changes={applying.asked ? applyChanges(applying.asked.card, applying.asked.draft, applying.asked.picked, options, applying.asked.pick) : undefined}
         siteEffects={applying.asked ? applyEffects(applying.asked.card, applying.asked.draft) : undefined}
         onConfirm={() => {
           const asked = applying.asked;
@@ -269,7 +273,8 @@ function SavedList({ title, lines }: { title: string; lines: SaveSummary["create
 
 /** What a card is about, for the window: its title and whom or what it names. */
 function cardName(card: ProposalCard): string {
-  return [card.title, card.subject?.name ?? card.becomes ?? card.gameLabel].filter(Boolean).join(": ");
+  // A protocol replacement is told by the list of differences, not by its counts.
+  return [card.title, card.protocol ? null : card.subject?.name ?? card.becomes ?? card.gameLabel].filter(Boolean).join(": ");
 }
 
 function Subject({ subject }: { subject: CardSubject }) {

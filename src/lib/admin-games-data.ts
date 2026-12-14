@@ -11,6 +11,8 @@ import {
 import { describeClash, findGameClashes, findTeamClashes } from "@/lib/admin-game-clashes";
 import { gameWarnings } from "@/lib/admin-game-warnings";
 import { isIsoDate } from "@/lib/admin-input/games";
+import { compareChampionshipList } from "@/lib/admin-sports-data";
+import { readHomeChoice } from "@/lib/home-championship-server";
 import { compareProtocolOrder } from "@/lib/admin-protocol-order";
 import { loadTeamOptions } from "@/lib/admin-club-data";
 import { CLUB_CREST } from "@/lib/games-server";
@@ -176,11 +178,11 @@ export type GameFormChampionship = {
 /** Everything the game form chooses from: championships (current ones first, the rest behind "rādīt visus"), our
  *  entries by championship, the opponents of each sport, the venues with their other spellings, the club's teams. */
 export async function loadGameFormChoices() {
-  const [championshipRows, entryRows, links, opponentRows, venueRows, aliasRows, teamOptions, opponentNames] = await Promise.all([
+  const [championshipRows, entryRows, links, opponentRows, venueRows, aliasRows, teamOptions, opponentNames, { mainId }] = await Promise.all([
     db.select({
       id: championships.id, name: championships.name, seasonName: seasons.name, seasonSort: seasons.sortOrder, sportId: sports.id, sportName: sports.name,
       isCurrent: championships.isCurrent, isFriendly: championships.isFriendly, playersPerSide: championships.playersPerSide,
-      periods: championships.periods, periodMinutes: championships.periodMinutes, sortOrder: championships.sortOrder, logoUrl: photos.url,
+      periods: championships.periods, periodMinutes: championships.periodMinutes, logoUrl: photos.url,
     }).from(championships).innerJoin(seasons, eq(seasons.id, championships.seasonId)).innerJoin(sports, eq(sports.id, seasons.sportId))
       .leftJoin(photos, eq(photos.id, championships.logoPhotoId)),
     db.select({ id: entries.id, name: entries.name, championshipId: entries.championshipId }).from(entries),
@@ -191,9 +193,11 @@ export async function loadGameFormChoices() {
     db.select({ venueId: venueAliases.ownerId, value: venueAliases.value }).from(venueAliases).where(eq(venueAliases.kind, "name")),
     loadTeamOptions(),
     db.select({ ownerId: opponentAliases.ownerId, value: opponentAliases.value }).from(opponentAliases).where(eq(opponentAliases.kind, "name")),
+    readHomeChoice(db),
   ]);
+  const compare = compareChampionshipList(mainId);
   const championshipChoices: GameFormChampionship[] = championshipRows
-    .sort((a, b) => a.sportId - b.sportId || (b.seasonSort ?? 0) - (a.seasonSort ?? 0) || compareLatvian(a.name, b.name))
+    .sort((a, b) => a.sportId - b.sportId || (b.seasonSort ?? 0) - (a.seasonSort ?? 0) || compare(a, b))
     .map(({ id, name, seasonName, sportId, sportName, isCurrent, isFriendly, playersPerSide, periods, periodMinutes, logoUrl }) => (
       { id, name, seasonName, sportId, sportName, isCurrent, isFriendly, playersPerSide, periods, periodMinutes, logoUrl }));
   return {
@@ -213,12 +217,19 @@ export async function loadGameFormChoices() {
 
 /** The teams the list filter offers, by sport; inactive ones only with "rādīt visus". */
 export async function loadGameFilterChoices(showAll: boolean) {
-  const [teamOptions, championshipRows] = await Promise.all([
+  const [teamOptions, rows, { mainId }] = await Promise.all([
     loadTeamOptions(),
-    db.select({ id: championships.id, name: championships.name, isCurrent: championships.isCurrent, seasonName: seasons.name, sportName: sports.name })
-      .from(championships).innerJoin(seasons, eq(seasons.id, championships.seasonId)).innerJoin(sports, eq(sports.id, seasons.sportId))
-      .orderBy(asc(sports.id), desc(seasons.sortOrder), asc(championships.name)),
+    db.select({
+      id: championships.id, name: championships.name, isCurrent: championships.isCurrent, seasonName: seasons.name, sportName: sports.name,
+      sportId: sports.id, seasonSort: seasons.sortOrder,
+    })
+      .from(championships).innerJoin(seasons, eq(seasons.id, championships.seasonId)).innerJoin(sports, eq(sports.id, seasons.sportId)),
+    readHomeChoice(db),
   ]);
+  const compare = compareChampionshipList(mainId);
+  const championshipRows = rows
+    .sort((a, b) => a.sportId - b.sportId || (b.seasonSort ?? 0) - (a.seasonSort ?? 0) || compare(a, b))
+    .map(({ id, name, isCurrent, seasonName, sportName }) => ({ id, name, isCurrent, seasonName, sportName }));
   return {
     teams: teamOptions.filter((team) => showAll || team.isActive),
     championships: championshipRows.filter((championship) => showAll || championship.isCurrent),

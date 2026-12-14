@@ -102,6 +102,7 @@ export function SourceCheck({ sourceId, preview, runningSince, wizardHref }: {
     <div className="text-sm text-club-navy">
       {runningSince && <p role="status" className="mb-3 bg-amber-50 p-3 text-amber-700">Pašlaik notiek ielāde (kopš {runningSince}): saglabāt varēs, kad tā beigsies.</p>}
       {preview.partial && <p className="mb-3 bg-amber-50 p-3 text-amber-700">Saraksts nolasīts daļēji: tajā var trūkt spēļu.</p>}
+      {preview.warning && <p className="mb-3 bg-amber-50 p-3 text-amber-700">{preview.warning}</p>}
       {preview.problems.length > 0 && <p className="mb-3 text-amber-700">{preview.problems.join("; ")}</p>}
       <p className="mb-3 text-slate-500">Rindas avota sarakstā: {preview.listed}; mūsu spēles zemāk: {preview.rows.length}.</p>
       <p className="mb-3 font-semibold">{topLine(preview)}</p>

@@ -96,12 +96,16 @@ function SideInput({ card, draft, onChange }: InputProps & { card: ProposalCard 
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className="sr-only">Par kuru pusi?</legend>
+      {input.ownGoal && <p className="text-xs text-slate-500">Pašgols: izvēlieties komandu, kurai vārti ieskaitīti.</p>}
       {(["home", "away"] as const).map((chosen) => {
         const players = input[chosen];
         return (
           <div key={chosen}>
             <Radio name={group} checked={side?.side === chosen} onSelect={() => choose(chosen)}>
-              {chosen === "home" ? "Mājinieki" : "Viesi"}{players === null ? " (pretinieks: vārds paliek teksts)" : " (mūsu komanda)"}
+              {chosen === "home" ? "Mājinieki" : "Viesi"}
+              {input.ownGoal
+                ? players === null ? " (pašgolu guva pretinieks: vārds paliek teksts)" : " (pašgolu guva mūsu spēlētājs)"
+                : players === null ? " (pretinieks: vārds paliek teksts)" : " (mūsu komanda)"}
             </Radio>
             {side?.side === chosen && players !== null && (
               <div className="ml-6">
@@ -259,7 +263,7 @@ export function ProposalInput(props: InputProps) {
   const group = `card-${card.proposalId}`;
   switch (input.type) {
     // Answered by `RowInput`.
-    case "person": case "opponent": case "venue": case "plain": case "rejectOnly": return null;
+    case "person": case "opponent": case "venue": case "plain": case "rejectOnly": case "oneGame": return null;
     case "side": return <SideInput {...props} card={{ ...card, input }} />;
     case "entryByNumber":
       return input.entryId === null ? <p className="text-xs text-slate-500">Numurs norāda uz mūsu pieteikumu, bet to neizdevās atrast: noraidiet jautājumu.</p> : (
@@ -303,16 +307,32 @@ export function ProposalInput(props: InputProps) {
           <Radio name={group} checked={draft?.kind === "newGame"} onSelect={() => onChange({ kind: "newGame" })}>nē, tā ir cita spēle</Radio>
         </fieldset>
       );
-    case "time":
+    case "time": {
+      const typed = draft?.kind === "newGame" ? draft : null;
+      // Both fields are one answer: changing one keeps the other.
+      const answer = (time: string, venueId: number | undefined) => onChange(time === "" && venueId === undefined ? null
+        : { kind: "newGame", ...(time === "" ? {} : { time }), ...(venueId === undefined ? {} : { venueId }) });
       return (
-        <label className={`${LABEL_CLASS} w-40`}>
-          Spēles laiks
-          <input
-            type="text" inputMode="numeric" placeholder="HH:MM" value={draft?.kind === "newGame" ? draft.time ?? "" : ""}
-            onChange={(event) => onChange(event.target.value === "" ? null : { kind: "newGame", time: event.target.value })} className={`mt-1 ${FIELD_CLASS}`}
-          />
-        </label>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className={`${LABEL_CLASS} w-40`}>
+            Spēles laiks
+            <input
+              type="text" inputMode="numeric" placeholder="HH:MM" value={typed?.time ?? ""}
+              onChange={(event) => answer(event.target.value, typed?.venueId)} className={`mt-1 ${FIELD_CLASS}`}
+            />
+          </label>
+          {input.needsVenue && (
+            <label className={`${LABEL_CLASS} min-w-48 max-w-sm flex-1`}>
+              Spēles vieta
+              <OptionSelect
+                value={typed?.venueId ?? null} options={options.venues} placeholder="izvēlieties vietu"
+                onSelect={(venueId) => answer(typed?.time ?? "", venueId ?? undefined)}
+              />
+            </label>
+          )}
+        </div>
       );
+    }
     case "newGameVenue":
       return (
         <label className={`${LABEL_CLASS} max-w-sm`}>
@@ -338,7 +358,7 @@ export function ProposalInput(props: InputProps) {
       return (
         <fieldset className="flex flex-col gap-1.5">
           <Radio name={group} checked={draft?.kind === "cancelGame"} onSelect={() => onChange({ kind: "cancelGame" })}>atcelt spēli</Radio>
-          <Radio name={group} checked={draft?.kind === "unlinkGame"} onSelect={() => onChange({ kind: "unlinkGame" })}>atsaistīt šo avotu no spēles</Radio>
+          <Radio name={group} checked={draft?.kind === "unlinkGame"} onSelect={() => onChange({ kind: "unlinkGame" })}>atsaistīt avotu «{input.connection}» no spēles</Radio>
         </fieldset>
       );
     case "pick":

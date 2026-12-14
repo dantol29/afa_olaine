@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { eq } from "drizzle-orm";
+import { whoGameKey } from "@/lib/sync/keys";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { before, describe, test } from "node:test";
 
 import * as schema from "@/db/schema";
@@ -145,6 +146,74 @@ describe("open questions are counted as the rows listed", () => {
     assert.equal((await loadEntrySources(sync.entries.black)).find((row) => row.id === sync.sources.black)!.openProposals, cards.length);
     await db.delete(schema.syncProposals).where(eq(schema.syncProposals.gameId, again.id));
     await db.delete(schema.games).where(eq(schema.games.id, again.id));
+  });
+});
+
+describe("a replacement of a protocol", () => {
+  test("the card names the people of both protocols and says when the source last saw it", async () => {
+    const [game] = await db.select({ id: schema.games.id }).from(schema.games).limit(1);
+    const [player] = await db.select({ id: schema.players.id, name: schema.players.name }).from(schema.players).limit(1);
+    const [coach] = await db.select({ id: schema.staff.id, name: schema.staff.name }).from(schema.staff).limit(1);
+    const rows = (staffIds: number[], playerIds: number[]) => ({
+      events: [], referees: [], staff: staffIds.map((staffId) => ({ side: "home", staffId, roleText: null })),
+      lineups: playerIds.map((playerId) => ({ side: "home", playerId, number: 7, isStarter: true, isCaptain: false, isGoalkeeper: false })),
+    });
+    const at = Date.UTC(2026, 5, 2, 3, 15);
+    const [added] = await db.insert(schema.syncProposals).values({
+      sourceId: sync.sources.black, gameId: game.id, kind: "protocol_changed", subjectKey: `game:${game.id}|protocol`, message: "teksts",
+      beforeJson: JSON.stringify({ version: null, rows: rows([], [player.id]) }), afterJson: JSON.stringify({ rows: rows([coach.id], []), deferred: [] }),
+      status: "open", lastSeenAt: at, createdAt: at,
+    }).returning({ id: schema.syncProposals.id });
+    const [card] = (await loadSuggestionBoard()).cards;
+    assert.deepEqual(card.protocol?.members[0].diff.changes.map((change) => [change.was, change.becomes]), [
+      [`${player.name} · № 7`, null], [null, coach.name],
+    ]);
+    assert.match(card.seen ?? "", /02\.06\.2026.*06:15/);
+    await db.delete(schema.syncProposals).where(eq(schema.syncProposals.id, added.id));
+  });
+});
+
+describe("«which side?» of an own goal", () => {
+  test("the card offers the players of the side that did not get the goal, as the loader read them", async () => {
+    const [game] = await db.select({ id: schema.games.id, home: schema.games.homeEntryId }).from(schema.games)
+      .where(and(isNotNull(schema.games.homeEntryId), isNull(schema.games.awayEntryId))).limit(1);
+    const [player] = await db.select({ id: schema.players.id }).from(schema.players).limit(1);
+    const [listed] = await db.select({ id: schema.entryRosters.id }).from(schema.entryRosters).where(eq(schema.entryRosters.entryId, game.home!)).limit(1);
+    const rosterRow = listed ? null : (await db.insert(schema.entryRosters).values({ entryId: game.home!, playerId: player.id, createdAt: 1 })
+      .returning({ id: schema.entryRosters.id }))[0];
+    const roster = await db.select({ id: schema.entryRosters.playerId }).from(schema.entryRosters).where(eq(schema.entryRosters.entryId, game.home!));
+    const content = { rowKind: "event", role: "main", side: null, kind: "own_goal", name: "Bez Puses", minute: 5 };
+    const [added] = await db.insert(schema.syncProposals).values({
+      sourceId: sync.sources.black, gameId: game.id, kind: "side_unknown", subjectKey: `side:game:${game.id}|event|main|null|x|0`, message: "teksts",
+      beforeJson: JSON.stringify({ version: null }), afterJson: JSON.stringify({ content, deferred: { rowKind: "event", row: { kind: "own_goal", side: null } } }),
+      status: "open", lastSeenAt: 1, createdAt: 1,
+    }).returning({ id: schema.syncProposals.id });
+    const card = (await loadQuestionBoard()).cards.find((candidate) => candidate.proposalId === added.id)!;
+    assert.ok(card.input.type === "side");
+    assert.equal(card.input.ownGoal, true);
+    assert.equal(card.input.home, null);
+    assert.deepEqual(card.input.away?.map((option) => option.id).sort((a, b) => a - b), roster.map((row) => row.id).sort((a, b) => a - b));
+    await db.delete(schema.syncProposals).where(eq(schema.syncProposals.id, added.id));
+    if (rosterRow) await db.delete(schema.entryRosters).where(eq(schema.entryRosters.id, rosterRow.id));
+  });
+});
+
+describe("a replacement of a protocol with a question rejected before", () => {
+  test("the card counts only the questions accepting it will ask", async () => {
+    const [game] = await db.select({ id: schema.games.id }).from(schema.games).limit(1);
+    const question = (name: string) => ({
+      kind: "unknown_person", occurrence: { rowKind: "staff", role: "main", side: "home", hash: name, n: 0, of: 1 },
+      content: { rowKind: "staff", role: "main", side: "home", name }, deferred: null,
+    });
+    const turned = question("Noraidits");
+    const values = { sourceId: sync.sources.black, gameId: game.id, message: "teksts", lastSeenAt: 1, createdAt: 1 };
+    const added = await db.insert(schema.syncProposals).values([
+      { ...values, kind: "unknown_person", subjectKey: whoGameKey(game.id, turned.occurrence as never), afterJson: JSON.stringify({ content: turned.content, deferred: null, candidates: [], pending: [] }), status: "rejected", resolvedAt: 1 },
+      { ...values, kind: "protocol_changed", subjectKey: `game:${game.id}|protocol`, beforeJson: JSON.stringify({ version: null, rows: {} }), afterJson: JSON.stringify({ rows: {}, deferred: [], questions: [turned, question("Jauns")] }), status: "open" },
+    ]).returning({ id: schema.syncProposals.id });
+    const card = (await loadSuggestionBoard()).cards.find((candidate) => candidate.proposalId === added[1].id)!;
+    assert.equal(card.protocol?.members[0].diff.waitingQuestions, 1);
+    for (const row of added) await db.delete(schema.syncProposals).where(eq(schema.syncProposals.id, row.id));
   });
 });
 

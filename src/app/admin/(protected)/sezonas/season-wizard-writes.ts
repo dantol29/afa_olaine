@@ -52,9 +52,9 @@ export type WizardPlan = {
 
 export type WizardSaved = { seasonId: number; seasonName: string; counts: Record<WizardOutcome, number> };
 
-export const NO_CURRENT_SEASON_MESSAGE = "Vispirms izvēlieties pašreizējo sezonu: nav, no kuras pārnest sastāvus.";
+export const NO_CURRENT_SEASON_MESSAGE = "Vispirms izvēlieties mājaslapas sezonu: nav, no kuras pārnest sastāvus.";
 export const OUTDATED_PLAN_MESSAGE = "Dati ir mainījušies kopš pārbaudes. Pārbaudiet plānu vēlreiz.";
-const OUTDATED_ROWS_MESSAGE = "Pašreizējās sezonas sastāvs ir mainījies. Atjaunojiet lapu un pārbaudiet vēlreiz.";
+const OUTDATED_ROWS_MESSAGE = "Mājaslapas sezonas sastāvs ir mainījies. Atjaunojiet lapu un pārbaudiet vēlreiz.";
 
 type SourceRow = typeof teamRosters.$inferSelect & { playerName: string; playerStatus: string; playerVisible: boolean };
 
@@ -77,7 +77,7 @@ function pickTargetSeason(
     const { seasonId } = input.season;
     const chosen = choices.find((season) => season.id === seasonId);
     if (!chosen) throw new AdminInputError("Sezona nav atrasta.");
-    if (!chosen.isDraft) throw new AdminInputError("Izvēlētā sezona nav melnraksts: tai jābūt jaunākai par pašreizējo sezonu.");
+    if (!chosen.isDraft) throw new AdminInputError("Izvēlētā sezona nav melnraksts: tai jābūt jaunākai par mājaslapas sezonu.");
     return { id: chosen.id, name: chosen.name, sortOrder: chosen.sortOrder, isNew: false };
   }
   const { name } = input.season;
@@ -216,18 +216,18 @@ export async function emptyTeamNames(executor: Executor, sportId: number, season
   return activeTeams.filter((team) => !filled.has(team.id)).map((team) => team.name);
 }
 
-/** "Padarīt par pašreizējo": the site starts showing this season's rosters. The sport's links are checked as in its card. */
+/** "Rādīt mājaslapā": the site starts showing this season's rosters. The sport's links are checked as in its card. */
 export async function makeSeasonCurrent(sportId: number, seasonId: number, by: AdminWrite): Promise<SaveResult<{ emptyTeams: string[] }>> {
   if (!Number.isSafeInteger(sportId) || sportId <= 0 || !Number.isSafeInteger(seasonId) || seasonId <= 0) return { error: BROKEN_WIZARD_INPUT };
   return saveAsAdmin([], by, async (writer) => {
     const sport = await requireSport(writer, sportId);
     const [season] = await writer.tx.select().from(seasons).where(eq(seasons.id, seasonId));
     if (!season || season.sportId !== sport.id) throw new AdminInputError("Sezona nav atrasta šajā sporta veidā.");
-    if (sport.currentSeasonId === season.id) throw new AdminInputError("Šī sezona jau ir pašreizējā.");
+    if (sport.currentSeasonId === season.id) throw new AdminInputError("Šī sezona jau ir mājaslapā.");
     // Only a season fresher than the current one: switching back to an old season would hide the new rosters by mistake.
     const sportSeasons = await writer.tx.select({ id: seasons.id, name: seasons.name, sortOrder: seasons.sortOrder }).from(seasons).where(eq(seasons.sportId, sport.id));
     if (sport.currentSeasonId !== null && !rosterSeasonChoices(sportSeasons, sport.currentSeasonId).find((choice) => choice.id === season.id)?.isDraft) {
-      throw new AdminInputError("Par pašreizējo var kļūt tikai melnraksta sezona, kas ir jaunāka par pašreizējo.");
+      throw new AdminInputError("Mājaslapā var rādīt tikai melnraksta sezonu, kas ir jaunāka par pašlaik rādīto.");
     }
     await writer.update(sports, { id: sport.id }, { currentSeasonId: season.id });
     await requireSportLinks(writer, "sport", [sport.id]);

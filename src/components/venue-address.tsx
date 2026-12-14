@@ -19,7 +19,8 @@ export function MapsLink({ address, className, iconClassName }: { address: strin
   );
 }
 
-/** An address with the pin after its last character, as part of the text. */
+/** An address with the pin after its last character, as part of the text. The pin stands above a card-wide link
+ *  (the event card's, at z-20), so it takes its own clicks. */
 export function AddressWithPin({ address }: { address: string }) {
   const tail = KEPT_WITH_PIN.exec(address)?.[0] ?? "";
   return (
@@ -27,7 +28,7 @@ export function AddressWithPin({ address }: { address: string }) {
       {address.slice(0, address.length - tail.length)}
       <span className="whitespace-nowrap">
         {tail}{" "}
-        <MapsLink address={address} className="relative inline-block size-3.5 align-[-0.125em]" iconClassName="size-3.5" />
+        <MapsLink address={address} className="relative z-30 inline-block size-3.5 align-[-0.125em]" iconClassName="size-3.5" />
       </span>
     </>
   );

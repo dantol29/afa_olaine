@@ -7,6 +7,7 @@ import { type ChangeLine, ConfirmDialog } from "@/components/admin/confirm-dialo
 import { useConfirmStep } from "@/components/admin/confirmed-action";
 import { diffSnapshots, type FieldChange, snapshotForm, useFormChanges } from "@/components/admin/form-changes";
 import { useLeaveGuard } from "@/components/admin/unsaved-changes";
+import { FILE_CLEARED_EVENT } from "@/lib/upload-image";
 
 // A record form that asks before it writes: "Saglabāt" opens the window with what changes and what the site shows,
 // and a form with nothing changed cannot be sent.
@@ -21,7 +22,7 @@ type Options<Result> = {
   /** The question, e.g. «Saglabāt komandu „U15”?»; a new record may name itself from the typed fields. */
   title: string | ((data: FormData) => string);
   confirmLabel?: string;
-  /** "Mājaslapā". */
+  /** "Ko tas ietekmēs" in the window. */
   effects?: (changes: FieldChange[]) => string[];
   /** Replaces the list of changed fields where fields read better as one. */
   lines?: (changes: FieldChange[]) => ChangeLine[];
@@ -29,6 +30,8 @@ type Options<Result> = {
   extra?: (changes: FieldChange[]) => ReactNode;
   /** After a refusal that may be overridden: the button's new name and what to send with the form. */
   retry?: (state: Result | undefined) => { confirmLabel: string; field: [name: string, value: string] } | null;
+  /** A refusal that sending again cannot change (the record has moved on): the window's button goes grey with it. */
+  isFinal?: (state: Result | undefined) => boolean;
   /** Asks even where creating would not: what only the window offers needs the window. */
   alwaysAsk?: boolean;
   /** For forms that add something: empty the fields after a success. */
@@ -63,7 +66,11 @@ export function useConfirmedForm<Result extends FormResult>(
   const wasPending = useRef(false);
   useEffect(() => {
     if (wasPending.current && !pending && !state?.error) {
-      for (const input of formRef.current?.querySelectorAll<HTMLInputElement>('input[type="file"]') ?? []) input.value = "";
+      for (const input of formRef.current?.querySelectorAll<HTMLInputElement>('input[type="file"]') ?? []) {
+        input.value = "";
+        // A field that shows its chosen file (ImageUploadField) follows the input; other fields need not hear of it.
+        input.dispatchEvent(new Event(FILE_CLEARED_EVENT));
+      }
       rebase();
     }
     wasPending.current = pending;
@@ -95,6 +102,7 @@ export function useConfirmedForm<Result extends FormResult>(
   const dialog = (
     <ConfirmDialog
       {...step.dialogState}
+      confirmDisabled={Boolean(step.dialogState.error) && options.isFinal?.(state)}
       title={asked?.title ?? ""}
       confirmLabel={retry?.confirmLabel ?? options.confirmLabel ?? (creating ? "Izveidot" : "Saglabāt")}
       changes={asked?.changes}

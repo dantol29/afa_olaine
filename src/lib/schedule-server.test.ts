@@ -66,6 +66,11 @@ after(() => {
   else process.env.TZ = originalZone;
 });
 
+test("an event card carries its venue's address, as a game card does", async () => {
+  const event = (await cards(HOME_WIN_START)).find((entry) => entry.key === `event-${ids.event}`);
+  assert.equal(event?.kind === "event" && event.event.address, "Parauga iela 1, Olaine");
+});
+
 describe("upcoming or a result, by Riga time (required change 11)", () => {
   test("a game moves to the results exactly at its start, whatever the system's time zone", async () => {
     for (const zone of SYSTEM_ZONES) {
@@ -173,5 +178,17 @@ describe("the pages that load one year", () => {
     assert.deepEqual(earlier.teamOptions, current.teamOptions);
     assert.deepEqual(earlier.months, current.months);
     assert.ok(current.months.some((item) => item.month === "2024-06"), "the picker offers what is not loaded");
+  });
+});
+
+describe("a shootout", () => {
+  test("reaches the public card in the order home, away, also when we are the away side", async () => {
+    const [game] = await db.insert(schema.games).values({
+      homeOpponentId: data.opponents.paraugciems, awayEntryId: data.entries.first, venueId: data.venues.stadium,
+      date: "2026-05-23", startTime: "11:00", homeScore: 2, awayScore: 2, homePenalties: 3, awayPenalties: 4, ...at,
+    }).returning();
+    const card = gameCard(await cards(HOME_WIN_START), game.id);
+    assert.deepEqual([card?.homeScore, card?.awayScore, card?.homePenalties, card?.awayPenalties], [2, 2, 3, 4]);
+    await db.delete(schema.games).where(eq(schema.games.id, game.id));
   });
 });

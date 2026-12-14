@@ -1,4 +1,5 @@
 import type { PagePhoto } from "@/lib/club-page-media";
+import { staffProfilePath } from "@/lib/club-paths";
 import { yearUnlessCurrent } from "@/lib/date-display";
 
 export type ArticleCategory =
@@ -11,6 +12,7 @@ export type ArticleCategory =
 /** `sort` is the admin display order; team filters are grouped by `sport`, as two sports may have teams of the same name. */
 export type ArticleTeam = { id: number; name: string; sort: number; sport: string; isActive: boolean };
 
+/** An article as the lists carry it. Their data goes to the browser whole, so it has no text. */
 export type Article = {
   id: number;
   slug: string;
@@ -25,17 +27,29 @@ export type Article = {
   teams: ArticleTeam[];
   /** The cover photo's address. */
   image: string;
+  /** The author fields (publicAuthor) are all absent when the club signs: no author, or a hidden one. */
   authorName?: string;
   /** The author's main role; none when the author has no positions. */
   authorPosition?: string;
-  /** The author's public profile; none for a hidden person, whose name is shown without a link. */
+  /** The author's public profile. */
   authorPath?: string;
-  /** Rich text HTML; sanitised again when rendered. */
-  body: string;
 };
 
-/** An article with its gallery, for its own page. */
-export type ArticlePage = Article & { gallery: PagePhoto[] };
+/** An article with its text and gallery, for its own page. `body` is rich text HTML, sanitised again when rendered. */
+export type ArticlePage = Article & { body: string; gallery: PagePhoto[] };
+
+/** Who signs an article without an author to show. */
+export const CLUB_AUTHOR = "AFA Olaine";
+
+/** What the public site may say about an article's author. A hidden person is left out here, where the public object
+ *  is built, so neither the name nor the role reaches the page's data. */
+export function publicAuthor(
+  author: { id: number; name: string; isVisible: boolean } | null,
+  position: string | undefined,
+): Pick<Article, "authorName" | "authorPosition" | "authorPath"> {
+  if (!author?.isVisible) return {};
+  return { authorName: author.name, authorPosition: position, authorPath: staffProfilePath(author.id) };
+}
 
 /** Formats a "YYYY-MM-DD" date into the Latvian display style used
  *  throughout the jaunumi pages, e.g. "5. sept. 2026". */

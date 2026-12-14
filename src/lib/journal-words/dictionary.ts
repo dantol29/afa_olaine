@@ -126,7 +126,7 @@ export const TABLE_WORDS: Readonly<Record<string, TableWords>> = {
     label: "Sporta veids", gender: "m",
     fields: {
       ...SERVICE, name: text("Nosaukums"), key: text("Atslēga"), main_team_id: ref("Pamatkomanda"),
-      current_season_id: ref("Pašreizējā sezona"), description: html("Sadaļas apraksts"),
+      current_season_id: ref("Sezona mājaslapā"), description: html("Sadaļas apraksts"),
     },
   },
   seasons: {
@@ -265,7 +265,7 @@ export const TABLE_WORDS: Readonly<Record<string, TableWords>> = {
   opponent_aliases: aliasWords("Pretinieka variants", "opponent_id", "Pretinieks"),
   entry_aliases: aliasWords("Pieteikuma variants", "entry_id", "Pieteikums"),
   photos: { label: "Foto", gender: "m", fields: { ...SERVICE, url: text("Fails"), width: HIDDEN, height: HIDDEN } },
-  event_photos: galleryWords("Notikuma foto", "event_id", "Kluba notikums"),
+  event_photos: galleryWords("Pasākuma foto", "event_id", "Kluba pasākums"),
   article_photos: galleryWords("Raksta foto", "article_id", "Raksts"),
   club_page_photos: galleryWords("Lapas foto", "club_page_id", "Kluba lapa"),
   home_photos: galleryWords("Sākumlapas attēls", null),
@@ -284,7 +284,7 @@ export const TABLE_WORDS: Readonly<Record<string, TableWords>> = {
     fields: { article_id: owner("Raksts"), team_id: owner("Komanda") },
   },
   events: {
-    label: "Kluba notikums", gender: "m",
+    label: "Kluba pasākums", gender: "m",
     fields: {
       ...SERVICE, title: text("Nosaukums"), date: date("Datums"), end_date: date("Beigu datums"), start_time: text("Sākuma laiks"),
       end_time: text("Beigu laiks"), venue_id: ref("Vieta"), notes: text("Piezīmes"), description: html("Apraksts"),
@@ -292,8 +292,8 @@ export const TABLE_WORDS: Readonly<Record<string, TableWords>> = {
     },
   },
   event_teams: {
-    label: "Notikuma komanda", short: "Komanda", gender: "f", isPart: true,
-    fields: { event_id: owner("Kluba notikums"), team_id: owner("Komanda") },
+    label: "Pasākuma komanda", short: "Komanda", gender: "f", isPart: true,
+    fields: { event_id: owner("Kluba pasākums"), team_id: owner("Komanda") },
   },
   club_pages: {
     label: "Kluba lapa", gender: "f",
@@ -311,7 +311,7 @@ export const TABLE_WORDS: Readonly<Record<string, TableWords>> = {
     },
   },
   partners: {
-    label: "Partneris", gender: "m",
+    label: "Sponsors", gender: "m",
     fields: {
       ...SERVICE, name: text("Nosaukums"), photo_id: photo("Logotips"), size: text("Izmērs", { options: PARTNER_SIZE_OPTIONS, keepDefault: true }),
       needs_white: flag("Balts uz tumša fona", { keepDefault: true }), website_url: text("Saite"),
