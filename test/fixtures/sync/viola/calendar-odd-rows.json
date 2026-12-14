@@ -1,0 +1,12 @@
+{"total":"11","shown":10,"fields":["idGame","Date","Time","Ended","idTeam1","Team1","idTeam2","Team2","Result1","Result2","Place","League_idLeague","League","idSeasonTeam1","TeamLogo1","idSeasonTeam2","TeamLogo2"],"items":[
+["911","22.11.2026","10:00","1","7","FK Paraugs","8","SK Izdomājums","3","1","Parauga halle","0","","61","","62",""],
+["911","22.11.2026","10:00","1","7","FK Paraugs","8","SK Izdomājums","3","1","Parauga halle","0","","61","","62",""],
+["912","","10:00","0","7","FK Paraugs","8","SK Izdomājums","","","Parauga halle","0","","61","","62",""],
+["913","29.11.2026","","0","7","FK Paraugs","8","SK Izdomājums","","","","0","","61","","62",""],
+["914","29.11.2026","12:00","1","7","FK Paraugs","8","SK Izdomājums","","","Parauga halle","0","","61","","62",""],
+["915","06.12.2026","12:00","2","7","FK Paraugs","8","SK Izdomājums","","","Parauga halle","0","","61","","62",""],
+["916","06.12.2026","14:00","0","7","FK Paraugs","","SK Izdomājums","","","Parauga halle","0","","61","","62",""],
+["917","short"],
+["","13.12.2026","10:00","0","7","FK Paraugs","8","SK Izdomājums","","","Parauga halle","0","","61","","62",""],
+["918","13.12.2026","12:00","0","7","","8","SK Izdomājums","","","Parauga halle","0","","61","","62",""]
+]}

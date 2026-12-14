@@ -15,6 +15,7 @@ const footerLinks = [
 
 export async function SiteFooter() {
   const settings = await getPublicSiteSettings();
+  const mailHref = `mailto:${settings.email}`;
   return (
     <footer id="contact" className="bg-[#050505] text-white">
       <div className="relative overflow-hidden">
@@ -33,8 +34,8 @@ export async function SiteFooter() {
         <div>
           <h2 className="font-heading text-[21px] font-semibold uppercase leading-none sm:text-[21px]">Kontakti</h2>
           <div className="mt-4 flex min-w-0 flex-col items-start gap-1 font-sans text-[15px] leading-[1.4] text-[#999] sm:mt-5 sm:gap-3">
-            <a href="tel:+37129332883" className="inline-flex min-h-11 items-center sm:min-h-0 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">+371 29332883</a>
-            <a href="mailto:info@afaolaine.lv" className="inline-flex min-h-11 max-w-full items-center break-all sm:min-h-0 sm:break-normal transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">info@afaolaine.lv</a>
+            <a href={`tel:${settings.phone.replace(/[^+\d]/g, "")}`} className="inline-flex min-h-11 items-center sm:min-h-0 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">{settings.phone}</a>
+            <a href={mailHref} className="inline-flex min-h-11 max-w-full items-center break-all sm:min-h-0 sm:break-normal transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">{settings.email}</a>
           </div>
         </div>
 
@@ -67,7 +68,7 @@ export async function SiteFooter() {
           <a href="https://www.youtube.com/@afaolaine" target="_blank" rel="noopener noreferrer" aria-label="YouTube" className="grid size-11 place-items-center sm:size-6 transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
             <svg viewBox="0 0 24 24" className="size-6" aria-hidden="true"><rect x="1" y="4.5" width="22" height="15" rx="4" fill="currentColor" /><path d="m10 8.5 6 3.5-6 3.5v-7Z" fill="#050505" /></svg>
           </a>
-          <a href="mailto:info@afaolaine.lv" aria-label="E-pasts" className="grid size-11 place-items-center sm:size-6 transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+          <a href={mailHref} aria-label="E-pasts" className="grid size-11 place-items-center sm:size-6 transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
             <Mail className="size-5" aria-hidden="true" />
           </a>
         </nav>

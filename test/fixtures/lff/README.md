@@ -1,6 +1,6 @@
 # LFF page fixtures
 
-Trimmed copies of public lff.lv pages, used by the LFF import tests (`src/lib/*.test.ts`) instead of the live
+Trimmed copies of public lff.lv pages, used by the LFF table tests (`src/lib/lff-fetch.test.ts`, `standings.test.ts`) instead of the live
 site. Only test code reads them; the app never imports anything from `test/`.
 
 | File | Source (path on https://lff.lv) | Captured |
@@ -40,6 +40,6 @@ The daily sync marks the job "Daļēji veiksmīgi" and e-mails the admin when LF
 
 1. Open the league source URL on lff.lv and compare it with the sample rows quoted in the e-mail or status message.
 2. Save that page as a new fixture as described in "Refreshing" above, keeping a row that failed to parse.
-3. Add a test that parses the new fixture and fails on that row, then fix the parser in `src/lib/fixtures.ts` (or
-   `standings.ts`) until `npm test` passes, including the existing fixtures.
+3. Add a test that parses the new fixture and fails on that row, then fix the parser in `src/lib/standings.ts` or `src/lib/lff-fetch.ts` (the
+   games lists are read by `src/lib/sync/parsers/lff/`, with its own invented pages in `test/fixtures/sync/lff/`) until `npm test` passes, including the existing fixtures.
 4. Until the fix is deployed, enter the missing games by hand under "Spēles".

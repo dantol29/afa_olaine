@@ -7,7 +7,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/api", "/kalendars"],
+      // Team calendar feeds are for phones, not search results; the /kalendars page itself is public.
+      disallow: ["/admin", "/api", "/kalendars/komanda"],
     },
     sitemap: `${getSiteUrl()}/sitemap.xml`,
   };

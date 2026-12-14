@@ -1,0 +1,45 @@
+import { parseDescription, parseOptionalId, parseOptionalInteger } from "@/lib/admin-input/sports";
+import { parseBirthdateIso } from "@/lib/birthdate";
+import { isPersonStatus } from "@/lib/club-labels";
+
+// Form input of the Vadība screen: a person's card, a position and a role (name variants are in aliases.ts). Checks
+// that need the database (unique names, "also a player" taken, a repeated position) are made in the write.
+
+export function parseStaffInput(formData: FormData) {
+  const name = String(formData.get("name") ?? "").trim();
+  const birthdateText = String(formData.get("birthdate") ?? "").trim();
+  const description = parseDescription(formData.get("description"));
+  const status = String(formData.get("status") ?? "");
+  const isVisible = formData.get("isVisible") === "on";
+  const playerId = parseOptionalId(formData.get("playerId"));
+  const removePhoto = formData.get("removePhoto") === "on";
+
+  if (!name) return { error: "Vārds ir obligāts." } as const;
+  // Optional for staff; when given, stored as players' dates are, so "also a player" can compare them.
+  const birthdate = birthdateText ? parseBirthdateIso(birthdateText) : null;
+  if (birthdate && !birthdate.ok) return { error: birthdate.error } as const;
+  if (description.error !== undefined) return { error: description.error } as const;
+  if (!isPersonStatus(status)) return { error: "Jāizvēlas statuss." } as const;
+  if (playerId === "invalid") return { error: "Nederīgs spēlētājs." } as const;
+
+  return {
+    name, birthdate: birthdate?.ok ? birthdate.value : null, description: description.value, status, isVisible, playerId, removePhoto,
+  } as const;
+}
+
+/** A position: a role in a team, or in the whole club when the team is empty ("Klubs"). */
+export function parsePositionInput(formData: FormData) {
+  const roleId = parseOptionalId(formData.get("roleId"));
+  const teamId = parseOptionalId(formData.get("teamId"));
+  if (roleId === null || roleId === "invalid") return { error: "Jāizvēlas loma." } as const;
+  if (teamId === "invalid") return { error: "Nederīga komanda." } as const;
+  return { roleId, teamId } as const;
+}
+
+export function parseRoleInput(formData: FormData) {
+  const name = String(formData.get("name") ?? "").trim();
+  const sortOrder = parseOptionalInteger(formData.get("sortOrder"));
+  if (!name) return { error: "Nosaukums ir obligāts." } as const;
+  if (sortOrder === "invalid") return { error: "Secībai jābūt veselam skaitlim." } as const;
+  return { name, sortOrder } as const;
+}

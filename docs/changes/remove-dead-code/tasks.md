@@ -9,7 +9,7 @@ Progress: T0 closed 2026-11-12 (baseline in [proof.md](proof.md)); T1 closed (`1
 - Approved plan: [plan.md](plan.md) (2026-11-12, smoke check after every group).
 - Evidence: [proof.md](proof.md), created by T0; every task writes its rows there under its ID.
 - Baseline: `main` at `dd263cb`. Reference repos (read-only): `../fk_olaine` (reads only `/api/shared-calendar`),
-  `../afa_olaine_private_files` (target of the source move in T6).
+  private storage (target of the source move in T6).
 
 ## Working rules for every task
 
@@ -58,7 +58,7 @@ Progress: T0 closed 2026-11-12 (baseline in [proof.md](proof.md)); T1 closed (`1
 | T3 | Drop `export` from the ~25 file-local symbols (list re-derived on the T2 tree). | Scope 3 | Needs T2 | Re-run graph shows no unused exports except Next route exports and config defaults; checks and smoke pass |
 | T4 | Dependencies: uninstall `motion`, `class-variance-authority`, `embla-carousel-react`; declare `domhandler` and `sharp` as in the plan. | Scope 4 | Needs T2 (embla), T3 | `package.json` changes exactly these 5 entries; lock diff limited to them; `npm ls` clean; checks and smoke pass |
 | T5 | Remove the dead CSS classes, keyframes and the `.text-slate-800` override. Tiptap classes stay. | Scope 6 | Needs T4, B1 | B1 grep 0 matches; DOM probe 0 hits before and after on every page/state; screenshots identical; checks pass |
-| T6 | Assets: copy the 3 sources to `../afa_olaine_private_files/design-sources/{brand,social}` (no commit there without command), verify hashes, then delete them and the other listed assets from `public/`. | Scope 5 | Needs T5, B1 | Hashes match; B1 grep 0 matches; no 404 for `public/` files in dev log/network on any page; checks and smoke pass |
+| T6 | Assets: copy the 3 sources to `<private storage>/design-sources/{brand,social}` (no commit there without command), verify hashes, then delete them and the other listed assets from `public/`. | Scope 5 | Needs T5, B1 | Hashes match; B1 grep 0 matches; no 404 for `public/` files in dev log/network on any page; checks and smoke pass |
 | T7 | Integration and handover: final graph/grep on the whole tree, FK chain diff empty, full smoke vs baseline, final build, plan status, PR description draft. | All | Needs T6 | Every plan row proved in proof.md; `git diff main --stat` lists only planned paths; `/api/shared-calendar` chain untouched; local data restored to `pre-dead-code` if changed |
 
 ## Nearest ready tasks

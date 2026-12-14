@@ -1,3 +1,4 @@
+import { parseTeamIds } from "@/lib/admin-input/events";
 import { MAX_BODY_LENGTH, MAX_RAW_BODY_LENGTH } from "@/lib/content-limits";
 import { richTextHasContent, sanitizeRichText } from "@/lib/rich-text";
 
@@ -27,8 +28,7 @@ export function parseArticleInput(formData: FormData) {
   const excerpt = String(formData.get("excerpt") ?? "").trim();
   const date = String(formData.get("date") ?? "").trim();
   const category = String(formData.get("category") ?? "");
-  const teamIdRaw = String(formData.get("teamId") ?? "");
-  const authorCoachIdRaw = String(formData.get("authorCoachId") ?? "");
+  const authorStaffIdRaw = String(formData.get("authorStaffId") ?? "");
   const rawBody = String(formData.get("body") ?? "");
   const baseSlug = slugify(title);
 
@@ -50,8 +50,9 @@ export function parseArticleInput(formData: FormData) {
     excerpt,
     date,
     category: category as (typeof CATEGORIES)[number],
-    teamId: teamIdRaw ? Number(teamIdRaw) : null,
-    authorCoachId: authorCoachIdRaw ? Number(authorCoachIdRaw) : null,
+    // No ticked team: the article is club-wide.
+    teamIds: parseTeamIds(formData),
+    authorStaffId: authorStaffIdRaw ? Number(authorStaffIdRaw) : null,
     body,
   } as const;
 }

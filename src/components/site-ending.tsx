@@ -33,5 +33,5 @@ export async function SiteEnding() {
     ],
   };
 
-  return <><StructuredData data={organization} /><SiteEndingContent partners={partners} /></>;
+  return <><StructuredData data={organization} /><SiteEndingContent partners={partners} contactEmail={settings.email} /></>;
 }

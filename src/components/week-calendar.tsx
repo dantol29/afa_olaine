@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Dumbbell,
   MapPin,
   Volleyball,
   X,
@@ -64,18 +63,7 @@ const EVENT_TYPE_STYLES: Record<
     label: "Spēles",
     singular: "Spēle",
   },
-  // Grid cards use the same solid color as their filter pill and legend dot, so a type reads the same everywhere
-  // (light tints of navy and slate both turned dark grey on the dark admin and looked alike).
-  training: {
-    accent: "bg-club-navy-light",
-    cardBg: "bg-club-navy-light",
-    cardTitle: "text-white",
-    cardMuted: "text-white/75",
-    iconBadge: "bg-white/20 text-white",
-    icon: Dumbbell,
-    label: "Treniņi",
-    singular: "Treniņš",
-  },
+  // Grid cards use the same solid color as their filter pill and legend dot, so a type reads the same everywhere.
   other: {
     accent: "bg-slate-400",
     cardBg: "bg-slate-400",
@@ -157,7 +145,7 @@ const GRID_COLS_CLASS = [
 /** Beyond this many simultaneous events, the extra ones collapse into a
  *  "+N" chip rather than squeezing into an unreadably thin column. */
 const MAX_VISIBLE_COLS = 3;
-/** Every event card is at least this tall, so a 30-minute training slot
+/** Every event card is at least this tall, so a half-hour slot
  *  doesn't render as an illegible sliver; one line of title fits. */
 const MIN_CARD_HEIGHT = 36;
 /** A day of a multi-day event, shown in the "Visu dienu" row above the hour grid with how much of that day it
@@ -335,7 +323,7 @@ function getTimeBox(start: Date, end: Date, grid: HourGrid) {
 function ClashIcon({ show, className }: { show: boolean; className?: string }) {
   if (!show) return null;
   return (
-    // A white sign on red, so it shows on every card colour (games are amber, trainings navy, events grey).
+    // A white sign on red with a white ring, so it shows on every card colour (games red, events grey).
     <span role="img" aria-label={CLASH_WARNING} title={CLASH_WARNING} className={cn("ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded bg-red-600", className)}>
       <TriangleAlert className="h-3 w-3 text-white" aria-hidden="true" />
     </span>
@@ -475,7 +463,10 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
     }
     // The Map appends uids that only a fetched week has after the initial ones, so a day
     // can come out of order; one stable sort here gives every view below start order.
-    return [...byUid.values()].sort(compareByStart);
+    return [...byUid.values()]
+      // A postponed game still stands on its old date, so every view names it as one.
+      .map((event) => (event.isPostponed ? { ...event, title: `Pārcelta · ${event.title}` } : event))
+      .sort(compareByStart);
   }, [events, weekCache]);
 
   const goToDate = (date: Date) => {
@@ -496,34 +487,6 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
     setFollowedDate(plannedDate);
     goToDate(new Date(`${plannedDate}T12:00:00Z`));
   }
-
-  /** A header nav link like "/?type=training#kalendars" pre-selects that
-   *  event type filter when the calendar first comes into view, and a
-   *  "?event=<uid>" param jumps straight to that event's week/half and
-   *  opens its popup. `window` is
-   *  only available post-mount, so this can't be a lazy useState initializer
-   *  without breaking SSR — an effect reading an external browser API on
-   *  mount is the legitimate case the set-state-in-effect rule can't tell
-   *  apart from deriving state from props. */
-  useEffect(() => {
-    const openEventByUid = (uid: string | null) => {
-      if (!uid) return;
-      const match = events.find((event) => event.uid === uid);
-      if (!match) return;
-      setWeekStart(getMonday(match.start));
-      setHalf(getHalfForDate(match.start));
-      setMobileDate(toUtcMidnight(match.start));
-      setSelectedEvent(match);
-    };
-
-    const params = new URLSearchParams(window.location.search);
-    const type = params.get("type");
-    if (type === "training" || type === "game" || type === "other") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setActiveTypes(new Set([type]));
-    }
-    openEventByUid(params.get("event"));
-  }, [events]);
 
   const teamOptions = useMemo(() => {
     // One option per team: an entry of several teams adds each of them, not their joined label.
@@ -584,7 +547,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
   }, [availableEvents, activeTypes, activeTeam, planned?.editedUid, plannedEvent]);
 
   // Worked out here rather than on the server, so in a form the planned entry counts in place of the saved one it
-  // edits. All entries count, whatever the filters: a hidden game still clashes with a shown training.
+  // edits. All entries count, whatever the filters: a hidden game still clashes with a shown event.
   const clashDaysByUid = useMemo(() => {
     const from = weekStart.getTime() - CLASH_WINDOW_MARGIN_MS;
     const to = weekStart.getTime() + WEEK_MS + CLASH_WINDOW_MARGIN_MS;
@@ -1217,6 +1180,8 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
             ) : (
               <h3 className="mt-3 text-lg font-bold text-club-navy">{selectedEvent.title}</h3>
             )}
+
+            {selectedEvent.isPostponed && <p className="mt-3 text-sm font-bold text-amber-700">Pārcelta spēle: vietu šajā laikā neaizņem.</p>}
 
             <div className="mt-3 flex flex-col gap-2 text-sm text-slate-600">
               <span className="flex items-center gap-2">

@@ -93,7 +93,7 @@ export function SiteHero({ photoUrl }: { photoUrl: string | null }) {
             <SiteNavLink href="/jaunumi" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">
               Jaunumi
             </SiteNavLink>
-            <SiteNavLink href="/komanda" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">Komanda</SiteNavLink><SiteNavLink href="/akademija" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">Akadēmija</SiteNavLink>
+            <SiteNavLink href="/komanda" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">Komanda</SiteNavLink><SiteNavLink href="/akademija" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">Akadēmija</SiteNavLink><SiteNavLink href="/futzals" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">Futzāls</SiteNavLink>
             <SiteNavLink href="/speles" onClick={() => setIsMenuOpen(false)} className="border-b border-white/15 py-4">
               Spēles
             </SiteNavLink>

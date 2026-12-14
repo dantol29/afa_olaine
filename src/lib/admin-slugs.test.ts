@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { before, describe, test } from "node:test";
 
-import { articles, clubPages } from "@/db/schema";
+import { articles, clubPages, photos } from "@/db/schema";
 import { ensureUniqueArticleSlug, isClubPageSlugTaken } from "@/lib/admin-slugs";
 import { applySchema, db } from "../../test/db";
 
 const CREATED_AT = Date.UTC(2026, 0, 1);
 
 async function insertArticle(slug: string) {
+  const [cover] = await db.insert(photos).values({ url: `/uploads/articles/${slug}.jpg`, createdAt: CREATED_AT }).returning();
   const [article] = await db.insert(articles).values({
-    slug, title: slug, excerpt: "Ievads", date: "2026-10-10", category: "Klubs", image: "/uploads/articles/a.jpg",
+    slug, title: slug, excerpt: "Ievads", date: "2026-10-10", category: "Klubs", photoId: cover.id,
     body: "<p>Teksts</p>", createdAt: CREATED_AT,
   }).returning();
   return article;

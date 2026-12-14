@@ -30,7 +30,7 @@ export function TeamCalendarSubscribe({ teamId, teamName, siteUrl }: { teamId: n
         <CalendarPlus className="size-5 text-[#fbb040]" aria-hidden="true" />
         {teamName} kalendārs
       </h2>
-      <p className="mt-3 text-white/70">Treniņi, spēles un pasākumi tavā telefona kalendārā. Izmaiņas parādās pašas.</p>
+      <p className="mt-3 text-white/70">Spēles un pasākumi tavā telefona kalendārā. Izmaiņas parādās pašas.</p>
       <div className="mt-4 flex flex-wrap gap-2">
         <a
           href={webcalUrl(feedUrl)}

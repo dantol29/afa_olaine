@@ -12,6 +12,7 @@ const INPUT_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 
 export function SuggestInput({
   name,
   label,
+  help,
   value,
   onChange,
   options,
@@ -22,6 +23,8 @@ export function SuggestInput({
 }: {
   name: string;
   label: string;
+  /** The «?» beside the label. */
+  help?: ReactNode;
   value: string;
   onChange: (value: string) => void;
   options: readonly string[];
@@ -65,7 +68,7 @@ export function SuggestInput({
 
   return (
     <div className={cn("relative text-sm font-semibold text-club-navy", className)}>
-      <label htmlFor={inputId}>{label}</label>
+      <label htmlFor={inputId}>{label}</label> {help}
       <input
         id={inputId}
         type="text"

@@ -1,10 +1,13 @@
 import Image from "next/image";
 import { TeamLogo } from "./team-logo";
+import { AddressWithPin } from "./venue-address";
 
 import { colorFor, initialsFor, MONTHS, type Team, type UpcomingGame } from "@/lib/games";
 import { yearUnlessCurrent } from "@/lib/date-display";
 
-export type MatchCardGame = UpcomingGame & { homeScore?: number | null; awayScore?: number | null };
+/** `isTechnical`: a technical result, its score awarded; the card marks it "tehn." (plan §5.3). `isPostponed`: the game
+ *  was put off; the card says so across its top, keeping the date it has until a new one is entered. */
+export type MatchCardGame = UpcomingGame & { homeScore?: number | null; awayScore?: number | null; isTechnical?: boolean; isPostponed?: boolean };
 
 function dateLabel(game: UpcomingGame) {
   const month = MONTHS.indexOf(game.month) + 1;
@@ -45,9 +48,12 @@ export function MatchCard({
       </span>
 
       <div className="flex w-full flex-col">
+        {game.isPostponed && (
+          <p className="-mx-5 mb-4 mt-[-0.875rem] bg-[#fbb040] px-5 py-2 text-center font-heading text-[24px] font-semibold uppercase leading-none tracking-wide text-[#050505] sm:-mx-6 sm:mt-[-1.125rem]">Pārcelta</p>
+        )}
         <div className="flex items-center justify-between gap-4 text-sm font-semibold">
           <span>{game.day}. {game.month}</span>
-          {game.leagueLogoUrl ? <Image src={game.leagueLogoUrl} alt={game.league} width={138} height={72} className="h-12 w-auto object-contain brightness-0 invert" /> : <span className="font-heading text-sm font-semibold uppercase text-white/65">{game.league}</span>}
+          {game.leagueLogoUrl ? <Image src={game.leagueLogoUrl} alt={game.league} width={138} height={72} className="h-12 w-auto object-contain brightness-0 invert" /> : <span className="text-right font-heading text-sm font-semibold uppercase text-white/65">{game.league}</span>}
         </div>
 
         <div className={`mt-auto pb-4 sm:pb-5 ${compact ? "pt-12" : "pt-20"}`}>
@@ -62,8 +68,14 @@ export function MatchCard({
           <h3 className={`mt-5 max-w-[520px] font-heading font-semibold uppercase leading-[0.98] ${compact ? "text-[24px] sm:text-[28px]" : "text-[24px] sm:text-[30px] xl:text-[36px]"}`}>
             {game.home.name}<br />{game.away.name}
           </h3>
-          <p className="mt-4 font-sans text-[15px] font-semibold text-white sm:text-base">{dateLabel(game)}</p>
+          <p className="mt-4 font-sans text-[15px] font-semibold text-white sm:text-base">
+            {dateLabel(game)}
+            {game.isTechnical && <abbr title="Tehniskais rezultāts" className="ml-2 font-normal text-white/65 no-underline">tehn.</abbr>}
+          </p>
           <p className="mt-1 max-w-md font-sans text-sm text-white/80">{game.venue}</p>
+          {game.venueAddress && (
+            <p className="max-w-md break-words font-sans text-sm text-white/55"><AddressWithPin address={game.venueAddress} /></p>
+          )}
         </div>
       </div>
     </article>

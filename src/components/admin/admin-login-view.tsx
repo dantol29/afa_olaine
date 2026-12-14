@@ -1,15 +1,19 @@
 import Image from "next/image";
 import { AdminLink } from "@/components/admin/admin-link";
+import { Busy } from "@/components/admin/spinner";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
 export function AdminLoginView({
   formAction,
   pending,
   error,
+  defaultLogin,
 }: {
   formAction: (formData: FormData) => void;
   pending: boolean;
   error?: string;
+  /** What was typed before a refusal. */
+  defaultLogin?: string;
 }) {
   return (
     <main aria-labelledby="admin-login-title" className="admin-theme relative isolate flex min-h-[100svh] flex-col overflow-hidden bg-[#050505] text-white">
@@ -44,19 +48,32 @@ export function AdminLoginView({
           </div>
 
           <form action={formAction} className="w-full">
+            <label htmlFor="admin-login" className="block font-heading text-sm font-medium uppercase tracking-wide text-white/75">Lietotājvārds</label>
+            <input
+              id="admin-login"
+              type="text"
+              name="login"
+              required
+              autoFocus
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={64}
+              defaultValue={defaultLogin}
+              className="mt-2 mb-4 h-12 w-full border border-white/40 bg-[#171717] px-4 text-white outline-none transition-colors focus:border-[#fbb040]"
+            />
             <label htmlFor="admin-password" className="block font-heading text-sm font-medium uppercase tracking-wide text-white/75">Parole</label>
             <input
               id="admin-password"
               type="password"
               name="password"
               required
-              autoFocus
               autoComplete="current-password"
               className="mt-2 h-12 w-full border border-white/40 bg-[#171717] px-4 text-white outline-none transition-colors focus:border-[#fbb040]"
             />
             {error && <p role="alert" className="mt-3 text-sm font-semibold text-[#fbb040]">{error}</p>}
             <button type="submit" disabled={pending} className="mt-4 flex h-12 w-full items-center justify-between bg-[#fbb040] px-5 font-heading text-lg font-semibold uppercase text-[#050505] transition-colors hover:bg-white disabled:opacity-50">
-              {pending ? "Ielogojas..." : "Ielogoties"}
+              {pending ? <Busy>Ielogojas...</Busy> : "Ielogoties"}
               <ArrowRight className="size-5" aria-hidden="true" />
             </button>
           </form>

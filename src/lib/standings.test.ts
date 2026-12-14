@@ -7,21 +7,22 @@ import { OTRA_LIGA_FIXTURES_URL, OTRA_LIGA_SCORERS_URL, OTRA_LIGA_STANDINGS_URL,
 const page = readLffFixture("otra-liga-2026.html");
 
 describe("parseStandingsHtml", () => {
-  test("picks the table that contains AFA Olaine, skipping an earlier table without it", () => {
-    const rows = parseStandingsHtml(page, OTRA_LIGA_STANDINGS_URL);
-    assert.deepEqual(rows.map((row) => [row.pos, row.team, row.isOlaine]), [
-      [1, "FK Liepāja-2 / LFS", false],
-      [5, "FK Ķekava / Auda", false],
-      [7, "AFA Olaine", true],
-      [10, "FK Iecava", false],
+  // Which table is ours is decided by rules/standings-row from the entry's number and names (required change 4), not
+  // by the parser and not by the word "Olaine".
+  test("returns every table of the page in order, each row with the club's LFF number", () => {
+    const tables = parseStandingsHtml(page, OTRA_LIGA_STANDINGS_URL);
+    assert.deepEqual(tables.map((rows) => rows.map((row) => [row.pos, row.team, row.clubNumber])), [
+      [[1, "BFC Daugavpils-2", "11945"], [2, "FK Liepāja-2 / LFS", "38975"]],
+      [[1, "FK Liepāja-2 / LFS", "38975"], [5, "FK Ķekava / Auda", "36529"], [7, "AFA Olaine", "13841"], [10, "FK Iecava", "36432"]],
     ]);
   });
 
   test("reads every number column, including a negative goal difference", () => {
-    const olaine = parseStandingsHtml(page, OTRA_LIGA_STANDINGS_URL).find((row) => row.isOlaine);
+    const olaine = parseStandingsHtml(page, OTRA_LIGA_STANDINGS_URL).flat().find((row) => row.team === "AFA Olaine");
     assert.deepEqual(olaine, {
       pos: 7,
       team: "AFA Olaine",
+      clubNumber: "13841",
       logo: "https://lff.lv/files/images_comet/2d/7/_resized/2d72be9e0e3dc15d3a4350f9341b24bc14c143ec_110_110_withoutgrow.png",
       played: 18,
       wins: 6,
@@ -31,22 +32,18 @@ describe("parseStandingsHtml", () => {
       goalsAgainst: 56,
       goalDiff: -19,
       points: 19,
-      isOlaine: true,
     });
   });
 
   test("reads a goal difference written with a plus sign", () => {
-    const leader = parseStandingsHtml(page, OTRA_LIGA_STANDINGS_URL)[0];
+    const leader = parseStandingsHtml(page, OTRA_LIGA_STANDINGS_URL)[1][0];
     assert.equal(leader.goalDiff, 69);
     assert.equal(leader.points, 48);
   });
 
-  // Another group's table would be shown on the home page as AFA Olaine's league.
-  test("without AFA Olaine in any table, throws instead of returning another group's table", () => {
-    assert.throws(
-      () => parseStandingsHtml(page.replace(/AFA Olaine/g, "AFA Riga"), OTRA_LIGA_STANDINGS_URL),
-      /LFF standings: none of the 2 tables contains AFA Olaine \(requested tab=#tabContent_1_4\)/,
-    );
+  test("a row without a club number in its link gets null", () => {
+    const tables = parseStandingsHtml(page.replace(/klubi\/afa-olaine-13841\//g, "klubi/afa-olaine/"), OTRA_LIGA_STANDINGS_URL);
+    assert.equal(tables.flat().find((row) => row.team === "AFA Olaine")?.clubNumber, null);
   });
 
   test("a tab that is not on the page is an error, not a read of the whole page", () => {
@@ -61,8 +58,8 @@ describe("parseStandingsHtml", () => {
     const html = page
       .replace(/(<div class="tr row"><div><span>7<\/span><\/div><div><div class="logo">)<img [^>]*>/, "$1")
       .replace(/(<div class="tr row"><div><span>5<\/span><\/div><div><div class="logo"><img alt="" src=")https:\/\/lff\.lv/, "$1");
-    const rows = parseStandingsHtml(html, OTRA_LIGA_STANDINGS_URL);
-    assert.equal(rows.find((row) => row.isOlaine)?.logo, null);
+    const rows = parseStandingsHtml(html, OTRA_LIGA_STANDINGS_URL).flat();
+    assert.equal(rows.find((row) => row.team === "AFA Olaine")?.logo, null);
     assert.equal(
       rows.find((row) => row.team === "FK Ķekava / Auda")?.logo,
       "https://lff.lv/files/images_comet/61/0/_resized/610f95281bad104d9f1a0a43cd36506912a5a52a_110_110_withoutgrow.png",

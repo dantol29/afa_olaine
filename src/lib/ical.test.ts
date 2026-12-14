@@ -9,7 +9,11 @@ describe("icalTime and escapeText", () => {
   });
 
   test("escapes backslashes, semicolons, commas and line breaks", () => {
-    assert.equal(escapeText("A, B; C\\D\nE"), "A\\, B\; C\\\\D\\nE");
+    assert.equal(escapeText("A, B; C\\D\nE"), "A\\, B\\; C\\\\D\\nE");
+  });
+
+  test("a lone CR is a line break too; CR LF is one", () => {
+    assert.equal(escapeText("A\rB\r\nC\nD"), "A\\nB\\nC\\nD");
   });
 });
 

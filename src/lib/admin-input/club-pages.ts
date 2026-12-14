@@ -1,4 +1,4 @@
-import { parsePageAction, type ClubPageMedia } from "@/lib/club-page-media";
+import { parsePageAction, type ClubPageMedia, type PageAction } from "@/lib/club-page-media";
 import { MAX_BODY_LENGTH, MAX_RAW_BODY_LENGTH } from "@/lib/content-limits";
 import { richTextHasContent, sanitizeRichText } from "@/lib/rich-text";
 
@@ -34,6 +34,30 @@ export function parsePageInput(formData: FormData) {
   if (!Number.isSafeInteger(displayOrder)) return { error: "Secībai jābūt veselam skaitlim." } as const;
 
   return { title, slug, description, body, displayOrder, isPublished } as const;
+}
+
+/**
+ * What «Priekšskatīt» shows of the text and the buttons: cleaned exactly as a save and the public page clean them. A
+ * button a save would refuse is left out and named.
+ */
+export function parsePreviewInput(rawBody: string, rawActions: string) {
+  const bodyHtml = rawBody.length > MAX_RAW_BODY_LENGTH ? "" : sanitizeRichText(rawBody);
+  const problems = rawBody.length > MAX_RAW_BODY_LENGTH ? ["Lapas teksts ir pārāk garš."] : [];
+  let values: unknown = [];
+  try {
+    values = JSON.parse(rawActions || "[]");
+  } catch {
+    problems.push("Neizdevās nolasīt pogas.");
+  }
+  const actions: PageAction[] = [];
+  (Array.isArray(values) ? values.slice(0, 6) : []).forEach((value, index) => {
+    try {
+      actions.push(parsePageAction(value));
+    } catch (error) {
+      problems.push(`${index + 1}. poga nav parādīta: ${(error as Error).message}`);
+    }
+  });
+  return { bodyHtml, actions, problems };
 }
 
 export function parseMediaInput(formData: FormData, current: ClubPageMedia, files: File[]) {

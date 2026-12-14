@@ -1,15 +1,17 @@
 // What a deploy on the cPanel host needs to know before and after it changes anything: whether the shared database
-// package is installed in the version package.json pins, the last backup made by scripts/backup-db.sh (with the commands that restore it), and the
-// commit to go back to. Shared by AFA Olaine and FK Olaine (same file in both repositories); see docs/hosting.md.
+// package is installed in the version package.json pins, the newest copy set made by scripts/db-ops.mjs (with the
+// command that restores it), and the commit to go back to. See docs/hosting.md. From database 1.0.0 on, AFA Olaine
+// reads copies through db-ops.mjs; FK Olaine keeps its own version of this file.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
+
+import { readLatestSet, roleOfAppRoot } from "./db-ops.mjs";
 
 /** A backup older than this does not count as "made before this deploy". */
 export const BACKUP_MAX_AGE_MINUTES = 120;
-/** Written by scripts/backup-db.sh into the application folder; LAST_BACKUP_FILE moves it (tests). */
-export const LAST_BACKUP_FILE = ".last-backup";
 
 function readJson(file) {
   return JSON.parse(readFileSync(file, "utf8"));
@@ -39,21 +41,20 @@ export function packageMismatches(root) {
   return problems;
 }
 
-/** The last backup recorded by scripts/backup-db.sh, or null: its time stamp, age and restore commands. */
-export function readLastBackup(root, { file = process.env.LAST_BACKUP_FILE ?? path.join(root, LAST_BACKUP_FILE), now = Date.now() } = {}) {
-  if (!existsSync(file)) return null;
-  const fields = Object.fromEntries(readFileSync(file, "utf8").split(/\r?\n/).filter((line) => line.includes("="))
-    .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
-  return {
-    ts: fields.TS ?? "?",
-    ageMinutes: Math.floor((now - statSync(file).mtimeMs) / 60_000),
-    restoreDatabase: fields.DB_RESTORE ?? null,
-    restorePhotos: fields.PHOTOS_RESTORE ?? null,
-  };
+/** The command that makes a copy set for the site in `root`. */
+export function backupCommand(root, home = os.homedir()) {
+  return `node scripts/db-ops.mjs backup --role ${roleOfAppRoot(root, home)}`;
+}
+
+/** The newest copy set of the site in `root` (scripts/db-ops.mjs), or null: its name, age (from its record) and the
+ *  command that restores it; { problem } when the set or its record does not belong to this site or was altered. */
+export function readLastBackup(root, { env = process.env, home = os.homedir(), now = Date.now() } = {}) {
+  return readLatestSet({ role: roleOfAppRoot(root, home), env, home, cwd: root, now });
 }
 
 /** Why a step that changes the live site must not start without a fresh backup, or null when there is one. */
 export function backupProblem(backup, maxAgeMinutes = BACKUP_MAX_AGE_MINUTES) {
+  if (backup?.problem) return backup.problem;
   if (!backup) return "No database backup has been recorded for this site.";
   if (backup.ageMinutes > maxAgeMinutes) return `The last database backup (${backup.ts}) is ${backup.ageMinutes} minutes old.`;
   return null;
@@ -82,7 +83,7 @@ export function recoveryLines(root, backup = readLastBackup(root)) {
   const previous = previousCommit(root);
   const database = backup?.restoreDatabase
     ? `stop the app in Setup Node.js App, run: ${backup.restoreDatabase} — then start the app (copy ${backup.ts}).`
-    : "no backup recorded; run bash scripts/backup-db.sh before the next deploy.";
+    : `no backup recorded; run ${backupCommand(root)} before the next deploy.`;
   return [
     "If the new version misbehaves:",
     "  - Build (seconds): npm run build:rollback",

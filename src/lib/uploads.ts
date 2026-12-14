@@ -44,7 +44,9 @@ export async function saveUploadedPhoto(
   return `/uploads/${subfolder}/${filename}`;
 }
 
-/** Deletes a previously-uploaded photo from disk. No-ops for null, for a
+/** Deletes a previously-uploaded photo from disk. Only the clean-up of a failed upload may call it (discardUploads in
+ *  src/lib/admin-content-write.ts): a saved photo may be used by several records, so saves never delete files (plan §7, required change 7,
+ *  checked by admin-content-write.test.ts). No-ops for null, for a
  *  URL that isn't one of ours to manage (e.g. a seeded build-time asset
  *  path like "/coach-portrait.png"), and for a file that's already gone. */
 export async function deleteUploadedPhoto(photoUrl: string | null): Promise<void> {

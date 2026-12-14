@@ -1,4 +1,3 @@
-import { getFutsalDescription } from "@/lib/site-settings";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { pageMetadata } from "@/lib/page-metadata";
 
@@ -6,7 +5,7 @@ import { AcademyContent } from "@/components/academy-content";
 import { InnerPageHero } from "@/components/inner-page-hero";
 import { SiteEnding } from "@/components/site-ending";
 import { SiteHeader } from "@/components/site-header";
-import { getPublicFutsalTeams, toPublicTeamRosters } from "@/lib/public-team-data";
+import { getFutsalDescription, getFutsalTeams } from "@/lib/public-team-data";
 import { TEAM_FILTER_PARAM, firstSearchParam, type SearchParamValue } from "@/lib/url-state";
 
 export const metadata = pageMetadata({
@@ -17,8 +16,8 @@ export const metadata = pageMetadata({
 
 export default async function FutsalPage({ searchParams }: { searchParams: Promise<Record<string, SearchParamValue>> }) {
   const params = await searchParams;
-  const [teams, description] = await Promise.all([getPublicFutsalTeams(), getFutsalDescription()]);
-  const futsalTeams = toPublicTeamRosters(teams);
+  // The section text is the futsal sport's description; when it is empty there is no text block.
+  const [futsalTeams, description] = await Promise.all([getFutsalTeams(), getFutsalDescription()]);
 
   return (
     <main className="min-h-screen bg-[#050505] text-white">

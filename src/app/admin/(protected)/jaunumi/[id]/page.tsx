@@ -1,40 +1,66 @@
+import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 
+import { RecordCard } from "@/components/admin/record-card";
 import { db } from "@/db/client";
-import { sortByName, sortTeams } from "@/lib/ordering";
-import { coaches, teams } from "@/db/schema";
+import { articles, articleTeams, photos } from "@/db/schema";
+import { getAuthorOptions, getTeamGroups } from "@/lib/admin-form-hints";
+import { requireAdmin } from "@/lib/admin-session";
+import { loadArticleGallery } from "@/lib/gallery-server";
 
 import { ArticleForm } from "./article-form";
 
+async function findArticle(articleId: number) {
+  const [article] = await db
+    .select({
+      id: articles.id,
+      title: articles.title,
+      excerpt: articles.excerpt,
+      date: articles.date,
+      category: articles.category,
+      authorStaffId: articles.authorStaffId,
+      body: articles.body,
+      image: photos.url,
+    })
+    .from(articles)
+    .innerJoin(photos, eq(photos.id, articles.photoId))
+    .where(eq(articles.id, articleId));
+  if (!article) return null;
+  const [teamRows, gallery] = await Promise.all([
+    db.select({ teamId: articleTeams.teamId }).from(articleTeams).where(eq(articleTeams.articleId, article.id)),
+    loadArticleGallery(article.id),
+  ]);
+  return { ...article, teamIds: teamRows.map((row) => row.teamId), gallery: gallery.map((photo) => photo.src) };
+}
+
 export default async function AdminArticleFormPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
-  const { id } = await params;
-  const [teamRows, coachRows] = await Promise.all([
-    db.select().from(teams),
-    db.select({ id: coaches.id, name: coaches.name }).from(coaches),
-  ]);
-  const teamOptions = sortTeams(teamRows);
-  const coachOptions = sortByName(coachRows, (coach) => coach.name);
+  await requireAdmin();
+  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
+  const [teamGroups, authorOptions] = await Promise.all([getTeamGroups(), getAuthorOptions()]);
 
   if (id === "new") {
-    return <ArticleForm mode="create" teamOptions={teamOptions} coachOptions={coachOptions} />;
+    return <ArticleForm mode="create" teamGroups={teamGroups} authorOptions={authorOptions} />;
   }
 
   const articleId = Number(id);
-  const article = await db.query.articles.findFirst({
-    where: (articles, { eq }) => eq(articles.id, articleId),
-  });
+  if (!Number.isSafeInteger(articleId)) notFound();
+  const article = await findArticle(articleId);
   if (!article) notFound();
 
   return (
-    <ArticleForm
-      mode="edit"
-      article={article}
-      teamOptions={teamOptions}
-      coachOptions={coachOptions}
-    />
+    <RecordCard title={article.title} basePath={`/admin/jaunumi/${article.id}`} table={articles} recordId={article.id} tab={tab}>
+      <ArticleForm
+        mode="edit"
+        article={article}
+        teamGroups={teamGroups}
+        authorOptions={authorOptions}
+      />
+    </RecordCard>
   );
 }

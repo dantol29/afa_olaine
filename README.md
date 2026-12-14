@@ -55,7 +55,7 @@ This app is deployed via cPanel's "Setup Node.js App" (Phusion Passenger), runni
 - **Database** (`TURSO_DATABASE_URL`) — a local SQLite file works fine (no Turso account needed) since the process is long-running. Point it at an absolute path in a sibling folder, e.g. `file:/home/youruser/afa_olaine-data/app.db`; the parent directory is created automatically on startup if missing. Leave `TURSO_AUTH_TOKEN` empty. Back the file up yourself (e.g. a cPanel cron job copying it out on a schedule) — a local file has no built-in replication. See `.env.example` for the full comment.
 - **Uploaded photos** (`UPLOADS_DIR`) — same idea: an absolute path outside the app folder, ideally inside `public_html/` so Apache/LiteSpeed can serve the files directly. A relative path such as `public/uploads` also works; it is resolved against the app folder. See `.env.example`.
 
-Set both env vars (plus `SESSION_SECRET`, `ADMIN_PASSWORD`, `CRON_SECRET`, `SITE_URL`, and the `SMTP_*` vars below) in the Node.js App's environment variable UI, then run `npm run db:push` once against production to create the schema.
+Set both env vars (plus `SESSION_SECRET`, `CRON_SECRET`, `SITE_URL`, and the `SMTP_*` vars below) in the Node.js App's environment variable UI. The schema comes only from the `@olaine/database` package through `npm run db:migrate` (see "Database changes" in `docs/hosting.md`); there is no `drizzle-kit push`. It creates a database only with `npm run db:migrate -- --new-install`. On the host it first requires a fresh copy set of the site's database, so a new site gets its database by a snapshot installation (`docs/hosting.md`), not by this command.
 
 `SITE_URL` should be the real public domain (`https://afaolaine.lv`, no trailing slash) — `robots.txt` and `sitemap.xml` build their absolute links from it.
 
@@ -66,15 +66,15 @@ League-source logos and the main-league flag (`is_main_league`) are set under **
 Deployment is manual, from the cPanel terminal (there is no automatic deploy hook).
 Before pushing the change you deploy, run `npm test && npm run lint` on your machine (see "Tests").
 
-**Back up the database and the photos first.** `scripts/backup-db.sh` copies the SQLite file (and any `-journal`, `-wal` or `-shm` file next to it) into `~/afa_olaine-backups` with the date and time in each name, e.g. `app.db.20261112-153045`, and packs the uploaded photos (`public/uploads`) into `uploads.<date-time>.tar.gz` there. It keeps the newest 100 database copies and the newest 10 photo archives (`KEEP_DB_BACKUPS`, `KEEP_UPLOADS_BACKUPS`) and deletes older ones only after the new copies are made. It prints the `TS` value and the commands to restore the database and the photos. Set `DATA_DIR`, `BACKUP_DIR` or `UPLOADS_SRC` if those point elsewhere.
+**Back up the database and the photos first.** `scripts/db-ops.mjs backup --role prod` writes a copy set `backup-<UTC date-time>` into `~/afa_olaine-backups`: a consistent copy of the database, all photos in `uploads.tar.gz` and `manifest.json` with the hashes. It refuses before writing anything when the active environment, the database or the photos folder belong to another site, and keeps the newest 10 sets. It prints the set and its database hash; the build prints the command that restores it. See "Backups" in [docs/hosting.md](docs/hosting.md).
 
 ```sh
-cd ~/repositories/afa_olaine
+source ~/nodevenv/repositories/afa_olaine/24/bin/activate && cd ~/repositories/afa_olaine
 git pull
-bash scripts/backup-db.sh
+node scripts/db-ops.mjs backup --role prod
 ```
 
-`app.db.<TS>` must appear and its size must match the original (check against `~/afa_olaine-data/app.db`). To roll the data back, stop the app in **Setup Node.js App**, copy `app.db.<TS>` over `~/afa_olaine-data/app.db` with `cp -p`, and start the app again. To restore the photos, run the `tar -xzf …` command the script printed (it unpacks `uploads` into `public/`).
+To roll the data back, stop the app in **Setup Node.js App**, run the `node scripts/db-ops.mjs install … --app-stopped` command that `npm run build:hosting` printed, and start the app again.
 
 Then build and install the update:
 
@@ -110,7 +110,7 @@ To go back to the previous build (code only; restore the database separately, se
 npm run build:rollback
 ```
 
-- **Outgoing email** (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`) — used for notification emails (e.g. the LFF sync alerting an admin that a game needs review). In cPanel: Email Accounts → pick/create a mailbox (e.g. `info@yourdomain.com`) → "Connect Devices" next to it shows the exact host/port to use (typically `mail.yourdomain.com`, port `465` for SSL or `587` for STARTTLS). `SMTP_USER`/`SMTP_PASSWORD` are that mailbox's full address and password. Leave unset to disable email sending entirely — `src/lib/mailer.ts` just logs a warning and skips it rather than failing whatever triggered the notification.
+- **Outgoing email** (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`) — used for notification emails (e.g. the LFF sync alerting an admin that a game needs review). In cPanel: Email Accounts → pick/create a mailbox (e.g. `info@yourdomain.com`) → "Connect Devices" next to it shows the exact host/port to use (typically `mail.yourdomain.com`, port `465` for SSL or `587` for STARTTLS). `SMTP_USER`/`SMTP_PASSWORD` are that mailbox's full address and password. The letters go to `NOTIFY_EMAIL` (a technical address, not the club's public contact); without it none are sent. Leave unset to disable email sending entirely — `src/lib/mailer.ts` just logs a warning and skips it rather than failing whatever triggered the notification.
 
 ## Shared database package
 

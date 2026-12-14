@@ -15,3 +15,13 @@ export function isSameVenue(first: string | null | undefined, second: string | n
   const normalized = normalizeVenue(first);
   return normalized !== "" && normalized === normalizeVenue(second);
 }
+
+/** A Google Maps search for a venue's address, as the pin next to it opens. */
+export function mapsSearchUrl(address: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+}
+
+/** Where a calendar entry says it is: the venue's name, with its address when there is one. */
+export function venueLocationText(name: string | null, address: string | null | undefined): string | null {
+  return [name, address].map((part) => part?.trim()).filter(Boolean).join(", ") || null;
+}

@@ -5,10 +5,10 @@ import { SiteEnding } from "@/components/site-ending";
 import { SiteHeader } from "@/components/site-header";
 import { PublicCalendar } from "@/components/public-calendar";
 import { toDateKey } from "@/lib/calendar";
-import { TRAINING_DATE_PARAM, TRAINING_TEAM_PARAM } from "@/lib/training-filters";
-
-import { getScheduleCardEntries, getEventBorderStripe } from "@/lib/schedule-server";
-import { firstSearchParam, type SearchParamValue } from "@/lib/url-state";
+import { CALENDAR_DATE_PARAM, MONTH_PARAM, calendarMonthKey } from "@/lib/schedule";
+import { getCalendarCards, getEventBorderStripe } from "@/lib/schedule-server";
+import { getSiteUrl } from "@/lib/site-url";
+import { TEAM_FILTER_PARAM, firstSearchParam, type SearchParamValue } from "@/lib/url-state";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,12 @@ export const metadata = pageMetadata({
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<Record<string, SearchParamValue>> }) {
   const params = await searchParams;
-  const [entries, eventBorderStripe] = await Promise.all([getScheduleCardEntries(), getEventBorderStripe()]);
+  const now = new Date();
+  const todayKey = toDateKey(now);
+  const initialDate = firstSearchParam(params[CALENDAR_DATE_PARAM]) ?? null;
+  const initialMonth = firstSearchParam(params[MONTH_PARAM]) ?? null;
+  const year = Number(calendarMonthKey(initialDate, initialMonth, todayKey).slice(0, 4));
+  const [{ entries, teams, teamOptions, months }, eventBorderStripe] = await Promise.all([getCalendarCards(now, year), getEventBorderStripe()]);
 
   return (
     <main className="min-h-screen bg-[#050505] text-white">
@@ -28,10 +33,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <InnerPageHero title="Kalendārs" id="calendar-page-title" />
       <PublicCalendar
         entries={entries}
+        teams={teams}
+        teamOptions={teamOptions}
+        year={year}
+        months={months}
         eventBorderStripe={eventBorderStripe}
-        todayKey={toDateKey(new Date())}
-        initialTeam={firstSearchParam(params[TRAINING_TEAM_PARAM]) ?? null}
-        initialDate={firstSearchParam(params[TRAINING_DATE_PARAM]) ?? null}
+        todayKey={todayKey}
+        initialTeam={firstSearchParam(params[TEAM_FILTER_PARAM]) ?? null}
+        initialDate={initialDate}
+        initialMonth={initialMonth}
+        siteUrl={getSiteUrl()}
       />
       <SiteEnding />
     </main>

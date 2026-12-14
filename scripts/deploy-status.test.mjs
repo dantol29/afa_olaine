@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { backupProblem, packageMismatches, readLastBackup, recoveryLines } from "./deploy-status.mjs";
+
+import { installStateProblem, runOperation } from "./db-ops.mjs";
+import { backupCommand, backupProblem, packageMismatches, readLastBackup, recoveryLines } from "./deploy-status.mjs";
 
 function site() {
   const root = mkdtempSync(path.join(tmpdir(), "deploy-status-"));
@@ -32,23 +35,99 @@ test("only the shared database package is checked: a wrong or missing version is
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("the last backup is read with its age, and a missing or old one is a problem", () => {
-  const { root } = site();
+/** A fake hosting account with the test site, its database and photos, and prod's copies folder. */
+function account() {
+  const home = realpathSync(mkdtempSync(path.join(tmpdir(), "deploy-status-home-")));
+  const appRoot = path.join(home, "repositories", "afa_olaine_test");
+  mkdirSync(path.join(appRoot, "public", "uploads", "articles"), { recursive: true });
+  writeFileSync(path.join(appRoot, "public", "uploads", "articles", "a.jpg"), "photo");
+  mkdirSync(path.join(home, "afa_olaine_test-data"));
+  const database = new DatabaseSync(path.join(home, "afa_olaine_test-data", "app.db"));
+  database.exec("CREATE TABLE players (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO players (name) VALUES ('test');");
+  database.close();
+  const env = {
+    CL_APP_ROOT: "repositories/afa_olaine_test",
+    TURSO_DATABASE_URL: `file:${path.join(home, "afa_olaine_test-data", "app.db")}`,
+    UPLOADS_DIR: "public/uploads",
+  };
+  const copies = path.join(home, "afa_olaine_test-backups");
+  const makeSet = (operation, now) => runOperation({ operation, role: "test", env, home, cwd: home, now });
+  const cleanup = () => {
+    for (const entry of readdirSync(home, { withFileTypes: true, recursive: true })) chmodSync(path.join(entry.parentPath, entry.name), 0o755);
+    rmSync(home, { recursive: true, force: true });
+  };
+  return { home, appRoot, env, copies, makeSet, cleanup };
+}
+
+const HOUR = 60 * 60 * 1000;
+
+test("the newest copy set of the site is the backup: age from its record, restore command with its hash", () => {
+  const { home, appRoot, env, makeSet, cleanup } = account();
   try {
-    const file = path.join(root, ".last-backup");
-    assert.equal(readLastBackup(root, { file }), null);
+    const read = (now) => readLastBackup(appRoot, { env, home, now });
+    assert.equal(read(Date.now()), null);
     assert.match(backupProblem(null), /No database backup/);
-    writeFileSync(file, "TS=20261124-101500\nDB_RESTORE=rm -f a && cp -p b a\nPHOTOS_RESTORE=\n");
-    const fresh = readLastBackup(root, { file });
-    assert.equal(fresh.ts, "20261124-101500");
-    assert.equal(fresh.restoreDatabase, "rm -f a && cp -p b a");
+    assert.equal(backupCommand(appRoot, home), "node scripts/db-ops.mjs backup --role test");
+
+    const made = new Date("2026-12-10T08:00:00Z");
+    const set = makeSet("backup", made);
+    const fresh = read(made.getTime() + 30 * 60 * 1000);
+    assert.equal(fresh.ts, set.set);
+    assert.equal(fresh.ageMinutes, 30);
+    assert.match(fresh.restoreDatabase, new RegExp(`^node scripts/db-ops\\.mjs install .*${set.set} --role test --expect ${set.copy.database.sha256} --app-stopped$`));
     assert.equal(backupProblem(fresh), null);
-    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000);
-    utimesSync(file, threeHoursAgo, threeHoursAgo);
-    assert.match(backupProblem(readLastBackup(root, { file })), /20261124-101500\) is 18\d minutes old/);
-    const lines = recoveryLines(root, fresh).join("\n");
-    assert.match(lines, /npm run build:rollback/);
-    assert.match(lines, /run: rm -f a && cp -p b a — then start the app \(copy 20261124-101500\)/);
-    assert.match(lines, /npm install && npm run build:hosting/);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+    assert.match(backupProblem(read(made.getTime() + 3 * HOUR)), /backup-20261210-080000\) is 180 minutes old/);
+    const lines = recoveryLines(appRoot, fresh).join("\n");
+    assert.match(lines, /run: node scripts\/db-ops\.mjs install .* --app-stopped — then start the app \(copy backup-20261210-080000\)/);
+  } finally { cleanup(); }
+});
+
+test("a fresh record of another site or an altered copy stops the deploy", () => {
+  const { home, appRoot, env, copies, makeSet, cleanup } = account();
+  try {
+    const made = new Date("2026-12-10T08:00:00Z");
+    makeSet("backup", made);
+    // Prod's fresh set, copied under a newer name into the test site's copies folder.
+    const foreign = path.join(copies, "backup-20261210-090000");
+    cpSync(path.join(copies, "backup-20261210-080000"), foreign, { recursive: true });
+    const manifestFile = path.join(foreign, "manifest.json");
+    const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+    writeFileSync(manifestFile, JSON.stringify({ ...manifest, role: "prod", source: { ...manifest.source, database: { ...manifest.source.database, path: path.join(home, "afa_olaine-data", "app.db") } } }));
+    const now = made.getTime() + 61 * 60 * 1000;
+    assert.match(backupProblem(readLastBackup(appRoot, { env, home, now })), /backup-20261210-090000 was made for prod/);
+
+    rmSync(foreign, { recursive: true });
+    writeFileSync(path.join(copies, "backup-20261210-080000", "app.db"), "substituted");
+    assert.match(backupProblem(readLastBackup(appRoot, { env, home, now })), /does not match its manifest: app\.db/);
+
+    // The settings of another site: the copies are not even looked at.
+    assert.match(backupProblem(readLastBackup(appRoot, { env: { ...env, CL_APP_ROOT: "repositories/afa_olaine" }, home, now })), /paths do not check out/);
+  } finally { cleanup(); }
+});
+
+test("a new copy after an expired one keeps the return point unchanged", () => {
+  const { home, appRoot, env, copies, makeSet, cleanup } = account();
+  try {
+    const start = new Date("2026-12-10T08:00:00Z");
+    const point = makeSet("return", start);
+    const pointFolder = path.join(copies, point.set);
+    const pointFiles = readdirSync(pointFolder).map((name) => readFileSync(path.join(pointFolder, name)).toString("base64")).join();
+    const later = new Date(start.getTime() + 3 * HOUR);
+    assert.match(backupProblem(readLastBackup(appRoot, { env, home, now: later.getTime() })), /return-20261210-080000\) is 180 minutes old/);
+    makeSet("backup", later);
+    assert.equal(backupProblem(readLastBackup(appRoot, { env, home, now: later.getTime() + 60_000 })), null);
+    assert.equal(readdirSync(pointFolder).map((name) => readFileSync(path.join(pointFolder, name)).toString("base64")).join(), pointFiles);
+  } finally { cleanup(); }
+});
+
+test("an unfinished snapshot installation holds the migration", () => {
+  const { home, copies, makeSet, cleanup } = account();
+  try {
+    makeSet("backup", new Date("2026-12-10T08:00:00Z"));
+    assert.equal(installStateProblem({ role: "test", home, cwd: home }), null);
+    writeFileSync(path.join(copies, "install-state.json"), JSON.stringify({ format: 1, set: "/somewhere/t0-20261201-000000", status: "started" }));
+    assert.match(installStateProblem({ role: "test", home, cwd: home }), /did not finish \(status started\).*check-install --role test/);
+    writeFileSync(path.join(copies, "install-state.json"), JSON.stringify({ format: 1, set: "/somewhere/t0-20261201-000000", status: "complete" }));
+    assert.equal(installStateProblem({ role: "test", home, cwd: home }), null);
+  } finally { cleanup(); }
 });

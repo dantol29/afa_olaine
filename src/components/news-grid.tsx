@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useState } from "react";
 
 import type { Article, ArticleCategory } from "@/lib/jaunumi";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectGroupLabel, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { NEWS_PHOTO_POSITION_CLASS } from "@/lib/news-photo";
-import { NEWS_CATEGORY_PARAM, categoryCode, filterArticles, newsCategoryOptions, newsTeamOptions, parseCategoryParam, parseNewsTeamParam } from "@/lib/news-filters";
+import { NEWS_CATEGORY_PARAM, categoryCode, filterArticles, groupTeamOptionsBySport, newsCategoryOptions, newsTeamOptions, parseCategoryParam, parseNewsTeamParam } from "@/lib/news-filters";
 import { TEAM_FILTER_PARAM, replaceSearchParam } from "@/lib/url-state";
 import { useUrlParam } from "@/lib/use-url-param";
 
@@ -57,9 +57,22 @@ export function NewsCards({ articles, headingLevel = "h2" }: { articles: Article
 }
 
 type FilterOption = { value: string; label: string };
+/** Options under a heading; the heading is left out when there is only one group. */
+type FilterGroup = { label: string; options: FilterOption[] };
 
-function Filter({ label, value, options, onChange }: { label: string; value: string; options: FilterOption[]; onChange: (value: string) => void }) {
+const OPTION_CLASS = "min-h-10 rounded-none font-heading text-[18px] uppercase data-highlighted:bg-white data-highlighted:text-[#050505] data-selected:text-[#fbb040] [&_svg]:text-[#fbb040]";
+
+function FilterOptions({ options }: { options: FilterOption[] }) {
+  return options.map((option) => (
+    <SelectItem key={option.value} value={option.value} className={OPTION_CLASS}>
+      {option.label}
+    </SelectItem>
+  ));
+}
+
+function Filter({ label, value, groups, onChange }: { label: string; value: string; groups: FilterGroup[]; onChange: (value: string) => void }) {
   const selectedValue = value || "__all__";
+  const options = groups.flatMap((group) => group.options);
 
   return (
     <div className="min-w-0">
@@ -71,14 +84,17 @@ function Filter({ label, value, options, onChange }: { label: string; value: str
           <SelectValue>{(current: string) => options.find((option) => option.value === current)?.label ?? label}</SelectValue>
         </SelectTrigger>
         <SelectContent sideOffset={4} className="rounded-none border border-white/40 bg-[#121212] p-1 text-white shadow-xl">
-          <SelectItem value="__all__" className="min-h-10 rounded-none font-heading text-[18px] uppercase data-highlighted:bg-white data-highlighted:text-[#050505] data-selected:text-[#fbb040] [&_svg]:text-[#fbb040]">
+          <SelectItem value="__all__" className={OPTION_CLASS}>
             {label}
           </SelectItem>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value} className="min-h-10 rounded-none font-heading text-[18px] uppercase data-highlighted:bg-white data-highlighted:text-[#050505] data-selected:text-[#fbb040] [&_svg]:text-[#fbb040]">
-              {option.label}
-            </SelectItem>
-          ))}
+          {groups.length > 1
+            ? groups.map((group) => (
+                <SelectGroup key={group.label}>
+                  <SelectGroupLabel className="font-heading text-[14px] text-white/60 opacity-100">{group.label}</SelectGroupLabel>
+                  <FilterOptions options={group.options} />
+                </SelectGroup>
+              ))
+            : <FilterOptions options={options} />}
         </SelectContent>
       </Select>
     </div>
@@ -99,13 +115,16 @@ export function NewsGrid({ articles, initialTeam, initialCategory }: { articles:
           <Filter
             label="Komanda"
             value={teamId === null ? "" : String(teamId)}
-            options={teamOptions.map((team) => ({ value: String(team.id), label: team.name }))}
+            groups={groupTeamOptionsBySport(teamOptions).map((group) => ({
+              label: group.sport,
+              options: group.options.map((team) => ({ value: String(team.id), label: team.name })),
+            }))}
             onChange={(value) => replaceSearchParam(TEAM_FILTER_PARAM, value || null)}
           />
           <Filter
             label="Kategorija"
             value={category === null ? "" : categoryCode(category)}
-            options={categoryOptions.map((option) => ({ value: categoryCode(option), label: option }))}
+            groups={[{ label: "Kategorija", options: categoryOptions.map((option) => ({ value: categoryCode(option), label: option })) }]}
             onChange={(value) => replaceSearchParam(NEWS_CATEGORY_PARAM, value || null)}
           />
         </div>

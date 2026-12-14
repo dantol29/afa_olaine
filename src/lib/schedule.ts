@@ -1,9 +1,85 @@
-// Pure rules for the public lists that show games and events together (the homepage block and /speles), shared by
-// server pages and client components. Events are what is neither a game nor a training: tournament days, trips,
-// club gatherings. An event without teams belongs to no team: it may be a town event that only takes a place.
-import { teamOptionsInOrder } from "@/lib/ordering";
+// Pure rules for the public lists that show games and events together (/kalendars shows both; the homepage block and /speles the games alone),
+// shared by server pages and client components. Events are what is not a game: tournament days, trips, club
+// gatherings. An event without teams is for everyone: it shows under every team. A game belongs to every team of both
+// our entries; a game of an entry without teams belongs to no team.
+import { parseIdParam } from "@/lib/url-state";
 
 type ScheduleTeam = { id: number; name: string; sort: number };
+
+/** The chosen day of /kalendars, `?datums=YYYY-MM-DD`. */
+export const CALENDAR_DATE_PARAM = "datums";
+
+/** The shown month, `?menesis=YYYY-MM`: of /speles (without it, the upcoming games) and of /kalendars (a chosen day
+ *  names its month itself). */
+export const MONTH_PARAM = "menesis";
+
+/** A "YYYY-MM" value that is a real month, or null. */
+export function parseMonthParam(value: string | null | undefined): string | null {
+  return value && parseDateKeyParam(`${value}-01`) ? value : null;
+}
+
+/** A month with something in it, and the teams that have it. */
+export type MonthTeams = { month: string; teamIds: number[] };
+
+/** The months of the dated items, the earliest first; an item of several days marks every month it touches. */
+export function monthIndex(items: readonly { date: string; endDate?: string | null; teams: readonly { id: number }[] }[]): MonthTeams[] {
+  const months = new Map<string, Set<number>>();
+  for (const item of items) {
+    const last = (item.endDate ?? item.date).slice(0, 7);
+    for (let month = item.date.slice(0, 7); month <= last; month = nextMonth(month)) {
+      const teamIds = months.get(month) ?? new Set<number>();
+      for (const team of item.teams) teamIds.add(team.id);
+      months.set(month, teamIds);
+    }
+  }
+  return [...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, teamIds]) => ({ month, teamIds: [...teamIds] }));
+}
+
+function nextMonth(month: string): string {
+  const [year, number] = month.split("-").map(Number);
+  return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, "0")}`;
+}
+
+/** The months offered with a team chosen (null: everything). */
+export function monthsOfTeam(index: readonly MonthTeams[], teamId: number | null): string[] {
+  return index.filter((item) => teamId === null || item.teamIds.includes(teamId)).map((item) => item.month);
+}
+
+/** What /speles shows: the asked month; without one the upcoming games (null), or, when there are none, the latest
+ *  month with games. Server and browser decide it by this one rule, so they never disagree about what to load. */
+export function gamesMonth(value: string | null | undefined, hasUpcoming: boolean, months: readonly string[]): string | null {
+  return parseMonthParam(value) ?? (hasUpcoming ? null : months.at(-1) ?? null);
+}
+
+/** The year /speles has to ask the server for to show `month`, or null when it has it already: `loaded` is the year
+ *  of past games on the page, and a month after today's holds no played game. */
+export function yearToLoad(month: string | null, loaded: number | null, todayKey: string): number | null {
+  if (!month || month > todayKey.slice(0, 7)) return null;
+  const year = Number(month.slice(0, 4));
+  return year === loaded ? null : year;
+}
+
+/** The month /kalendars shows, "YYYY-MM": the chosen day's, else the asked one, else today's. */
+export function calendarMonthKey(day: string | null | undefined, month: string | null | undefined, todayKey: string): string {
+  const chosen = parseDateKeyParam(day);
+  return chosen ? chosen.slice(0, 7) : parseMonthParam(month) ?? todayKey.slice(0, 7);
+}
+
+/** The days /kalendars loads for a year: the year and a week on each side, which its January and December grids show. */
+export function calendarYearRange(year: number): { from: string; to: string } {
+  return { from: `${year - 1}-12-25`, to: `${year + 1}-01-07` };
+}
+
+/** A YYYY-MM-DD value that is a real calendar date, or null. */
+export function parseDateKeyParam(value: string | null | undefined): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T12:00:00Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? null : value;
+}
+
+/** A team as the filters know it: teams of the same name in two sports are told apart by id and listed under their
+ *  sport; an inactive team is not listed but its id is still accepted (plan §5.1). */
+export type ScheduleFilterTeam = ScheduleTeam & { sport: string; isActive: boolean };
 
 export type ScheduleEvent = {
   id: number;
@@ -30,11 +106,14 @@ export type ScheduleGameFields = {
   id: number;
   rawDate: string;
   time: string;
-  teamId: number;
-  teamName: string;
-  teamSort: number;
+  /** Teams of both our entries, in the club's team order; empty for an entry without teams. */
+  teams: ScheduleTeam[];
   isMainTeam: boolean;
   isPast: boolean;
+  /** Put off: shown with its mark, among the upcoming ones, until it gets a new date. */
+  isPostponed: boolean;
+  /** Postponed and the date it still carries has passed. */
+  isOverdue: boolean;
 };
 
 export type ScheduleEntry<Game extends ScheduleGameFields> =
@@ -68,33 +147,49 @@ export function buildSchedule<Game extends ScheduleGameFields>(games: readonly G
   );
 }
 
-/** Upcoming entries nearest first, past entries latest first. */
+function isOverdue(entry: ScheduleEntry<ScheduleGameFields>): boolean {
+  return entry.kind === "game" && entry.game.isOverdue;
+}
+
+/** Upcoming entries nearest first, past entries latest first. A postponed game whose old date has passed waits for a
+ *  new one at the end of the upcoming list, so it never stands before what is really next. */
 export function splitSchedule<Game extends ScheduleGameFields>(entries: readonly ScheduleEntry<Game>[]) {
+  const upcoming = entries.filter((entry) => !entryIsPast(entry));
   return {
-    upcoming: entries.filter((entry) => !entryIsPast(entry)),
+    upcoming: [...upcoming.filter((entry) => !isOverdue(entry)), ...upcoming.filter(isOverdue)],
     past: entries.filter(entryIsPast).reverse(),
   };
 }
 
-/** A team's games and events. An event without teams is shown only with no team chosen (null keeps everything). */
+/** A team's games and events, by the team's id. A game of an entry without teams is shown only with no team chosen;
+ *  an event without teams concerns the whole club and is shown under every team. Null keeps everything. */
 export function filterScheduleByTeam<Game extends ScheduleGameFields>(entries: readonly ScheduleEntry<Game>[], teamId: number | null): ScheduleEntry<Game>[] {
   if (teamId === null) return [...entries];
-  return entries.filter((entry) =>
-    entry.kind === "game" ? entry.game.teamId === teamId : entry.event.teams.some((team) => team.id === teamId),
-  );
+  return entries.filter((entry) => {
+    if (entry.kind === "event" && entry.event.teams.length === 0) return true;
+    return (entry.kind === "game" ? entry.game.teams : entry.event.teams).some((team) => team.id === teamId);
+  });
 }
 
-/** Every team that has a game or an event, in the admin team order. */
-export function scheduleTeamOptions(entries: readonly ScheduleEntry<ScheduleGameFields>[]): { id: number; name: string }[] {
-  return teamOptionsInOrder(entries.flatMap((entry) => {
-    if (entry.kind === "game") return [{ id: entry.game.teamId, name: entry.game.teamName, sort: entry.game.teamSort }];
-    return entry.event.teams;
-  }));
+/** The filter's list: active teams that have a game or an event, in the order of `teams` (by sport, then the admin
+ *  team order). */
+export function scheduleTeamOptions(items: readonly { teams: readonly { id: number }[] }[], teams: readonly ScheduleFilterTeam[]): ScheduleFilterTeam[] {
+  const used = new Set(items.flatMap((item) => item.teams.map((team) => team.id)));
+  return teams.filter((team) => team.isActive && used.has(team.id));
 }
 
-/** The homepage block: the main team's next game always comes first, then the nearest other games and events. */
-export function pickHomeEntries<Game extends ScheduleGameFields>(upcoming: readonly ScheduleEntry<Game>[], count: number): ScheduleEntry<Game>[] {
-  const mainGame = upcoming.find((entry) => entry.kind === "game" && entry.game.isMainTeam);
+/** The chosen team from `?komanda=<id>`: any team of the club, an inactive one included, so its links and filter keep
+ *  working (plan §5.1); null for a missing or unknown id. */
+export function parseScheduleTeamParam(value: string | null | undefined, teams: readonly ScheduleFilterTeam[]): number | null {
+  return parseIdParam(value, teams);
+}
+
+/** The homepage block: the main team's next game always comes first, then the nearest other entries. A
+ *  postponed game stays in its place while its date is ahead, but is not "the next game" and, once the date has
+ *  passed, takes no slot. */
+export function pickHomeEntries<Game extends ScheduleGameFields>(all: readonly ScheduleEntry<Game>[], count: number): ScheduleEntry<Game>[] {
+  const upcoming = all.filter((entry) => !isOverdue(entry));
+  const mainGame = upcoming.find((entry) => entry.kind === "game" && entry.game.isMainTeam && !entry.game.isPostponed);
   if (!mainGame) return upcoming.slice(0, count);
   return [mainGame, ...upcoming.filter((entry) => entry !== mainGame).slice(0, count - 1)];
 }

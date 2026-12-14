@@ -1,0 +1,125 @@
+import { notFound } from "next/navigation";
+
+import { AdminTabs } from "@/components/admin/admin-tabs";
+import { AliasesEditor } from "@/components/admin/aliases-editor";
+import { GameLinesTable } from "@/components/admin/game-lines-table";
+import { RecordHistory } from "@/components/admin/record-history";
+import { DeleteAction } from "@/components/admin/delete-action";
+import { TextLink } from "@/components/admin/text-link";
+import { HelpTip } from "@/components/admin/help-tip";
+import { entries } from "@/db/schema";
+import { loadTeamOptions } from "@/lib/admin-club-data";
+import { currentDeleteBlocker } from "@/lib/admin-delete-blockers";
+import { loadUnfinishedConnections } from "@/lib/admin-sync-data";
+import { loadRecordHistory } from "@/lib/admin-record-history";
+import { requireAdmin } from "@/lib/admin-session";
+import { loadEntryCard, loadEntryGames, loadEntryRoster, loadEntrySources, loadMoveChoices, loadUnlinkedEntryTeams } from "@/lib/admin-sports-data";
+import { countEntryTabs } from "@/lib/admin-tab-counts";
+
+import { addEntryAlias, deleteEntry, deleteEntryAlias } from "../../actions";
+import { entryRosterVersion } from "../../entry-roster-writes";
+import { EntryForm } from "./entry-form";
+import { EntryRosterEditor } from "./entry-roster-editor";
+import { MoveEntryForm } from "./move-entry-form";
+import { SourcesEditor } from "./sources-editor";
+
+const TABS = [
+  { key: "pamati", label: "Pamati" },
+  { key: "pieteikums", label: "Pieteikums" },
+  { key: "avoti", label: "Avoti" },
+  { key: "speles", label: "Spēles" },
+  { key: "varianti", label: "Varianti" },
+  { key: "vesture", label: "Vēsture" },
+] as const;
+
+export default async function AdminEntryCardPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  await requireAdmin();
+  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
+  const entryId = Number(id);
+  if (!Number.isSafeInteger(entryId)) notFound();
+  const entry = await loadEntryCard(entryId);
+  if (!entry) notFound();
+  const active = TABS.find((candidate) => candidate.key === tab)?.key ?? "pamati";
+  const counted = await countEntryTabs(entry.id);
+  const tabCounts: Partial<Record<(typeof TABS)[number]["key"], number>> = {
+    pieteikums: counted.roster, avoti: counted.sources, speles: entry.gameCount, varianti: entry.aliases.length,
+  };
+
+  return (
+    <div>
+      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{entry.name}</h1>
+      <p className="mb-4 text-sm text-slate-500">
+        <TextLink href={`/admin/cempionati/${entry.championshipId}`} className="font-semibold text-club-navy">{entry.championshipName}</TextLink>
+        {" "}· {entry.sportName} · {entry.seasonName}
+      </p>
+      {(await loadUnlinkedEntryTeams(entry)).map((team) => (
+        <p key={team.teamId} role="status" className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-club-navy">
+          Pieteikumā ir spēlētāji no komandas <strong>{team.teamName}</strong>, bet tā nav atzīmēta: {team.playerNames.join(", ")}.
+          Šīs spēles nav tās filtrā un kalendārā.{" "}
+          <TextLink href={`/admin/cempionati/pieteikums/${entry.id}?tab=pamati`} className="font-semibold">Atzīmēt cilnē Pamati</TextLink>
+        </p>
+      ))}
+      <AdminTabs
+        active={active}
+        tabs={TABS.map((candidate) => ({
+          ...candidate,
+          href: `/admin/cempionati/pieteikums/${entry.id}?tab=${candidate.key}`,
+          count: tabCounts[candidate.key],
+        }))}
+      />
+      {active === "pamati" && <EntryBasics entry={entry} />}
+      {active === "pieteikums" && (
+        <EntryRosterEditor
+          entryId={entry.id}
+          rows={(await loadEntryRoster({ id: entry.id, seasonId: entry.seasonId, sportId: entry.sportId, teamIds: entry.teamIds }))
+            .map((row) => ({ ...row, version: entryRosterVersion(row) }))}
+        />
+      )}
+      {active === "avoti" && <SourcesTab entryId={entry.id} />}
+      {active === "speles" && <GameLinesTable games={await loadEntryGames(entry.id)} empty="Šim pieteikumam vēl nav spēļu." />}
+      {active === "varianti" && (
+        <div>
+          <p className="mb-3 text-xs text-slate-400">Kā avoti raksta šo pieteikumu un tā numurs avotā; tie ir unikāli šī čempionāta ietvaros.</p>
+          <AliasesEditor help={<HelpTip topic="entry.aliases" label="Varianti" />} aliases={entry.aliases} addAction={addEntryAlias.bind(null, entry.id)} deleteAction={deleteEntryAlias} />
+        </div>
+      )}
+      {active === "vesture" && <RecordHistory card={{ table: "entries", key: String(entry.id) }} rows={await loadRecordHistory(entries, entry.id)} />}
+    </div>
+  );
+}
+
+/** A source that already worked cannot be deleted; its card says so before the admin presses anything. */
+async function SourcesTab({ entryId }: { entryId: number }) {
+  const unfinished = await loadUnfinishedConnections();
+  const sources = await Promise.all((await loadEntrySources(entryId)).map(async (source) => ({
+    ...source, unfinished: unfinished.includes(source.id), deleteBlocked: await currentDeleteBlocker("source", source.id),
+  })));
+  return <SourcesEditor entryId={entryId} sources={sources} />;
+}
+
+async function EntryBasics({ entry }: { entry: NonNullable<Awaited<ReturnType<typeof loadEntryCard>>> }) {
+  const [teams, moveChoices, deleteBlocked] = await Promise.all([
+    loadTeamOptions(), loadMoveChoices(entry.championshipId, entry.sportId), currentDeleteBlocker("entry", entry.id),
+  ]);
+  return (
+    <div>
+      <EntryForm key={entry.teamIds.join(",")} entry={entry} teams={teams} championshipSportId={entry.sportId} />
+      <MoveEntryForm entryId={entry.id} championshipName={entry.championshipName} hasGames={entry.gameCount > 0} choices={moveChoices} />
+      <div className="mt-10 flex max-w-md items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
+        <span className="text-sm text-club-navy">Dzēst pieteikumu (tikai bez spēlēm un bez avotiem, kas jau strādājuši)</span>
+        <DeleteAction
+          action={deleteEntry.bind(null, entry.id)}
+          title={`Dzēst pieteikumu „${entry.name}”?`}
+          what="Kopā tiek dzēsti tā sastāvs, saistītās komandas, varianti un avoti."
+          blocked={deleteBlocked}
+        />
+      </div>
+    </div>
+  );
+}

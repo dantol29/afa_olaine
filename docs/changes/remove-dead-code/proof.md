@@ -194,7 +194,7 @@ Proposed commit: `chore: remove unused CSS classes and keyframes`.
 
 ## T6 assets (2026-11-12)
 
-Source: branch `chore/remove-dead-code`, HEAD `36f526f`; private repo `../afa_olaine_private_files` on `main`, clean
+Source: branch `chore/remove-dead-code`, HEAD `36f526f`; private storage on `main`, clean
 before the copy.
 
 - Reference re-check for the 29 files (file name and name stem, `git grep` without `docs/changes` and the lock file):
