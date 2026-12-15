@@ -356,6 +356,38 @@ Always in this order, each step only after the previous one was accepted:
 3. **Production:** update it with the same checked commands, **on its own database**. Never copy the test database to
    production: what was entered on production meanwhile would be lost, and the test site's trial edits would arrive.
 
+### One command for the host steps
+
+`node scripts/deploy-update.mjs --role test|prod` does the host part of the steps above in order and checks each one
+(`scripts/deploy-update.mjs`, tests in `scripts/deploy-update.test.mjs`). Run it in the site's activated terminal
+(`source ~/nodevenv/repositories/<site folder>/24/bin/activate && cd ~/repositories/<site folder>`). The first time on
+a host the script is not there yet: `git pull` once by hand.
+
+- **Checks first, nothing written:** the folder belongs to `--role`, Node 24, the site's environment is the active one
+  (`check-hosting-env.mjs`), no local changes (Passenger's `tmp/` and a package-lock.json rewritten by the host's npm
+  are allowed; the lock file is put back before the pull), branch `main`, no other build, free disk space, `git fetch`, the pinned
+  database package can be downloaded (`NODE_AUTH_TOKEN` is set, `npm view`), the environment check of
+  `check-hosting-env.mjs`, cron lines counted (their text is never read into the report). Any problem refuses the run.
+- **Steps, each after `y`** (Enter alone is not an answer; `q` stops, `s` skips a step that is safe to skip: the copy): copy
+  (`db-ops.mjs backup`), `git pull --ff-only` (then the script starts itself again with the pulled code,
+  `--after-pull`), `npm install` only when the packages do not match `package.json` or `package.json` / the lock file
+  changed in the pull, `npm run db:migrate`, `BUILD_HEAP_MB=1536 npm run build:hosting` (detached, with its output in a
+  file, so a closed terminal does not cut it), then the checks: new `.next/BUILD_ID`, the newest copy intact, and
+  `/`, `/sitemap.xml`, `/feed.xml` answer for up to 90 seconds (200 on production; 200, 401 or 503 on the test site,
+  which may be closed to guests). A failed step offers retry, skip (where safe) or quit.
+- `--dry-run` runs only the checks and prints the plan. `--yes` asks nothing but stops at the first failure and never
+  retries. Without a terminal it needs `--yes`.
+- One update of a site at a time (a lock under `~/deploy-logs/`; a dead process's lock is cleared). The commit the
+  packages were last installed for is kept there too, so a run after a closed terminal still installs what changed.
+- It never rolls back and never touches the other site. After a failure it prints the rollback lines (above) and the
+  report path.
+- **One report:** `~/deploy-logs/<folder>-<role>-<UTC time>.log` has the script's commit, the commands with their
+  complete output, the answers, durations, versions, the names (never values) of the settings present, the page checks
+  and the result. Values of settings that look like secrets, `Bearer` headers, GitHub and npm tokens and web-address
+  passwords are masked before anything is printed or written. Hand over that file when something went wrong.
+- If the terminal closes during the build, the build goes on; wait for it (`ps -u "$USER" -o pid,etime,args | grep -E
+  'build-hosting|next build'`), then run the script again: it repeats the cheap steps and builds once more.
+
 ## Database changes
 
 1. Back up: `node scripts/db-ops.mjs backup --role prod` (prints the set and its database hash).
