@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
 import { DeleteAction } from "@/components/admin/delete-action";
 import { DisabledReason } from "@/components/admin/disabled-reason";
@@ -126,7 +126,7 @@ function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
             {unsavedLinks ? (
               <button type="button" disabled className={CHECK_CLASS}>Pārbaudīt tagad</button>
             ) : (
-              <AdminLink href={`/admin/ielade/parbaude/avots/${source.id}`} className={CHECK_CLASS}>Pārbaudīt tagad</AdminLink>
+              <AppLink href={`/admin/ielade/parbaude/avots/${source.id}`} className={CHECK_CLASS}>Pārbaudīt tagad</AppLink>
             )}
             <HelpTip topic="source.checkNow" label="Pārbaudīt tagad" />
           </span>
@@ -138,7 +138,7 @@ function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
               {tableBlocked ? (
                 <button type="button" disabled className={CHECK_CLASS}>Testēt tabulu</button>
               ) : (
-                <AdminLink href={`/admin/cempionati/pieteikums/${entryId}/tabula?avots=${source.id}`} className={CHECK_CLASS}>Testēt tabulu</AdminLink>
+                <AppLink href={`/admin/cempionati/pieteikums/${entryId}/tabula?avots=${source.id}`} className={CHECK_CLASS}>Testēt tabulu</AppLink>
               )}
               <HelpTip topic="source.testTable" label="Testēt tabulu" />
               <DisabledReason text={tableBlocked} />

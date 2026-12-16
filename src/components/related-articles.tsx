@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 
 import type { RelatedArticle } from "@/lib/jaunumi-server";
 

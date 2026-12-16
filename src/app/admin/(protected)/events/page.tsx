@@ -1,4 +1,4 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { TableScroll } from "@/components/admin/table-scroll";
 
 import { AdminScheduleRows } from "@/components/admin/admin-schedule-rows";
@@ -49,12 +49,12 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Pasākumi" count={rows.length} /></h1>
-        <AdminLink
+        <AppLink
           href="/admin/events/new"
           className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           + Pievienot
-        </AdminLink>
+        </AppLink>
       </div>
       <AdminSearch placeholder="Meklēt pasākumus…" />
 

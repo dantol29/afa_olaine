@@ -1,4 +1,4 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { ConnectionLink } from "@/components/admin/connection-link";
 import { CountLabel } from "@/components/admin/count-label";
 import { TextLink } from "@/components/admin/text-link";
@@ -105,7 +105,7 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
                     <TextLink href={`/admin/ielade/pieslegt/${connection.id}`} className="text-sm font-semibold text-brand">Turpināt pieslēgšanu</TextLink>
                   )}
                   {connection.type === "lff" && <GoalsCompareButton sourceId={connection.id} name={connection.entryName} />}
-                  <AdminLink href={`/admin/ielade/parbaude/avots/${connection.id}`} className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg transition hover:border-brand">Pārbaudīt tagad</AdminLink>
+                  <AppLink href={`/admin/ielade/parbaude/avots/${connection.id}`} className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg transition hover:border-brand">Pārbaudīt tagad</AppLink>
                 </span>
               </li>
             ))}

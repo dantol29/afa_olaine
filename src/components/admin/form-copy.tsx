@@ -1,7 +1,7 @@
 "use client";
 
 import { Copy } from "lucide-react";
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useState } from "react";
 
@@ -71,13 +71,13 @@ export function CopyNotice() {
 /** The copy icon of an admin list row; it opens the new-record form filled from that row. */
 export function CopyRowLink({ href, label }: { href: string; label: string }) {
   return (
-    <AdminLink
+    <AppLink
       href={href}
       aria-label={label}
       title="Kopēt"
       className="flex size-control-md items-center justify-center rounded-lg text-fg transition hover:bg-field"
     >
       <Copy className="h-4 w-4" />
-    </AdminLink>
+    </AppLink>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -146,7 +146,7 @@ function SidebarContent({ counts, isOwner, onNavigate }: { counts: MenuCounts | 
   return (
     <>
       <div>
-        <AdminLink href="/admin" onClick={onNavigate} className="flex items-center gap-3 border-b border-white/15 pb-7">
+        <AppLink href="/admin" onClick={onNavigate} className="flex items-center gap-3 border-b border-white/15 pb-7">
           <Image
             src="/hero-logo.png"
             alt="AFA Olaine"
@@ -155,7 +155,7 @@ function SidebarContent({ counts, isOwner, onNavigate }: { counts: MenuCounts | 
             className="size-14 object-contain"
           />
           <span className="font-heading text-2xl font-semibold uppercase leading-none">AFA Olaine<span className="mt-1 block text-xs tracking-[0.18em] text-brand">Administrācija</span></span>
-        </AdminLink>
+        </AppLink>
         <nav aria-label="Administrācijas navigācija" className="mt-6 flex flex-col gap-1">
           {NAV_GROUPS.map((group) => (
             <div key={group.label ?? "home"} className="flex flex-col gap-1">
@@ -167,7 +167,7 @@ function SidebarContent({ counts, isOwner, onNavigate }: { counts: MenuCounts | 
                 const isActive = item.href === HOME_HREF ? pathname === HOME_HREF : pathname.startsWith(item.href);
                 const Icon = item.icon;
                 return (
-                  <AdminLink
+                  <AppLink
                     key={item.href}
                     href={item.href}
                     onClick={onNavigate}
@@ -181,7 +181,7 @@ function SidebarContent({ counts, isOwner, onNavigate }: { counts: MenuCounts | 
                     <Icon className="size-4 shrink-0" aria-hidden="true" />
                     {item.label}
                     {counts && <MenuMark href={item.href} counts={counts} />}
-                  </AdminLink>
+                  </AppLink>
                 );
               })}
             </div>
@@ -189,8 +189,8 @@ function SidebarContent({ counts, isOwner, onNavigate }: { counts: MenuCounts | 
         </nav>
       </div>
       <div className="mt-8 border-t border-white/15 pt-6">
-        <AdminLink href="/" onClick={onNavigate} className="mb-4 flex items-center justify-between px-4 font-heading text-sm uppercase text-white/55 transition-colors hover:text-white">Atvērt mājaslapu<ArrowUpRight className="size-4" aria-hidden="true" /></AdminLink>
-        <AdminLink href={PASSWORD_PATH} onClick={onNavigate} className="mb-4 flex items-center justify-between px-4 font-heading text-sm uppercase text-white/55 transition-colors hover:text-white">Mans konts<CircleUserRound className="size-4" aria-hidden="true" /></AdminLink>
+        <AppLink href="/" onClick={onNavigate} className="mb-4 flex items-center justify-between px-4 font-heading text-sm uppercase text-white/55 transition-colors hover:text-white">Atvērt mājaslapu<ArrowUpRight className="size-4" aria-hidden="true" /></AppLink>
+        <AppLink href={PASSWORD_PATH} onClick={onNavigate} className="mb-4 flex items-center justify-between px-4 font-heading text-sm uppercase text-white/55 transition-colors hover:text-white">Mans konts<CircleUserRound className="size-4" aria-hidden="true" /></AppLink>
         <form action={logout}>
           <button
             type="submit"
@@ -214,7 +214,7 @@ export function AdminSidebar({ stamp, isOwner }: { stamp: number; isOwner: boole
     <>
       {/* Mobile top bar */}
       <div className="flex items-center justify-between border-b border-white/15 bg-field px-6 py-3 lg:hidden">
-        <AdminLink href="/admin">
+        <AppLink href="/admin">
           <Image
             src="/hero-logo.png"
             alt="AFA Olaine"
@@ -222,7 +222,7 @@ export function AdminSidebar({ stamp, isOwner }: { stamp: number; isOwner: boole
             height={48}
             className="size-11 object-contain"
           />
-        </AdminLink>
+        </AppLink>
         <button
           type="button"
           onClick={() => setOpen(true)}

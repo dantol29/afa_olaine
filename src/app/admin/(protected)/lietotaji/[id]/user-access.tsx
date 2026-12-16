@@ -3,7 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, startTransition, useActionState } from "react";
 
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { NO_ANSWER_TEXT, useConfirmStep } from "@/components/admin/confirmed-action";
 import { announceSaved } from "@/components/admin/saved-notice";
@@ -71,7 +71,7 @@ export function UserAccess({ userId, login, isActive, mustChangePassword, isSelf
       {isSelf ? (
         <div className="space-y-2 text-sm text-fg-subtle">
           <p>
-            Savu paroli maina sadaļā <AdminLink href={PASSWORD_PATH} className="font-semibold text-brand">Mans konts</AdminLink>.
+            Savu paroli maina sadaļā <AppLink href={PASSWORD_PATH} className="font-semibold text-brand">Mans konts</AppLink>.
           </p>
           <p>Sevi atslēgt nevar: jūs esat vienīgais aktīvais galvenais administrators.</p>
         </div>

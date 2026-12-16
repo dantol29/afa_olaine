@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { CalendarDays, ChevronRight, House, MapPin } from "lucide-react";
 
 import { GameFlowRow, PersonName, ProtocolPlayerRow } from "@/components/game-protocol-parts";

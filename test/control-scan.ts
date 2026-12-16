@@ -29,7 +29,7 @@ const sourceFiles = () => readdirSync(SOURCE_ROOT, { withFileTypes: true, recurs
   .filter((file) => !file.startsWith("app/admin/(protected)/stils/"));
 
 /** Public components that admin screens draw as their own controls: the date field's and the game form's calendars. */
-export const PUBLIC_IN_ADMIN = ["components/calendar-date-picker.tsx", "components/calendar-month-grid.tsx", "components/ui/select.tsx", "components/week-calendar.tsx"];
+export const PUBLIC_IN_ADMIN = ["components/app-link.tsx", "components/calendar-date-picker.tsx", "components/calendar-month-grid.tsx", "components/ui/select.tsx", "components/week-calendar.tsx"];
 export const isAdminFile = (file: string) => /^(app\/admin|components\/admin)\//.test(file) || PUBLIC_IN_ADMIN.includes(file);
 
 /** Every control of the site, once for each class string its expression can produce (each branch of a condition). */
@@ -111,7 +111,7 @@ export function scanControls(): Control[] {
         if (["hidden", "checkbox", "radio"].includes(type) || attributes.has("hidden")) return;
         kind = type === "file" ? "file" : "input";
       } else if (tag === "button" || text("role") === "button" || /Trigger$/.test(tag)) kind = "button";
-      else if (["a", "Link", "AdminLink", "TextLink", "SiteNavLink", "label", "summary"].includes(tag)) kind = "link";
+      else if (["a", "Link", "AppLink", "TextLink", "SiteNavLink", "label", "summary"].includes(tag)) kind = "link";
       else if (strings.some((string) => string.split(" ").includes("admin-field"))) kind = "button";
       else return;
       const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;

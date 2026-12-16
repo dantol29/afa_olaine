@@ -1,4 +1,4 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { AdminSearch } from "@/components/admin/admin-search";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { DeleteAction } from "@/components/admin/delete-action";
@@ -39,20 +39,20 @@ export default async function AdminTeamsPage({ searchParams }: { searchParams: P
         <h1 className="text-2xl font-extrabold text-fg">
           <CountLabel label="Komandas" count={groups.flatMap((group) => group.teams).filter((team) => showAll || team.isActive).length} />
         </h1>
-        <AdminLink
+        <AppLink
           href="/admin/komandas/new"
           className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           + Pievienot
-        </AdminLink>
+        </AppLink>
       </div>
 
-      <AdminLink
+      <AppLink
         href={showAll ? "/admin/komandas" : "/admin/komandas?visi=1"}
         className="mb-5 inline-block rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover"
       >
         {showAll ? "Rādīt tikai aktīvās" : <CountLabel label="Rādīt visus (arī neaktīvās)" count={groups.flatMap((group) => group.teams).filter((team) => !team.isActive).length} hideZero />}
-      </AdminLink>
+      </AppLink>
 
       <AdminSearch key={showAll ? "all" : "active"} placeholder="Meklēt komandas…" help={<HelpTip topic="teams.search" label="Meklēt komandas" />} />
 

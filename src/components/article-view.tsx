@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { ChevronRight, House } from "lucide-react";
 
 import { CLUB_AUTHOR, type ArticlePage } from "@/lib/jaunumi";

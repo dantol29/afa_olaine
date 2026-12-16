@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { TextLink } from "@/components/admin/text-link";
 import { ConnectStepBar } from "@/components/admin/sync/connect-step-bar";
 import { ProposalsBoard } from "@/components/admin/sync/proposals-board";
@@ -85,7 +85,7 @@ export default async function ConnectPage({ params, searchParams }: { params: Pr
           {step === 1 && (
             <section className={BOX}>
               <p className="mb-3">Šis avots vēl nav ielādēts. Pārbaudiet saiti un nospiediet «Saglabāt».</p>
-              <AdminLink href={`/admin/ielade/parbaude/avots/${sourceId}`} className={PRIMARY_LINK}>Pārbaudīt un saglabāt</AdminLink>
+              <AppLink href={`/admin/ielade/parbaude/avots/${sourceId}`} className={PRIMARY_LINK}>Pārbaudīt un saglabāt</AppLink>
             </section>
           )}
           {(step === 2 || step === 3) && <Questions key={step} sourceId={sourceId} step={step} />}
@@ -149,8 +149,8 @@ function Finished({ state, entryId, peopleLeft }: { state: ConnectionWizard; ent
         </p>
       )}
       <p className="flex flex-wrap gap-3">
-        <AdminLink href="/admin/speles" className={PRIMARY_LINK}>Spēles</AdminLink>
-        <AdminLink href={`/admin/cempionati/pieteikums/${entryId}?tab=avoti`} className={QUIET_LINK}>Pieslēgums</AdminLink>
+        <AppLink href="/admin/speles" className={PRIMARY_LINK}>Spēles</AppLink>
+        <AppLink href={`/admin/cempionati/pieteikums/${entryId}?tab=avoti`} className={QUIET_LINK}>Pieslēgums</AppLink>
       </p>
     </section>
   );

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { AliasesEditor } from "@/components/admin/aliases-editor";
@@ -122,12 +122,12 @@ export default async function AdminPlayerCardPage({
             <p className="mt-1 text-xs text-fg-subtle">
               Ja šim cilvēkam ir otrs ieraksts (dublikāts): viss pāriet uz šo spēlētāju, otrs ieraksts tiek dzēsts. Vispirms parāda, kas mainīsies.
             </p>
-            <AdminLink
+            <AppLink
               href={`/admin/speletaji/${player.id}/apvienot`}
               className="mt-3 inline-block rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover"
             >
               Apvienot spēlētājus…
-            </AdminLink>
+            </AppLink>
           </section>
         </>
       )}

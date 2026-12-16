@@ -1,4 +1,4 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { AdminSearch } from "@/components/admin/admin-search";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { DeleteAction } from "@/components/admin/delete-action";
@@ -54,12 +54,12 @@ export default async function AdminChampionshipsPage() {
                     {season.isCurrent && <span className="ml-2 text-xs font-semibold text-brand">Sezona mājaslapā</span>}
                   </summary>
                   {/* On the season's own line; a button may not sit inside the summary that folds it. */}
-                  <AdminLink
+                  <AppLink
                     href={`/admin/cempionati/new?sezona=${season.id}`}
                     className="absolute top-0 right-0 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-semibold text-fg hover:bg-surface-hover"
                   >
                     + Čempionāts
-                  </AdminLink>
+                  </AppLink>
                   <TableScroll>
                     <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
                       <thead>

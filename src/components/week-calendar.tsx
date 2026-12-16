@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TeamLogo } from "./team-logo";
 import { colorFor } from "@/lib/games";

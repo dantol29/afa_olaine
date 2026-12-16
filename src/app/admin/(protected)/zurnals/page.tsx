@@ -1,5 +1,5 @@
 import { FilterSubmitButton } from "@/components/admin/filter-submit-button";
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { JournalFeed } from "@/components/admin/journal-feed";
 import { ACTOR_LABELS, whoOf } from "@/lib/admin-journal-format";
@@ -87,9 +87,9 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
         }))}
       />
       {hasMore && (
-        <AdminLink href={`/admin/zurnals?${next}`} className="mt-4 inline-block rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong">
+        <AppLink href={`/admin/zurnals?${next}`} className="mt-4 inline-block rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong">
           Rādīt vēl {JOURNAL_PAGE_SIZE}
-        </AdminLink>
+        </AppLink>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type MouseEventHandler, type ReactNode } from "react";
 

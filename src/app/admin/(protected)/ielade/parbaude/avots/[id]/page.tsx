@@ -15,7 +15,7 @@ import { sourceTypeLabel } from "@/lib/source-types";
 import { IeladeTabs } from "../../../ielade-tabs";
 
 // «Pārbaudīt tagad»: the source is read as the page opens and its games are set against the database. Nothing is
-// written until «Saglabāt». Links to this page never prefetch (AdminLink), so the source is read only when asked.
+// written until «Saglabāt». Links to this page never prefetch (AppLink), so the source is read only when asked.
 
 async function Check({ sourceId, wizardHref }: { sourceId: number; wizardHref?: string }) {
   const [loaded, since] = await Promise.all([loadSourceCheck(sourceId), loadRunningSince()]);

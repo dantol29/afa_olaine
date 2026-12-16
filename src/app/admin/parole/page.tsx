@@ -1,7 +1,7 @@
 import { ArrowLeft, LogOut } from "lucide-react";
 
 import { logout } from "@/app/admin/login/actions";
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { requirePasswordAccess } from "@/lib/admin-session";
 
 import { PasswordForm } from "./password-form";
@@ -28,10 +28,10 @@ export default async function AdminPasswordPage() {
         </section>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 text-sm">
           {user.mustChangePassword ? <span /> : (
-            <AdminLink href="/admin" className="inline-flex items-center gap-2 font-semibold text-brand">
+            <AppLink href="/admin" className="inline-flex items-center gap-2 font-semibold text-brand">
               <ArrowLeft className="size-4" aria-hidden="true" />
               Uz administrāciju
-            </AdminLink>
+            </AppLink>
           )}
           <form action={logout}>
             <button type="submit" className="inline-flex items-center gap-2 font-semibold text-brand">

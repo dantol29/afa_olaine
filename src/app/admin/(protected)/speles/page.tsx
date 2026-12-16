@@ -1,6 +1,6 @@
 import { GamePageRowLink } from "@/components/admin/game-page-link";
 import { FilterSubmitButton } from "@/components/admin/filter-submit-button";
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { AdminSearch } from "@/components/admin/admin-search";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { DeleteAction } from "@/components/admin/delete-action";
@@ -37,9 +37,9 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Spēles" count={rows.length} isCapped={isTruncated} /></h1>
-        <AdminLink href="/admin/speles/new" className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong">
+        <AppLink href="/admin/speles/new" className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong">
           + Jauna spēle
-        </AdminLink>
+        </AppLink>
       </div>
 
       <form method="get" className="admin-filter-bar mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-surface p-4 shadow-sm">

@@ -1,4 +1,4 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { CountLabel } from "@/components/admin/count-label";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +19,7 @@ export function AdminTabs({ tabs, active }: { tabs: AdminTab[]; active: string }
   return (
     <nav aria-label="Cilnes" className="mb-6 flex flex-wrap gap-2 border-b border-line-strong">
       {tabs.map((tab) => (
-        <AdminLink
+        <AppLink
           key={tab.key}
           href={tab.href}
           aria-current={tab.key === active ? "page" : undefined}
@@ -29,7 +29,7 @@ export function AdminTabs({ tabs, active }: { tabs: AdminTab[]; active: string }
           )}
         >
           <CountLabel label={tab.label} count={tab.count} tone={tab.attention ? "attention" : "quiet"} />
-        </AdminLink>
+        </AppLink>
       ))}
     </nav>
   );

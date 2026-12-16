@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { Mail } from "lucide-react";
 import { getPublicSiteSettings } from "@/lib/site-settings";
 import { FACEBOOK_URL, TIKTOK_URL, YOUTUBE_URL } from "@/lib/social-links";

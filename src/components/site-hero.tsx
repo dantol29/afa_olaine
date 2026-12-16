@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { Menu, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { SiteSearch } from "./site-search";
@@ -54,7 +54,7 @@ export function SiteHero({ photoUrl }: { photoUrl: string | null }) {
             </div>
             <div className="ml-4 flex shrink-0 items-center gap-4">
               <SiteSearch className="grid size-control-lg place-items-center transition-colors hover:text-brand" onOpen={() => setIsMenuOpen(false)} />
-              <Link href="/admin" prefetch={false} aria-label="Profils" className="grid size-control-lg place-items-center transition-colors hover:text-brand"><UserRound className="size-6" /></Link>
+              <Link href="/admin" aria-label="Profils" className="grid size-control-lg place-items-center transition-colors hover:text-brand"><UserRound className="size-6" /></Link>
             </div>
           </div>
         </div>

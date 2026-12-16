@@ -1,4 +1,4 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { AdminSearch } from "@/components/admin/admin-search";
 import { AdminTabs } from "@/components/admin/admin-tabs";
@@ -33,12 +33,12 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: P
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-extrabold text-fg">Vadība</h1>
         {active === "cilveki" && (
-          <AdminLink
+          <AppLink
             href="/admin/vadiba/new"
             className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
           >
             + Pievienot
-          </AdminLink>
+          </AppLink>
         )}
       </div>
       <AdminTabs tabs={TABS.map((tab) => ({ ...tab, count: counted[tab.key] }))} active={active} />

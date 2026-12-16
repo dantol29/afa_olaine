@@ -1,4 +1,4 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { DeleteAction } from "@/components/admin/delete-action";
 import { CountLabel } from "@/components/admin/count-label";
@@ -23,12 +23,12 @@ export default async function AdminSeasonsPage() {
     <SeasonsOrder version={listVersion(circles)} circles={drafting}>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Sezonas" count={sportRows.reduce((sum, sport) => sum + sport.seasons.length, 0)} /></h1>
-        <AdminLink
+        <AppLink
           href="/admin/sezonas/veids/new"
           className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           + Sporta veids
-        </AdminLink>
+        </AppLink>
       </div>
 
       {sportRows.length === 0 && (
@@ -50,20 +50,20 @@ export default async function AdminSeasonsPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <AdminLink
+                  <AppLink
                     href={`/admin/sezonas/veids/${sport.id}/jauna-sezona`}
                     aria-label={`Jauna sezona: ${sport.name}`}
                     className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover"
                   >
                     Jauna sezona
-                  </AdminLink>
-                  <AdminLink
+                  </AppLink>
+                  <AppLink
                     href={`/admin/sezonas/sezona/new?sport=${sport.id}`}
                     aria-label={`Jauna sezona bez sastāviem: ${sport.name}`}
                     className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover"
                   >
                     + Sezona
-                  </AdminLink>
+                  </AppLink>
                   <HelpTip topic="seasons.newButtons" label="Jauna sezona un + Sezona" />
                   <DeleteAction compact action={deleteSport.bind(null, sport.id)} check={checkSportDelete.bind(null, sport.id)} title={`Dzēst sporta veidu „${sport.name}”?`} />
                 </div>

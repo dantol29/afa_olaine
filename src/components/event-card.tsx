@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 
 import { formatEventSpan } from "@/lib/event-dates";
 import { MONTHS } from "@/lib/games";

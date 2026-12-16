@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { Newspaper } from "lucide-react";
 import Image from "next/image";
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 
 import { DeleteAction } from "@/components/admin/delete-action";
 import { AdminSearch } from "@/components/admin/admin-search";
@@ -31,12 +31,12 @@ export default async function AdminArticlesPage() {
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Jaunumi" count={rows.length} /></h1>
-        <AdminLink
+        <AppLink
           href="/admin/jaunumi/new"
           className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           + Pievienot
-        </AdminLink>
+        </AppLink>
       </div>
       <AdminSearch placeholder="Meklēt jaunumus…" />
 
@@ -53,7 +53,7 @@ export default async function AdminArticlesPage() {
               className="overflow-hidden rounded-xl border border-line-strong bg-surface shadow-sm"
             >
               {/* The picture opens the article too; the title beside it is the link read aloud and reached by keyboard. */}
-              <AdminLink href={`/admin/jaunumi/${article.id}`} tabIndex={-1} aria-hidden="true" className="relative block aspect-video bg-field">
+              <AppLink href={`/admin/jaunumi/${article.id}`} tabIndex={-1} aria-hidden="true" className="relative block aspect-video bg-field">
                 {article.image ? (
                   <Image
                     src={article.image}
@@ -67,7 +67,7 @@ export default async function AdminArticlesPage() {
                     <Newspaper className="h-10 w-10 text-fg-subtle" strokeWidth={1.5} />
                   </div>
                 )}
-              </AdminLink>
+              </AppLink>
               <div className="p-3">
                 <p className="truncate text-sm font-semibold text-fg"><TextLink href={`/admin/jaunumi/${article.id}`}>{article.title}</TextLink></p>
                 <p className="text-xs text-fg-subtle">{formatDate(article.date)}</p>

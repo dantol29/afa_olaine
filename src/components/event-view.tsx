@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { CalendarDays, ChevronRight, Clock, House, MapPin, Users } from "lucide-react";
 
 import { formatDate } from "@/lib/date-display";

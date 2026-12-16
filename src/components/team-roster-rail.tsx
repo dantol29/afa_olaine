@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { SwiperSlide } from "swiper/react";

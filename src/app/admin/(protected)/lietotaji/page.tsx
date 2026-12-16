@@ -1,4 +1,4 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { CountLabel } from "@/components/admin/count-label";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { TextLink } from "@/components/admin/text-link";
@@ -14,12 +14,12 @@ export default async function AdminUsersPage() {
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Lietotāji" count={users.length} /></h1>
-        <AdminLink
+        <AppLink
           href="/admin/lietotaji/new"
           className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           + Pievienot
-        </AdminLink>
+        </AppLink>
       </div>
 
       <TableScroll>

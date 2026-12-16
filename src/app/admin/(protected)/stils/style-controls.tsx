@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { PRIMARY_BUTTON, QUIET_BUTTON } from "@/components/admin/admin-dialog";
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { ADD_BUTTON_CLASS } from "@/components/admin/collected-editor";
 import { DateField } from "@/components/admin/date-field";
 import { DeleteAction } from "@/components/admin/delete-action";
@@ -90,7 +90,7 @@ export function StyleControls() {
         </Specimen>
         <Specimen name="Pievienot, filtrēt, palaist, pabeigt" source="collected-editor.tsx — ADD_BUTTON_CLASS; filter-submit-button.tsx; sync/run-button.tsx; sync/finish-button.tsx">
           <div className="flex flex-wrap items-center gap-3">
-            <AdminLink href="/admin/stils" className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong">+ Pievienot</AdminLink>
+            <AppLink href="/admin/stils" className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong">+ Pievienot</AppLink>
             <button type="button" className={ADD_BUTTON_CLASS}>+ Pievienot rindu</button>
             <FilterSubmitButton />
             <RunButton label="Palaist" action={async () => ({ ok: true, message: "" })} confirm={{ title: "Palaist?", text: "Paraugs." }} />

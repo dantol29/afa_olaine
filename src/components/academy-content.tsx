@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { playerProfilePath, staffProfilePath } from "@/lib/club-paths";
 import { TEAM_FILTER_PARAM, parseIdParam, replaceSearchParam } from "@/lib/url-state";
 import { useUrlParam } from "@/lib/use-url-param";

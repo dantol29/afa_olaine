@@ -1,4 +1,4 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { CountLabel } from "@/components/admin/count-label";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
@@ -39,7 +39,7 @@ export function AdminSwitch({ label, items, active, onSelect }: {
         return onSelect ? (
           <button key={item.key} type="button" aria-pressed={item.key === active} onClick={() => onSelect(item.key)} className={className}>{content}</button>
         ) : (
-          <AdminLink key={item.key} href={item.href ?? ""} aria-current={item.key === active ? "page" : undefined} className={className}>{content}</AdminLink>
+          <AppLink key={item.key} href={item.href ?? ""} aria-current={item.key === active ? "page" : undefined} className={className}>{content}</AppLink>
         );
       })}
     </nav>

@@ -1,5 +1,5 @@
 import { asc } from "drizzle-orm";
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { TableScroll } from "@/components/admin/table-scroll";
 
 import { AdminSearch } from "@/components/admin/admin-search";
@@ -29,7 +29,7 @@ export default async function AdminClubPagesPage() {
           <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Kluba lapas" count={pages.length} /></h1>
           <p className="mt-1 text-sm text-fg-subtle">Pārvaldi lapas, kas redzamas galvenajā navigācijā.</p>
         </div>
-        <AdminLink href="/admin/club-pages/new" className="shrink-0 rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong">+ Pievienot</AdminLink>
+        <AppLink href="/admin/club-pages/new" className="shrink-0 rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong">+ Pievienot</AppLink>
       </div>
       <AdminSearch placeholder="Meklēt kluba lapas…" />
       <TableScroll>

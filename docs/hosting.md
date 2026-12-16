@@ -518,9 +518,10 @@ source of the 404 contains `"403.shtml"`; the same page requested from the serve
 same address sees the 404 at once, including on the public pages.
 
 The trigger was the admin: Next.js prefetches every visible link and does it again after each save, so one save sent
-about 40 requests within a second, and three or four saves in a row got the address blocked. Admin links therefore
-never prefetch: each site has `AdminLink` (`src/components/admin/admin-link.tsx`, `next/link` with `prefetch={false}`),
-and a test keeps admin code off plain `next/link`. The public pages still prefetch; no visitor has reported a block.
+about 40 requests within a second, and three or four saves in a row got the address blocked. Links therefore never prefetch.
+On AFA every link, public pages included, is `AppLink` (`src/components/app-link.tsx`, `next/link` with
+`prefetch={false}`) and a test keeps the code off plain `next/link`. The FK site has `AdminLink`
+(`src/components/admin/admin-link.tsx`) for the admin only; its public pages still prefetch.
 
 ## Disk
 

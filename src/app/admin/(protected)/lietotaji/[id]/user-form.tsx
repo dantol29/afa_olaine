@@ -1,6 +1,6 @@
 "use client";
 
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { useConfirmedForm } from "@/components/admin/confirmed-form";
 import { SaveButton } from "@/components/admin/save-button";
 
@@ -25,8 +25,8 @@ export function UserForm(props: { mode: "create" } | { mode: "edit"; user: User 
         <h1 className="mb-6 text-2xl font-extrabold text-fg">Lietotājs izveidots</h1>
         <TemporaryPassword login={state.created.login} password={state.created.temporaryPassword} />
         <p className="mt-6 flex gap-6 text-sm font-semibold text-brand">
-          <AdminLink href="/admin/lietotaji">Uz lietotāju sarakstu</AdminLink>
-          <AdminLink href={`/admin/lietotaji/${state.created.id}`}>Atvērt lietotāju</AdminLink>
+          <AppLink href="/admin/lietotaji">Uz lietotāju sarakstu</AppLink>
+          <AppLink href={`/admin/lietotaji/${state.created.id}`}>Atvērt lietotāju</AppLink>
         </p>
         {dialog}
       </div>

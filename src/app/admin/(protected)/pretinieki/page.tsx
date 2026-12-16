@@ -1,6 +1,6 @@
 import Image from "next/image";
 
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { AdminSearch } from "@/components/admin/admin-search";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { AdminTabs } from "@/components/admin/admin-tabs";
@@ -27,12 +27,12 @@ export default async function AdminOpponentsPage({ searchParams }: { searchParam
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Pretinieki" count={[...bySport.values()].reduce((sum, value) => sum + value, 0)} /></h1>
         {sport && (
-          <AdminLink
+          <AppLink
             href={`/admin/pretinieki/new?veids=${sport.id}`}
             className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
           >
             + Pievienot
-          </AdminLink>
+          </AppLink>
         )}
       </div>
 

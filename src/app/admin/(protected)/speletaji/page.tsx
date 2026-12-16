@@ -1,4 +1,4 @@
-import { AdminLink } from "@/components/admin/admin-link";
+import { AppLink } from "@/components/app-link";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { AdminSearch } from "@/components/admin/admin-search";
 import { PersonPhoto } from "@/components/admin/person-photo";
@@ -40,12 +40,12 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Spēlētāji" count={players.length} total={everyone} /></h1>
-        <AdminLink
+        <AppLink
           href="/admin/speletaji/new"
           className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           + Pievienot
-        </AdminLink>
+        </AppLink>
       </div>
 
       {/* A plain GET form: the filters live in the address, so a filtered list can be reloaded and linked. */}
@@ -93,9 +93,9 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
           Filtrēt
         </button>
         {filtered && (
-          <AdminLink href="/admin/speletaji" className="pb-2 text-sm font-semibold text-fg-subtle hover:text-fg">
+          <AppLink href="/admin/speletaji" className="pb-2 text-sm font-semibold text-fg-subtle hover:text-fg">
             Notīrīt
-          </AdminLink>
+          </AppLink>
         )}
       </form>
       <p className="-mt-3 mb-5 text-xs text-fg-subtle">Komanda un sporta veids — jebkurā sezonā. „Bez komandas” — nav aktīvas komandas mājaslapas sezonā (statuss „aktīvs”, bez atzīmes „aizgājis”).</p>

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { ChevronRight, House, Mail, MapPin, Phone } from "lucide-react";
 
 import type { SiteSettings } from "@/lib/site-settings";

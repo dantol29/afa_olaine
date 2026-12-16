@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { ChevronRight, House } from "lucide-react";
 
 export function InnerPageHero({ title, id }: { title: string; id: string }) {

@@ -17,7 +17,7 @@ export default async function AdminDiagnosticsPage() {
         <p className="mb-5 rounded-lg bg-field p-3 text-sm font-semibold text-brand">
           Fails satur bērnu personas datus (vārdus, dzimšanas datumus). Nevienam to nesūtiet.
         </p>
-        {/* Not an AdminLink: it answers with a file, not a page of the admin. */}
+        {/* Not an AppLink: it answers with a file, not a page of the admin. */}
         <a
           href="/admin/diagnostika/lejupielade"
           className="inline-block rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import Image from "next/image";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { ChevronRight, House, UserRound } from "lucide-react";
 
 import { FOOTBALL_SPORT_KEY, FUTSAL_SPORT_KEY } from "@/lib/club-paths";
