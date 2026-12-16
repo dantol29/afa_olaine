@@ -31,8 +31,8 @@ import type { SeenQuestion } from "@/lib/sync/proposals/answer";
 // entered on the cards that did not change and marks the changed ones «novecojis»; the screen reloads so a card shows
 // the proposal as it is now.
 
-const BUTTON_CLASS = "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
-const QUIET_BUTTON_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy disabled:opacity-50";
+const BUTTON_CLASS = "rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50";
+const QUIET_BUTTON_CLASS = "rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg disabled:opacity-50";
 const STALE_TEXT = "novecojis";
 
 type Target = { proposalId: number; version: string; samePerson?: SeenQuestion[] };
@@ -122,21 +122,21 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
 
   return (
     <div className="flex flex-col gap-4">
-      {inSteps && pending && <p role="status" className="text-sm font-semibold text-club-navy"><Busy className="text-amber-700">{savingText}</Busy></p>}
-      {(!batch || cards.length === 0) && general && <p role="alert" className="text-sm font-semibold text-club-red">{general.message}</p>}
-      {cards.length === 0 && <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">{empty}</p>}
+      {inSteps && pending && <p role="status" className="text-sm font-semibold text-fg"><Busy className="text-warning">{savingText}</Busy></p>}
+      {(!batch || cards.length === 0) && general && <p role="alert" className="text-sm font-semibold text-brand">{general.message}</p>}
+      {cards.length === 0 && <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">{empty}</p>}
       {batch && cards.length > 0 && (
         <QuestionList
           cards={cards} options={options} summary={summary} pending={pending} stale={stale} messages={messages}
           draftOf={draftOf} onDraft={holdDraft} onApply={askApply} onReject={askReject}
           onSave={() => { setGeneral(null); saving.ask(summary); }}
           onCreateAll={(newOnes) => { setGeneral(null); creating.ask(newOnes); }}
-          general={general && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{general.message}</p>}
+          general={general && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{general.message}</p>}
         />
       )}
       {finishHref !== undefined && <FinishButton href={finishHref} left={cards.length} unsaved={entered} disabled={pending} />}
       {!batch && cards.length > 0 && (
-        <p className="-mb-2 flex items-center gap-1 self-end text-xs text-slate-500">Kā atbildēt <HelpTip topic="proposals.answering" label="Kā atbildēt" /></p>
+        <p className="-mb-2 flex items-center gap-1 self-end text-xs text-fg-subtle">Kā atbildēt <HelpTip topic="proposals.answering" label="Kā atbildēt" /></p>
       )}
       {!batch && cards.map((card) => {
         const message = messages[card.proposalId];
@@ -145,27 +145,27 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
         const label = `${card.title} № ${card.proposalId}`;
         const protocol = protocolMember(card, pick);
         return (
-          <section key={card.key} className="rounded-xl bg-white p-5 shadow-sm" aria-label={label}>
+          <section key={card.key} className="rounded-xl bg-surface p-5 shadow-sm" aria-label={label}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-sm font-bold text-club-navy">
+              <h3 className="text-sm font-bold text-fg">
                 <span className="whitespace-nowrap">{card.title} <HelpTip topic={KIND_HELP[card.kind]} label={card.title} /></span>
-                {stale.has(card.proposalId) && <span className="ml-2 rounded-full bg-club-red px-2 py-0.5 text-xs font-semibold text-white">{STALE_TEXT}</span>}
+                {stale.has(card.proposalId) && <span className="ml-2 rounded-full bg-brand text-on-brand px-2 py-0.5 text-xs font-semibold">{STALE_TEXT}</span>}
               </h3>
-              <span className="text-xs text-slate-400">{card.connections.join(", ")} · № {card.proposalId}</span>
+              <span className="text-xs text-fg-subtle">{card.connections.join(", ")} · № {card.proposalId}</span>
             </div>
             {card.subject && <Subject subject={card.subject} />}
-            {card.message && <p className="mt-1 text-xs text-slate-500">{card.message}</p>}
+            {card.message && <p className="mt-1 text-xs text-fg-subtle">{card.message}</p>}
             {card.gameId !== null && (
               <p className="mt-1 text-xs">
-                <TextLink href={`/admin/speles/${card.gameId}`} className="font-semibold text-club-red">{card.gameLabel ?? `Spēle ${card.gameId}`}</TextLink>
+                <TextLink href={`/admin/speles/${card.gameId}`} className="font-semibold text-brand">{card.gameLabel ?? `Spēle ${card.gameId}`}</TextLink>
               </p>
             )}
-            {card.seen && <p className="mt-1 text-xs text-slate-500">Avots redzēja: {card.seen}</p>}
+            {card.seen && <p className="mt-1 text-xs text-fg-subtle">Avots redzēja: {card.seen}</p>}
             {protocol && <ProtocolDifference diff={protocol.diff} connection={card.input.type === "pick" ? protocol.connection : null} />}
             {!protocol && (card.was !== null || card.becomes !== null) && (
               <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                {card.was !== null && <><dt className="text-slate-400">Bija</dt><dd className="break-all text-club-navy">{card.was}</dd></>}
-                {card.becomes !== null && <><dt className="text-slate-400">{card.was === null ? "Avotā" : "Kļūs"}</dt><dd className="break-all text-club-navy">{card.becomes}</dd></>}
+                {card.was !== null && <><dt className="text-fg-subtle">Bija</dt><dd className="break-all text-fg">{card.was}</dd></>}
+                {card.becomes !== null && <><dt className="text-fg-subtle">{card.was === null ? "Avotā" : "Kļūs"}</dt><dd className="break-all text-fg">{card.becomes}</dd></>}
               </dl>
             )}
             <div className="mt-3">
@@ -175,8 +175,8 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
                 onPick={(proposalId) => setPicks((current) => hold(current, card.proposalId, card.version, proposalId))}
               />
             </div>
-            {card.input.type === "rejectOnly" && <p className="mt-3 text-xs text-slate-400">Šo jautājumu var tikai noraidīt: nekas netiek mainīts.</p>}
-            {card.duplicates.length > 0 && <p className="mt-2 text-xs text-slate-400">Šis jautājums ir arī citiem pieslēgumiem: atbilde vai noraidījums attiecas uz visiem.</p>}
+            {card.input.type === "rejectOnly" && <p className="mt-3 text-xs text-fg-subtle">Šo jautājumu var tikai noraidīt: nekas netiek mainīts.</p>}
+            {card.duplicates.length > 0 && <p className="mt-2 text-xs text-fg-subtle">Šis jautājums ir arī citiem pieslēgumiem: atbilde vai noraidījums attiecas uz visiem.</p>}
             <div className="mt-4 flex flex-wrap items-center gap-3">
               {canApply(card) && (
                 <button type="button" aria-label={`${applyLabel(card)}: ${label}`} disabled={pending || !cardReady(card, draft, pick)} onClick={() => askApply(card)} className={BUTTON_CLASS}>
@@ -186,10 +186,10 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
               <button type="button" aria-label={`Noraidīt: ${label}`} disabled={pending || (card.input.type === "pick" && pick === null)} onClick={() => askReject(card)} className={QUIET_BUTTON_CLASS}>
                 Noraidīt
               </button>
-              {card.input.type === "pick" && <span className="text-xs text-slate-400">«Noraidīt» attiecas uz izvēlēto vērtību.</span>}
+              {card.input.type === "pick" && <span className="text-xs text-fg-subtle">«Noraidīt» attiecas uz izvēlēto vērtību.</span>}
               <DisabledReason text={(canApply(card) || card.input.type === "pick") && !cardReady(card, draft, pick) && (card.input.type === "pick" ? "Vispirms izvēlieties vērtību" : "Vispirms izvēlieties atbildi")} />
             </div>
-            {message && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{message.message}</p>}
+            {message && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{message.message}</p>}
           </section>
         );
       })}
@@ -280,8 +280,8 @@ function cardName(card: ProposalCard): string {
 function Subject({ subject }: { subject: CardSubject }) {
   return (
     <div className="mt-2">
-      {subject.name && <p className="text-lg font-bold text-club-navy">{subject.name}</p>}
-      {subject.facts.length > 0 && <p className="text-sm text-slate-700">{subject.facts.join(" · ")}</p>}
+      {subject.name && <p className="text-lg font-bold text-fg">{subject.name}</p>}
+      {subject.facts.length > 0 && <p className="text-sm text-fg-muted">{subject.facts.join(" · ")}</p>}
     </div>
   );
 }

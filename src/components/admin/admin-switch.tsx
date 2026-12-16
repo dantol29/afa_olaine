@@ -27,8 +27,8 @@ export function AdminSwitch({ label, items, active, onSelect }: {
     <nav aria-label={label} className="mb-5 flex flex-wrap gap-2">
       {items.map((item) => {
         const className = cn(
-          "rounded-lg border bg-white px-3 py-1.5 text-sm font-semibold",
-          item.key === active ? "border-club-red text-club-navy" : "border-slate-200 text-slate-500 hover:text-club-navy",
+          "rounded-lg border bg-surface px-3 py-1.5 text-sm font-semibold",
+          item.key === active ? "border-brand text-fg" : "border-line-strong text-fg-subtle hover:text-fg",
         );
         const content = (
           <>

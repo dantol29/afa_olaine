@@ -36,12 +36,12 @@ export default async function AdminTeamsPage({ searchParams }: { searchParams: P
       fields={showAll ? { visi: "1" } : {}}
     >
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold text-club-navy">
+        <h1 className="text-2xl font-extrabold text-fg">
           <CountLabel label="Komandas" count={groups.flatMap((group) => group.teams).filter((team) => showAll || team.isActive).length} />
         </h1>
         <AdminLink
           href="/admin/komandas/new"
-          className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark"
+          className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           + Pievienot
         </AdminLink>
@@ -49,7 +49,7 @@ export default async function AdminTeamsPage({ searchParams }: { searchParams: P
 
       <AdminLink
         href={showAll ? "/admin/komandas" : "/admin/komandas?visi=1"}
-        className="mb-5 inline-block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50"
+        className="mb-5 inline-block rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover"
       >
         {showAll ? "Rādīt tikai aktīvās" : <CountLabel label="Rādīt visus (arī neaktīvās)" count={groups.flatMap((group) => group.teams).filter((team) => !team.isActive).length} hideZero />}
       </AdminLink>
@@ -61,11 +61,11 @@ export default async function AdminTeamsPage({ searchParams }: { searchParams: P
           const shown = showAll ? teams : teams.filter((team) => team.isActive);
           return (
             <section key={sport.id} aria-labelledby={`teams-sport-${sport.id}`} data-admin-search-group>
-              <h2 id={`teams-sport-${sport.id}`} className="mb-3 text-lg font-bold text-club-navy"><CountLabel label={sport.name} count={shown.length} /></h2>
+              <h2 id={`teams-sport-${sport.id}`} className="mb-3 text-lg font-bold text-fg"><CountLabel label={sport.name} count={shown.length} /></h2>
               <TableScroll>
-                <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+                <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 text-slate-400">
+                    <tr className="border-b border-line-strong text-fg-subtle">
                       <th className="p-4 font-semibold"><span className="whitespace-nowrap">Nr. {sport.id === groups[0]?.sport.id && <HelpTip topic="teams.order" label="Komandu secība" />}</span></th>
                       <th className="p-4 font-semibold">Nosaukums</th>
                       <th className="p-4 font-semibold">Dzimums</th>
@@ -80,17 +80,17 @@ export default async function AdminTeamsPage({ searchParams }: { searchParams: P
                         id: team.id,
                         name: teamWithSport(team.name, sport.name),
                         row: (
-                          <OrderRow as="tr" data-admin-search-item={`${team.name} ${sport.name} ${GENDER_LABELS[team.gender]}`} className="border-b border-slate-100 last:border-0">
+                          <OrderRow as="tr" data-admin-search-item={`${team.name} ${sport.name} ${GENDER_LABELS[team.gender]}`} className="border-b border-line last:border-0">
                             <td className="w-px p-4 whitespace-nowrap"><RowPlace /></td>
-                            <td className="p-4 font-semibold text-club-navy">
+                            <td className="p-4 font-semibold text-fg">
                               <TextLink href={`/admin/komandas/${team.id}`}>{team.name}</TextLink>
                               {team.isMain && (
-                                <span className="mt-1 block text-xs font-semibold text-club-red"><span className="whitespace-nowrap">Pamatkomanda {team.id === firstMainId && <HelpTip topic="team.main" label="Pamatkomanda" />}</span></span>
+                                <span className="mt-1 block text-xs font-semibold text-brand"><span className="whitespace-nowrap">Pamatkomanda {team.id === firstMainId && <HelpTip topic="team.main" label="Pamatkomanda" />}</span></span>
                               )}
                               <RowMovedNote />
                             </td>
-                            <td className="p-4 text-slate-500">{GENDER_LABELS[team.gender]}</td>
-                            <td className="p-4 text-slate-500">{team.isActive ? "jā" : "nē"}</td>
+                            <td className="p-4 text-fg-subtle">{GENDER_LABELS[team.gender]}</td>
+                            <td className="p-4 text-fg-subtle">{team.isActive ? "jā" : "nē"}</td>
                             <td className="p-4 text-right">
                               <div className="flex items-center justify-end gap-2">
                                 <DeleteAction compact before={<RowArrows />} action={deleteTeam.bind(null, team.id)} check={checkTeamDelete.bind(null, team.id)} title={`Dzēst komandu „${team.name}”?`} />
@@ -102,7 +102,7 @@ export default async function AdminTeamsPage({ searchParams }: { searchParams: P
                     />
                     {shown.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="p-8 text-center text-slate-400">Nav nevienas komandas.</td>
+                        <td colSpan={5} className="p-8 text-center text-fg-subtle">Nav nevienas komandas.</td>
                       </tr>
                     )}
                   </tbody>

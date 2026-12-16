@@ -57,13 +57,13 @@ export default async function AdminEntryCardPage({
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{entry.name}</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        <TextLink href={`/admin/cempionati/${entry.championshipId}`} className="font-semibold text-club-navy">{entry.championshipName}</TextLink>
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">{entry.name}</h1>
+      <p className="mb-4 text-sm text-fg-subtle">
+        <TextLink href={`/admin/cempionati/${entry.championshipId}`} className="font-semibold text-fg">{entry.championshipName}</TextLink>
         {" "}· {entry.sportName} · {entry.seasonName}
       </p>
       {(await loadUnlinkedEntryTeams(entry)).map((team) => (
-        <p key={team.teamId} role="status" className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-club-navy">
+        <p key={team.teamId} role="status" className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-fg">
           Pieteikumā ir spēlētāji no komandas <strong>{team.teamName}</strong>, bet tā nav atzīmēta: {team.playerNames.join(", ")}.
           Šīs spēles nav tās filtrā un kalendārā.{" "}
           <TextLink href={`/admin/cempionati/pieteikums/${entry.id}?tab=pamati`} className="font-semibold">Atzīmēt cilnē Pamati</TextLink>
@@ -89,7 +89,7 @@ export default async function AdminEntryCardPage({
       {active === "speles" && <GameLinesTable games={await loadEntryGames(entry.id)} empty="Šim pieteikumam vēl nav spēļu." />}
       {active === "varianti" && (
         <div>
-          <p className="mb-3 text-xs text-slate-400">Kā avoti raksta šo pieteikumu un tā numurs avotā; tie ir unikāli šī čempionāta ietvaros.</p>
+          <p className="mb-3 text-xs text-fg-subtle">Kā avoti raksta šo pieteikumu un tā numurs avotā; tie ir unikāli šī čempionāta ietvaros.</p>
           <AliasesEditor help={<HelpTip topic="entry.aliases" label="Varianti" />} aliases={entry.aliases} addAction={addEntryAlias.bind(null, entry.id)} deleteAction={deleteEntryAlias} />
         </div>
       )}
@@ -128,8 +128,8 @@ async function EntryBasics({ entry }: { entry: NonNullable<Awaited<ReturnType<ty
         mainIfUnlinked={mainIfUnlinked && mainTeamId !== null ? { teamId: mainTeamId, change: mainIfUnlinked } : null}
       />
       <MoveEntryForm entryId={entry.id} championshipName={entry.championshipName} hasGames={entry.gameCount > 0} choices={moveChoices} mainIfMoved={mainIfMoved} />
-      <div className="mt-10 flex max-w-md items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
-        <span className="text-sm text-club-navy">Dzēst pieteikumu (tikai bez spēlēm un bez avotiem, kas jau strādājuši)</span>
+      <div className="mt-10 flex max-w-md items-center justify-between gap-3 rounded-xl bg-surface p-4 shadow-sm">
+        <span className="text-sm text-fg">Dzēst pieteikumu (tikai bez spēlēm un bez avotiem, kas jau strādājuši)</span>
         <DeleteAction
           action={deleteEntry.bind(null, entry.id)}
           title={`Dzēst pieteikumu „${entry.name}”?`}

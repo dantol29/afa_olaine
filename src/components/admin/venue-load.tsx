@@ -9,14 +9,14 @@ import { formatDate } from "@/lib/date-display";
 import { formatEventSpan } from "@/lib/event-dates";
 
 const ROW_STYLE: Record<ClashLevel | "none", string> = {
-  red: "border-l-4 border-red-600 bg-red-600/10",
-  orange: "border-l-4 border-amber-500 bg-amber-500/10",
-  none: "border-l-4 border-transparent text-slate-500",
+  red: "border-l-4 border-danger-bright bg-danger-bright/10",
+  orange: "border-l-4 border-warning bg-warning/10",
+  none: "border-l-4 border-transparent text-fg-subtle",
 };
 
 const SUMMARY: Record<ClashLevel, { text: string; style: string }> = {
-  red: { text: "🔴 Nevar: spēle un cits ieraksts šajā vietā pārklājas vai starp tiem ir mazāk par 30 min.", style: "text-red-600" },
-  orange: { text: "🟠 Pārbaudi: vietā tajā pašā laikā ir vēl kāds pasākums.", style: "text-amber-600" },
+  red: { text: "🔴 Nevar: spēle un cits ieraksts šajā vietā pārklājas vai starp tiem ir mazāk par 30 min.", style: "text-danger-bright" },
+  orange: { text: "🟠 Pārbaudi: vietā tajā pašā laikā ir vēl kāds pasākums.", style: "text-warning" },
 };
 
 /** "17:00–18:30" on the form's own day, "06.12. 17:00–18:30" on another, "05.12. 10:00 – 07.12. 16:00" for several
@@ -35,14 +35,14 @@ export function VenueLoad({ planned, excludeKey }: { planned: PlannedBooking; ex
   const venue = useVenueBookings(date, lastDay);
 
   if (!date || !planned.location?.trim()) {
-    return <p className="mt-2 text-xs text-slate-500">Vietas noslodze: izvēlies datumu un vietu.</p>;
+    return <p className="mt-2 text-xs text-fg-subtle">Vietas noslodze: izvēlies datumu un vietu.</p>;
   }
   // Only a venue of the directory has a load; a typed name no venue has is created when saving, and starts empty.
   if (planned.venueId == null) {
-    return <p className="mt-2 text-xs text-slate-500">Vietas noslodze: jauna vieta, tajā vēl nav ierakstu.</p>;
+    return <p className="mt-2 text-xs text-fg-subtle">Vietas noslodze: jauna vieta, tajā vēl nav ierakstu.</p>;
   }
-  if (venue.status === "loading" || venue.status === "idle") return <p className="mt-2 text-xs text-slate-500"><Busy>Vietas noslodze: ielādē…</Busy></p>;
-  if (venue.status === "failed") return <p className="mt-2 text-xs text-club-red">Vietas noslodzi neizdevās ielādēt.</p>;
+  if (venue.status === "loading" || venue.status === "idle") return <p className="mt-2 text-xs text-fg-subtle"><Busy>Vietas noslodze: ielādē…</Busy></p>;
+  if (venue.status === "failed") return <p className="mt-2 text-xs text-brand">Vietas noslodzi neizdevās ielādēt.</p>;
   const plannedStart = planned.startTime ? wallClockMinutes(date, planned.startTime) : null;
   const rows = bookingsAtVenue(planned, venue.bookings)
     .filter((booking) => booking.key !== excludeKey)
@@ -53,15 +53,15 @@ export function VenueLoad({ planned, excludeKey }: { planned: PlannedBooking; ex
   const worst = worstLevel(rows.flatMap((row) => (row.level ? [{ booking: row.booking, level: row.level }] : [])));
 
   return (
-    <section aria-label="Vietas noslodze" className="mt-3 rounded-lg border border-slate-200 p-3 text-sm">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Vietas <span className="whitespace-nowrap">noslodze <HelpTip topic="game.venueLoad" label="Vietas noslodze" /></span></h3>
+    <section aria-label="Vietas noslodze" className="mt-3 rounded-lg border border-line-strong p-3 text-sm">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">Vietas <span className="whitespace-nowrap">noslodze <HelpTip topic="game.venueLoad" label="Vietas noslodze" /></span></h3>
       {worst ? (
         <p className={`mt-1 font-semibold ${SUMMARY[worst].style}`}>{SUMMARY[worst].text}</p>
       ) : (
-        plannedStart !== null && planned.endTime && <p className="mt-1 text-emerald-600">Šajā laikā vieta ir brīva.</p>
+        plannedStart !== null && planned.endTime && <p className="mt-1 text-success">Šajā laikā vieta ir brīva.</p>
       )}
       {rows.length === 0 ? (
-        <p className="mt-1 text-slate-500">Šajā dienā šajā vietā citu ierakstu nav.</p>
+        <p className="mt-1 text-fg-subtle">Šajā dienā šajā vietā citu ierakstu nav.</p>
       ) : (
         <ul className="mt-2 space-y-1">
           {rows.map(({ booking, level }) => (
@@ -83,7 +83,7 @@ export function VenueClashNote({ clashes }: { clashes: readonly VenueClash[] }) 
   if (!level) return null;
   const [first, ...rest] = clashes;
   return (
-    <span className={`block text-xs font-semibold ${level === "red" ? "text-red-600" : "text-amber-600"}`}>
+    <span className={`block text-xs font-semibold ${level === "red" ? "text-danger-bright" : "text-warning"}`}>
       {level === "red" ? "🔴" : "🟠"} {first.booking.title} {whenText(first.booking, first.booking.date)}, {first.booking.location}
       {rest.length > 0 && ` (+${rest.length})`}
     </span>

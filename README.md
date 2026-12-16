@@ -23,7 +23,7 @@ Diagnostics, the change journal, the style page and the photo upload window: [do
 npm test
 ```
 
-Tests use Node's built-in runner (`node:test`) with `tsx`. They live next to the code as `src/**/*.test.ts`;
+Tests use Node's built-in runner (`node:test`) with `tsx`. They live next to the code as `src/**/*.test.ts` (`npm test` also runs `test/*.test.ts` and `scripts/*.test.mjs`);
 shared helpers are in `test/` (`test/setup.ts` prepares the environment, `test/db.ts` creates the schema and
 inserts test rows). Each test file runs in its own process with a fresh in-memory SQLite database and a
 temporary uploads folder, so no running app, dev server or network is needed.
@@ -35,20 +35,23 @@ Run `npm test && npm run lint` before pushing and before building for production
 
 ## Deploying on cPanel
 
-This app is deployed via cPanel's "Setup Node.js App" (Phusion Passenger), running `next start` as a persistent process — not a static export or serverless functions. Two things need a place that a redeploy or `git pull` never wipes:
+This app is deployed via cPanel's "Setup Node.js App" (Phusion Passenger), running `node server.js` (a small custom server around Next.js) as a persistent process — not a static export or serverless functions. Two things need a place that a redeploy or `git pull` never wipes:
 
 - **Database** (`TURSO_DATABASE_URL`) — a local SQLite file works fine (no Turso account needed) since the process is long-running. Point it at an absolute path in a sibling folder, e.g. `file:/home/youruser/afa_olaine-data/app.db`; the parent directory is created automatically on startup if missing. Leave `TURSO_AUTH_TOKEN` empty. A local file has no built-in replication; copies are made with `scripts/db-ops.mjs`, never by copying the file while the site runs (see "Backups" in [docs/hosting.md](docs/hosting.md)). See `.env.example` for the full comment.
-- **Uploaded photos** (`UPLOADS_DIR`) — a folder that a redeploy leaves alone, never one the web server serves by itself (such as `public_html/`): every photo goes through the site, which is what keeps them behind the "admin only" mode. On the current host it is `public/uploads` (a relative path is resolved against the app folder; git does not track it). See `.env.example`.
+- **Uploaded photos** (`UPLOADS_DIR`) — a folder that a redeploy leaves alone, never one the web server serves by itself (such as `public_html/`): every photo goes through the site, which is what keeps them behind the "admin only" mode. On the host it must be exactly `public/uploads` (a relative path is resolved against the app folder; git does not track it): `scripts/db-ops.mjs` and `build:hosting` refuse any other place. See `.env.example`.
 
 Set both env vars (plus `SESSION_SECRET`, `CRON_SECRET`, `SITE_URL`, and the `SMTP_*` vars below) in the Node.js App's environment variable UI. The schema comes only from the `@olaine/database` package through `npm run db:migrate` (see "Database changes" in `docs/hosting.md`); there is no `drizzle-kit push`. It creates a database only with `npm run db:migrate -- --new-install`. On the host it first requires a fresh copy set of the site's database, so a new site gets its database by a snapshot installation (`docs/hosting.md`), not by this command.
 
 `SITE_URL` should be the real public domain (`https://afaolaine.lv`, no trailing slash) — `robots.txt` and `sitemap.xml` build their absolute links from it.
 
-League logos are set on the championship (**Čempionāti**) and use the existing uploads directory and image limits. The logo in the homepage sponsor strip and the league table belong to the homepage's main championship, chosen by the rule in `src/lib/rules/home-championship.ts`; there is no separate flag for it.
+League logos are set on the championship (**Čempionāti**) and use the existing uploads directory and image limits. The logo in the homepage sponsor strip and the league table belong to the homepage's main championship, chosen by the rule in `src/lib/rules/home-championship.ts`; there is no separate column for it: the button «Padarīt par galveno» on Čempionāti gives the chosen championship `sort_order` 1 and every other none.
 
 ### Updating production
 
-Deployment is manual, from the cPanel terminal (there is no automatic deploy hook).
+Deployment is manual, from the cPanel terminal (there is no automatic deploy hook). `node scripts/deploy-update.mjs --role test|prod`
+does the host steps below in order, with checks and stops, and writes one report ("One command for the host steps" in
+[docs/hosting.md](docs/hosting.md)); the manual sequence below is the same procedure by hand. The script takes the copy
+before `git pull`; by hand, `git pull` comes first only so that the commands of the new version exist.
 Before pushing the change you deploy, run `npm test && npm run lint` on your machine (see "Tests").
 
 **Back up the database and the photos first.** `scripts/db-ops.mjs backup --role prod` writes a manual copy set `manual-<UTC date-time>` into `~/afa_olaine-backups`: a consistent copy of the database and `manifest.json` with the hashes; the photos go once each into the folder's photo store. It refuses before writing anything when the active environment, the database or the photos folder belong to another site, and keeps the newest 10 manual sets. It prints the set and its database hash; the build prints the command that restores it. A nightly copy (`nightly`, from cron) keeps 10 nightly and 12 monthly sets besides; they never count as the copy before a deploy. Schedule, place, disk space and restoring: "Backups" and "Rolling back" in [docs/hosting.md](docs/hosting.md).

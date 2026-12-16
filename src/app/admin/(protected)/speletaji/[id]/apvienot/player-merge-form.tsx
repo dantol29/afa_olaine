@@ -25,10 +25,10 @@ import { mergeButtonsDisabled } from "@/lib/merge-buttons";
 type FormState = { error?: string; plan?: PlayerMergePlan } | undefined;
 type Candidate = { id: number; name: string; birthdate: string; status: PersonStatus };
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
-const BUTTON_CLASS = "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
-const SECONDARY_BUTTON_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50 disabled:opacity-50";
-const SECTION_CLASS = "mt-6 rounded-xl bg-white p-4 shadow-sm";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
+const BUTTON_CLASS = "rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50";
+const SECONDARY_BUTTON_CLASS = "rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover disabled:opacity-50";
+const SECTION_CLASS = "mt-6 rounded-xl bg-surface p-4 shadow-sm";
 const MAX_SHOWN = 12;
 
 const CONFLICT_RESULTS: Record<PlayerMergeConflict["table"], string> = {
@@ -94,13 +94,13 @@ export function PlayerMergeForm({
   return (
     <div className="max-w-4xl">
       <section aria-labelledby="merge-pick" className={SECTION_CLASS}>
-        <h2 id="merge-pick" className="text-sm font-bold text-club-navy">Kuru ierakstu pievienot šim spēlētājam?</h2>
+        <h2 id="merge-pick" className="text-sm font-bold text-fg">Kuru ierakstu pievienot šim spēlētājam?</h2>
         {selected ? (
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <span className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy">
-              {selected.name} <span className="text-slate-400">({formatIsoBirthdate(selected.birthdate)}, {STATUS_LABELS[selected.status]}, #{selected.id})</span>
+            <span className="rounded-lg border border-line-strong px-3 py-2 text-sm text-fg">
+              {selected.name} <span className="text-fg-subtle">({formatIsoBirthdate(selected.birthdate)}, {STATUS_LABELS[selected.status]}, #{selected.id})</span>
             </span>
-            <button type="button" onClick={() => pick(null)} className="text-xs font-semibold text-club-red hover:underline">Mainīt</button>
+            <button type="button" onClick={() => pick(null)} className="text-xs font-semibold text-brand hover:underline">Mainīt</button>
             <button type="button" onClick={check} disabled={mergeButtonsDisabled({ canCheck: true, canMerge: false, checking, merging }).check} className={SECONDARY_BUTTON_CLASS}>{checking ? <Busy>Pārbauda...</Busy> : "Pārbaudīt"}</button>
           </div>
         ) : (
@@ -113,29 +113,29 @@ export function PlayerMergeForm({
               aria-label="Meklēt spēlētāju"
               className={FIELD_CLASS}
             />
-            {!folded && namesakes.length > 0 && <p className="mt-2 text-xs font-semibold text-slate-500">Tāds pats vārds:</p>}
+            {!folded && namesakes.length > 0 && <p className="mt-2 text-xs font-semibold text-fg-subtle">Tāds pats vārds:</p>}
             {matches.length > 0 && (
-              <ul className="mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
+              <ul className="mt-1 overflow-hidden rounded-lg border border-line-strong bg-surface text-sm">
                 {matches.map((candidate) => (
                   <li key={candidate.id}>
                     <button
                       type="button"
                       onClick={() => pick(candidate)}
-                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-club-navy hover:bg-club-gray-light"
+                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-fg hover:bg-field"
                     >
                       <span>
-                        {candidate.name} <span className="text-slate-400">({formatIsoBirthdate(candidate.birthdate)}, {STATUS_LABELS[candidate.status]}, #{candidate.id})</span>
+                        {candidate.name} <span className="text-fg-subtle">({formatIsoBirthdate(candidate.birthdate)}, {STATUS_LABELS[candidate.status]}, #{candidate.id})</span>
                       </span>
-                      {nameKey(candidate.name) === keptKey && <span className="text-xs text-slate-500">tāds pats vārds</span>}
+                      {nameKey(candidate.name) === keptKey && <span className="text-xs text-fg-subtle">tāds pats vārds</span>}
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            <p className="mt-1 text-xs text-slate-400">Vienāds vārds vēl nenozīmē vienu cilvēku: vienādvārdiešus atšķir pēc dzimšanas datuma.</p>
+            <p className="mt-1 text-xs text-fg-subtle">Vienāds vārds vēl nenozīmē vienu cilvēku: vienādvārdiešus atšķir pēc dzimšanas datuma.</p>
           </>
         )}
-        {planError && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{planError}</p>}
+        {planError && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{planError}</p>}
       </section>
 
       {shown && selected && shown.merged.id === selected.id && (
@@ -185,12 +185,12 @@ function PlanForm({ plan, submit, checking, merging, error }: {
       <input type="hidden" name="version" value={plan.version} />
 
       <section aria-labelledby="merge-cards" className={SECTION_CLASS}>
-        <h2 id="merge-cards" className="text-sm font-bold text-club-navy">Kartītes</h2>
-        <p className="mt-1 text-xs text-slate-400">Pēc noklusējuma paliek šī spēlētāja vērtības; atšķirīgajās rindās var izvēlēties otra ieraksta vērtību.</p>
+        <h2 id="merge-cards" className="text-sm font-bold text-fg">Kartītes</h2>
+        <p className="mt-1 text-xs text-fg-subtle">Pēc noklusējuma paliek šī spēlētāja vērtības; atšķirīgajās rindās var izvēlēties otra ieraksta vērtību.</p>
         <TableScroll>
           <table className="mt-3 w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-400">
+              <tr className="border-b border-line-strong text-fg-subtle">
                 <th className="py-2 pr-3 font-semibold"><span className="sr-only">Lauks</span></th>
                 <th className="py-2 pr-3 font-semibold">Paliek: #{kept.id}</th>
                 <th className="py-2 font-semibold">Tiks dzēsts: #{merged.id}</th>
@@ -198,12 +198,12 @@ function PlanForm({ plan, submit, checking, merging, error }: {
             </thead>
             <tbody>
               {CARD_FIELDS.map((field) => (
-                <tr key={field} className="border-b border-slate-100 last:border-0">
-                  <td className="py-2 pr-3 text-slate-500">{CARD_FIELD_LABELS[field]}</td>
+                <tr key={field} className="border-b border-line last:border-0">
+                  <td className="py-2 pr-3 text-fg-subtle">{CARD_FIELD_LABELS[field]}</td>
                   {differs.has(field) ? (
                     (["a", "b"] as const).map((side) => (
                       <td key={side} className="py-2 pr-3">
-                        <label className="flex items-start gap-2 text-club-navy">
+                        <label className="flex items-start gap-2 text-fg">
                           <input
                             type="radio"
                             name={`field:${field}`}
@@ -218,23 +218,23 @@ function PlanForm({ plan, submit, checking, merging, error }: {
                       </td>
                     ))
                   ) : (
-                    <td colSpan={2} className="py-2 text-slate-500"><FieldValue field={field} value={kept.values[field]} /> <span className="text-xs text-slate-400">(vienādi)</span></td>
+                    <td colSpan={2} className="py-2 text-fg-subtle"><FieldValue field={field} value={kept.values[field]} /> <span className="text-xs text-fg-subtle">(vienādi)</span></td>
                   )}
                 </tr>
               ))}
               <tr>
-                <td className="py-2 pr-3 align-top text-slate-500">Piezīme (tikai administrācijai)</td>
+                <td className="py-2 pr-3 align-top text-fg-subtle">Piezīme (tikai administrācijai)</td>
                 <td colSpan={2} className="py-2">
                   <div className="flex flex-wrap gap-4">
                     {(["both", "a", "b"] as const).map((choice) => (
-                      <label key={choice} className="flex items-center gap-2 text-club-navy">
+                      <label key={choice} className="flex items-center gap-2 text-fg">
                         <input type="radio" name="note" value={choice} checked={note === choice} onChange={() => setNote(choice)} />
                         {NOTE_LABELS[choice]}
                       </label>
                     ))}
                   </div>
-                  <p className="mt-1 whitespace-pre-line rounded-lg bg-club-gray-light px-3 py-2 text-xs text-club-navy">{notePreview ?? "(tukša)"}</p>
-                  <p className="mt-1 text-xs text-slate-400">„datums aptuvens” piezīmē seko paliekošajam dzimšanas datumam.</p>
+                  <p className="mt-1 whitespace-pre-line rounded-lg bg-field px-3 py-2 text-xs text-fg">{notePreview ?? "(tukša)"}</p>
+                  <p className="mt-1 text-xs text-fg-subtle">„datums aptuvens” piezīmē seko paliekošajam dzimšanas datumam.</p>
                 </td>
               </tr>
             </tbody>
@@ -243,13 +243,13 @@ function PlanForm({ plan, submit, checking, merging, error }: {
       </section>
 
       <section aria-labelledby="merge-moves" className={SECTION_CLASS}>
-        <h2 id="merge-moves" className="text-sm font-bold text-club-navy">Pāries uz #{kept.id}</h2>
-        <ul className="mt-2 text-sm text-club-navy">
+        <h2 id="merge-moves" className="text-sm font-bold text-fg">Pāries uz #{kept.id}</h2>
+        <ul className="mt-2 text-sm text-fg">
           {plan.moves.map((move) => (
             <li key={move.table}>{move.label}: {move.count}</li>
           ))}
         </ul>
-        <p className="mt-2 text-xs text-slate-400">
+        <p className="mt-2 text-xs text-fg-subtle">
           Vārds „{leftName}” kļūst par variantu, ja tas atšķiras no paliekošā; avota numuri un citi varianti pāriet, atkārtojumi tiek dzēsti.
           {plan.protocolProposals > 0 && ` Atvērtie priekšlikumi par protokolu (${plan.protocolProposals}) turpmāk norādīs uz #${kept.id}.`}
           {plan.answers > 0 && ` Ielādes atbildes „kas tas ir?”, kas norāda uz #${merged.id} (${plan.answers}), turpmāk norādīs uz #${kept.id}.`}
@@ -258,12 +258,12 @@ function PlanForm({ plan, submit, checking, merging, error }: {
 
       {plan.conflicts.length > 0 && (
         <section aria-labelledby="merge-conflicts" className={SECTION_CLASS}>
-          <h2 id="merge-conflicts" className="text-sm font-bold text-club-navy">Konflikti: kuru rindu paturēt?</h2>
+          <h2 id="merge-conflicts" className="text-sm font-bold text-fg">Konflikti: kuru rindu paturēt?</h2>
           {plan.conflicts.map((conflict) => (
-            <fieldset key={conflict.key} className="mt-3 border-t border-slate-100 pt-3">
-              <legend className="text-sm font-semibold text-club-navy">{conflict.label}</legend>
+            <fieldset key={conflict.key} className="mt-3 border-t border-line pt-3">
+              <legend className="text-sm font-semibold text-fg">{conflict.label}</legend>
               {(["a", "b"] as const).map((side) => (
-                <label key={side} className="mt-1 flex items-start gap-2 text-sm text-club-navy">
+                <label key={side} className="mt-1 flex items-start gap-2 text-sm text-fg">
                   <input
                     type="radio"
                     name={`conflict:${conflict.key}`}
@@ -275,24 +275,24 @@ function PlanForm({ plan, submit, checking, merging, error }: {
                   <span>
                     #{side === "a" ? kept.id : merged.id}: {conflict[side].text}
                     {conflict.proposals && conflict.proposals[side === "a" ? "b" : "a"] > 0 && (
-                      <span className="text-xs text-slate-400"> (aizvērs ielādes jautājumus par otru rindu: {conflict.proposals[side === "a" ? "b" : "a"]})</span>
+                      <span className="text-xs text-fg-subtle"> (aizvērs ielādes jautājumus par otru rindu: {conflict.proposals[side === "a" ? "b" : "a"]})</span>
                     )}
                   </span>
                 </label>
               ))}
-              <p className="mt-1 text-xs text-slate-400">{CONFLICT_RESULTS[conflict.table]}</p>
+              <p className="mt-1 text-xs text-fg-subtle">{CONFLICT_RESULTS[conflict.table]}</p>
             </fieldset>
           ))}
         </section>
       )}
 
       {plan.warnings.length > 0 && (
-        <section aria-labelledby="merge-warnings" className={`${SECTION_CLASS} border border-club-red/30`}>
-          <h2 id="merge-warnings" className="text-sm font-bold text-club-red">Varbūt tie ir divi dažādi cilvēki</h2>
-          <ul className="mt-2 list-disc pl-5 text-sm text-club-navy">
+        <section aria-labelledby="merge-warnings" className={`${SECTION_CLASS} border border-brand/30`}>
+          <h2 id="merge-warnings" className="text-sm font-bold text-brand">Varbūt tie ir divi dažādi cilvēki</h2>
+          <ul className="mt-2 list-disc pl-5 text-sm text-fg">
             {plan.warnings.map((warning) => <li key={warning}>{warning}</li>)}
           </ul>
-          <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-club-navy">
+          <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-fg">
             <input type="checkbox" name="confirmed" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
             Tas ir viens cilvēks
           </label>
@@ -301,12 +301,12 @@ function PlanForm({ plan, submit, checking, merging, error }: {
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <button type="submit" disabled={mergeButtonsDisabled({ canCheck: true, canMerge: ready, checking, merging }).merge} className={BUTTON_CLASS}>{merging ? <Busy>Apvieno...</Busy> : "Apvienot"}</button>
-        <span className="text-xs text-slate-400">
+        <span className="text-xs text-fg-subtle">
           {ready ? `#${merged.id} tiks dzēsts; viņa profila adrese mājaslapā vedīs uz paliekošā spēlētāja profilu.`
             : [unanswered > 0 && `Izvēlieties rindu konfliktos (atlikuši: ${unanswered}).`, needsTick && "Atzīmējiet „Tas ir viens cilvēks”."].filter(Boolean).join(" ")}
         </span>
       </div>
-      {error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{error}</p>}
     </form>
   );
 }

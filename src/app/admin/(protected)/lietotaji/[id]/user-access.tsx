@@ -12,7 +12,7 @@ import { PASSWORD_PATH } from "@/lib/auth";
 import { disableAdminUser, enableAdminUser, resetAdminUserPassword } from "../actions";
 import { TemporaryPassword } from "./temporary-password";
 
-const BUTTON = "rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-club-red transition hover:bg-club-red/10";
+const BUTTON = "rounded-lg border border-line-strong px-4 py-2 text-sm font-semibold text-brand transition hover:bg-brand/10";
 
 type Answer = { error?: string; temporaryPassword?: string } | undefined;
 
@@ -63,15 +63,15 @@ export function UserAccess({ userId, login, isActive, mustChangePassword, isSelf
   const enable = useAskedAction(() => enableAdminUser(userId), "Piekļuve ieslēgta.");
 
   return (
-    <section className="mt-10 max-w-md border-t border-slate-200 pt-6">
-      <h2 className="mb-2 text-lg font-bold text-club-navy">Piekļuve un parole</h2>
-      <p className="mb-4 text-sm text-slate-500">
+    <section className="mt-10 max-w-md border-t border-line-strong pt-6">
+      <h2 className="mb-2 text-lg font-bold text-fg">Piekļuve un parole</h2>
+      <p className="mb-4 text-sm text-fg-subtle">
         Piekļuve: {isActive ? "ieslēgta" : "atslēgta"}. Parole: {mustChangePassword ? "pagaidu (vēl nav nomainīta)" : "sava"}.
       </p>
       {isSelf ? (
-        <div className="space-y-2 text-sm text-slate-500">
+        <div className="space-y-2 text-sm text-fg-subtle">
           <p>
-            Savu paroli maina sadaļā <AdminLink href={PASSWORD_PATH} className="font-semibold text-club-red">Mans konts</AdminLink>.
+            Savu paroli maina sadaļā <AdminLink href={PASSWORD_PATH} className="font-semibold text-brand">Mans konts</AdminLink>.
           </p>
           <p>Sevi atslēgt nevar: jūs esat vienīgais aktīvais galvenais administrators.</p>
         </div>

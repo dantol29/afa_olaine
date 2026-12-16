@@ -47,6 +47,6 @@ test("the top says in one line what a save writes, zeros left out", () => {
 
 test("a game of another year than the season's is said in a line of its own", () => {
   const warning = "Brīdinājums: gads neatbilst sezonai „2027”, spēles: 1 (09.05.2026.)";
-  assert.equal(render({ ...preview(), warning })("p.bg-amber-50").text(), warning);
-  assert.equal(render(preview())("p.bg-amber-50").length, 0);
+  assert.equal(render({ ...preview(), warning })("p.bg-warning-soft").text(), warning);
+  assert.equal(render(preview())("p.bg-warning-soft").length, 0);
 });

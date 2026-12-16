@@ -14,7 +14,7 @@ import { previewRosterImport, saveRosterImport } from "../actions";
 // "Importēt sarakstu" on Komandas → Sastāvs: paste a list for this team and season, then the shared preview
 // (components/admin/preview/roster-preview.tsx) checks it and saves once every row is answered.
 
-const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 const TEXT_ROWS = 8;
 
 export function RosterImport({ teamId, seasonId, isBlocked, open, setOpen }: {
@@ -42,16 +42,16 @@ export function RosterImport({ teamId, seasonId, isBlocked, open, setOpen }: {
   }
 
   return (
-    <section aria-labelledby="roster-import-title" className="rounded-xl bg-white p-4 shadow-sm">
+    <section aria-labelledby="roster-import-title" className="rounded-xl bg-surface p-4 shadow-sm">
       <div className="flex items-center gap-1">
-        <h2 id="roster-import-title" className="text-sm font-bold text-club-navy">Importēt sarakstu</h2>
+        <h2 id="roster-import-title" className="text-sm font-bold text-fg">Importēt sarakstu</h2>
         <HelpTip topic="teamRoster.import" label="Importēt sarakstu" />
       </div>
-      <p className="mt-1 text-xs text-slate-400">
+      <p className="mt-1 text-xs text-fg-subtle">
         Katrā rindā viens spēlētājs: vārds, uzvārds, dzimšanas datums (DD.MM.GGGG.), numurs („Nr 7”) un pozīcija — kas zināms.
         Mainās tikai šīs komandas sastāvs šajā sezonā; atrasto spēlētāju kartītes netiek mainītas.
       </p>
-      <label className="mt-3 flex items-center gap-2 text-sm text-club-navy">
+      <label className="mt-3 flex items-center gap-2 text-sm text-fg">
         <input type="checkbox" checked={surnameFirst} onChange={(event) => setSurnameFirst(event.target.checked)} />
         Uzvārds pirmais (samainīt vārdu un uzvārdu)
       </label>

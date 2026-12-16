@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function PagePreviewFrame() {
   await requireAdmin();
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <MenuSectionProvider>
         <SiteHeader />
         <PreviewContent />

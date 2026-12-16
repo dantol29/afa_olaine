@@ -21,9 +21,9 @@ import { RunView } from "../../parbaude/run-view";
 // Ielāde → pieslēgt: connecting one source step by step. The step is read from the stored questions and loads, so the
 // page can be reloaded or left at any moment; nothing is started by opening it.
 
-const PRIMARY_LINK = "inline-block rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark";
-const QUIET_LINK = "inline-block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy transition hover:border-club-red";
-const BOX = "mb-5 rounded-xl bg-white p-5 text-sm text-slate-700 shadow-sm";
+const PRIMARY_LINK = "inline-block rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong";
+const QUIET_LINK = "inline-block rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg transition hover:border-brand";
+const BOX = "mb-5 rounded-xl bg-surface p-5 text-sm text-fg-muted shadow-sm";
 
 const isOne = (count: number) => count % 10 === 1 && count % 100 !== 11;
 const gamesText = (count: number) => `${count} ${isOne(count) ? "spēle" : "spēles"}`;
@@ -54,10 +54,10 @@ export default async function ConnectPage({ params, searchParams }: { params: Pr
 
   return (
     <div className="max-w-5xl">
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">Ielāde</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">Ielāde</h1>
       <IeladeTabs active="parbaude" />
-      <h2 className="text-lg font-extrabold text-club-navy">Pieslēgšana: {label}</h2>
-      <p className="mb-3 text-sm text-slate-500">{connection.championshipName} · Lapu var aizvērt un pārlādēt: solis saglabājas.</p>
+      <h2 className="text-lg font-extrabold text-fg">Pieslēgšana: {label}</h2>
+      <p className="mb-3 text-sm text-fg-subtle">{connection.championshipName} · Lapu var aizvērt un pārlādēt: solis saglabājas.</p>
       <ConnectStepBar current={step} counts={state.counts} finished={finished} games={state.waiting?.games ?? null} />
 
       {readsThis && running ? (
@@ -65,15 +65,15 @@ export default async function ConnectPage({ params, searchParams }: { params: Pr
       ) : (
         <>
           {running && (
-            <p role="status" className="mb-3 text-sm font-semibold text-amber-700">
+            <p role="status" className="mb-3 text-sm font-semibold text-warning">
               <Busy className="mr-2">Notiek cita ielāde.</Busy>
-              <TextLink href={runHref(running.run.id, running.sourceIds)} className="font-semibold text-club-red">Skatīt gaitu</TextLink>
+              <TextLink href={runHref(running.run.id, running.sourceIds)} className="font-semibold text-brand">Skatīt gaitu</TextLink>
               <RunRefresh />
             </p>
           )}
           {state.trouble && (
-            <section role="alert" className="mb-5 rounded-xl border-2 border-amber-400 bg-amber-50 p-5 text-sm text-slate-700">
-              <p className="mb-1 font-extrabold text-club-navy">
+            <section role="alert" className="mb-5 rounded-xl border-2 border-warning bg-warning-soft p-5 text-sm text-fg-muted">
+              <p className="mb-1 font-extrabold text-fg">
                 {state.trouble === "error" ? "Pēdējā ielāde neizdevās." : state.trouble === "partial" ? "Pēdējā ielāde pabeigta tikai daļēji." : "Pēdējā ielāde tika pārtraukta."}
               </p>
               {state.troubleText && <p className="mb-2 break-words">{state.troubleText}</p>}
@@ -92,7 +92,7 @@ export default async function ConnectPage({ params, searchParams }: { params: Pr
           {step === 4 && <CreateGames state={state} button={loadButton(state.trouble ? "Mēģināt vēlreiz" : "Izveidot spēles", "connect.createGames")} />}
           {step === 5 && !finished && (
             <>
-              <p className="mb-3 text-sm text-slate-600">Jautājumi par cilvēkiem spēles neaiztur: tos var atbildēt tagad vai vēlāk.</p>
+              <p className="mb-3 text-sm text-fg-subtle">Jautājumi par cilvēkiem spēles neaiztur: tos var atbildēt tagad vai vēlāk.</p>
               <Questions key={step} sourceId={sourceId} step={5} finishHref={`${here}?pabeigts=1`} />
             </>
           )}
@@ -113,16 +113,16 @@ async function Questions({ sourceId, step, finishHref }: { sourceId: number; ste
 }
 
 function NotCreated({ state }: { state: ConnectionWizard }) {
-  if (state.noTeam) return <p className="mb-2 font-semibold text-amber-700">Mūsu komanda nav norādīta: no šī avota netiks izveidota neviena spēle.</p>;
+  if (state.noTeam) return <p className="mb-2 font-semibold text-warning">Mūsu komanda nav norādīta: no šī avota netiks izveidota neviena spēle.</p>;
   if (state.notCreated === 0) return null;
-  return <p className="mb-2 font-semibold text-amber-700">Noraidīto atbilžu dēļ netiks izveidotas: {gamesText(state.notCreated)}.</p>;
+  return <p className="mb-2 font-semibold text-warning">Noraidīto atbilžu dēļ netiks izveidotas: {gamesText(state.notCreated)}.</p>;
 }
 
 function CreateGames({ state, button }: { state: ConnectionWizard; button: React.ReactNode }) {
   const games = state.waiting?.games ?? 0;
   return (
     <section className={BOX}>
-      <p className="mb-2 text-lg font-extrabold text-club-navy">
+      <p className="mb-2 text-lg font-extrabold text-fg">
         {games > 0 ? `${isOne(games) ? "Tiks izveidota" : "Tiks izveidotas"} ${gamesText(games)}.` : "Spēļu skaits būs zināms pēc ielādes."}
       </p>
       {games > 0 && state.waiting?.more && <p className="mb-2">Būs arī spēles, kuru skaits iepriekš nav zināms.</p>}
@@ -135,7 +135,7 @@ function CreateGames({ state, button }: { state: ConnectionWizard; button: React
 function Finished({ state, entryId, peopleLeft }: { state: ConnectionWizard; entryId: number; peopleLeft: number }) {
   return (
     <section aria-label="Pieslēgšana pabeigta" className={BOX}>
-      <p className="mb-2 text-lg font-extrabold text-club-navy">Pieslēgšana pabeigta.</p>
+      <p className="mb-2 text-lg font-extrabold text-fg">Pieslēgšana pabeigta.</p>
       <ul className="mb-3 list-disc pl-5">
         <li>Spēles no šī avota: {state.games}</li>
         <li>Atbildēti jautājumi: pretinieki {state.counts[2].answered}, vietas {state.counts[3].answered}, cilvēki {state.counts[5].answered}</li>
@@ -145,7 +145,7 @@ function Finished({ state, entryId, peopleLeft }: { state: ConnectionWizard; ent
       {(peopleLeft > 0 || state.otherQuestions > 0) && (
         <p className="mb-3">
           {state.otherQuestions > 0 && `Ir arī citi jautājumi par šo avotu: ${state.otherQuestions}. `}
-          Tie gaida <TextLink href="/admin/ielade/parbaude" className="font-semibold text-club-red">jautājumu lapā</TextLink>.
+          Tie gaida <TextLink href="/admin/ielade/parbaude" className="font-semibold text-brand">jautājumu lapā</TextLink>.
         </p>
       )}
       <p className="flex flex-wrap gap-3">

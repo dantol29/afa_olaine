@@ -16,7 +16,7 @@ type Sport = { id: number; key: string; name: string; description: string; mainT
 type Option = { id: number; name: string };
 type SeasonOption = SeasonChoice;
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 
 export function SportForm(
   props: { mode: "create"; teamOptions: Option[]; seasonOptions: SeasonOption[] }
@@ -48,50 +48,50 @@ export function SportForm(
 
   return (
     <form ref={formRef} onSubmit={onSubmit} className="max-w-2xl">
-      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauns sporta veids</h1>}
+      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-fg">Jauns sporta veids</h1>}
 
       {sport ? (
-        <p className="text-sm text-slate-500">
-          Atslēga: <span className="font-semibold text-club-navy">{sport.key}</span> (pēc izveides nemainās; pēc tās lapas atrod savu sporta <span className="whitespace-nowrap">veidu) <HelpTip topic="sport.key" label="Atslēga" /></span>
+        <p className="text-sm text-fg-subtle">
+          Atslēga: <span className="font-semibold text-fg">{sport.key}</span> (pēc izveides nemainās; pēc tās lapas atrod savu sporta <span className="whitespace-nowrap">veidu) <HelpTip topic="sport.key" label="Atslēga" /></span>
         </p>
       ) : (
-        <label className="block text-sm font-semibold text-club-navy">
+        <label className="block text-sm font-semibold text-fg">
           <span className="whitespace-nowrap">Atslēga <HelpTip topic="sport.key" label="Atslēga" /></span>
           <input type="text" name="key" required placeholder="futsal" className={FIELD_CLASS} />
-          <span className="mt-1 block text-xs font-normal text-slate-400">Mazie latīņu burti; pēc izveides mainīt nevar.</span>
+          <span className="mt-1 block text-xs font-normal text-fg-subtle">Mazie latīņu burti; pēc izveides mainīt nevar.</span>
         </label>
       )}
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
+      <label className="mt-4 block text-sm font-semibold text-fg">
         Nosaukums
         <input type="text" name="name" required placeholder="Futzāls" defaultValue={sport?.name ?? ""} className={FIELD_CLASS} />
       </label>
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
+      <label className="mt-4 block text-sm font-semibold text-fg">
         Pamatkomanda (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="sport.mainTeam" label="Pamatkomanda" /></span>
         <select name="mainTeamId" defaultValue={sport?.mainTeamId ?? ""} className={FIELD_CLASS}>
           <option value="">—</option>
           {props.teamOptions.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
         </select>
-        <span className="mt-1 block text-xs font-normal text-slate-400">Tikai šī sporta veida aktīvās komandas.</span>
+        <span className="mt-1 block text-xs font-normal text-fg-subtle">Tikai šī sporta veida aktīvās komandas.</span>
       </label>
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
+      <label className="mt-4 block text-sm font-semibold text-fg">
         Sezona mājaslapā (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="sport.currentSeason" label="Sezona mājaslapā" /></span>
         <select name="currentSeasonId" defaultValue={sport?.currentSeasonId ?? ""} className={FIELD_CLASS}>
           <option value="">—</option>
           {props.seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}
         </select>
-        <span className="mt-1 block text-xs font-normal text-slate-400">Mājaslapa rāda šīs sezonas sastāvus.</span>
+        <span className="mt-1 block text-xs font-normal text-fg-subtle">Mājaslapa rāda šīs sezonas sastāvus.</span>
       </label>
 
-      <div className="mt-4 text-sm font-semibold text-club-navy">
+      <div className="mt-4 text-sm font-semibold text-fg">
         Sadaļas apraksts (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="sport.description" label="Sadaļas apraksts" /></span>
         <RichTextEditor name="description" label="Sadaļas apraksts" defaultValue={sport?.description ?? ""} enableTables maxLength={MAX_BODY_LENGTH} />
-        <span className="mt-1 block text-xs font-normal text-slate-400">Tukšs apraksts — lapā apraksta bloka nav.</span>
+        <span className="mt-1 block text-xs font-normal text-fg-subtle">Tukšs apraksts — lapā apraksta bloka nav.</span>
       </div>
 
-      {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
+      {state?.error && <p className="mt-3 text-sm font-semibold text-brand">{state.error}</p>}
 
       <SaveButton label={sport ? "Saglabāt" : "Izveidot sporta veidu"} {...saveButton} className="mt-6" />
       {dialog}

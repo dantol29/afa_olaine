@@ -36,13 +36,13 @@ export default async function EntryStandingsTestPage({
       <p className="mb-2 text-sm">
         <TextLink href={`/admin/cempionati/pieteikums/${entry.id}?tab=avoti`}>← {entry.name}: avoti</TextLink>
       </p>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">Testēt tabulu: {entry.name}</h1>
-      <p className="mb-4 text-sm break-all text-slate-500">
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">Testēt tabulu: {entry.name}</h1>
+      <p className="mb-4 text-sm break-all text-fg-subtle">
         <a href={url} target="_blank" rel="noreferrer" className={TEXT_LINK_CLASS}>{url}</a>
       </p>
 
       {read.status === "readFailed" && (
-        <div role="alert" className="rounded-xl border border-club-red/30 bg-red-50 p-4 text-sm text-club-red">
+        <div role="alert" className="rounded-xl border border-brand/30 bg-danger-soft p-4 text-sm text-brand">
           <p className="font-semibold">
             Neizdevās ielādēt tabulu no šī URL. Pārliecinies, ka tas ir derīgs LFF sacensību URL — atver savu sacensību lapu lff.lv
             un atver &quot;Tabula&quot; cilni (nevis &quot;Visas spēles&quot;), tad kopē šo URL:
@@ -53,17 +53,17 @@ export default async function EntryStandingsTestPage({
             alt={'LFF vietnē atver "Tabula" cilni un kopē šīs lapas URL'}
             width={1200}
             height={440}
-            className="mt-3 h-auto w-full max-w-3xl rounded-lg border border-slate-200"
+            className="mt-3 h-auto w-full max-w-3xl rounded-lg border border-line-strong"
           />
         </div>
       )}
       {read.status === "ok" && (
-        <p role="status" className="mb-3 text-sm font-semibold text-emerald-700">
+        <p role="status" className="mb-3 text-sm font-semibold text-success">
           Atrastas {read.tables[read.ours.tableIndex].length} komandas; mūsu rinda izcelta.
         </p>
       )}
       {read.status === "noOurRow" && (
-        <div role="alert" className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-800">
+        <div role="alert" className="mb-3 rounded-xl border border-warning bg-warning-soft p-4 text-sm font-semibold text-warning">
           <p>Tabulā nav atrasta mūsu komanda — mājaslapā tabula netiks rādīta. Pārbaudiet pieteikuma nosaukuma variantus vai LFF numuru.</p>
           <p className="mt-1">
             <TextLink href={`/admin/cempionati/pieteikums/${entry.id}?tab=varianti`}>Atvērt pieteikuma variantus</TextLink>
@@ -74,7 +74,7 @@ export default async function EntryStandingsTestPage({
       {read.status === "noOurRow" && read.tables.map((rows, index) => <StandingsTable key={index} rows={rows} ourRow={null} />)}
 
       {!isHomeTable && (
-        <p className="mt-4 text-xs text-slate-400">
+        <p className="mt-4 text-xs text-fg-subtle">
           Šī nav tabula, ko pašlaik rāda sākumlapā: tur ir galvenā čempionāta tabula pieteikumam ar pamatkomandu.
         </p>
       )}
@@ -88,7 +88,7 @@ function StandingsTable({ rows, ourRow }: { rows: StandingRow[]; ourRow: number 
       <TableScroll size="plain">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-slate-100 text-left text-xs text-slate-400">
+            <tr className="border-b border-line text-left text-xs text-fg-subtle">
               <th className="px-3 py-2">#</th>
               <th className="px-3 py-2">Komanda</th>
               <th className="px-3 py-2 text-right">Spēles</th>
@@ -97,11 +97,11 @@ function StandingsTable({ rows, ourRow }: { rows: StandingRow[]; ourRow: number 
           </thead>
           <tbody>
             {rows.map((row, index) => (
-              <tr key={index} aria-current={index === ourRow || undefined} className={`border-b border-slate-100 last:border-0 ${index === ourRow ? "bg-amber-100 font-bold" : ""}`}>
-                <td className="px-3 py-2 text-slate-500">{row.pos}</td>
-                <td className="px-3 py-2 text-club-navy">{row.team}</td>
-                <td className="px-3 py-2 text-right text-club-navy">{row.played}</td>
-                <td className="px-3 py-2 text-right text-club-navy">{row.points}</td>
+              <tr key={index} aria-current={index === ourRow || undefined} className={`border-b border-line last:border-0 ${index === ourRow ? "bg-warning-soft font-bold" : ""}`}>
+                <td className="px-3 py-2 text-fg-subtle">{row.pos}</td>
+                <td className="px-3 py-2 text-fg">{row.team}</td>
+                <td className="px-3 py-2 text-right text-fg">{row.played}</td>
+                <td className="px-3 py-2 text-right text-fg">{row.points}</td>
               </tr>
             ))}
           </tbody>

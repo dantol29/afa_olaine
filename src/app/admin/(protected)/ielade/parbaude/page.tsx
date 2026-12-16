@@ -34,7 +34,7 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
   const [detail, connections, waiting] = await Promise.all([loadRunDetail(runId), loadConnectionRows(), loadWaitingGames()]);
   const header = (
     <>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">Ielāde</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">Ielāde</h1>
       <IeladeTabs active="parbaude" />
     </>
   );
@@ -55,8 +55,8 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
         {header}
         {detail && !detail.going && waitingBlock(await loadRunDetail(null))}
         {detail ? <RunView detail={detail} planned={sourceIdsOfHref(first(params.avoti))} connections={connections} /> : (
-          <p role="alert" className="rounded-xl bg-white p-8 text-center text-sm font-semibold text-club-red shadow-sm">
-            Ielāde nav atrasta. <TextLink href="/admin/ielade/vesture" className="text-club-red">Uz vēsturi</TextLink>
+          <p role="alert" className="rounded-xl bg-surface p-8 text-center text-sm font-semibold text-brand shadow-sm">
+            Ielāde nav atrasta. <TextLink href="/admin/ielade/vesture" className="text-brand">Uz vēsturi</TextLink>
           </p>
         )}
       </div>
@@ -73,43 +73,43 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
     pieslegumi: (
         <section key="pieslegumi" aria-label="Pieslēgumi" className="mb-8">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-extrabold text-club-navy"><CountLabel label="Pieslēgumi" count={connections.length} /></h2>
+            <h2 className="text-lg font-extrabold text-fg"><CountLabel label="Pieslēgumi" count={connections.length} /></h2>
             <RunAllButton sources={scheduled} />
           </div>
-          <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+          <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-subtle">
             <span className="inline-flex items-center gap-1">Pārbaudīt tagad <HelpTip topic="source.checkNow" label="Pārbaudīt tagad" /></span>
             <span className="inline-flex items-center gap-1">automātiski / tikai ar roku <HelpTip topic="source.scheduled" label="automātiski / tikai ar roku" /></span>
             <span className="inline-flex items-center gap-1">Salīdzināt vārtus ar LFF <HelpTip topic="check.compareGoals" label="Salīdzināt vārtus ar LFF" /></span>
           </p>
-          <div className="mb-3 text-sm text-club-navy">
+          <div className="mb-3 text-sm text-fg">
             <p className="font-semibold">
               {detail ? `Pēdējā ielāde: ${formatRunShort(detail.run.startedAt)}` : "Ielādes vēl nav bijušas."}
               {latest?.state && ` — ${latest.state}`}{" "}
               <HelpTip topic="ielade.runResult" label="Pēdējā ielāde" />
-              {detail?.going && <> <TextLink href={runHref(detail.run.id)} className="font-semibold text-club-red">Skatīt gaitu</TextLink></>}
+              {detail?.going && <> <TextLink href={runHref(detail.run.id)} className="font-semibold text-brand">Skatīt gaitu</TextLink></>}
             </p>
             {latest?.trouble && <RunAlert>{latest.trouble}</RunAlert>}
             {latest?.letter && <RunAlert>{latest.letter} <HelpTip topic="run.mail" label="Vēstule" /></RunAlert>}
           </div>
-          <ul className="divide-y divide-slate-100 rounded-xl bg-white px-5 text-sm shadow-sm">
+          <ul className="divide-y divide-line rounded-xl bg-surface px-5 text-sm shadow-sm">
             {connections.map((connection) => (
               <li key={connection.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span>
-                  <ConnectionLink entryId={connection.entryId} className="font-semibold text-club-navy">{sourceTypeLabel(connection.type)} · {connection.entryName}</ConnectionLink>
-                  <span className={connection.isScheduled ? "ml-2 text-xs font-semibold text-club-red" : "ml-2 text-xs text-slate-400"}>{connection.isScheduled ? "automātiski" : "tikai ar roku"}</span>
-                  <span className="block text-xs text-slate-500">{connection.championshipName}</span>
+                  <ConnectionLink entryId={connection.entryId} className="font-semibold text-fg">{sourceTypeLabel(connection.type)} · {connection.entryName}</ConnectionLink>
+                  <span className={connection.isScheduled ? "ml-2 text-xs font-semibold text-brand" : "ml-2 text-xs text-fg-subtle"}>{connection.isScheduled ? "automātiski" : "tikai ar roku"}</span>
+                  <span className="block text-xs text-fg-subtle">{connection.championshipName}</span>
                   <ConnectionResult connection={connection} ofLatestRun={connection.lastRun !== null && latestRowIds.has(connection.lastRun.id)} />
                 </span>
                 <span className="flex flex-wrap items-center gap-3">
                   {unfinished.includes(connection.id) && (
-                    <TextLink href={`/admin/ielade/pieslegt/${connection.id}`} className="text-sm font-semibold text-club-red">Turpināt pieslēgšanu</TextLink>
+                    <TextLink href={`/admin/ielade/pieslegt/${connection.id}`} className="text-sm font-semibold text-brand">Turpināt pieslēgšanu</TextLink>
                   )}
                   {connection.type === "lff" && <GoalsCompareButton sourceId={connection.id} name={connection.entryName} />}
-                  <AdminLink href={`/admin/ielade/parbaude/avots/${connection.id}`} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy transition hover:border-club-red">Pārbaudīt tagad</AdminLink>
+                  <AdminLink href={`/admin/ielade/parbaude/avots/${connection.id}`} className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg transition hover:border-brand">Pārbaudīt tagad</AdminLink>
                 </span>
               </li>
             ))}
-            {connections.length === 0 && <li className="py-6 text-center text-slate-400">Pieslēgumu nav. Tos pievieno pieteikuma cilnē «Avoti».</li>}
+            {connections.length === 0 && <li className="py-6 text-center text-fg-subtle">Pieslēgumu nav. Tos pievieno pieteikuma cilnē «Avoti».</li>}
           </ul>
         </section>
     ),
@@ -117,7 +117,7 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
     statistika: (
       <section key="statistika" aria-label="Statistika" className="mb-8">
         <details>
-          <summary className="mb-3 text-lg font-extrabold text-club-navy"><h2 className="inline">Statistika</h2></summary>
+          <summary className="mb-3 text-lg font-extrabold text-fg"><h2 className="inline">Statistika</h2></summary>
           <SyncStatsPanel stats={stats} />
         </details>
       </section>

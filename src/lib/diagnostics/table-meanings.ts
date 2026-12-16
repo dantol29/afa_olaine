@@ -1,4 +1,4 @@
-// One line of meaning for every table of schema 1.0.0, for the manifest of the diagnostics bundle: a reader with only
+// One line of meaning for every table of the schema, for the manifest of the diagnostics bundle: a reader with only
 // the exported file learns what a table holds before reading its rows. A test keeps this list equal to the schema's.
 
 export const TABLE_MEANINGS: Readonly<Record<string, string>> = {
@@ -25,6 +25,7 @@ export const TABLE_MEANINGS: Readonly<Record<string, string>> = {
   game_lineups: "Players of a game's lineup.",
   game_staff: "Staff of a game.",
   game_referees: "Referees of a game.",
+  opponent_protocols: "Opponent lineups and coaches as one connection's protocol page gives them (JSON), with when it was tried and read.",
   opponents: "Opposing clubs (teams that are not ours).",
   opponent_aliases: "Other names and source numbers of an opponent.",
   venues: "Places (stadiums, halls) with their details.",

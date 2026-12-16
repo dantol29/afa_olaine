@@ -23,8 +23,8 @@ export async function RecordCard({ title, subtitle, basePath, table, recordId, t
   const active = tab === "vesture" ? "vesture" : "pamati";
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{title}</h1>
-      {subtitle && <p className="mb-4 text-sm text-slate-500">{subtitle}</p>}
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">{title}</h1>
+      {subtitle && <p className="mb-4 text-sm text-fg-subtle">{subtitle}</p>}
       <AdminTabs active={active} tabs={[
         { key: "pamati", label: "Pamati", href: basePath },
         { key: "vesture", label: "Vēsture", href: `${basePath}?tab=vesture` },

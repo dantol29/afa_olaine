@@ -24,7 +24,7 @@ type Role = { id: number; name: string };
 type TeamOption = { id: number; name: string; sportId: number; sportName: string; isActive: boolean };
 type Props = { staffId: number; positions: Position[]; roles: Role[]; teams: TeamOption[] };
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 
 const keyOf = (position: { id: number }) => `p${position.id}`;
 const teamLabel = (position: Position) => position.teamName ?? "Klubs";
@@ -61,10 +61,10 @@ function Editor({ staffId, positions, roles, teams, reload }: Props & { reload: 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       {/* Outside the table head, which phones do not show. */}
-      <p className="-mb-4 flex items-center justify-end gap-1 text-xs text-slate-500">Amati <HelpTip topic="staff.positions" label="Amati" /></p>
-      <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm max-sm:block">
+      <p className="-mb-4 flex items-center justify-end gap-1 text-xs text-fg-subtle">Amati <HelpTip topic="staff.positions" label="Amati" /></p>
+      <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm max-sm:block">
         <thead>
-          <tr className="border-b border-slate-200 text-slate-400 max-sm:hidden">
+          <tr className="border-b border-line-strong text-fg-subtle max-sm:hidden">
             <th className="p-4 font-semibold">Komanda</th>
             <th className="p-4 font-semibold">Loma</th>
             <th className="p-4" />
@@ -84,8 +84,8 @@ function Editor({ staffId, positions, roles, teams, reload }: Props & { reload: 
           ))}
           {editor.drafts.map((draft) => (
             <tr key={draft.key} data-row-label={`+ ${draft.label}`} className={`${ROW_CLASS} ${CHANGED_ROW_CLASS}`}>
-              <td className="p-4 font-semibold text-club-navy max-sm:w-full max-sm:pb-0">+ {draft.label}</td>
-              <td className="p-4 text-club-navy max-sm:w-full max-sm:pb-0">
+              <td className="p-4 font-semibold text-fg max-sm:w-full max-sm:pb-0">+ {draft.label}</td>
+              <td className="p-4 text-fg max-sm:w-full max-sm:pb-0">
                 {draft.summary}
                 <DraftFields editor={editor} draft={draft} />
                 <RowError editor={editor} rowKey={draft.key} />
@@ -95,7 +95,7 @@ function Editor({ staffId, positions, roles, teams, reload }: Props & { reload: 
           ))}
           {positions.length === 0 && editor.drafts.length === 0 && (
             <tr>
-              <td colSpan={3} className="p-8 text-center text-slate-400">Amatu vēl nav; bez amata profilā loma netiek rādīta.</td>
+              <td colSpan={3} className="p-8 text-center text-fg-subtle">Amatu vēl nav; bez amata profilā loma netiek rādīta.</td>
             </tr>
           )}
         </tbody>
@@ -109,7 +109,7 @@ function Editor({ staffId, positions, roles, teams, reload }: Props & { reload: 
 }
 
 // On a phone the columns do not fit: a row stands as a block, so the role's name is not cut.
-const ROW_CLASS = "border-b border-slate-100 last:border-0 max-sm:flex max-sm:flex-wrap max-sm:items-start";
+const ROW_CLASS = "border-b border-line last:border-0 max-sm:flex max-sm:flex-wrap max-sm:items-start";
 
 function Row({ position, roles, editor, value, onPick, takenRoles }: {
   position: Position;
@@ -125,9 +125,9 @@ function Row({ position, roles, editor, value, onPick, takenRoles }: {
   const isRemoved = editor.isRemoved(key);
   return (
     <tr data-row-label={label} className={`${ROW_CLASS} ${editor.isChanged(key) ? CHANGED_ROW_CLASS : ""}`}>
-      <td className={`p-4 font-semibold text-club-navy max-sm:w-full max-sm:pb-0 ${isRemoved ? "line-through" : ""}`}>
+      <td className={`p-4 font-semibold text-fg max-sm:w-full max-sm:pb-0 ${isRemoved ? "line-through" : ""}`}>
         {position.teamId === null ? team : <TextLink href={`/admin/komandas/${position.teamId}`}>{team}</TextLink>}
-        {position.teamIsActive === false && <span className="ml-2 text-xs font-normal text-slate-400">neaktīva</span>}
+        {position.teamIsActive === false && <span className="ml-2 text-xs font-normal text-fg-subtle">neaktīva</span>}
       </td>
       <td className="p-4 max-sm:w-full max-sm:pb-0">
         <select form={editor.formId} name={rowField(key, "roleId")} value={value} disabled={isRemoved} onChange={(event) => onPick(Number(event.target.value))} aria-label={`Loma: ${team}`} data-change-label="Loma" className={`${FIELD_CLASS} sm:max-w-60`}>
@@ -178,10 +178,10 @@ function NewPosition({ editor, roles, teams, held }: {
   };
 
   return (
-    <form onSubmit={add} className="rounded-xl bg-white p-4 shadow-sm">
-      <h2 className="text-sm font-bold text-club-navy">Pievienot amatu</h2>
+    <form onSubmit={add} className="rounded-xl bg-surface p-4 shadow-sm">
+      <h2 className="text-sm font-bold text-fg">Pievienot amatu</h2>
       <div className="mt-2 flex flex-wrap gap-4">
-        <label className="block min-w-48 flex-1 text-sm font-semibold text-club-navy">
+        <label className="block min-w-48 flex-1 text-sm font-semibold text-fg">
           Loma
           <select name="roleId" required defaultValue="" className={FIELD_CLASS}>
             <option value="" disabled>Izvēlies...</option>
@@ -191,7 +191,7 @@ function NewPosition({ editor, roles, teams, held }: {
             })}
           </select>
         </label>
-        <label className="block min-w-48 flex-1 text-sm font-semibold text-club-navy">
+        <label className="block min-w-48 flex-1 text-sm font-semibold text-fg">
           Komanda
           <select name="teamId" value={teamId} onChange={(event) => setTeamId(event.target.value)} className={FIELD_CLASS}>
             <option value="">Klubs (visam klubam)</option>
@@ -207,12 +207,12 @@ function NewPosition({ editor, roles, teams, held }: {
           </select>
         </label>
       </div>
-      <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
+      <label className="mt-2 flex items-center gap-2 text-sm text-fg">
         <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />
         Rādīt visus (arī neaktīvās komandas)
       </label>
-      {roles.length === 0 && <p className="mt-2 text-xs text-slate-400">Vispirms izveidojiet lomu cilnē Vadība → Lomas.</p>}
-      {error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{error}</p>}
+      {roles.length === 0 && <p className="mt-2 text-xs text-fg-subtle">Vispirms izveidojiet lomu cilnē Vadība → Lomas.</p>}
+      {error && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{error}</p>}
       <button type="submit" disabled={editor.pending} className={`mt-4 ${ADD_BUTTON_CLASS}`}>+ Pievienot sarakstam</button>
     </form>
   );

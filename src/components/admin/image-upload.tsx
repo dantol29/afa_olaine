@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { Camera, Check, ImagePlus, Minus, Plus } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 
 import { AdminDialog, PRIMARY_BUTTON, QUIET_BUTTON } from "@/components/admin/admin-dialog";
 import { Busy } from "@/components/admin/spinner";
@@ -17,12 +17,6 @@ import {
 // window says so and hands on nothing. `useImageUploadWindow` is the one entry: a field (ImageUploadField below) or a
 // photo list's «Izgriezt» opens it with a File and gets a File back.
 
-/** Grey squares: a see-through background shows as them, an opaque one hides them. */
-const CHECKERBOARD: CSSProperties = {
-  backgroundColor: "#3a3a3a",
-  backgroundImage: "conic-gradient(#5a5a5a 25%, transparent 0 50%, #5a5a5a 0 75%, transparent 0)",
-  backgroundSize: "16px 16px",
-};
 /** The picture in step 1 and the result in step 2 never take more than this share of the screen's height, so the
  *  size and the background line stay in view without scrolling. */
 const PICTURE_HEIGHT_SHARE = 0.42;
@@ -128,11 +122,11 @@ function CropStage({ src, image, frame, onMove, onResize }: {
                 onPointerUp={() => { drag.current = null; }}
                 onPointerCancel={() => { drag.current = null; }}
                 onKeyDown={onKeyDown}
-                className="absolute cursor-move border-2 border-club-red shadow-[0_0_0_9999px_rgba(0,0,0,.55)] outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="absolute cursor-move border-2 border-brand shadow-[0_0_0_9999px_rgba(0,0,0,.55)] outline-none focus-visible:ring-2 focus-visible:ring-white"
                 style={{ left: shown.left, top: shown.top, width: shown.width, height: shown.height }}
               >
                 {CORNERS.map(({ corner, square }) => (
-                  <span key={corner} aria-hidden="true" className={`absolute size-3 bg-club-red ${square}`} />
+                  <span key={corner} aria-hidden="true" className={`absolute size-3 bg-brand text-on-brand ${square}`} />
                 ))}
               </div>
             </div>
@@ -167,7 +161,7 @@ function ResultStage({ src, size }: { src: string; size: ImageSize }) {
   return (
     <div ref={ref} className="w-full">
       {scale > 0 && (
-        <div className="mx-auto" style={{ ...CHECKERBOARD, width: Math.round(size.width * scale), height: Math.round(size.height * scale) }}>
+        <div className="transparency-grid mx-auto" style={{ width: Math.round(size.width * scale), height: Math.round(size.height * scale) }}>
           <Image src={src} alt="Sagatavotais foto" width={Math.round(size.width * scale)} height={Math.round(size.height * scale)} unoptimized className="block size-full" />
         </div>
       )}
@@ -175,8 +169,8 @@ function ResultStage({ src, size }: { src: string; size: ImageSize }) {
   );
 }
 
-const STEP_TEXT = "mt-0 mb-3 text-sm text-slate-600";
-const FOOTER = "mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-4";
+const STEP_TEXT = "mt-0 mb-3 text-sm text-fg-subtle";
+const FOOTER = "mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-line-strong pt-4";
 
 /** The upload window. `open(file)` starts it; `onUse` gets the prepared file, the one step 2 showed. */
 export function useImageUploadWindow({ kind, onUse }: { kind: ImageKind; onUse: (file: File) => void }): { open: (file: File) => void; window: ReactNode } {
@@ -255,14 +249,14 @@ export function useImageUploadWindow({ kind, onUse }: { kind: ImageKind; onUse: 
           <p className={STEP_TEXT}>1. solis no 2: izgrieziet foto. Oriģināls: {pixelsText(state.image)} · {original}</p>
           {originalUrl && <CropStage src={originalUrl} image={state.image} frame={state.frame} onMove={(dx, dy) => dispatch({ type: "move", dx, dy })} onResize={(start, corner, dx, dy) => dispatch({ type: "resize", start, corner, dx, dy })} />}
           <div className="mt-3 flex items-center justify-between gap-3">
-            <p className="text-sm text-slate-600">Velciet rāmi, lai to pārvietotu, vai stūri, lai mainītu izmēru.</p>
+            <p className="text-sm text-fg-subtle">Velciet rāmi, lai to pārvietotu, vai stūri, lai mainītu izmēru.</p>
             <div className="flex gap-2">
               <button type="button" aria-label="Samazināt rāmi" onClick={() => dispatch({ type: "zoom", factor: 1 / ZOOM_STEP })} disabled={state.step !== "crop"} className={QUIET_BUTTON}><Minus className="size-4" aria-hidden="true" /></button>
               <button type="button" aria-label="Palielināt rāmi" onClick={() => dispatch({ type: "zoom", factor: ZOOM_STEP })} disabled={state.step !== "crop"} className={QUIET_BUTTON}><Plus className="size-4" aria-hidden="true" /></button>
             </div>
           </div>
           <div className={FOOTER}>
-            {state.step === "preparing" && <Busy className="mr-auto text-sm text-slate-600">Sagatavo foto…</Busy>}
+            {state.step === "preparing" && <Busy className="mr-auto text-sm text-fg-subtle">Sagatavo foto…</Busy>}
             <button type="button" onClick={() => dispatch({ type: "asIs" })} disabled={state.step !== "crop"} className={QUIET_BUTTON}>Izmantot kā ir</button>
             <button type="button" onClick={() => dispatch({ type: "next" })} disabled={state.step !== "crop"} className={PRIMARY_BUTTON}>Tālāk</button>
           </div>
@@ -277,14 +271,14 @@ export function useImageUploadWindow({ kind, onUse }: { kind: ImageKind; onUse: 
           <ResultStage src={state.result.url} size={state.result} />
           <div className="mt-3 text-center" data-upload-result>
             <p className="text-2xl font-extrabold">{sizeChangeText(state.file.size, state.result.file.size)}</p>
-            <p className="mt-1 text-sm text-slate-600">{pixelsText(state.image)} → {pixelsText(state.result)}</p>
+            <p className="mt-1 text-sm text-fg-subtle">{pixelsText(state.image)} → {pixelsText(state.result)}</p>
             <p className="mt-1 text-sm font-semibold">{state.result.transparent ? "Fons: caurspīdīgs (PNG)" : "Fons: nav caurspīdīgs (JPEG)"}</p>
           </div>
           <div className={FOOTER}>
             <button type="button" onClick={() => dispatch({ type: "back" })} className={QUIET_BUTTON}>Atpakaļ</button>
             <button type="button" onClick={use} data-autofocus className={PRIMARY_BUTTON}>Lietot foto</button>
           </div>
-          <p className="mt-2 text-right text-xs text-slate-500">Fails tiks saglabāts, kad nospiedīsiet „Saglabāt”.</p>
+          <p className="mt-2 text-right text-xs text-fg-subtle">Fails tiks saglabāts, kad nospiedīsiet „Saglabāt”.</p>
         </>
       );
       break;
@@ -292,7 +286,7 @@ export function useImageUploadWindow({ kind, onUse }: { kind: ImageKind; onUse: 
       title = state.crop ? "Pārbaudīt foto" : "Izgriezt foto";
       body = (
         <>
-          <p role="alert" className="text-sm font-semibold text-club-red">{state.message}</p>
+          <p role="alert" className="text-sm font-semibold text-brand">{state.message}</p>
           <div className={FOOTER}>
             {state.crop && <button type="button" onClick={() => dispatch({ type: "back" })} className={QUIET_BUTTON}>Atpakaļ</button>}
           </div>
@@ -319,7 +313,7 @@ export function putFiles(input: HTMLInputElement, files: readonly File[]) {
  *  photo is missing or the chosen ones cannot be saved. */
 export const HELD_FILES_CLASS = "pointer-events-none absolute bottom-0 left-4 size-px opacity-0";
 
-const ROW_BUTTON_CLASS = "relative inline-flex h-7 min-w-7 items-center justify-center gap-2 rounded-lg border border-slate-200 px-2 text-xs font-semibold text-club-navy hover:border-club-red disabled:opacity-50 @4xl:px-3";
+const ROW_BUTTON_CLASS = "relative inline-flex h-control-sm min-w-7 items-center justify-center gap-2 rounded-lg border border-line-strong px-2 text-xs font-semibold text-fg hover:border-brand disabled:opacity-50 @4xl:px-3";
 
 /** A form's photo field through the upload window: the named input only ever holds the prepared file. It tells the
  *  form when that changes (`change`), and follows the input when the form clears it after a save. */
@@ -383,7 +377,7 @@ export function ImageUploadField({ name, kind, changeLabel, buttonLabel = "Izvē
       />
       {rowOf ? (
         <button type="button" onClick={openPicker} disabled={disabled} title={chosen?.file.name ?? "Mainīt foto"} aria-label={`${chosen ? "Foto izvēlēts" : "Mainīt foto"}: ${rowOf}`} className={ROW_BUTTON_CLASS}>
-          {chosen ? <Check className="size-4 text-club-red" aria-hidden="true" /> : <Camera className="size-4" aria-hidden="true" />}
+          {chosen ? <Check className="size-4 text-brand" aria-hidden="true" /> : <Camera className="size-4" aria-hidden="true" />}
           <span className="hidden whitespace-nowrap @4xl:inline">{chosen ? "Foto izvēlēts" : "Mainīt foto"}</span>
         </button>
       ) : (
@@ -393,9 +387,9 @@ export function ImageUploadField({ name, kind, changeLabel, buttonLabel = "Izvē
           </button>
           {chosen && (
             <>
-              <Image src={chosen.url} alt="" width={48} height={48} unoptimized style={CHECKERBOARD} className="size-12 object-contain" />
-              <span className="min-w-0 break-all text-sm text-slate-600">{chosen.file.name} · {fileSizeText(chosen.file.size)}; vēl nav saglabāts</span>
-              <button type="button" onClick={() => put(null)} className="text-sm font-semibold text-club-navy underline decoration-1 underline-offset-4 hover:decoration-2">Atcelt izvēli</button>
+              <Image src={chosen.url} alt="" width={48} height={48} unoptimized className="transparency-grid size-12 object-contain" />
+              <span className="min-w-0 break-all text-sm text-fg-subtle">{chosen.file.name} · {fileSizeText(chosen.file.size)}; vēl nav saglabāts</span>
+              <button type="button" onClick={() => put(null)} className="text-sm font-semibold text-fg underline decoration-1 underline-offset-4 hover:decoration-2">Atcelt izvēli</button>
             </>
           )}
         </div>

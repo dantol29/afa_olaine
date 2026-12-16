@@ -27,32 +27,32 @@ export function TeamChecks({ teams, checked, onToggle, championshipSportId, help
   return (
     <>
       <fieldset className="mt-5">
-        <legend className="text-sm font-semibold text-club-navy">Kluba komandas {help}</legend>
-        <p className="mt-1 text-xs text-slate-400">Pieteikuma spēles būs visu atzīmēto komandu izvēlē spēļu un kalendāra lapās un to .ics kalendāros.</p>
+        <legend className="text-sm font-semibold text-fg">Kluba komandas {help}</legend>
+        <p className="mt-1 text-xs text-fg-subtle">Pieteikuma spēles būs visu atzīmēto komandu izvēlē spēļu un kalendāra lapās un to .ics kalendāros.</p>
         {sports.map(([sportId, sportName]) => (
           <div key={sportId} className="mt-3">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-400">{sportName}</span>
+            <span className="text-xs font-bold uppercase tracking-wide text-fg-subtle">{sportName}</span>
             <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1.5">
               {shown.filter((team) => team.sportId === sportId).map((team) => (
-                <label key={team.id} className="flex items-center gap-2 text-sm text-club-navy">
+                <label key={team.id} className="flex items-center gap-2 text-sm text-fg">
                   <input type="checkbox" name="teamIds" value={team.id} checked={checked.has(team.id)} onChange={() => onToggle(team.id)} />
                   {team.name}
-                  {!team.isActive && <span className="text-xs text-slate-400">(neaktīva)</span>}
+                  {!team.isActive && <span className="text-xs text-fg-subtle">(neaktīva)</span>}
                 </label>
               ))}
             </div>
           </div>
         ))}
-        <label className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+        <label className="mt-3 flex items-center gap-2 text-xs text-fg-subtle">
           <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />
           Rādīt visus (arī neaktīvās komandas)
         </label>
       </fieldset>
       {checked.size === 0 && (
-        <p role="status" className="mt-3 rounded-lg bg-club-red/10 px-3 py-2 text-sm text-club-red">Uzmanību: {ENTRY_WITHOUT_TEAM_WARNING} Saglabāt var.</p>
+        <p role="status" className="mt-3 rounded-lg bg-brand/10 px-3 py-2 text-sm text-brand">Uzmanību: {ENTRY_WITHOUT_TEAM_WARNING} Saglabāt var.</p>
       )}
       {otherSport.length > 0 && (
-        <p role="status" className="mt-3 rounded-lg bg-club-red/10 px-3 py-2 text-sm text-club-red">
+        <p role="status" className="mt-3 rounded-lg bg-brand/10 px-3 py-2 text-sm text-brand">
           Uzmanību: {otherSport.map((team) => `${team.name} (${team.sportName})`).join(", ")} — cits sporta veids nekā čempionātam. Saglabāt var.
         </p>
       )}

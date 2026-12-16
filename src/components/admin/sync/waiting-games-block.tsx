@@ -14,16 +14,16 @@ export function WaitingGamesBlock({ waiting, sources, runningHref }: {
   runningHref: string | null;
 }) {
   return (
-    <section aria-label="Spēles gaida ielādi" className="mb-8 rounded-xl border-2 border-amber-400 bg-amber-50 p-5 text-sm text-slate-700 shadow-sm">
-      <h2 className="mb-2 text-lg font-extrabold text-club-navy">{WAITING_TITLE}</h2>
+    <section aria-label="Spēles gaida ielādi" className="mb-8 rounded-xl border-2 border-warning bg-warning-soft p-5 text-sm text-fg-muted shadow-sm">
+      <h2 className="mb-2 text-lg font-extrabold text-fg">{WAITING_TITLE}</h2>
       {waitingLines(waiting).map((line) => <p key={line} className="mb-1">{line}</p>)}
       <div className="mt-3">
         {runningHref === null ? (
           <StartRunButton label="Ielādēt spēles" action={loadWaitingGamesNow} sources={sources} />
         ) : (
-          <p role="status" className="font-semibold text-club-navy">
-            <Busy className="mr-3 text-amber-700">Notiek ielāde…</Busy>
-            <TextLink href={runningHref} className="font-semibold text-club-red">Skatīt gaitu</TextLink>
+          <p role="status" className="font-semibold text-fg">
+            <Busy className="mr-3 text-warning">Notiek ielāde…</Busy>
+            <TextLink href={runningHref} className="font-semibold text-brand">Skatīt gaitu</TextLink>
             <RunRefresh />
           </p>
         )}

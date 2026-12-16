@@ -5,7 +5,7 @@ import {
 } from "@/lib/admin-sync/protocol-diff";
 
 const MARKED: Readonly<Record<ProtocolLine["mark"], string>> = {
-  same: "text-club-navy", changed: "bg-amber-50 text-amber-700", added: "bg-emerald-50 text-emerald-700", removed: "bg-red-50 text-red-700 line-through",
+  same: "text-fg", changed: "bg-warning-soft text-warning", added: "bg-success-soft text-success", removed: "bg-danger-soft text-danger line-through",
 };
 const SECTIONS = Object.keys(SECTION_TITLES) as ProtocolSection[];
 
@@ -15,18 +15,18 @@ export function ProtocolDifference({ diff, connection }: { diff: ProtocolDiff; c
   return (
     <div className="mt-3 flex flex-col gap-3 text-sm">
       <div>
-        <h4 className="text-xs font-bold text-slate-500">Atšķirības{connection ? `: ${connection}` : ""}</h4>
-        {diff.changes.length === 0 ? <p className="text-club-navy">{NO_CHANGES_TEXT}</p> : (
+        <h4 className="text-xs font-bold text-fg-subtle">Atšķirības{connection ? `: ${connection}` : ""}</h4>
+        {diff.changes.length === 0 ? <p className="text-fg">{NO_CHANGES_TEXT}</p> : (
           <ul>
             {diff.changes.map((change, index) => (
-              <li key={index} className="flex gap-2 break-words text-club-navy">
-                <span aria-hidden className="w-3 shrink-0 font-bold text-amber-700">{CHANGE_SIGNS[change.mark]}</span>
+              <li key={index} className="flex gap-2 break-words text-fg">
+                <span aria-hidden className="w-3 shrink-0 font-bold text-warning">{CHANGE_SIGNS[change.mark]}</span>
                 <span className="min-w-0">{protocolChangeText(change)}</span>
               </li>
             ))}
           </ul>
         )}
-        {waiting && <p className="mt-1 font-semibold text-amber-700">{waiting}</p>}
+        {waiting && <p className="mt-1 font-semibold text-warning">{waiting}</p>}
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Column title="Tagad" lines={diff.was} />
@@ -38,15 +38,15 @@ export function ProtocolDifference({ diff, connection }: { diff: ProtocolDiff; c
 
 function Column({ title, lines }: { title: string; lines: ProtocolLine[] }) {
   return (
-    <section aria-label={title} className="min-w-0 border border-slate-200 p-3">
-      <h4 className="font-bold text-club-navy">{title}</h4>
-      {lines.length === 0 && <p className="text-slate-500">Protokols ir tukšs.</p>}
+    <section aria-label={title} className="min-w-0 border border-line-strong p-3">
+      <h4 className="font-bold text-fg">{title}</h4>
+      {lines.length === 0 && <p className="text-fg-subtle">Protokols ir tukšs.</p>}
       {SECTIONS.map((section) => {
         const own = lines.filter((line) => line.section === section);
         if (own.length === 0) return null;
         return (
           <div key={section} className="mt-2">
-            <h5 className="text-xs font-bold text-slate-500">{SECTION_TITLES[section]}</h5>
+            <h5 className="text-xs font-bold text-fg-subtle">{SECTION_TITLES[section]}</h5>
             <ul>
               {own.map((line) => (
                 <li key={line.slot} className={`flex gap-2 break-words px-1 ${MARKED[line.mark]}`}>

@@ -14,7 +14,7 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useAnnounceInput } from "@/components/admin/form-changes";
 import { HelpTip } from "@/components/admin/help-tip";
 
-const BUTTON = "flex size-8 items-center justify-center rounded-md text-club-navy transition hover:bg-white hover:text-club-red disabled:pointer-events-none disabled:opacity-35";
+const BUTTON = "flex size-control-md items-center justify-center rounded-md text-fg transition hover:bg-white hover:text-brand disabled:pointer-events-none disabled:opacity-35";
 
 type RichTextEditorProps = {
   name: string;
@@ -50,7 +50,7 @@ export function RichTextEditor({ name, defaultValue, label, placeholder = "Sāc 
     content: defaultValue || "<p></p>",
     editorProps: {
       attributes: {
-        class: "rich-text-editor min-h-72 px-4 py-3 text-base font-normal leading-7 text-slate-700 outline-none",
+        class: "rich-text-editor min-h-72 px-4 py-3 text-base font-normal leading-7 text-fg-muted outline-none",
         "aria-label": label,
       },
     },
@@ -107,32 +107,32 @@ export function RichTextEditor({ name, defaultValue, label, placeholder = "Sāc 
   ) => (
     <button key={label} type="button" title={label} aria-label={label} aria-pressed={active}
       disabled={disabled} onClick={action}
-      className={`${BUTTON} ${active ? "bg-white text-club-red shadow-sm" : ""}`}>
+      className={`${BUTTON} ${active ? "bg-surface text-brand shadow-sm" : ""}`}>
       <Icon className="h-4 w-4" />
     </button>
   );
 
   return (
-    <div className="mt-1.5 overflow-hidden rounded-lg border border-slate-200 bg-white focus-within:border-club-red">
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50 p-2">
+    <div className="mt-1.5 overflow-hidden rounded-lg border border-line-strong bg-surface focus-within:border-brand">
+      <div className="flex flex-wrap items-center gap-1 border-b border-line-strong bg-surface-raised p-2">
         {tool("Rindkopa", Pilcrow, () => editor?.chain().focus().setParagraph().run(), editor?.isActive("paragraph"))}
         {tool("2. līmeņa virsraksts", Heading2, () => editor?.chain().focus().toggleHeading({ level: 2 }).run(), editor?.isActive("heading", { level: 2 }))}
         {tool("3. līmeņa virsraksts", Heading3, () => editor?.chain().focus().toggleHeading({ level: 3 }).run(), editor?.isActive("heading", { level: 3 }))}
-        <span className="mx-1 h-5 w-px bg-slate-200" />
+        <span className="mx-1 h-5 w-px bg-surface-strong" />
         {tool("Treknraksts", Bold, () => editor?.chain().focus().toggleBold().run(), editor?.isActive("bold"))}
         {tool("Slīpraksts", Italic, () => editor?.chain().focus().toggleItalic().run(), editor?.isActive("italic"))}
         {tool("Pasvītrots", Underline, () => editor?.chain().focus().toggleUnderline().run(), editor?.isActive("underline"))}
         {tool("Saite", Link2, setLink, editor?.isActive("link"))}
-        <span className="mx-1 h-5 w-px bg-slate-200" />
+        <span className="mx-1 h-5 w-px bg-surface-strong" />
         {tool("Aizzīmju saraksts", List, () => editor?.chain().focus().toggleBulletList().run(), editor?.isActive("bulletList"))}
         {tool("Numurēts saraksts", ListOrdered, () => editor?.chain().focus().toggleOrderedList().run(), editor?.isActive("orderedList"))}
         {tool("Citāts", Quote, () => editor?.chain().focus().toggleBlockquote().run(), editor?.isActive("blockquote"))}
         {tool("Notīrīt formatējumu", RemoveFormatting, () => editor?.chain().focus().unsetAllMarks().clearNodes().run())}
-        <span className="mx-1 h-5 w-px bg-slate-200" />
+        <span className="mx-1 h-5 w-px bg-surface-strong" />
         {tool("Atsaukt", Undo2, () => editor?.chain().focus().undo().run(), false, !editor?.can().undo())}
         {tool("Atkārtot", Redo2, () => editor?.chain().focus().redo().run(), false, !editor?.can().redo())}
         {enableTables && <>
-          <span className="mx-1 h-5 w-px bg-slate-200" />
+          <span className="mx-1 h-5 w-px bg-surface-strong" />
           <button type="button" disabled={!editor} onClick={() => editor?.chain().focus().insertTable({ rows: 4, cols: 3, withHeaderRow: true }).run()} className={`${BUTTON} w-auto gap-2 px-3`}><Table2 className="size-4" />Tabula</button>
           <span className="inline-flex items-center">
             <button type="button" disabled={!editor} onClick={insertLeagueTable} className={`${BUTTON} w-auto px-3`}>Līgas tabula</button>
@@ -140,7 +140,7 @@ export function RichTextEditor({ name, defaultValue, label, placeholder = "Sāc 
           </span>
         </>}
       </div>
-      {enableTables && tableState?.inTable && <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-slate-50 p-2" aria-label="Tabulas darbības">
+      {enableTables && tableState?.inTable && <div className="flex flex-wrap gap-2 border-b border-line-strong bg-surface-raised p-2" aria-label="Tabulas darbības">
         {([
           ["+ Rinda", () => editor?.chain().focus().addRowAfter().run()],
           ["− Rinda", () => editor?.chain().focus().deleteRow().run()],
@@ -148,7 +148,7 @@ export function RichTextEditor({ name, defaultValue, label, placeholder = "Sāc 
           ["− Kolonna", () => editor?.chain().focus().deleteColumn().run()],
           ["Virsraksta rinda", () => editor?.chain().focus().toggleHeaderRow().run()],
           ["Dzēst tabulu", () => setIsDeletingTable(true)],
-        ] as const).map(([label, action]) => <button key={label} type="button" onClick={action} className="min-h-9 border border-slate-200 px-3 text-xs font-medium text-club-navy transition hover:bg-white hover:text-club-red">{label}</button>)}
+        ] as const).map(([label, action]) => <button key={label} type="button" onClick={action} className="min-h-control-md border border-line-strong px-3 text-xs font-medium text-fg transition hover:bg-white hover:text-brand">{label}</button>)}
       </div>}
       <EditorContent editor={editor} />
       {enableTables && (
@@ -167,14 +167,14 @@ export function RichTextEditor({ name, defaultValue, label, placeholder = "Sāc 
           <p>Tabula ar visu saturu pazudīs no teksta.</p>
         </ConfirmDialog>
       )}
-      {enableTables && <p className="border-t border-slate-200 px-4 py-2 text-xs font-normal text-slate-500">“Līgas tabula” ievieto gatavas kolonnas. Visas vērtības ievadi manuāli. Ieklikšķini šūnā, lai pievienotu vai dzēstu rindas un kolonnas.</p>}
+      {enableTables && <p className="border-t border-line-strong px-4 py-2 text-xs font-normal text-fg-subtle">“Līgas tabula” ievieto gatavas kolonnas. Visas vērtības ievadi manuāli. Ieklikšķini šūnā, lai pievienotu vai dzēstu rindas un kolonnas.</p>}
       {maxLength !== undefined && (
-        <p className={`border-t border-slate-200 px-4 py-2 text-xs font-normal ${value.length > maxLength ? "text-red-600" : "text-slate-500"}`}>
+        <p className={`border-t border-line-strong px-4 py-2 text-xs font-normal ${value.length > maxLength ? "text-danger-bright" : "text-fg-subtle"}`}>
           {value.length.toLocaleString("lv-LV")} / {maxLength.toLocaleString("lv-LV")} rakstzīmes (ar formatējumu){value.length > maxLength ? ". Teksts ir pārāk garš." : ""} <HelpTip topic="editor.counter" label="Rakstzīmes" />
           <span className="ml-3 whitespace-nowrap">Saite <HelpTip topic="editor.link" label="Saite" /></span>
         </p>
       )}
-      {showRequired && requiredMessage && <p role="alert" className="border-t border-slate-200 px-4 py-2 text-sm font-medium text-red-600">{requiredMessage}</p>}
+      {showRequired && requiredMessage && <p role="alert" className="border-t border-line-strong px-4 py-2 text-sm font-medium text-danger-bright">{requiredMessage}</p>}
       <input ref={inputRef} type="hidden" name={name} value={value} data-change-label={label} data-change-kind="long" />
     </div>
   );

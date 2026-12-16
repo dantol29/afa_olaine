@@ -20,7 +20,7 @@ import { withSearchParam } from "@/lib/url-state";
 // page (and kept in the address), so nothing entered in another tab is lost.
 
 const TAB_PARAM = "jautajumi";
-const SAVE_CLASS = "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
+const SAVE_CLASS = "rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50";
 /** With no state of its own, `replaceState` is taken over by Next's router: the address keeps the tab when the page is
  *  read again after a save. */
 function selectTab(key: string) {
@@ -30,7 +30,7 @@ function selectTab(key: string) {
 
 /** Past this many rows «Saglabāt atbildes» is repeated under the list: the admin's main area cannot keep a bar in sight. */
 const LONG_LIST = 5;
-const BULK_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy disabled:opacity-50";
+const BULK_CLASS = "rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg disabled:opacity-50";
 
 export function QuestionList({ cards, options, summary, pending, stale, messages, draftOf, onDraft, onApply, onReject, onSave, onCreateAll, general }: {
   cards: ProposalCard[];
@@ -76,12 +76,12 @@ export function QuestionList({ cards, options, summary, pending, stale, messages
           label="Jautājumu veidi" active={active}
           items={tabs.map((tab) => ({
             ...tab, attention: true,
-            note: hidden.some((card) => tabOf(card.kind) === tab.key) && <span className="ml-1.5 text-xs font-bold text-club-red">jāpārbauda</span>,
+            note: hidden.some((card) => tabOf(card.kind) === tab.key) && <span className="ml-1.5 text-xs font-bold text-brand">jāpārbauda</span>,
           }))}
           onSelect={(key) => selectTab(String(key))}
         />
       )}
-      <div role="group" aria-label="Atbilžu saglabāšana" className="mb-3 rounded-xl bg-white p-3 shadow-sm">
+      <div role="group" aria-label="Atbilžu saglabāšana" className="mb-3 rounded-xl bg-surface p-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1">
             {saveButton}
@@ -104,26 +104,26 @@ export function QuestionList({ cards, options, summary, pending, stale, messages
             </span>
           )}
         </div>
-        <p className="mt-1 text-xs text-slate-400">
+        <p className="mt-1 text-xs text-fg-subtle">
           {summary.items.length === 0 ? "Vispirms atbildiet vismaz uz vienu jautājumu." : "Saglabāšana ir viss vai nekas."}
           {elsewhere > 0 && ` Tostarp atbildes citās cilnēs: ${elsewhere}.`}
           {summary.unfinished.length > 0 && ` Nepabeigtas atbildes (trūkst datuma vai izvēles): ${summary.unfinished.length}, tās paliks atvērtas.`}
         </p>
         {general}
         {hidden.map((card) => (
-          <p key={card.key} className="mt-1 text-sm text-club-navy">
+          <p key={card.key} className="mt-1 text-sm text-fg">
             Jāpārbauda:{" "}
-            <button type="button" onClick={() => selectTab(tabOf(card.kind))} className="font-semibold text-club-red underline">
+            <button type="button" onClick={() => selectTab(tabOf(card.kind))} className="font-semibold text-brand underline">
               {tabs.find((tab) => tab.key === tabOf(card.kind))?.label} → {rowName(card)} (№ {card.proposalId})
             </button>
           </p>
         ))}
       </div>
-      <p className="mb-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-slate-500">
+      <p className="mb-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-fg-subtle">
         {kinds.length === 1 && <span className="inline-flex items-center gap-1">Ko nozīmē šie jautājumi <HelpTip topic={KIND_HELP[kinds[0]]} label={shown[0].title} /></span>}
         <span className="inline-flex items-center gap-1">Kā atbildēt <HelpTip topic="proposals.answering" label="Kā atbildēt" /></span>
       </p>
-      <ul className="divide-y divide-slate-100 rounded-xl bg-white shadow-sm">
+      <ul className="divide-y divide-line rounded-xl bg-surface shadow-sm">
         {shown.map((card) => (
           <QuestionRow
             key={card.key} card={card} showConnection={showConnection} options={options} draft={draftOf(card)} pending={pending} stale={stale.has(card.proposalId)}

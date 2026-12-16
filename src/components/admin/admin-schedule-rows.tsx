@@ -31,14 +31,14 @@ export function AdminScheduleRows<Row extends { id: number }>({
         {upcoming.map(renderRow)}
         {isEmpty && (
           <tr>
-            <td colSpan={columnCount} className="p-4 text-center text-slate-400">{emptyText}</td>
+            <td colSpan={columnCount} className="p-4 text-center text-fg-subtle">{emptyText}</td>
           </tr>
         )}
       </tbody>
       {past.length > 0 && (
         <tbody data-admin-search-group>
-          <tr className="border-y border-slate-200 bg-club-gray-light">
-            <th colSpan={columnCount} scope="rowgroup" className="px-4 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <tr className="border-y border-line-strong bg-field">
+            <th colSpan={columnCount} scope="rowgroup" className="px-4 py-2 text-left text-xs font-semibold uppercase tracking-wide text-fg-subtle">
               <CountLabel label="Aizvadītās" count={past.length + hiddenPastCount} />
             </th>
           </tr>
@@ -49,10 +49,10 @@ export function AdminScheduleRows<Row extends { id: number }>({
         <tbody>
           <tr>
             <td colSpan={columnCount} className="p-4 text-center">
-              <TextLink href={`${basePath}?${SHOW_ALL_PAST_PARAM}=${SHOW_ALL_PAST_VALUE}`} className="text-sm font-semibold text-club-red">
+              <TextLink href={`${basePath}?${SHOW_ALL_PAST_PARAM}=${SHOW_ALL_PAST_VALUE}`} className="text-sm font-semibold text-brand">
                 <CountLabel label="Rādīt visas aizvadītās" count={hiddenPastCount} />
               </TextLink>
-              <span className="ml-2 text-xs text-slate-400">vecākas par {RECENT_PAST_DAYS} dienām</span>
+              <span className="ml-2 text-xs text-fg-subtle">vecākas par {RECENT_PAST_DAYS} dienām</span>
             </td>
           </tr>
         </tbody>

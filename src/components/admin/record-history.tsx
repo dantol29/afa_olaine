@@ -11,14 +11,14 @@ import { loadJournalEntries } from "@/lib/journal-words/lookup";
 /** `card`: whose history this is, so its own name is not repeated in every line. */
 export async function RecordHistory({ rows, card }: { rows: HistoryRow[]; card: { table: string; key: string } }) {
   if (rows.length === 0) {
-    return <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">{emptyHistoryText(await loadHistoryStart())}</p>;
+    return <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">{emptyHistoryText(await loadHistoryStart())}</p>;
   }
   const [words, people, connections] = await Promise.all([loadJournalEntries(rows, { card }), loadAdminNames(), loadConnectionNames()]);
   return (
     <TableScroll size="wide">
-      <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+      <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
         <thead>
-          <tr className="border-b border-slate-200 text-slate-400">
+          <tr className="border-b border-line-strong text-fg-subtle">
             <th className="p-4 font-semibold">Kad</th>
             <th className="p-4 font-semibold">Kas</th>
             <th className="p-4 font-semibold">Ko</th>
@@ -27,13 +27,13 @@ export async function RecordHistory({ rows, card }: { rows: HistoryRow[]; card: 
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={row.id} className="border-b border-slate-100 align-top last:border-0">
-              <td className="whitespace-nowrap p-4 text-slate-500">{formatJournalTime(row.createdAt)}</td>
-              <td className="p-4 text-slate-500">
+            <tr key={row.id} className="border-b border-line align-top last:border-0">
+              <td className="whitespace-nowrap p-4 text-fg-subtle">{formatJournalTime(row.createdAt)}</td>
+              <td className="p-4 text-fg-subtle">
                 <JournalWho {...whoOf(row, people, row.sourceId === null ? null : connections.get(row.sourceId) ?? `avots ${row.sourceId}`)} />
               </td>
               <td className="p-4"><JournalSubject entry={words[index]} /></td>
-              <td className="p-4 text-xs text-slate-500"><JournalLines entry={words[index]} /></td>
+              <td className="p-4 text-xs text-fg-subtle"><JournalLines entry={words[index]} /></td>
             </tr>
           ))}
         </tbody>

@@ -38,7 +38,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
   };
   return (
     <div className="max-w-5xl">
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">Ielāde</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">Ielāde</h1>
       <IeladeTabs active="ieteikumi" />
       <AdminSwitch
         label="Ieteikumu saraksts"
@@ -54,29 +54,29 @@ async function DeletedGamesList() {
   const rows = await readIgnoredGames();
   return (
     <>
-      <p className="mb-3 text-sm text-slate-500">Ielāde neveido šīs spēles, jo administrators tās izdzēsa. «Atgriezt» — nākamā ielāde spēli izveidos no jauna; {MANUAL_SOURCE_HINT}.</p>
+      <p className="mb-3 text-sm text-fg-subtle">Ielāde neveido šīs spēles, jo administrators tās izdzēsa. «Atgriezt» — nākamā ielāde spēli izveidos no jauna; {MANUAL_SOURCE_HINT}.</p>
       <TableScroll>
-        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+        <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-400">
+            <tr className="border-b border-line-strong text-fg-subtle">
               <th className="p-3 font-semibold">Spēle</th><th className="p-3 font-semibold">Avots</th><th className="p-3 font-semibold">Numurs</th>
               <th className="p-3 font-semibold"><span className="whitespace-nowrap">Izdzēsta <HelpTip topic="suggestions.deletedGames" label="Izdzēsta" /></span></th><th className="p-3" />
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id} className="border-b border-slate-100 align-top last:border-0">
-                <td className="p-3 text-club-navy">{row.label}</td>
-                <td className="p-3 text-slate-500">{sourceTypeLabel(row.sourceType)}</td>
-                <td className="p-3 text-slate-500">{row.externalId}</td>
-                <td className="whitespace-nowrap p-3 text-slate-500">{formatRunTime(row.createdAt)}</td>
+              <tr key={row.id} className="border-b border-line align-top last:border-0">
+                <td className="p-3 text-fg">{row.label}</td>
+                <td className="p-3 text-fg-subtle">{sourceTypeLabel(row.sourceType)}</td>
+                <td className="p-3 text-fg-subtle">{row.externalId}</td>
+                <td className="whitespace-nowrap p-3 text-fg-subtle">{formatRunTime(row.createdAt)}</td>
                 <td className="p-3 text-right"><RunButton
                     label="Atgriezt" pendingLabel="Atgriež..." quiet action={restoreDeletedGame.bind(null, row.id)}
                     confirm={{ title: `Atgriezt spēli „${row.label}”?`, text: `Nākamā ielāde šo spēli izveidos no jauna; ${MANUAL_SOURCE_HINT}.` }}
                   /></td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-slate-400">Dzēstu spēļu nav.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-fg-subtle">Dzēstu spēļu nav.</td></tr>}
           </tbody>
         </table>
       </TableScroll>
@@ -93,25 +93,25 @@ async function ClosedList() {
   const rows = await loadClosedProposals();
   return (
     <>
-    {rows.length === CLOSED_LIMIT && <p className="mb-3 text-sm text-slate-500">Rādīti pēdējie {CLOSED_LIMIT}.</p>}
+    {rows.length === CLOSED_LIMIT && <p className="mb-3 text-sm text-fg-subtle">Rādīti pēdējie {CLOSED_LIMIT}.</p>}
       <TableScroll>
-        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+        <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-400">
+            <tr className="border-b border-line-strong text-fg-subtle">
               <th className="p-3 font-semibold"><span className="whitespace-nowrap">Kad <HelpTip topic="suggestions.closed" label="Kad" /></span></th><th className="p-3 font-semibold">Kas</th><th className="p-3 font-semibold">Stāvoklis</th><th className="p-3" />
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id} className="border-b border-slate-100 align-top last:border-0">
-                <td className="whitespace-nowrap p-3 text-slate-500">{formatRunTime(row.resolvedAt ?? row.lastSeenAt)}</td>
-                <td className="p-3 text-club-navy">
+              <tr key={row.id} className="border-b border-line align-top last:border-0">
+                <td className="whitespace-nowrap p-3 text-fg-subtle">{formatRunTime(row.resolvedAt ?? row.lastSeenAt)}</td>
+                <td className="p-3 text-fg">
                   {KIND_TITLES[row.kind]}
                   {row.subject && <span className="block font-semibold">{[row.subject.name, ...row.subject.facts].filter(Boolean).join(" · ")}</span>}
-                  <span className="block text-xs text-slate-500">{[row.message, row.connection].filter(Boolean).join(" · ")}</span>
-                  {row.gameId !== null && <TextLink href={`/admin/zurnals?tabula=games&ieraksts=${row.gameId}`} className="text-xs font-semibold text-club-red">Spēles žurnāls</TextLink>}
+                  <span className="block text-xs text-fg-subtle">{[row.message, row.connection].filter(Boolean).join(" · ")}</span>
+                  {row.gameId !== null && <TextLink href={`/admin/zurnals?tabula=games&ieraksts=${row.gameId}`} className="text-xs font-semibold text-brand">Spēles žurnāls</TextLink>}
                 </td>
-                <td className="p-3 text-slate-500">{PROPOSAL_STATUS_LABELS[row.status] ?? row.status}</td>
+                <td className="p-3 text-fg-subtle">{PROPOSAL_STATUS_LABELS[row.status] ?? row.status}</td>
                 <td className="p-3 text-right">
                   {row.status === "rejected" && <RunButton
                     label="Atvērt no jauna" pendingLabel="Atver..." quiet action={reopenRejected.bind(null, { proposalId: row.id, version: row.version })}
@@ -120,7 +120,7 @@ async function ClosedList() {
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={4} className="p-8 text-center text-slate-400">Slēgtu ieteikumu vēl nav.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={4} className="p-8 text-center text-fg-subtle">Slēgtu ieteikumu vēl nav.</td></tr>}
           </tbody>
         </table>
       </TableScroll>

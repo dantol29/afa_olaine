@@ -28,12 +28,12 @@ export function PlayerPicker({ players, initialId }: { players: PlayerChoice[]; 
 
   return (
     <div className="mt-4">
-      <span className="block text-sm font-semibold text-club-navy">Tas pats spēlētājs (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="staff.samePlayer" label="Tas pats spēlētājs" /></span></span>
+      <span className="block text-sm font-semibold text-fg">Tas pats spēlētājs (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="staff.samePlayer" label="Tas pats spēlētājs" /></span></span>
       <input ref={input} type="hidden" name="playerId" value={selectedId ?? ""} data-change-label="Tas pats spēlētājs" data-change-text={selected?.name} />
       {selected ? (
-        <div className="mt-1.5 flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy">
-          <span>{selected.name} <span className="text-slate-400">({selected.birthdate})</span></span>
-          <button type="button" onClick={() => setSelectedId(null)} className="text-xs font-semibold text-club-red hover:underline">
+        <div className="mt-1.5 flex items-center justify-between gap-3 rounded-lg border border-line-strong px-3 py-2 text-sm text-fg">
+          <span>{selected.name} <span className="text-fg-subtle">({selected.birthdate})</span></span>
+          <button type="button" onClick={() => setSelectedId(null)} className="text-xs font-semibold text-brand hover:underline">
             Noņemt saiti
           </button>
         </div>
@@ -45,22 +45,22 @@ export function PlayerPicker({ players, initialId }: { players: PlayerChoice[]; 
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Meklēt spēlētāju pēc vārda…"
             aria-label="Meklēt spēlētāju"
-            className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red"
+            className="mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand"
           />
           {matches.length > 0 && (
-            <ul className="mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
+            <ul className="mt-1 overflow-hidden rounded-lg border border-line-strong bg-surface text-sm">
               {matches.map((player) => (
                 <li key={player.id}>
                   <button
                     type="button"
                     disabled={player.takenByOther}
                     onClick={() => setSelectedId(player.id)}
-                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-club-navy hover:bg-club-gray-light disabled:cursor-not-allowed disabled:text-slate-400"
+                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-fg hover:bg-field disabled:cursor-not-allowed disabled:text-fg-subtle"
                   >
                     <span>
-                      {player.name} <span className="text-slate-400">({player.birthdate})</span>
+                      {player.name} <span className="text-fg-subtle">({player.birthdate})</span>
                     </span>
-                    {player.sameName && !player.takenByOther && <span className="text-xs font-semibold text-club-red">tāds pats vārds</span>}
+                    {player.sameName && !player.takenByOther && <span className="text-xs font-semibold text-brand">tāds pats vārds</span>}
                     {player.takenByOther && <span className="text-xs">jau saistīts ar citu</span>}
                   </button>
                 </li>
@@ -69,7 +69,7 @@ export function PlayerPicker({ players, initialId }: { players: PlayerChoice[]; 
           )}
         </>
       )}
-      <p className="mt-1 text-xs text-slate-400">Ja vārds vai dzimšanas datums atšķiras, kartītē parādās atgādinājums; nekas netiek labots automātiski.</p>
+      <p className="mt-1 text-xs text-fg-subtle">Ja vārds vai dzimšanas datums atšķiras, kartītē parādās atgādinājums; nekas netiek labots automātiski.</p>
     </div>
   );
 }

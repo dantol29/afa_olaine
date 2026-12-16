@@ -78,11 +78,11 @@ export function PreviewContent() {
     return () => window.clearTimeout(timer);
   }, [note]);
 
-  if (!page) return <p className="px-6 pb-24 pt-40 text-center text-white/60"><Busy className="text-[#fbb040]">Ielādē priekšskatījumu...</Busy></p>;
+  if (!page) return <p className="px-6 pb-24 pt-40 text-center text-white/60"><Busy className="text-brand">Ielādē priekšskatījumu...</Busy></p>;
   return (
     <>
       <Page page={page} />
-      <p role="status" className={note ? "fixed inset-x-0 bottom-0 z-[60] break-all border-t border-[#fbb040] bg-black px-4 py-2 text-sm text-white" : "sr-only"}>
+      <p role="status" className={note ? "fixed inset-x-0 bottom-0 z-[60] break-all border-t border-brand bg-black px-4 py-2 text-sm text-white" : "sr-only"}>
         {note?.text}
       </p>
     </>

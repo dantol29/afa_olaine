@@ -60,7 +60,7 @@ export function PagePreviewButton({ formRef, prepare }: {
   return (
     <>
       <button type="button" onClick={open} disabled={pending} className={QUIET_BUTTON}>{pending ? <Busy>Atver...</Busy> : "Priekšskatīt"}</button>
-      {error && <span role="alert" className="text-sm font-semibold text-club-red">{error}</span>}
+      {error && <span role="alert" className="text-sm font-semibold text-brand">{error}</span>}
       <AdminDialog open={shown !== null} title="Priekšskatījums" onClose={close} size="screen">
         {shown && <PreviewFrame shown={shown} />}
       </AdminDialog>
@@ -102,14 +102,14 @@ function PreviewFrame({ shown }: { shown: Shown }) {
       <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Ekrāna platums">
         {(Object.keys(WIDTHS) as Width[]).map((key) => (
           <button key={key} type="button" aria-pressed={width === key} onClick={() => setWidth(key)}
-            className={`${QUIET_BUTTON} aria-pressed:border-club-red aria-pressed:text-club-red`}>
+            className={`${QUIET_BUTTON} aria-pressed:border-brand aria-pressed:text-brand`}>
             {WIDTHS[key].label}
           </button>
         ))}
-        <span className="text-xs text-slate-500">Kā redzēs apmeklētāji, ar vēl nesaglabātajām izmaiņām. Saites atveras jaunā cilnē.</span>
+        <span className="text-xs text-fg-subtle">Kā redzēs apmeklētāji, ar vēl nesaglabātajām izmaiņām. Saites atveras jaunā cilnē.</span>
       </div>
-      {shown.problems.map((problem) => <p key={problem} className="mb-2 text-sm font-semibold text-club-red">{problem}</p>)}
-      <div ref={boxRef} className="relative min-h-0 flex-1 overflow-hidden bg-slate-100">
+      {shown.problems.map((problem) => <p key={problem} className="mb-2 text-sm font-semibold text-brand">{problem}</p>)}
+      <div ref={boxRef} className="relative min-h-0 flex-1 overflow-hidden bg-surface-raised">
         <iframe
           ref={frameRef} src={FRAME_ADDRESS} title="Lapas priekšskatījums" className="absolute left-1/2 top-0 border-0 bg-black"
           style={{ width: frameWidth || "100%", height: box.height / scale || "100%", transform: `translateX(-50%) scale(${scale})`, transformOrigin: "top center" }}

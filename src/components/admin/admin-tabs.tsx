@@ -17,7 +17,7 @@ export type AdminTab = {
 
 export function AdminTabs({ tabs, active }: { tabs: AdminTab[]; active: string }) {
   return (
-    <nav aria-label="Cilnes" className="mb-6 flex flex-wrap gap-2 border-b border-slate-200">
+    <nav aria-label="Cilnes" className="mb-6 flex flex-wrap gap-2 border-b border-line-strong">
       {tabs.map((tab) => (
         <AdminLink
           key={tab.key}
@@ -25,7 +25,7 @@ export function AdminTabs({ tabs, active }: { tabs: AdminTab[]; active: string }
           aria-current={tab.key === active ? "page" : undefined}
           className={cn(
             "-mb-px border-b-2 px-4 py-2 text-sm font-semibold transition",
-            tab.key === active ? "border-club-red text-club-navy" : "border-transparent text-slate-400 hover:text-club-navy",
+            tab.key === active ? "border-brand text-fg" : "border-transparent text-fg-subtle hover:text-fg",
           )}
         >
           <CountLabel label={tab.label} count={tab.count} tone={tab.attention ? "attention" : "quiet"} />

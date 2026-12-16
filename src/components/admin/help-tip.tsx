@@ -56,7 +56,7 @@ export function HelpTip({ topic, label, className }: {
         // preventDefault keeps a surrounding label from clicking its field (or a <summary> from toggling).
         onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
         className={cn(
-          "-my-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full align-middle supports-[height:1cap]:align-[calc(0.5cap-0.5rem)] text-slate-500 hover:text-club-red focus-visible:outline-2 focus-visible:outline-club-red data-popup-open:text-club-red",
+          "-my-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full align-middle supports-[height:1cap]:align-[calc(0.5cap-0.5rem)] text-fg-subtle hover:text-brand focus-visible:outline-2 focus-visible:outline-brand data-popup-open:text-brand",
           className,
         )}
       >
@@ -69,7 +69,7 @@ export function HelpTip({ topic, label, className }: {
           <Popover.Popup
             // The popup is still a child of the «?» for React, so a click in it must not reach a clickable parent.
             onClick={(event) => event.stopPropagation()}
-            className="max-h-[var(--available-height)] w-[22rem] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-4 text-left text-sm font-normal tracking-normal whitespace-normal text-club-navy normal-case shadow-xl outline-none [overflow-wrap:anywhere]"
+            className="max-h-[var(--available-height)] w-[22rem] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-line-strong bg-surface p-4 text-left text-sm font-normal tracking-normal whitespace-normal text-fg normal-case shadow-xl outline-none [overflow-wrap:anywhere]"
           >
             <Popover.Title className="sr-only">{name}</Popover.Title>
             <HelpText text={HELP_TEXTS[topic]} />

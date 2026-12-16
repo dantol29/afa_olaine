@@ -18,9 +18,9 @@ type Tone =
 // stands on the label's baseline; only the pill is centred on it.
 const BASE_CLASS = "ml-1.5 inline-block font-sans text-[length:max(0.75rem,0.5em)] normal-case leading-5 tracking-normal tabular-nums";
 const TONE_CLASS: Record<Tone, string> = {
-  quiet: "align-baseline font-normal text-[#8f8f8f]",
+  quiet: "align-baseline font-normal text-fg-faint",
   // Fixed colours: the admin theme turns `club-navy` into near white, which would vanish on amber.
-  attention: "align-middle min-w-5 rounded-full bg-[#fbb040] px-1.5 text-center font-bold text-[#050505]",
+  attention: "align-middle min-w-5 rounded-full bg-brand px-1.5 text-center font-bold text-on-brand",
   inherit: "align-baseline font-normal",
 };
 

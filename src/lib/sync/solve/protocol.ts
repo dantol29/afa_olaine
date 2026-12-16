@@ -16,6 +16,9 @@ import type {
 export const PROTOCOL_REREAD_DAYS = 14;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+export const hasStoredProtocol = (protocol: ProtocolRows) =>
+  protocol.events.length + protocol.lineups.length + protocol.staff.length + protocol.referees.length > 0;
+
 /**
  * Whether a game's protocol page is read in this run: a new game, a game without a protocol, a game that started in the
  * last PROTOCOL_REREAD_DAYS days, or one whose score in the list differs from the stored one. Reading every protocol in
@@ -28,7 +31,7 @@ export function needsProtocolRead(
 ): boolean {
   if (known === null) return true;
   const { protocol, row } = known;
-  if (protocol.events.length + protocol.lineups.length + protocol.staff.length + protocol.referees.length === 0) return true;
+  if (!hasStoredProtocol(protocol)) return true;
   if (hasGameStarted(row, now) && !hasGameStarted(row, now - PROTOCOL_REREAD_DAYS * MS_PER_DAY)) return true;
   if (!hasGameStarted(row, now)) return false;
   const stored = row.homeScore === null ? null : { home: row.homeScore, away: row.awayScore };

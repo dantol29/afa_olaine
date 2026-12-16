@@ -38,7 +38,7 @@ export default async function EventPage({ params }: EventPageProps) {
   if (!found.isCurrentAddress) permanentRedirect(eventPath(event.id, event.title));
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <BreadcrumbData items={[
         { name: "Sākums", path: "/" },
         { name: "Kalendārs", path: "/kalendars" },

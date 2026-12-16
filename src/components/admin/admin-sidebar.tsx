@@ -132,7 +132,7 @@ function MenuMark({ href, counts }: { href: string; counts: MenuCounts }) {
   if (name === "vesture") {
     return counts.loadFailed ? (
       <>
-        <span aria-hidden="true" data-load-failed className="ml-auto size-2.5 shrink-0 rounded-full bg-[#ff3b4e]" />
+        <span aria-hidden="true" data-load-failed className="ml-auto size-2.5 shrink-0 rounded-full bg-danger-badge" />
         <span className="sr-only"> (pēdējā ielāde neizdevās)</span>
       </>
     ) : null;
@@ -154,7 +154,7 @@ function SidebarContent({ counts, isOwner, onNavigate }: { counts: MenuCounts | 
             height={64}
             className="size-14 object-contain"
           />
-          <span className="font-heading text-2xl font-semibold uppercase leading-none">AFA Olaine<span className="mt-1 block text-xs tracking-[0.18em] text-[#fbb040]">Administrācija</span></span>
+          <span className="font-heading text-2xl font-semibold uppercase leading-none">AFA Olaine<span className="mt-1 block text-xs tracking-[0.18em] text-brand">Administrācija</span></span>
         </AdminLink>
         <nav aria-label="Administrācijas navigācija" className="mt-6 flex flex-col gap-1">
           {NAV_GROUPS.map((group) => (
@@ -172,9 +172,9 @@ function SidebarContent({ counts, isOwner, onNavigate }: { counts: MenuCounts | 
                     href={item.href}
                     onClick={onNavigate}
                     className={cn(
-                      "flex min-h-11 items-center gap-3 border-l-2 px-4 py-2 font-heading text-base font-medium uppercase transition-colors",
+                      "flex min-h-control-lg items-center gap-3 border-l-2 px-4 py-2 font-heading text-base font-medium uppercase transition-colors",
                       isActive
-                        ? "border-[#fbb040] bg-[#fbb040]/10 text-[#fbb040]"
+                        ? "border-brand bg-brand/10 text-brand"
                         : "border-transparent text-white/65 hover:bg-white/5 hover:text-white",
                     )}
                   >
@@ -194,7 +194,7 @@ function SidebarContent({ counts, isOwner, onNavigate }: { counts: MenuCounts | 
         <form action={logout}>
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-2 border border-white/35 px-3 py-3 font-heading text-base font-semibold uppercase text-white transition-colors hover:border-[#fbb040] hover:text-[#fbb040]"
+            className="flex w-full items-center justify-center gap-2 border border-white/35 px-3 py-3 font-heading text-base font-semibold uppercase text-white transition-colors hover:border-brand hover:text-brand"
           >
             <LogOut className="size-4" aria-hidden="true" />
             Iziet
@@ -213,7 +213,7 @@ export function AdminSidebar({ stamp, isOwner }: { stamp: number; isOwner: boole
   return (
     <>
       {/* Mobile top bar */}
-      <div className="flex items-center justify-between border-b border-white/15 bg-[#111] px-6 py-3 lg:hidden">
+      <div className="flex items-center justify-between border-b border-white/15 bg-field px-6 py-3 lg:hidden">
         <AdminLink href="/admin">
           <Image
             src="/hero-logo.png"
@@ -227,14 +227,14 @@ export function AdminSidebar({ stamp, isOwner }: { stamp: number; isOwner: boole
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Atvērt izvēlni"
-          className="grid size-11 place-items-center border border-white/30 text-white transition-colors hover:border-[#fbb040]"
+          className="grid size-control-lg place-items-center border border-white/30 text-white transition-colors hover:border-brand"
         >
           <Menu className="h-5 w-5" />
         </button>
       </div>
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col justify-between overflow-y-auto border-r border-white/15 bg-[#111] p-6 lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col justify-between overflow-y-auto border-r border-white/15 bg-field p-6 lg:flex">
         <SidebarContent counts={counts} isOwner={isOwner} />
       </aside>
 
@@ -245,12 +245,12 @@ export function AdminSidebar({ stamp, isOwner }: { stamp: number; isOwner: boole
             className="absolute inset-0 bg-black/75"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute inset-y-0 right-0 flex h-full w-[min(20rem,90vw)] flex-col justify-between overflow-y-auto border-l border-white/20 bg-[#111] p-6 shadow-xl">
+          <div className="absolute inset-y-0 right-0 flex h-full w-[min(20rem,90vw)] flex-col justify-between overflow-y-auto border-l border-white/20 bg-field p-6 shadow-xl">
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Aizvērt izvēlni"
-              className="absolute top-4 right-4 grid size-9 place-items-center text-white/65 transition-colors hover:text-white"
+              className="absolute top-4 right-4 grid size-control-md place-items-center text-white/65 transition-colors hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>

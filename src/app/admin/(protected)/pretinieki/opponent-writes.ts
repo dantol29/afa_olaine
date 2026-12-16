@@ -1,8 +1,8 @@
 import "server-only";
 
-import { and, asc, eq, ne, or } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or } from "drizzle-orm";
 
-import { auditLog, games, opponentAliases, opponents } from "@/db/schema";
+import { auditLog, games, gameSources, opponentAliases, opponentProtocols, opponents } from "@/db/schema";
 import { requireSport } from "@/lib/admin-club-write";
 import {
   AdminInputError, photoIdFor, saveAsAdmin, storeUploads, uploadedFiles, type SaveResult, type StoredUpload,
@@ -16,6 +16,7 @@ import { mergeMarkOf, removeMergedRecord } from "@/lib/admin-merge/merge-write";
 import { countOpenRows, openProposalsReferring, outdateProposalsReferring, rewriteOneGameAnswers } from "@/lib/admin-merge/proposals";
 import { parseMergeInput, parseOpponentInput } from "@/lib/admin-input/directory";
 import { foldForSearch } from "@/lib/admin-suggestions";
+import { parseOpponentProtocol, serializeOpponentProtocol } from "@/lib/opponent-protocol";
 import { isLogoManual } from "@/lib/sync/solve/history";
 import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import { type Executor, tableName } from "@/lib/write/table-keys";
@@ -172,6 +173,19 @@ async function logoChosenByAdmin(executor: Executor, opponentId: number): Promis
   return isLogoManual(history);
 }
 
+/** The service copies of the merged opponent's protocol pages keep speaking about the games, now the target's. */
+async function moveOpponentProtocols(writer: AuditWriter, gameIds: number[], mergedId: number, targetId: number): Promise<void> {
+  if (gameIds.length === 0) return;
+  const records = await writer.tx.select({ id: opponentProtocols.id, data: opponentProtocols.data }).from(opponentProtocols)
+    .innerJoin(gameSources, eq(gameSources.id, opponentProtocols.gameSourceId)).where(inArray(gameSources.gameId, gameIds));
+  for (const record of records) {
+    const data = parseOpponentProtocol(record.data);
+    if (data?.opponentId !== mergedId) continue;
+    await writer.service.update(opponentProtocols).set({ data: serializeOpponentProtocol({ ...data, opponentId: targetId }) })
+      .where(eq(opponentProtocols.id, record.id));
+  }
+}
+
 /**
  * Every row is written with the merge mark: the sync reads none of it as the admin's own choice. One exception: a
  * logo the admin chose for the merged opponent stays the admin's on the target (its own journal goes with the merged
@@ -186,6 +200,7 @@ async function moveOpponentRows(writer: AuditWriter, rows: OpponentMergeRows): P
       awayOpponentId: game.awayOpponentId === merged.id ? target.id : undefined,
     }, { mark });
   }
+  await moveOpponentProtocols(writer, rows.games.map((game) => game.id), merged.id, target.id);
   await moveAliasesOnMerge(writer, opponentAliases, merged, target, sameOpponentName, mark);
   // The target keeps its own logo; one without a logo takes the merged one's (the same shared photo row).
   if (target.logoPhotoId === null && merged.logoPhotoId !== null) {

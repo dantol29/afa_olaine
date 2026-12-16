@@ -38,7 +38,7 @@ type RosterRow = {
 
 type Mode = "closed" | "paste" | "manual";
 
-const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "w-full rounded-lg border border-line-strong px-2 py-1.5 text-sm text-fg outline-none focus:border-brand";
 const TEXT_ROWS = 8;
 const EMPTY_ROW: ManualRow = { name: "", birthdate: "", number: null, position: null };
 const INITIAL_MANUAL_ROWS = 3;
@@ -47,7 +47,7 @@ const GUEST_NOTE = "„Viesis” — spēlētājs nav nevienas saistītās koman
 
 const keyOf = (row: { id: number }) => `r${row.id}`;
 // One player is one <tr>: a table row where there is room, else two lines (number, name, actions; then the position).
-const ROW_CLASS = "grid grid-cols-[3.5rem_minmax(0,1fr)_5.25rem] items-center gap-x-2 gap-y-1.5 border-b border-slate-100 px-3 py-2 last:border-0 @xl:table-row";
+const ROW_CLASS = "grid grid-cols-[3.5rem_minmax(0,1fr)_5.25rem] items-center gap-x-2 gap-y-1.5 border-b border-line px-3 py-2 last:border-0 @xl:table-row";
 const CELL_CLASS = "@xl:table-cell @xl:px-2 @xl:py-1.5 @xl:align-middle";
 
 /** The roster itself: numbers, positions and removals, collected and saved together. */
@@ -68,10 +68,10 @@ function RosterTable({ entryId, rows, onClose, onDirty, cancelBlocked }: {
   return (
     <div className="@container flex flex-col gap-3">
       <RosterModeButton label="Atcelt" onClick={editor.cancel} disabled={editor.pending} blocked={cancelBlocked} />
-      <p className="-mb-1 flex items-center justify-end gap-1 text-xs text-slate-500 @xl:hidden">Pieteikuma saraksts <HelpTip topic="entry.rosterTable" label="Pieteikuma saraksts" /></p>
-      <table className="block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @xl:table">
+      <p className="-mb-1 flex items-center justify-end gap-1 text-xs text-fg-subtle @xl:hidden">Pieteikuma saraksts <HelpTip topic="entry.rosterTable" label="Pieteikuma saraksts" /></p>
+      <table className="block w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm @xl:table">
         <thead className="hidden @xl:table-header-group">
-          <tr className="border-b border-slate-200 text-slate-400">
+          <tr className="border-b border-line-strong text-fg-subtle">
             <th className="w-24 py-2 pr-2 pl-3 font-semibold">Nr.</th>
             <th className="p-2 font-semibold"><span className="whitespace-nowrap">Spēlētājs <HelpTip topic="entry.rosterTable" label="Pieteikuma saraksts" /></span></th>
             <th className="w-48 p-2 font-semibold">Pozīcija</th>
@@ -82,12 +82,12 @@ function RosterTable({ entryId, rows, onClose, onDirty, cancelBlocked }: {
           {rows.map((row) => <Row key={row.id} row={row} name={names.get(row.id)!} editor={editor} />)}
           {rows.length === 0 && (
             <tr className="block @xl:table-row">
-              <td colSpan={4} className="block p-8 text-center text-slate-400 @xl:table-cell">Pieteikumā vēl nav neviena spēlētāja.</td>
+              <td colSpan={4} className="block p-8 text-center text-fg-subtle @xl:table-cell">Pieteikumā vēl nav neviena spēlētāja.</td>
             </tr>
           )}
         </tbody>
       </table>
-      <p className="text-xs text-slate-400">{GUEST_NOTE}</p>
+      <p className="text-xs text-fg-subtle">{GUEST_NOTE}</p>
       {rows.length > 0 && editor.saveBar}
       {editor.dialog}
     </div>
@@ -97,21 +97,21 @@ function RosterTable({ entryId, rows, onClose, onDirty, cancelBlocked }: {
 function Row({ row, name, editor }: { row: RosterRow; name: string; editor: CollectedEditor }) {
   const key = keyOf(row);
   const isRemoved = editor.isRemoved(key);
-  const badge = "ml-2 rounded bg-club-gray-light px-1.5 py-0.5 text-xs font-normal text-club-navy";
+  const badge = "ml-2 rounded bg-field px-1.5 py-0.5 text-xs font-normal text-fg";
   return (
     // Keyed by the row's generation: "Atsaukt" draws its fields anew with their saved values.
     <tr key={editor.fieldsKey(key)} data-row-label={name} className={`${ROW_CLASS} ${editor.isChanged(key) ? CHANGED_ROW_CLASS : ""}`}>
       <td className={`col-start-1 row-start-1 ${CELL_CLASS} @xl:!pl-3`}>
         <input form={editor.formId} disabled={isRemoved} type="number" name={rowField(key, "number")} min={1} step={1} defaultValue={row.number ?? ""} aria-label={`Numurs: ${row.player.name}`} data-change-label="Numurs" className={`${FIELD_CLASS} text-center @xl:!w-16`} />
       </td>
-      <td className={`col-start-2 row-start-1 min-w-0 font-semibold break-words text-club-navy ${CELL_CLASS}`}>
-        <TextLink href={`/admin/speletaji/${row.player.id}`} className={`${row.player.isVisible ? "" : "text-slate-400"} ${isRemoved ? "line-through" : ""}`}>
+      <td className={`col-start-2 row-start-1 min-w-0 font-semibold break-words text-fg ${CELL_CLASS}`}>
+        <TextLink href={`/admin/speletaji/${row.player.id}`} className={`${row.player.isVisible ? "" : "text-fg-subtle"} ${isRemoved ? "line-through" : ""}`}>
           {row.player.name}
         </TextLink>
-        <span className="block text-xs font-normal whitespace-nowrap text-slate-400 @xl:ml-2 @xl:inline">{formatIsoBirthdate(row.player.birthdate)}</span>
+        <span className="block text-xs font-normal whitespace-nowrap text-fg-subtle @xl:ml-2 @xl:inline">{formatIsoBirthdate(row.player.birthdate)}</span>
         {row.isGuest && <span className={badge}>viesis</span>}
         {row.isFormer && <span className={badge}>bijušais</span>}
-        {!row.player.isVisible && <span className="ml-2 text-xs font-normal text-slate-400">(slēpts)</span>}
+        {!row.player.isVisible && <span className="ml-2 text-xs font-normal text-fg-subtle">(slēpts)</span>}
         <RemovedNote editor={editor} rowKey={key} />
         <RowMarks editor={editor} rowKey={key} version={row.version} />
         <RowError editor={editor} rowKey={key} />
@@ -136,7 +136,7 @@ function ManualRows({ rows, onChange }: { rows: ManualRow[]; onChange: (rows: Ma
       {rows.map((row, index) => (
         // Rows have no identity of their own yet; their place is their key.
         <div key={index} className="flex flex-wrap items-center gap-2">
-          <span className="w-6 text-xs text-slate-400">{index + 1}.</span>
+          <span className="w-6 text-xs text-fg-subtle">{index + 1}.</span>
           <input value={row.name} onChange={(event) => update(index, { name: event.target.value })} placeholder="Vārds Uzvārds" aria-label="Vārds, uzvārds" className={`${FIELD_CLASS} min-w-48 flex-1`} />
           <input value={row.birthdate} onChange={(event) => update(index, { birthdate: event.target.value })} placeholder="DD.MM.GGGG." inputMode="numeric" aria-label="Dzimšanas datums" className={`${FIELD_CLASS} w-32`} />
           <input
@@ -155,7 +155,7 @@ function ManualRows({ rows, onChange }: { rows: ManualRow[]; onChange: (rows: Ma
           </select>
         </div>
       ))}
-      <button type="button" onClick={() => onChange([...rows, EMPTY_ROW])} className="self-start text-sm font-semibold text-club-navy hover:underline">
+      <button type="button" onClick={() => onChange([...rows, EMPTY_ROW])} className="self-start text-sm font-semibold text-fg hover:underline">
         + Vēl rinda
       </button>
     </div>
@@ -181,7 +181,7 @@ export function EntryRosterEditor({ entryId, rows }: { entryId: number; rows: Ro
           details: [formatIsoBirthdate(player.birthdate), row.isGuest && "viesis", row.isFormer && "bijušais", !player.isVisible && "slēpts"].filter(Boolean).join(" · "),
         }))}
       />
-      <p className="text-xs text-slate-400">{GUEST_NOTE}</p>
+      <p className="text-xs text-fg-subtle">{GUEST_NOTE}</p>
     </div>
   );
 }
@@ -223,23 +223,23 @@ export function EntryRosterEditMode({ entryId, rows, onClose }: { entryId: numbe
       )}
 
       {mode !== "closed" && (
-        <section aria-labelledby="entry-roster-add" className="rounded-xl bg-white p-4 shadow-sm">
-          <h2 id="entry-roster-add" className="text-sm font-bold text-club-navy">{mode === "paste" ? "Ielīmēt tekstu" : "Pievienot manuāli"}</h2>
+        <section aria-labelledby="entry-roster-add" className="rounded-xl bg-surface p-4 shadow-sm">
+          <h2 id="entry-roster-add" className="text-sm font-bold text-fg">{mode === "paste" ? "Ielīmēt tekstu" : "Pievienot manuāli"}</h2>
           {mode === "paste" ? (
             <>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-fg-subtle">
                 Katrā rindā viens spēlētājs: vārds, uzvārds, dzimšanas datums (DD.MM.GGGG.), numurs („Nr 7”) un pozīcija — kas zināms.
               </p>
-              <label className="mt-3 flex items-center gap-2 text-sm text-club-navy">
+              <label className="mt-3 flex items-center gap-2 text-sm text-fg">
                 <input type="checkbox" checked={surnameFirst} onChange={(event) => setSurnameFirst(event.target.checked)} />
                 Uzvārds pirmais (samainīt vārdu un uzvārdu)
               </label>
               <textarea value={text} onChange={(event) => setText(event.target.value)} rows={TEXT_ROWS} aria-label="Saraksts" className={`mt-3 font-mono ${FIELD_CLASS}`} />
-              <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
+              <label className="mt-2 flex items-center gap-2 text-sm text-fg">
                 <input type="checkbox" checked={letters} onChange={(event) => setLetters(event.target.checked)} />
                 Pozīcija ar vienu burtu: V, A, P, U
               </label>
-              <label className="mt-1 flex items-center gap-2 text-sm text-club-navy">
+              <label className="mt-1 flex items-center gap-2 text-sm text-fg">
                 <input type="checkbox" checked={jelgava} onChange={(event) => setJelgava(event.target.checked)} />
                 Jelgavas dokuments: pirmais skaitlis rindā ir rindas numurs, nevis spēlētāja numurs
               </label>

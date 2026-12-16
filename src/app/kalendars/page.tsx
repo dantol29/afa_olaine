@@ -28,7 +28,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const [{ entries, teams, teamOptions, months }, eventBorderStripe] = await Promise.all([getCalendarCards(now, year), getEventBorderStripe()]);
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <SiteHeader />
       <InnerPageHero title="Kalendārs" id="calendar-page-title" />
       <PublicCalendar

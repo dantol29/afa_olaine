@@ -325,7 +325,7 @@ export async function deployUpdate({
 
     await step({
       name: "Database check and migration",
-      why: "npm run db:migrate: for a database already on schema 1.0.0 it only checks and changes nothing.",
+      why: "npm run db:migrate: checks the database; a new database package may add tables, otherwise nothing is changed.",
       command: ["npm", ["run", "db:migrate"]],
     });
 
@@ -361,7 +361,7 @@ export async function deployUpdate({
     return [
       `The code before this update was ${options.from ?? startHead ?? "unknown"}: docs/hosting.md "Rolling back" says when to go back to it.`,
       "Nothing was rolled back by the script. If a build was installed and must go: npm run build:rollback (the database stays as it is).",
-      "The database is restored only when db:migrate actually changed it: see \"Rolling back\" in docs/hosting.md; the restore command is in the report.",
+      "The database is restored only when db:migrate changed something the previous build cannot read (added tables are not that): see \"Rolling back\" in docs/hosting.md; the restore command is in the report.",
     ];
   }
 

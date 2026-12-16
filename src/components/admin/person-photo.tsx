@@ -14,7 +14,7 @@ const SIZES = {
   /** A row that compares photos. */
   row: { width: 48, height: 64, box: "h-16 w-12", icon: "size-6" },
   /** The person's own form. */
-  card: { width: 90, height: 120, box: "h-30 w-[90px]", icon: "size-8" },
+  card: { width: 90, height: 120, box: "h-30 w-[90px]", icon: "size-control-md" },
 } as const;
 
 export function PersonPhoto({ src, name, size = "list", className }: {
@@ -27,10 +27,10 @@ export function PersonPhoto({ src, name, size = "list", className }: {
   const { width, height, box, icon } = SIZES[size];
   if (!src) {
     return (
-      <div className={cn("flex shrink-0 items-center justify-center rounded-lg bg-club-gray-light", box, className)}>
-        <UserRound aria-hidden="true" className={cn("text-club-muted", icon)} strokeWidth={1.5} />
+      <div className={cn("flex shrink-0 items-center justify-center rounded-lg bg-field", box, className)}>
+        <UserRound aria-hidden="true" className={cn("text-fg-subtle", icon)} strokeWidth={1.5} />
       </div>
     );
   }
-  return <Image src={src} alt={name} width={width} height={height} className={cn("shrink-0 rounded-lg bg-club-gray-light object-contain object-bottom", box, className)} />;
+  return <Image src={src} alt={name} width={width} height={height} className={cn("shrink-0 rounded-lg bg-field object-contain object-bottom", box, className)} />;
 }

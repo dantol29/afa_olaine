@@ -8,8 +8,8 @@ import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, us
 // while it is open.
 
 /** Button looks used inside dialogs (and beside them); hover changes the border or the shade, never to a light fill. */
-export const PRIMARY_BUTTON = "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
-export const QUIET_BUTTON = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy transition hover:border-club-red disabled:opacity-50";
+export const PRIMARY_BUTTON = "rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50";
+export const QUIET_BUTTON = "rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg transition hover:border-brand disabled:opacity-50";
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), summary, iframe, [tabindex]:not([tabindex="-1"])';
 
@@ -69,7 +69,7 @@ export function AdminDialog({ open, title, onClose, dismissible = true, size = "
       }}
       // The padding is on the inner box, so a click that lands on the dialog itself is a click beside it.
       onClick={(event) => { if (dismissible && event.target === event.currentTarget) onClose(); }}
-      className={`m-auto whitespace-normal border border-slate-200 bg-white text-left text-sm font-normal text-club-navy backdrop:bg-black/75 ${
+      className={`m-auto whitespace-normal border border-line-strong bg-surface text-left text-sm font-normal text-fg backdrop:bg-black/75 ${
         size === "screen" ? "h-[calc(100dvh-1.5rem)] max-h-none w-[calc(100vw-1.5rem)] max-w-none overflow-hidden" : "max-h-[85vh] w-[min(44rem,calc(100vw-2rem))] overflow-y-auto"
       }`}
     >

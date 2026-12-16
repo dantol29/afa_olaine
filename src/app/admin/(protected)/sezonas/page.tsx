@@ -22,17 +22,17 @@ export default async function AdminSeasonsPage() {
   return (
     <SeasonsOrder version={listVersion(circles)} circles={drafting}>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold text-club-navy"><CountLabel label="Sezonas" count={sportRows.reduce((sum, sport) => sum + sport.seasons.length, 0)} /></h1>
+        <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Sezonas" count={sportRows.reduce((sum, sport) => sum + sport.seasons.length, 0)} /></h1>
         <AdminLink
           href="/admin/sezonas/veids/new"
-          className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark"
+          className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           + Sporta veids
         </AdminLink>
       </div>
 
       {sportRows.length === 0 && (
-        <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">Vēl nav neviena sporta veida.</p>
+        <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">Vēl nav neviena sporta veida.</p>
       )}
 
       <div className="flex flex-col gap-8">
@@ -42,10 +42,10 @@ export default async function AdminSeasonsPage() {
             <section key={sport.id} aria-labelledby={`sport-${sport.id}`}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 id={`sport-${sport.id}`} className="text-lg font-bold text-club-navy">
+                  <h2 id={`sport-${sport.id}`} className="text-lg font-bold text-fg">
                     <CountLabel label={<TextLink href={`/admin/sezonas/veids/${sport.id}`}>{sport.name}</TextLink>} count={sport.seasons.length} />
                   </h2>
-                  <p className="text-sm text-slate-500">
+                  <p className="text-sm text-fg-subtle">
                     Pamatkomanda: {mainTeam?.name ?? "nav izvēlēta"} · Apraksts: {sport.description ? "ir" : "nav"}
                   </p>
                 </div>
@@ -53,14 +53,14 @@ export default async function AdminSeasonsPage() {
                   <AdminLink
                     href={`/admin/sezonas/veids/${sport.id}/jauna-sezona`}
                     aria-label={`Jauna sezona: ${sport.name}`}
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50"
+                    className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover"
                   >
                     Jauna sezona
                   </AdminLink>
                   <AdminLink
                     href={`/admin/sezonas/sezona/new?sport=${sport.id}`}
                     aria-label={`Jauna sezona bez sastāviem: ${sport.name}`}
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50"
+                    className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover"
                   >
                     + Sezona
                   </AdminLink>
@@ -70,9 +70,9 @@ export default async function AdminSeasonsPage() {
               </div>
 
               <TableScroll size="plain">
-                <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+                <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 text-slate-400">
+                    <tr className="border-b border-line-strong text-fg-subtle">
                       <th className="p-4 font-semibold"><span className="whitespace-nowrap">Nr. {sport.id === sportRows[0]?.id && <HelpTip topic="seasons.order" label="Sezonu secība" />}</span></th>
                       <th className="p-4 font-semibold">Sezona</th>
                       <th className="p-4" />
@@ -87,11 +87,11 @@ export default async function AdminSeasonsPage() {
                           id: season.id,
                           name: `${season.name} (${sport.name})`,
                           row: (
-                            <OrderRow as="tr" className="border-b border-slate-100 last:border-0" idleClassName={isCurrent ? "bg-club-gray-light" : undefined}>
+                            <OrderRow as="tr" className="border-b border-line last:border-0" idleClassName={isCurrent ? "bg-field" : undefined}>
                               <td className="w-px p-4 whitespace-nowrap"><RowPlace /></td>
-                              <td className="p-4 font-semibold text-club-navy">
+                              <td className="p-4 font-semibold text-fg">
                                 <TextLink href={`/admin/sezonas/sezona/${season.id}`}>{season.name}</TextLink>
-                                {isCurrent && <span className="mt-1 block text-xs font-semibold text-club-red">Sezona mājaslapā</span>}
+                                {isCurrent && <span className="mt-1 block text-xs font-semibold text-brand">Sezona mājaslapā</span>}
                                 <RowMovedNote />
                               </td>
                               <td className="p-4 text-right">
@@ -106,7 +106,7 @@ export default async function AdminSeasonsPage() {
                     />
                     {sport.seasons.length === 0 && (
                       <tr>
-                        <td colSpan={3} className="p-8 text-center text-slate-400">Vēl nav nevienas sezonas.</td>
+                        <td colSpan={3} className="p-8 text-center text-fg-subtle">Vēl nav nevienas sezonas.</td>
                       </tr>
                     )}
                   </tbody>

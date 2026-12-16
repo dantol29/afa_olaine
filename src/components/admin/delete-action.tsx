@@ -82,7 +82,7 @@ export function DeleteAction({ action, title, what, siteEffects, irreversible = 
           onClick={ask}
           disabled={Boolean(reason)}
           className={cn(
-            "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 admin-delete font-semibold transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40",
+            "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 admin-delete font-semibold transition hover:bg-danger-bright/10 disabled:cursor-not-allowed disabled:opacity-40",
             compact ? "admin-row-button text-xs" : "text-sm",
           )}
         >
@@ -106,7 +106,7 @@ export function DeleteAction({ action, title, what, siteEffects, irreversible = 
         onConfirm={remove}
         onClose={() => setOpen(false)}
       >
-        {found === undefined && !error && <p role="status" className="text-slate-500"><Busy>Pārbauda…</Busy></p>}
+        {found === undefined && !error && <p role="status" className="text-fg-subtle"><Busy>Pārbauda…</Busy></p>}
         {what && <div>{what}</div>}
       </ConfirmDialog>
     </div>

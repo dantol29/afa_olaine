@@ -73,7 +73,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   };
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <StructuredData data={structuredArticle} />
       <BreadcrumbData items={[
         { name: "Sākums", path: "/" },

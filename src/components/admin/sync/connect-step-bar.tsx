@@ -15,9 +15,9 @@ const NO_COUNTS: Counts = { 2: { answered: 0, total: 0 }, 3: { answered: 0, tota
 const STATE_WORDS: Readonly<Record<StepState, string>> = { done: "gatavs", current: "tagad", locked: "vēl slēgts" };
 
 const DOT: Readonly<Record<StepState, string>> = {
-  done: "bg-emerald-300 text-emerald-950",
-  current: "bg-club-red ring-4 ring-club-red/20",
-  locked: "border border-current text-slate-500",
+  done: "bg-success text-on-brand",
+  current: "bg-brand text-on-brand ring-4 ring-brand/20",
+  locked: "border border-current text-fg-subtle",
 };
 
 /** `finished`: step 5 is behind too. `games`: what step 4 still has to make. */
@@ -33,12 +33,12 @@ export function ConnectStepBar({ current, counts = NO_COUNTS, finished = false, 
   const currentCount = countOf(current);
   return (
     <div className="mb-5 flex items-center gap-2">
-      <div className="flex min-w-0 flex-1 items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-2 sm:px-3">
-        <p className="min-w-0 truncate text-[13px] sm:text-sm">
-          <span className={cn("font-heading font-semibold uppercase", finished ? "text-emerald-700" : "text-club-red")}>
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-line-strong px-2.5 py-2 sm:px-3">
+        <p className="min-w-0 truncate text-display-14 sm:text-sm">
+          <span className={cn("font-heading font-semibold uppercase", finished ? "text-success" : "text-brand")}>
             {finished ? "Pabeigts" : `${current}/${CONNECT_STEPS.length} · ${CONNECT_STEPS[current - 1].label}`}
           </span>
-          {!finished && currentCount && <span className="text-slate-700"> · {currentCount}</span>}
+          {!finished && currentCount && <span className="text-fg-muted"> · {currentCount}</span>}
         </p>
         <ol aria-label="Pieslēgšanas soļi" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {CONNECT_STEPS.map(({ step, label }) => {

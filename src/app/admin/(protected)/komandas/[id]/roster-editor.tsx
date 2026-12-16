@@ -51,22 +51,22 @@ export type TeamChoice = { id: number; label: string; sportId: number; isActive:
 export type SeasonChoice = { id: number; name: string; sportId: number; isCurrent: boolean };
 export type Membership = { playerId: number; teamId: number; seasonId: number; hasLeft: boolean };
 
-const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
-const LABEL_CLASS = "block text-xs font-semibold text-club-navy";
-const BUTTON_CLASS = "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
+const FIELD_CLASS = "w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
+const LABEL_CLASS = "block text-xs font-semibold text-fg";
+const BUTTON_CLASS = "rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50";
 const MOVE_FORM_ID = "roster-move";
 // One player is one <tr>: a table row where there is room, else two lines (tick, photo, name, photo button, actions;
 // then number, position and "aizgājis").
-const ROW_CLASS = "grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] items-start gap-x-2 gap-y-1.5 border-b border-slate-100 px-3 py-2 last:border-0 @4xl:table-row";
+const ROW_CLASS = "grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_auto] items-start gap-x-2 gap-y-1.5 border-b border-line px-3 py-2 last:border-0 @4xl:table-row";
 const CELL_CLASS = "@4xl:table-cell @4xl:px-2 @4xl:py-1.5 @4xl:align-top";
 /** Centres a short control on the height of a field, so a row's controls stand on one line. */
-const CONTROL_CLASS = "flex min-h-9 items-center";
+const CONTROL_CLASS = "flex min-h-control-md items-center";
 /** Enough to find a player by a few letters; the rest is narrowed by typing. */
 const MAX_SHOWN = 12;
 
 /** A refusal; a success is told by the shared notice. */
 function Result({ state }: { state: FormState }) {
-  return state?.error ? <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{state.error}</p> : null;
+  return state?.error ? <p role="alert" className="mt-2 text-sm font-semibold text-brand">{state.error}</p> : null;
 }
 
 type RosterEditorProps = {
@@ -103,7 +103,7 @@ export function RosterEditor(props: RosterEditorProps) {
             {formatIsoBirthdate(player.birthdate)}
             {player.status !== "active" && ` · ${STATUS_LABELS[player.status]}`}
             {!player.isVisible && " · slēpts mājaslapā"}
-            {row.hasLeft && <span className="font-semibold text-club-red"> · aizgājis</span>}
+            {row.hasLeft && <span className="font-semibold text-brand"> · aizgājis</span>}
           </>
         ),
       }))}
@@ -198,12 +198,12 @@ function RosterTable({ teamId, seasonId, rows, players, ticked, onTick, onClose,
     <div className="@container flex flex-col gap-3">
       <RosterModeButton label="Atcelt" onClick={editor.cancel} disabled={editor.pending} blocked={cancelBlocked} />
       {rows.length > 0 && (
-        <p className="-mb-1 flex items-center justify-end gap-1 text-xs text-slate-500">Rindas lauki <HelpTip topic="teamRoster.rowFields" label="Rindas lauki" /></p>
+        <p className="-mb-1 flex items-center justify-end gap-1 text-xs text-fg-subtle">Rindas lauki <HelpTip topic="teamRoster.rowFields" label="Rindas lauki" /></p>
       )}
       {rows.length + editor.drafts.length > 0 && (
-        <table className="block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @4xl:table">
+        <table className="block w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm @4xl:table">
           <thead className="hidden @4xl:table-header-group">
-            <tr className="border-b border-slate-200 text-slate-400">
+            <tr className="border-b border-line-strong text-fg-subtle">
               <th className="w-9 py-2 pr-2 pl-3"><span className="sr-only">Atzīmēt (pārcelt vai pievienot)</span></th>
               <th className="w-12 p-2"><span className="sr-only">Foto</span></th>
               <th className="p-2 font-semibold">Spēlētājs</th>
@@ -217,11 +217,11 @@ function RosterTable({ teamId, seasonId, rows, players, ticked, onTick, onClose,
           <tbody className="block @4xl:table-row-group">
             {rows.map((row) => <RosterRow key={row.id} name={names.get(row.id)!} row={row} editor={editor} isTicked={ticked.has(row.id)} onTick={(isTicked) => onTick(row.id, isTicked)} />)}
             {editor.drafts.map((draft) => (
-              <tr key={draft.key} data-row-label={`+ ${draft.label}`} className={`block border-b border-slate-100 last:border-0 @4xl:table-row ${CHANGED_ROW_CLASS}`}>
+              <tr key={draft.key} data-row-label={`+ ${draft.label}`} className={`block border-b border-line last:border-0 @4xl:table-row ${CHANGED_ROW_CLASS}`}>
                 <td colSpan={8} className="block px-3 py-2 @4xl:table-cell">
                   <div className="flex flex-wrap items-center gap-x-3">
-                    <span className="font-semibold text-club-navy">+ {draft.label}</span>
-                    <span className="min-w-0 flex-1 text-xs text-slate-500">{draft.summary}</span>
+                    <span className="font-semibold text-fg">+ {draft.label}</span>
+                    <span className="min-w-0 flex-1 text-xs text-fg-subtle">{draft.summary}</span>
                     <DropDraft editor={editor} draft={draft} />
                   </div>
                   <DraftFields editor={editor} draft={draft} />
@@ -233,7 +233,7 @@ function RosterTable({ teamId, seasonId, rows, players, ticked, onTick, onClose,
         </table>
       )}
       {rows.length === 0 && editor.drafts.length === 0 && (
-        <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">Šajā sezonā sastāvs vēl nav aizpildīts.</p>
+        <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">Šajā sezonā sastāvs vēl nav aizpildīts.</p>
       )}
       <AddPlayer editor={editor} players={players} inRoster={inRoster} />
       {editor.saveBar}
@@ -275,12 +275,12 @@ function RosterRow({ row, name, editor, isTicked, onTick }: { row: RosterRowData
         <PersonPhoto src={row.photoUrl} name={player.name} size="low" />
       </td>
       <td className={`col-start-3 row-start-1 min-w-0 break-words ${CELL_CLASS}`}>
-        <TextLink href={`/admin/speletaji/${player.id}`} className={`font-semibold text-club-navy ${isRemoved ? "line-through" : ""}`}>{player.name}</TextLink>
-        <span className="block text-xs text-slate-400">
+        <TextLink href={`/admin/speletaji/${player.id}`} className={`font-semibold text-fg ${isRemoved ? "line-through" : ""}`}>{player.name}</TextLink>
+        <span className="block text-xs text-fg-subtle">
           {formatIsoBirthdate(player.birthdate)}
           {player.status !== "active" && ` · ${STATUS_LABELS[player.status]}`}
           {!player.isVisible && " · slēpts mājaslapā"}
-          {row.hasLeft && <span className="font-semibold text-club-red"> · aizgājis</span>}
+          {row.hasLeft && <span className="font-semibold text-brand"> · aizgājis</span>}
         </span>
         <RemovedNote editor={editor} rowKey={key} />
         <RowMarks editor={editor} rowKey={key} version={row.version} />
@@ -289,7 +289,7 @@ function RosterRow({ row, name, editor, isTicked, onTick }: { row: RosterRowData
       <td className={`col-span-2 col-start-1 row-start-2 ${CELL_CLASS}`}>
         <input ref={numberRef} form={editor.formId} disabled={isRemoved} type="number" name={rowField(key, "number")} min={MIN_SHIRT_NUMBER} step={1} defaultValue={row.number ?? ""} placeholder={numberHint === null ? "" : String(numberHint)} aria-label={`Numurs: ${player.name}`} data-change-label="Numurs" className={`${FIELD_CLASS} !px-2 text-center @4xl:!w-20`} />
         {(numberHint !== null || positionHint !== null) && (
-          <button type="button" onClick={takeFromProfile} disabled={isRemoved} aria-label={`Ņemt no profila: ${player.name}`} className="mt-1 block text-left text-xs text-club-red underline underline-offset-2 disabled:opacity-40">
+          <button type="button" onClick={takeFromProfile} disabled={isRemoved} aria-label={`Ņemt no profila: ${player.name}`} className="mt-1 block text-left text-xs text-brand underline underline-offset-2 disabled:opacity-40">
             Ņemt no profila
           </button>
         )}
@@ -300,13 +300,13 @@ function RosterRow({ row, name, editor, isTicked, onTick }: { row: RosterRowData
           {[...new Set([...positionOptions(row.position), ...(positionHint === null ? [] : [positionHint])])]
             .map((position) => <option key={position} value={position}>{position}</option>)}
         </select>
-        {positionHint !== null && <span className="mt-1 block text-xs text-slate-400">profilā: {positionHint}</span>}
+        {positionHint !== null && <span className="mt-1 block text-xs text-fg-subtle">profilā: {positionHint}</span>}
       </td>
       <td className={`col-start-4 row-start-1 ${CELL_CLASS}`}>
         <div className="flex flex-col items-center gap-1 @4xl:items-start @4xl:gap-1">
           <ImageUploadField name={rowField(key, "photo")} kind="person" changeLabel="Foto šajā komandā" form={editor.formId} disabled={isRemoved} rowOf={player.name} />
           {row.photoUrl && (
-            <label className="flex items-center gap-1 text-xs whitespace-nowrap text-club-navy" title="Noņemt foto">
+            <label className="flex items-center gap-1 text-xs whitespace-nowrap text-fg" title="Noņemt foto">
               <input form={editor.formId} disabled={isRemoved} type="checkbox" name={rowField(key, "removePhoto")} aria-label={`Noņemt foto: ${player.name}`} data-change-label="Noņemt foto" />
               noņemt
             </label>
@@ -314,7 +314,7 @@ function RosterRow({ row, name, editor, isTicked, onTick }: { row: RosterRowData
         </div>
       </td>
       <td className={`col-span-2 col-start-4 row-start-2 ${CELL_CLASS}`}>
-        <label className={`${CONTROL_CLASS} justify-end gap-1.5 text-xs text-club-navy @4xl:justify-center`}>
+        <label className={`${CONTROL_CLASS} justify-end gap-1.5 text-xs text-fg @4xl:justify-center`}>
           <input form={editor.formId} disabled={isRemoved} type="checkbox" name={rowField(key, "hasLeft")} defaultChecked={row.hasLeft} aria-label={`Aizgājis: ${player.name}`} data-change-label="Aizgājis" className="size-4" />
           <span aria-hidden="true" className="@4xl:hidden">Aizgājis</span>
         </label>
@@ -330,7 +330,7 @@ function RosterRow({ row, name, editor, isTicked, onTick }: { row: RosterRowData
 function useTeamChoices(teams: TeamChoice[]) {
   const [showAll, setShowAll] = useState(false);
   const toggle = (
-    <label className="flex items-center gap-2 pb-2 text-sm text-club-navy">
+    <label className="flex items-center gap-2 pb-2 text-sm text-fg">
       <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />
       Rādīt visus (arī neaktīvās)
     </label>
@@ -403,15 +403,15 @@ function MoveForm({ teamId, seasonId, sportId, selected, onMoved, teams, seasons
 
   const { asked } = step;
   return (
-    <section aria-labelledby="roster-move-title" className="rounded-xl bg-white p-4 shadow-sm">
+    <section aria-labelledby="roster-move-title" className="rounded-xl bg-surface p-4 shadow-sm">
       <div className="flex items-center gap-1">
-        <h2 id="roster-move-title" className="text-sm font-bold text-club-navy">Pārcelt vai pievienot atzīmētos</h2>
+        <h2 id="roster-move-title" className="text-sm font-bold text-fg">Pārcelt vai pievienot atzīmētos</h2>
         <HelpTip topic="teamRoster.move" label="Pārcelt vai pievienot atzīmētos" />
       </div>
       <form id={MOVE_FORM_ID} onSubmit={ask} className="mt-3 flex flex-wrap items-end gap-3">
         <div role="radiogroup" aria-label="Ko darīt ar atzīmētajiem" className="flex w-full flex-wrap gap-x-5 gap-y-1.5">
           {PLACE_MODES.map((option) => (
-            <label key={option.mode} className="flex items-center gap-2 text-sm text-club-navy">
+            <label key={option.mode} className="flex items-center gap-2 text-sm text-fg">
               <input type="radio" name="keep" value={option.mode === "add" ? "on" : ""} checked={mode === option.mode} onChange={() => setMode(option.mode)} />
               {option.label}
             </label>
@@ -482,12 +482,12 @@ function CopyForm({ teamId, seasonId, teams, seasons, isBlocked }: {
   };
 
   return (
-    <section aria-labelledby="roster-copy-title" className="rounded-xl bg-white p-4 shadow-sm">
+    <section aria-labelledby="roster-copy-title" className="rounded-xl bg-surface p-4 shadow-sm">
       <div className="flex items-center gap-1">
-        <h2 id="roster-copy-title" className="text-sm font-bold text-club-navy">Kopēt sastāvu no…</h2>
+        <h2 id="roster-copy-title" className="text-sm font-bold text-fg">Kopēt sastāvu no…</h2>
         <HelpTip topic="teamRoster.copy" label="Kopēt sastāvu" />
       </div>
-      <p className="mt-1 text-xs text-slate-400">No citas komandas: {COPY_RULE.charAt(0).toLowerCase() + COPY_RULE.slice(1)}</p>
+      <p className="mt-1 text-xs text-fg-subtle">No citas komandas: {COPY_RULE.charAt(0).toLowerCase() + COPY_RULE.slice(1)}</p>
       <form onSubmit={ask} className="mt-3 flex flex-wrap items-end gap-3">
         <label className={`${LABEL_CLASS} w-56`}>
           Komanda
@@ -538,14 +538,14 @@ function CopyForm({ teamId, seasonId, teams, seasons, isBlocked }: {
 function AddPlayer({ editor, players, inRoster }: { editor: CollectedEditor; players: PlayerOption[]; inRoster: Set<number> }) {
   const [mode, setMode] = useState<"existing" | "new">("existing");
   return (
-    <section aria-labelledby="roster-add-title" className="rounded-xl bg-white p-4 shadow-sm">
+    <section aria-labelledby="roster-add-title" className="rounded-xl bg-surface p-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-4">
-        <h2 id="roster-add-title" className="text-sm font-bold text-club-navy">Pievienot spēlētāju</h2>
-        <label className="flex items-center gap-1.5 text-sm text-club-navy">
+        <h2 id="roster-add-title" className="text-sm font-bold text-fg">Pievienot spēlētāju</h2>
+        <label className="flex items-center gap-1.5 text-sm text-fg">
           <input type="radio" name="addMode" checked={mode === "existing"} onChange={() => setMode("existing")} />
           esošs spēlētājs
         </label>
-        <label className="flex items-center gap-1.5 text-sm text-club-navy">
+        <label className="flex items-center gap-1.5 text-sm text-fg">
           <input type="radio" name="addMode" checked={mode === "new"} onChange={() => setMode("new")} />
           jauns spēlētājs
         </label>
@@ -580,17 +580,17 @@ function AddExistingPlayer({ editor, players, inRoster }: { editor: CollectedEdi
         className={FIELD_CLASS}
       />
       {matches.length > 0 && (
-        <ul className="mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
+        <ul className="mt-1 overflow-hidden rounded-lg border border-line-strong bg-surface text-sm">
           {matches.map((player) => (
             <li key={player.id}>
               <button
                 type="button"
                 disabled={inRoster.has(player.id) || editor.pending}
                 onClick={() => add(player)}
-                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-club-navy hover:bg-club-gray-light disabled:cursor-not-allowed disabled:text-slate-400"
+                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-fg hover:bg-field disabled:cursor-not-allowed disabled:text-fg-subtle"
               >
                 <span>
-                  {player.name} <span className="text-slate-400">({formatIsoBirthdate(player.birthdate)}, {STATUS_LABELS[player.status]})</span>
+                  {player.name} <span className="text-fg-subtle">({formatIsoBirthdate(player.birthdate)}, {STATUS_LABELS[player.status]})</span>
                 </span>
                 <span className="text-xs">{inRoster.has(player.id) ? "jau sastāvā" : "+ Pievienot sarakstam"}</span>
               </button>
@@ -598,7 +598,7 @@ function AddExistingPlayer({ editor, players, inRoster }: { editor: CollectedEdi
           ))}
         </ul>
       )}
-      <p className="mt-1 text-xs text-slate-400">Vienādvārdiešus atšķir pēc dzimšanas datuma.</p>
+      <p className="mt-1 text-xs text-fg-subtle">Vienādvārdiešus atšķir pēc dzimšanas datuma.</p>
     </div>
   );
 }
@@ -643,12 +643,12 @@ function AddNewPlayer({ editor }: { editor: CollectedEditor }) {
           {(["active", "former", "external"] as const).map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
         </select>
       </label>
-      <label className="flex items-center gap-2 pb-2 text-sm font-semibold text-club-navy">
+      <label className="flex items-center gap-2 pb-2 text-sm font-semibold text-fg">
         <input type="checkbox" name="isVisible" defaultChecked />
         Rādīt mājaslapā
       </label>
       <button type="submit" disabled={editor.pending} className={ADD_BUTTON_CLASS}>+ Pievienot sarakstam</button>
-      {error && <p role="alert" className="w-full text-sm font-semibold text-club-red">{error}</p>}
+      {error && <p role="alert" className="w-full text-sm font-semibold text-brand">{error}</p>}
     </form>
   );
 }

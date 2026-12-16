@@ -13,19 +13,19 @@ export default async function AdminUsersPage() {
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold text-club-navy"><CountLabel label="Lietotāji" count={users.length} /></h1>
+        <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Lietotāji" count={users.length} /></h1>
         <AdminLink
           href="/admin/lietotaji/new"
-          className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark"
+          className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           + Pievienot
         </AdminLink>
       </div>
 
       <TableScroll>
-        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+        <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-400">
+            <tr className="border-b border-line-strong text-fg-subtle">
               <th className="p-4 font-semibold">Lietotājvārds</th>
               <th className="p-4 font-semibold">Vārds</th>
               <th className="p-4 font-semibold">E-pasts</th>
@@ -36,20 +36,20 @@ export default async function AdminUsersPage() {
           </thead>
           <tbody>
             {users.map((user) => (
-              <tr key={user.id} className="border-b border-slate-100 last:border-0">
-                <td className="p-4 font-semibold text-club-navy">
+              <tr key={user.id} className="border-b border-line last:border-0">
+                <td className="p-4 font-semibold text-fg">
                   <TextLink href={`/admin/lietotaji/${user.id}`}>{user.login}</TextLink>
                   {(user.isOwner || user.id === owner.id) && (
-                    <span className="mt-1 block text-xs font-normal text-slate-400">
+                    <span className="mt-1 block text-xs font-normal text-fg-subtle">
                       {[user.isOwner && "Galvenais administrators", user.id === owner.id && "tas esat jūs"].filter(Boolean).join(", ")}
                     </span>
                   )}
                 </td>
-                <td className="p-4 text-slate-500">{user.displayName}</td>
-                <td className="p-4 text-slate-500">{user.email ?? "—"}</td>
-                <td className={user.isActive ? "p-4 text-slate-500" : "p-4 font-semibold text-club-red"}>{user.isActive ? "Ieslēgta" : "Atslēgta"}</td>
-                <td className="p-4 text-slate-500">{user.mustChangePassword ? "Pagaidu" : "Sava"}</td>
-                <td className="whitespace-nowrap p-4 text-slate-500">{user.lastLoginAt === null ? "Nekad" : formatJournalTime(user.lastLoginAt)}</td>
+                <td className="p-4 text-fg-subtle">{user.displayName}</td>
+                <td className="p-4 text-fg-subtle">{user.email ?? "—"}</td>
+                <td className={user.isActive ? "p-4 text-fg-subtle" : "p-4 font-semibold text-brand"}>{user.isActive ? "Ieslēgta" : "Atslēgta"}</td>
+                <td className="p-4 text-fg-subtle">{user.mustChangePassword ? "Pagaidu" : "Sava"}</td>
+                <td className="whitespace-nowrap p-4 text-fg-subtle">{user.lastLoginAt === null ? "Nekad" : formatJournalTime(user.lastLoginAt)}</td>
               </tr>
             ))}
           </tbody>

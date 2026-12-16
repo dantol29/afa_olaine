@@ -35,7 +35,7 @@ type Source = {
   deleteBlocked: string | null;
 };
 
-const FIELD_CLASS = "mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 
 const LINK_HELP: Readonly<Record<string, HelpKey>> = {
   [TEAM_LINK_NAME]: "source.linkTeam", [STANDINGS_LINK_NAME]: "source.linkTable", [TOURNAMENT_LINK_NAME]: "source.linkTournament",
@@ -43,11 +43,11 @@ const LINK_HELP: Readonly<Record<string, HelpKey>> = {
 
 function LinkFields({ typeKey, links }: { typeKey: string; links: Source["links"] }) {
   const type = sourceType(typeKey);
-  if (!type) return <p className="text-sm text-club-red">Nezināms avota veids „{typeKey}”.</p>;
+  if (!type) return <p className="text-sm text-brand">Nezināms avota veids „{typeKey}”.</p>;
   return (
     <>
       {type.links.map((link) => (
-        <label key={link.name} className="mt-3 block text-sm font-semibold text-club-navy">
+        <label key={link.name} className="mt-3 block text-sm font-semibold text-fg">
           <span className="whitespace-nowrap">{link.label}{link.required ? "" : " (nav obligāta)"} {LINK_HELP[link.name] && <HelpTip topic={LINK_HELP[link.name]} label={link.label} />}</span>
           <input
             type="url"
@@ -63,7 +63,7 @@ function LinkFields({ typeKey, links }: { typeKey: string; links: Source["links"
   );
 }
 
-const CHECK_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy transition hover:border-club-red disabled:opacity-50";
+const CHECK_CLASS = "rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg transition hover:border-brand disabled:opacity-50";
 const SCHEDULE_LABEL = "Ielādēt automātiski";
 const SCHEDULE_HINT = "Ar atzīmi avotu lasa grafiks un «Palaist ielādi tagad»; bez tās — tikai ar roku, caur «Pārbaudīt tagad».";
 
@@ -87,11 +87,11 @@ function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
     ? "Nav saglabātas tabulas adreses."
     : unsavedLinks && "Vispirms saglabājiet adreses.";
   return (
-    <div className="rounded-xl bg-white p-4 shadow-sm">
+    <div className="rounded-xl bg-surface p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-bold text-club-navy">
+        <h3 className="text-sm font-bold text-fg">
           {sourceTypeLabel(source.type)}
-          <span className={source.isScheduled ? "ml-2 text-xs font-semibold text-club-red" : "ml-2 text-xs font-normal text-slate-400"}>
+          <span className={source.isScheduled ? "ml-2 text-xs font-semibold text-brand" : "ml-2 text-xs font-normal text-fg-subtle"}>
             {source.isScheduled ? "automātiski" : "tikai ar roku"}
           </span>
         </h3>
@@ -102,7 +102,7 @@ function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
           blocked={source.deleteBlocked}
         />
       </div>
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-fg-subtle">
         Pēdējā ielāde: {source.lastRunText ?? "vēl nav bijusi"} · Spēles no šī avota: <span className="whitespace-nowrap">{source.games} <HelpTip topic="source.status" label="Avota stāvoklis" /></span>
       </p>
       <form
@@ -114,12 +114,12 @@ function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
         }}
       >
         <LinkFields typeKey={source.type} links={source.links} />
-        <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-club-navy">
+        <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-fg">
           <input type="checkbox" name="isScheduled" checked={isScheduled} onChange={(event) => setScheduled(event.target.checked)} />
           <span><span className="whitespace-nowrap">{SCHEDULE_LABEL} <HelpTip topic="source.scheduled" label={SCHEDULE_LABEL} /></span></span>
         </label>
-        <p className="mt-1 text-xs text-slate-400">{SCHEDULE_HINT}</p>
-        {closes > 0 && <p className="mt-1 text-xs font-semibold text-amber-700">Saglabājot, atvērtie jautājumi un ieteikumi ({closes}) tiks aizvērti.</p>}
+        <p className="mt-1 text-xs text-fg-subtle">{SCHEDULE_HINT}</p>
+        {closes > 0 && <p className="mt-1 text-xs font-semibold text-warning">Saglabājot, atvērtie jautājumi un ieteikumi ({closes}) tiks aizvērti.</p>}
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <SaveButton label="Saglabāt" {...saveButton} />
           <span className="inline-flex items-center gap-1">
@@ -131,7 +131,7 @@ function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
             <HelpTip topic="source.checkNow" label="Pārbaudīt tagad" />
           </span>
           {source.unfinished && (
-            <TextLink href={`/admin/ielade/pieslegt/${source.id}`} className="text-sm font-semibold text-club-red">Turpināt pieslēgšanu</TextLink>
+            <TextLink href={`/admin/ielade/pieslegt/${source.id}`} className="text-sm font-semibold text-brand">Turpināt pieslēgšanu</TextLink>
           )}
           {hasTable && (
             <span className="inline-flex flex-wrap items-center gap-1">
@@ -145,8 +145,8 @@ function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
             </span>
           )}
         </div>
-        {unsavedLinks && <p className="mt-2 text-xs font-semibold text-amber-700">Vispirms saglabājiet: pārbaude lasa saglabāto adresi.</p>}
-        {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{state.error}</p>}
+        {unsavedLinks && <p className="mt-2 text-xs font-semibold text-warning">Vispirms saglabājiet: pārbaude lasa saglabāto adresi.</p>}
+        {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{state.error}</p>}
         {dialog}
       </form>
     </div>
@@ -163,24 +163,24 @@ function NewSourceForm({ entryId }: { entryId: number }) {
   });
   const [typeKey, setTypeKey] = useState<string>(SOURCE_TYPES[0].key);
   return (
-    <form ref={formRef} onSubmit={onSubmit} className="max-w-xl rounded-xl bg-white p-4 shadow-sm">
-      <h3 className="text-sm font-bold text-club-navy">Jauns <span className="whitespace-nowrap">avots <HelpTip topic="source.type" label="Jauns avots" /></span></h3>
-      <label className="mt-3 block text-sm font-semibold text-club-navy">
+    <form ref={formRef} onSubmit={onSubmit} className="max-w-xl rounded-xl bg-surface p-4 shadow-sm">
+      <h3 className="text-sm font-bold text-fg">Jauns <span className="whitespace-nowrap">avots <HelpTip topic="source.type" label="Jauns avots" /></span></h3>
+      <label className="mt-3 block text-sm font-semibold text-fg">
         Veids
         <select name="type" value={typeKey} onChange={(event) => setTypeKey(event.target.value)} className={FIELD_CLASS}>
           {SOURCE_TYPES.map((type) => <option key={type.key} value={type.key}>{type.label}</option>)}
         </select>
-        <span className="mt-1 block text-xs font-normal text-slate-400">Veidu vēlāk mainīt nevar: citam posmam vai veidam pievieno jaunu avotu.</span>
+        <span className="mt-1 block text-xs font-normal text-fg-subtle">Veidu vēlāk mainīt nevar: citam posmam vai veidam pievieno jaunu avotu.</span>
       </label>
       <LinkFields key={typeKey} typeKey={typeKey} links={[]} />
-      <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-club-navy">
+      <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-fg">
         <input type="checkbox" name="isScheduled" />
         <span><span className="whitespace-nowrap">{SCHEDULE_LABEL} <HelpTip topic="source.scheduled" label={SCHEDULE_LABEL} /></span></span>
       </label>
-      <p className="mt-1 text-xs text-slate-400">Jaunu avotu vispirms pārbaudiet ar «Pārbaudīt tagad», tad atzīmējiet.</p>
+      <p className="mt-1 text-xs text-fg-subtle">Jaunu avotu vispirms pārbaudiet ar «Pārbaudīt tagad», tad atzīmējiet.</p>
       <SaveButton label="+ Pievienot" {...saveButton} className="mt-3" />
       {dialog}
-      {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{state.error}</p>}
+      {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{state.error}</p>}
     </form>
   );
 }
@@ -190,7 +190,7 @@ export function SourcesEditor({ entryId, sources }: { entryId: number; sources: 
     <div className="flex max-w-xl flex-col gap-4">
       {sources.map((source) => <SourceCard key={source.id} source={source} entryId={entryId} />)}
       {sources.length === 0 && (
-        <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-400 shadow-sm">Avotu nav: pieteikumu kārto tikai ar roku.</p>
+        <p className="rounded-xl bg-surface p-6 text-center text-sm text-fg-subtle shadow-sm">Avotu nav: pieteikumu kārto tikai ar roku.</p>
       )}
       <NewSourceForm entryId={entryId} />
     </div>

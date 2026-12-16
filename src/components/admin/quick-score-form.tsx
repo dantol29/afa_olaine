@@ -9,7 +9,7 @@ import { QUICK_SCORE_EFFECTS } from "@/lib/admin-site-effects";
 
 type ScoreState = { error?: string; message?: string } | undefined;
 
-const NUMBER_CLASS = "w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center text-sm text-club-navy outline-none focus:border-club-red";
+const NUMBER_CLASS = "w-16 rounded-lg border border-line-strong bg-surface px-2 py-1.5 text-center text-sm text-fg outline-none focus:border-brand";
 
 export function QuickScoreForm({ action, game }: { action: (prevState: ScoreState, formData: FormData) => Promise<ScoreState>; game: string }) {
   const { formRef, onSubmit, saveButton, state, dialog } = useConfirmedForm(action, {
@@ -22,9 +22,9 @@ export function QuickScoreForm({ action, game }: { action: (prevState: ScoreStat
   });
   return (
     <form ref={formRef} onSubmit={onSubmit} className="flex flex-wrap items-center justify-end gap-2">
-      {state?.error && <span role="alert" className="max-w-xs text-left text-xs font-semibold text-club-red">{state.error}</span>}
+      {state?.error && <span role="alert" className="max-w-xs text-left text-xs font-semibold text-brand">{state.error}</span>}
       <input name="homeScore" type="number" min={0} max={99} required aria-label="Saimnieku vārti" className={NUMBER_CLASS} />
-      <span className="text-slate-400">:</span>
+      <span className="text-fg-subtle">:</span>
       <input name="awayScore" type="number" min={0} max={99} required aria-label="Viesu vārti" className={NUMBER_CLASS} />
       <SaveButton label="Saglabāt" {...saveButton} buttonClassName="px-3 py-1.5" />
       {dialog}

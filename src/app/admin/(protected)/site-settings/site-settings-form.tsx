@@ -13,7 +13,7 @@ import type { SiteSettings } from "@/lib/site-settings";
 import { updateSiteSettings } from "./actions";
 
 const FIELD_CLASS =
-  "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+  "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 
 function Field({
   label,
@@ -29,7 +29,7 @@ function Field({
   type?: string;
 }) {
   return (
-    <label className="block text-sm font-semibold text-club-navy">
+    <label className="block text-sm font-semibold text-fg">
       {label} {help}
       <input
         type={type}
@@ -68,8 +68,8 @@ export function SiteSettingsForm({ settings, homepagePhoto }: { settings: SiteSe
           defaultValue={settings.regNr}
         />
 
-        <div className="mt-2 border-t border-slate-200 pt-4">
-          <p className="text-xs font-bold tracking-[0.15em] text-slate-400 uppercase">
+        <div className="mt-2 border-t border-line-strong pt-4">
+          <p className="text-xs font-bold tracking-[0.15em] text-fg-subtle uppercase">
             Bankas rekvizīti
           </p>
         </div>
@@ -85,8 +85,8 @@ export function SiteSettingsForm({ settings, homepagePhoto }: { settings: SiteSe
         />
         <Field label="Kods" name="bankCode" defaultValue={settings.bankCode} />
 
-        <div className="mt-2 border-t border-slate-200 pt-4">
-          <p className="text-xs font-bold tracking-[0.15em] text-slate-400 uppercase">
+        <div className="mt-2 border-t border-line-strong pt-4">
+          <p className="text-xs font-bold tracking-[0.15em] text-fg-subtle uppercase">
             Kontakti
           </p>
         </div>
@@ -105,23 +105,23 @@ export function SiteSettingsForm({ settings, homepagePhoto }: { settings: SiteSe
       </div>
 
       {state?.error && (
-        <p className="mt-4 text-sm font-semibold text-club-red">
+        <p className="mt-4 text-sm font-semibold text-brand">
           {state.error}
         </p>
       )}
 
-      <section aria-labelledby="homepage-photo-title" className="mt-8 border-t border-slate-200 pt-6">
+      <section aria-labelledby="homepage-photo-title" className="mt-8 border-t border-line-strong pt-6">
         <div className="mb-4 flex items-center gap-1">
-          <h2 id="homepage-photo-title" className="text-lg font-bold text-club-navy">Sākumlapas attēls</h2>
+          <h2 id="homepage-photo-title" className="text-lg font-bold text-fg">Sākumlapas attēls</h2>
           <HelpTip topic="settings.homepagePhoto" label="Sākumlapas attēls" />
         </div>
         <Image src={homepagePhoto || "/info-akademija.jpg"} alt="Pašreizējais sākumlapas attēls" width={640} height={360} className="mb-4 aspect-video w-full object-cover" />
-        <div className="text-sm font-semibold text-club-navy">
+        <div className="text-sm font-semibold text-fg">
           Augšupielādēt attēlu (JPEG, PNG vai WebP)
           <ImageUploadField key={homepagePhoto ?? ""} name="homepagePhoto" kind="wide" changeLabel="Sākumlapas attēls" />
         </div>
         {homepagePhoto && (
-          <label className="mt-3 flex items-center gap-2 text-sm text-club-navy">
+          <label className="mt-3 flex items-center gap-2 text-sm text-fg">
             <input key={homepagePhoto} type="checkbox" name="resetHomepagePhoto" />
             Atjaunot noklusējuma attēlu
           </label>

@@ -16,8 +16,8 @@ import type { ProposalKind } from "@/lib/sync/types";
 // One question of «Pārbaude» as one row: whom or what it is about with the key facts, the answer and the buttons (two
 // lines on a phone). Questions that need more room, and the fields of a new person, open under the row.
 
-const APPLY_CLASS = "rounded-lg bg-club-red px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
-const REJECT_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-club-navy disabled:opacity-50";
+const APPLY_CLASS = "rounded-lg bg-brand text-on-brand px-3 py-1.5 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50";
+const REJECT_CLASS = "rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-semibold text-fg disabled:opacity-50";
 
 /** The usual kind of each tab: its rows do not repeat the title. */
 const PLAIN_KINDS: ReadonlySet<ProposalKind> = new Set(["unknown_opponent", "unknown_venue", "unknown_person"]);
@@ -79,38 +79,38 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
     <li aria-label={label} className="px-3 py-2.5 sm:px-4">
       <div className="flex flex-col gap-2 md:grid md:grid-cols-[minmax(0,1fr)_16rem_auto] md:items-center md:gap-4">
         <div className="min-w-0">
-          <p className="break-words text-sm font-bold text-club-navy">
+          <p className="break-words text-sm font-bold text-fg">
             {help && !titled ? withHelp(name, help) : name}
-            {card.samePerson && <span className="ml-2 text-xs font-semibold text-slate-500">{alsoText(card.samePerson)}</span>}
-            {titled && <span className="ml-2 font-normal text-slate-500">{help ? withHelp(card.title, help) : card.title}</span>}
-            {stale && <span className="ml-2 rounded-full bg-club-red px-2 py-0.5 text-xs font-semibold text-white">novecojis</span>}
+            {card.samePerson && <span className="ml-2 text-xs font-semibold text-fg-subtle">{alsoText(card.samePerson)}</span>}
+            {titled && <span className="ml-2 font-normal text-fg-subtle">{help ? withHelp(card.title, help) : card.title}</span>}
+            {stale && <span className="ml-2 rounded-full bg-brand text-on-brand px-2 py-0.5 text-xs font-semibold">novecojis</span>}
           </p>
-          <p className="break-words text-xs text-slate-500">
+          <p className="break-words text-xs text-fg-subtle">
             {factsOf(card).map((fact) => <Fragment key={fact}>{fact} · </Fragment>)}
             {card.gameId !== null && (
               <>
-                <TextLink href={`/admin/speles/${card.gameId}`} title={card.gameLabel ?? undefined} className="font-semibold text-club-red">
+                <TextLink href={`/admin/speles/${card.gameId}`} title={card.gameLabel ?? undefined} className="font-semibold text-brand">
                   {/* A person's row names the game briefly; a question about the game itself says it all. */}
                   {card.gameLabel === null ? `Spēle ${card.gameId}` : card.input.type === "person" ? `spēle ${whenOf(card.gameLabel)}` : card.gameLabel}
                 </TextLink>{" · "}
               </>
             )}
-            <span className="text-slate-400">{showConnection && `${card.connections.join(", ")} · `}№ {card.proposalId}</span>
+            <span className="text-fg-subtle">{showConnection && `${card.connections.join(", ")} · `}№ {card.proposalId}</span>
           </p>
-          {card.message && <p className="text-xs text-slate-500">{card.message}</p>}
-          {card.inStaff?.map((line) => <p key={line} className="text-xs font-semibold text-club-navy">{line}</p>)}
-          {card.duplicates.length > 0 && <p className="text-xs text-slate-400">Šis jautājums ir arī citiem pieslēgumiem: atbilde vai noraidījums attiecas uz visiem.</p>}
-          {note && <p className="text-xs text-slate-500">{note}</p>}
+          {card.message && <p className="text-xs text-fg-subtle">{card.message}</p>}
+          {card.inStaff?.map((line) => <p key={line} className="text-xs font-semibold text-fg">{line}</p>)}
+          {card.duplicates.length > 0 && <p className="text-xs text-fg-subtle">Šis jautājums ir arī citiem pieslēgumiem: atbilde vai noraidījums attiecas uz visiem.</p>}
+          {note && <p className="text-xs text-fg-subtle">{note}</p>}
         </div>
         <div className="flex items-center gap-2 md:contents">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             {isRowInput(card.input.type) && <RowInput card={card} options={options} draft={draft} onChange={onChange} label={name} />}
             {newPerson && (
-              <button type="button" aria-expanded={fieldsOpen} aria-label={`Labot: ${label}`} onClick={() => setOpen(!fieldsOpen)} className="shrink-0 text-xs font-semibold text-club-red underline">
+              <button type="button" aria-expanded={fieldsOpen} aria-label={`Labot: ${label}`} onClick={() => setOpen(!fieldsOpen)} className="shrink-0 text-xs font-semibold text-brand underline">
                 {fieldsOpen ? "Aizvērt" : "Labot"}
               </button>
             )}
-            {card.input.type === "rejectOnly" && <span className="text-xs text-slate-400">Šo var tikai noraidīt: nekas netiek mainīts.</span>}
+            {card.input.type === "rejectOnly" && <span className="text-xs text-fg-subtle">Šo var tikai noraidīt: nekas netiek mainīts.</span>}
           </div>
           <div className="flex shrink-0 items-center justify-end gap-2">
             {canApply(card) && (
@@ -123,18 +123,18 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
         </div>
       </div>
       {edited && !fieldsOpen && (
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-fg-subtle">
           Izveidos: {newPerson.name}{newPerson.kind === "newPlayer" && `, dz. ${newPerson.birthdate}`}, {STATUS_LABELS[newPerson.status]}
         </p>
       )}
       {fieldsOpen && <div className="mt-2"><NewPersonFields draft={newPerson} onChange={onChange} /></div>}
       {ownRoom && (
         <div className="mt-2">
-          {card.becomes !== null && card.becomes !== name && <p className="mb-1 break-words text-sm text-club-navy">Avotā: {card.becomes}</p>}
+          {card.becomes !== null && card.becomes !== name && <p className="mb-1 break-words text-sm text-fg">Avotā: {card.becomes}</p>}
           <ProposalInput card={card} options={options} draft={draft} pick={null} onChange={onChange} onPick={() => {}} />
         </div>
       )}
-      {message && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{message}</p>}
+      {message && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{message}</p>}
     </li>
   );
 }

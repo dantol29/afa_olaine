@@ -1,7 +1,7 @@
 import "server-only";
 
 import {
-  applyGameDecision, applyIdentityDrafts, applyLogo, applyRosterDecision, applySweep, type ApplyOutcome, type ProposalOutcome,
+  applyGameDecision, applyIdentityDrafts, applyLogo, applyOpponentPage, applyRosterDecision, applySweep, type ApplyOutcome, type ProposalOutcome,
 } from "@/lib/sync/apply";
 import { groupObservations, observationsOf } from "@/lib/sync/group";
 import { buildRunContext, planGroup, planRun } from "@/lib/sync/plan";
@@ -18,12 +18,13 @@ import {
 } from "@/lib/sync/run/runs";
 import { byHandSources, completeRun, type PreparedRead, type RunScope, type RunWork } from "@/lib/sync/run/start";
 import { forRun, isInScheduledRun, observationKey, wantedProtocols } from "@/lib/sync/run-scope";
-import { readConnections, readSyncSnapshot } from "@/lib/sync/snapshot";
+import { readConnections, readSyncSnapshot, readOpponentAttempts } from "@/lib/sync/snapshot";
 import { planRoster } from "@/lib/sync/solve/roster";
 import type {
   Connection, ConnectionRead, GameDecision, GameGroup, ObservedGame, RosterDecision, SweepScope, SyncSnapshot,
 } from "@/lib/sync/types";
 import { BasisChangedError } from "@/lib/write/write-basis";
+import { collectOpponentPages, opponentBackfill } from "@/lib/sync/opponent-pages";
 import { BUSY_RETRY_MS, isBusyError, withBusyRetry } from "@/lib/write/write-queue";
 
 // The sync run: read everything, then decide, then write.
@@ -266,6 +267,18 @@ async function carryOut(state: RunState, snapshot: SyncSnapshot): Promise<void> 
   // 2. The protocol pages the run needs.
   const wanted = wantedProtocols(state.reads, snapshot, deps.now());
   const wants = (sourceId: number) => (game: ObservedGame) => game.protocolUrl !== null && wanted.get(sourceId)?.has(game.protocolUrl) === true;
+  // Pages read only for the opponent are chosen from the lists as read and never join state.reads: nothing of them
+  // reaches the plan, the connection's row or the letter.
+  const listReads = [...state.reads];
+  const scheduled = (sourceId: number) => isInScheduledRun(state.tallies.get(sourceId)!.conn);
+  // The opponent is extra: whatever goes wrong with its records, our games are still loaded.
+  let backfill = new Map<number, Set<string>>();
+  try {
+    const attempts = await readOpponentAttempts(deps.db, state.reads.map((read) => read.sourceId).filter(scheduled));
+    backfill = opponentBackfill(state.reads, snapshot, wanted, attempts, scheduled, deps.now());
+  } catch (error) {
+    console.error("Sync opponent attempts not read", { runId: run.runId, failure: failureName(error) });
+  }
   // Every page still to come is counted before the first one is asked for, so the percent shown is of the whole.
   updateProgress(run.runId, (progress) => {
     progress.step = "protocols";
@@ -347,6 +360,35 @@ async function carryOut(state: RunState, snapshot: SyncSnapshot): Promise<void> 
     await attemptWrite(state, [sourceId], async () => {
       if ((await applySweep(sourceId, kept, { deps, run })) === null) worsen(state.tallies.get(sourceId), "partial", TURNED_OFF_TEXT);
     });
+  }
+
+  // Last: everything of our own is written and swept before the pages read only for the opponent.
+  const opponentReads: ConnectionRead[] = [];
+  for (const read of listReads) {
+    const pages = backfill.get(read.sourceId);
+    if (read.state !== "read" || !pages) continue;
+    const conn = state.tallies.get(read.sourceId)!.conn;
+    try {
+      opponentReads.push(await readProtocols(
+        conn, read, deps.fetcher, (game) => game.protocolUrl !== null && pages.has(game.protocolUrl), state.requests.observerFor(conn.sourceId),
+      ));
+      await state.requests.flush();
+    } catch (error) {
+      if (error instanceof RunExpiredError) throw error;
+      console.error("Sync opponent pages not read", { runId: run.runId, sourceId: conn.sourceId, failure: failureName(error) });
+    }
+  }
+
+  // Opponents' lineups and coaches: service copies of the pages, after the game writes so a game created now has its
+  // link. A failure is logged only: it changes neither the connection's row nor the letter.
+  for (const page of collectOpponentPages([...state.reads, ...opponentReads], snapshot)) {
+    await deps.checkpoint(`write:opponent:${page.sourceId}|${page.externalId}`);
+    try {
+      await withBusyRetry(() => applyOpponentPage(page, state.tallies.get(page.sourceId)!.conn.entryId, { deps, run }));
+    } catch (error) {
+      if (error instanceof RunExpiredError) throw error;
+      console.error("Sync opponent page not written", { runId: run.runId, sourceId: page.sourceId, failure: failureName(error) });
+    }
   }
 }
 

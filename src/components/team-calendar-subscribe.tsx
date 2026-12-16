@@ -25,16 +25,16 @@ export function TeamCalendarSubscribe({ teamId, teamName, siteUrl }: { teamId: n
   }
 
   return (
-    <div className="mt-6 bg-[#1b1b1b] p-5 font-sans text-sm sm:p-7 lg:p-5 xl:p-7">
-      <h2 className="flex items-center gap-2 font-heading text-[22px] font-semibold uppercase leading-none">
-        <CalendarPlus className="size-5 text-[#fbb040]" aria-hidden="true" />
+    <div className="mt-6 bg-surface p-5 font-sans text-sm sm:p-7 lg:p-5 xl:p-7">
+      <h2 className="flex items-center gap-2 font-heading text-display-20 font-semibold uppercase leading-none">
+        <CalendarPlus className="size-5 text-brand" aria-hidden="true" />
         {teamName} kalendārs
       </h2>
       <p className="mt-3 text-white/70">Spēles un pasākumi tavā telefona kalendārā. Izmaiņas parādās pašas.</p>
       <div className="mt-4 flex flex-wrap gap-2">
         <a
           href={webcalUrl(feedUrl)}
-          className="bg-[#fbb040] px-4 py-2.5 font-semibold text-[#050505] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="bg-brand px-4 py-2.5 font-semibold text-on-brand transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           Pievienot kalendāram
         </a>
@@ -46,7 +46,7 @@ export function TeamCalendarSubscribe({ teamId, teamName, siteUrl }: { teamId: n
           Kopēt saiti
         </button>
       </div>
-      {copyResult === "copied" && <p className="mt-2 font-semibold text-[#fbb040]">Saite nokopēta.</p>}
+      {copyResult === "copied" && <p className="mt-2 font-semibold text-brand">Saite nokopēta.</p>}
       {copyResult === "failed" && <p className="mt-2 break-all text-white/90">{feedUrl}</p>}
       <p className="mt-4 text-xs leading-relaxed text-white/55">
         iPhone un Outlook: „Pievienot kalendāram”. Google kalendārā: „Citi kalendāri” → „+” → „No URL” un ielīmē saiti. Telefons

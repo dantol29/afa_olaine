@@ -21,17 +21,17 @@ export function PlayerSearchBox({ players, rowName, onPick, onCancel }: {
           type="search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Escape") onCancel(); }}
           aria-label={`Meklēt spēlētāju: ${rowName}`} placeholder="vārds vai uzvārds"
-          className="w-full min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-club-navy outline-none focus:border-club-red"
+          className="w-full min-w-0 rounded-lg border border-line-strong px-2 py-1.5 text-sm text-fg outline-none focus:border-brand"
         />
-        <button type="button" onClick={onCancel} className="shrink-0 text-xs font-semibold text-club-red underline">Atcelt</button>
+        <button type="button" onClick={onCancel} className="shrink-0 text-xs font-semibold text-brand underline">Atcelt</button>
       </div>
-      <ul className="mt-1 divide-y divide-slate-100 rounded-lg border border-slate-200">
+      <ul className="mt-1 divide-y divide-line rounded-lg border border-line-strong">
         {found.map((player) => (
           <li key={player.id}>
-            <button type="button" onClick={() => onPick(player.id)} className="w-full px-2 py-1.5 text-left text-sm text-club-navy hover:bg-slate-50">{playerText(player)}</button>
+            <button type="button" onClick={() => onPick(player.id)} className="w-full px-2 py-1.5 text-left text-sm text-fg hover:bg-surface-hover">{playerText(player)}</button>
           </li>
         ))}
-        {found.length === 0 && <li className="px-2 py-1.5 text-xs text-slate-400">{query ? "Nav atrasts." : "Ierakstiet vārdu."}</li>}
+        {found.length === 0 && <li className="px-2 py-1.5 text-xs text-fg-subtle">{query ? "Nav atrasts." : "Ierakstiet vārdu."}</li>}
       </ul>
     </div>
   );

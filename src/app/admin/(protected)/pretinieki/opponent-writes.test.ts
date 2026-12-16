@@ -6,6 +6,8 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { lastSetterOf } from "@/lib/admin-record-history";
 
+import { parseOpponentProtocol, serializeOpponentProtocol, type OpponentProtocolData } from "@/lib/opponent-protocol";
+
 import { pngFile } from "../../../../../test/admin-content";
 import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
@@ -105,5 +107,31 @@ describe("Apvienot ar…", () => {
     const aliases = await db.select().from(schema.opponentAliases).where(eq(schema.opponentAliases.ownerId, target.id));
     assert.deepEqual(aliases.map((alias) => alias.value), ["Paraugciema FK"]);
     assert.equal(await db.$count(schema.opponents, eq(schema.opponents.id, duplicate)), 0);
+  });
+
+  test("the stored line-up of the merged opponent follows the game to the target", async () => {
+    const duplicate = await newOpponent("Sastāva FK");
+    await db.update(schema.games).set({ awayOpponentId: duplicate }).where(eq(schema.games.id, data.games.homeWin));
+    const [source] = await db.select().from(schema.sources).limit(1);
+    const sourceId = source?.id ?? (await db.insert(schema.sources).values({ type: "lff", entryId: data.entries.first, createdAt: 1 }).returning())[0].id;
+    const [link] = await db.insert(schema.gameSources).values({ gameId: data.games.homeWin, sourceId, externalId: "91", lastSeenAt: 1, createdAt: 1 }).returning();
+    const stored: OpponentProtocolData = { version: 1, opponentId: duplicate, externalId: "91", url: "u", players: [], coaches: [] };
+    await db.insert(schema.opponentProtocols).values({ gameSourceId: link.id, data: serializeOpponentProtocol(stored), triedAt: 2, readAt: 2, createdAt: 2 });
+
+    // A record still speaking about a third opponent (the game was changed by hand) stays as it is.
+    const [another] = await db.insert(schema.sources).values({ type: "viola", entryId: data.entries.first, createdAt: 1 }).returning();
+    const [second] = await db.insert(schema.gameSources).values({ gameId: data.games.homeWin, sourceId: another.id, externalId: "92", lastSeenAt: 1, createdAt: 1 }).returning();
+    const third = serializeOpponentProtocol({ ...stored, opponentId: duplicate + 100, externalId: "92" });
+    await db.insert(schema.opponentProtocols).values({ gameSourceId: second.id, data: third, triedAt: 2, readAt: 2, createdAt: 2 });
+
+    const plan = await planOpponentMerge(duplicate, data.opponents.paraugciems, db);
+    assert.ok("ok" in plan);
+    const result = await mergeOpponent(duplicate, formData({ targetId: String(data.opponents.paraugciems), version: plan.ok.version }), by);
+    assert.ok("ok" in result, JSON.stringify(result));
+    const [row, other] = await db.select().from(schema.opponentProtocols).orderBy(schema.opponentProtocols.id);
+    assert.equal(other.data, third);
+    assert.deepEqual(parseOpponentProtocol(row.data), { ...stored, opponentId: data.opponents.paraugciems });
+    assert.deepEqual([row.triedAt, row.readAt], [2, 2]);
+    assert.equal(await db.$count(schema.auditLog, eq(schema.auditLog.tableName, "opponent_protocols")), 0);
   });
 });

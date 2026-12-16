@@ -42,7 +42,7 @@ export function MakeMainButton({ championshipId, name, mainId, mainName }: {
       <button
         type="button"
         onClick={() => { setError(null); setOpen(true); }}
-        className="admin-row-button shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-club-navy transition hover:bg-slate-50"
+        className="admin-row-button shrink-0 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-fg transition hover:bg-surface-hover"
       >
         Padarīt par galveno
       </button>

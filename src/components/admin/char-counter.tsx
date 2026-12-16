@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
  *  refuses it). The field has no `maxLength`, so a longer text stored earlier stays whole and can be shortened. */
 export function CharCounter({ value, max, id }: { value: string; max: number; id?: string }) {
   return (
-    <p id={id} className={cn("mt-1 text-xs font-normal tabular-nums", textLength(value) > max ? "font-semibold text-club-red" : "text-slate-500")}>
+    <p id={id} className={cn("mt-1 text-xs font-normal tabular-nums", textLength(value) > max ? "font-semibold text-brand" : "text-fg-subtle")}>
       {charsLeftText(value, max)}
     </p>
   );

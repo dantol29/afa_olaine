@@ -18,7 +18,7 @@ export function RecordFilter({ tables, table, record, fieldClass }: {
   const [chosen, setChosen] = useState(table);
   return (
     <>
-      <label className="block text-sm font-semibold text-club-navy">
+      <label className="block text-sm font-semibold text-fg">
         Tabula
         <select name="tabula" value={chosen} onChange={(event) => setChosen(event.target.value)} className={cn(fieldClass, "block")}>
           <option value="">visas</option>
@@ -27,11 +27,11 @@ export function RecordFilter({ tables, table, record, fieldClass }: {
       </label>
       {/* A record belongs to its table: choosing another table lets it go. */}
       {record && chosen === table && (
-        <div className="min-w-0 max-w-full pb-2 text-sm text-club-navy">
+        <div className="min-w-0 max-w-full pb-2 text-sm text-fg">
           <input type="hidden" name="ieraksts" value={record.key} />
           <span className="block font-semibold">Ieraksts</span>
           <span className="mr-3 break-words">{record.name}</span>
-          <TextLink href={record.clearHref} className="text-club-red">Rādīt visus ierakstus</TextLink>
+          <TextLink href={record.clearHref} className="text-brand">Rādīt visus ierakstus</TextLink>
         </div>
       )}
     </>

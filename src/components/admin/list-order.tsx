@@ -93,7 +93,7 @@ export function ListOrderEditor({ formId, title, action, version, resetKey = ver
           {/* A plain block: the page's own parts keep their widths and margins. */}
           <div>
             {children}
-            {isSearching && <p className="mt-4 text-sm text-slate-400">{SEARCH_HINT}</p>}
+            {isSearching && <p className="mt-4 text-sm text-fg-subtle">{SEARCH_HINT}</p>}
             {Object.entries(orders).map(([group, ids]) => (
               <input key={group} type="hidden" form={formId} name={`${GROUP_ORDER_PREFIX}${group}`} value={ids.join()} readOnly />
             ))}

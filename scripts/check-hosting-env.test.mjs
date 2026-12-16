@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { runningAppProblem } from "./db-migrate.mjs";
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -118,6 +119,14 @@ test("on the host a folder that is neither the prod nor the test site is refused
     assert.throws(() => checkHostingEnv({ root: other, home, env: { CL_APP_ROOT: "repositories/afa_olaine_copy", TURSO_DATABASE_URL: `file:${path.join(home, "afa_olaine-data", "app.db")}` } }),
       /afa_olaine_copy is neither the prod nor the test site/);
   } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("the revert to 1.0.0 is refused on the host while the site still runs, unless that process is named", () => {
+  const running = [{ pid: 41, args: "Passenger NodeApp: /srv/site" }, { pid: 42, args: "node other.js" }];
+  assert.match(runningAppProblem(running, "/srv/site", null), /is still running \(ps: 41\)/);
+  assert.match(runningAppProblem(running, "/srv/site", 7), /is still running/);
+  assert.equal(runningAppProblem(running, "/srv/site", 41), null);
+  assert.equal(runningAppProblem(running, "/srv/other", null), null);
 });
 
 test("db:migrate, build:hosting and admin:user refuse the other site's database with the same words", async () => {

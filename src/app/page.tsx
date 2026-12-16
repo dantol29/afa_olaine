@@ -27,7 +27,7 @@ export default async function HomePage() {
   const [articles, heroPhoto] = await Promise.all([getArticles(3), getHomepagePhoto()]);
 
   return (
-    <main className="min-h-screen bg-[#050505]">
+    <main className="min-h-screen bg-page">
       <StructuredData data={{
         "@context": "https://schema.org",
         "@type": "WebSite",

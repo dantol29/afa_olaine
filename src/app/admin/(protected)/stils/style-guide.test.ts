@@ -3,13 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import {
-  ADMIN_BACKGROUNDS, ADMIN_BORDERS, ADMIN_TEXTS, ADMIN_VARIABLES, FONT_WEIGHTS, ROOT_VARIABLES, SKIPPED_COMPONENTS,
-  SPACING_STEPS, TEXT_SIZES,
-} from "./coverage";
+import { FONT_WEIGHTS, SKIPPED_COMPONENTS, SPACING_STEPS, TEXT_SIZES } from "./coverage";
 
-// The style page (/admin/stils) must stay complete: what the site uses is shown there, and a shared component that is
-// not has a reason in coverage.ts.
+// The style page (/admin/stils) must stay complete: every component and icon the site uses is shown
+// there (a component may have a reason in coverage.ts instead), and the text sizes, weights and spacing steps in use
+// are the allowed ones of coverage.ts.
 
 const SOURCE_ROOT = path.join(process.cwd(), "src");
 const PAGE_ROOT = path.join(SOURCE_ROOT, "app/admin/(protected)/stils");
@@ -43,7 +41,7 @@ test("every shared component is on the style page or skipped with a reason", () 
 
 test("every text size, weight and spacing step the site uses is listed", () => {
   const tokens = [...classTokens(siteCode)];
-  assert.deepEqual(unlisted(tokens.filter((token) => /^text-(xs|sm|base|lg|xl|[2-9]xl|\[[\d.]+(px|rem)\])$/.test(token)), TEXT_SIZES), []);
+  assert.deepEqual(unlisted(tokens.filter((token) => /^text-(xs|sm|base|lg|xl|[2-9]xl|display-\d+|\[[\d.]+(px|rem)\])$/.test(token)), TEXT_SIZES), []);
   assert.deepEqual(unlisted(tokens.filter((token) => /^font-(thin|light|normal|medium|semibold|bold|extrabold|black)$/.test(token)), FONT_WEIGHTS), []);
   const steps = tokens.flatMap((token) => token.match(/^-?(?:p[xytblr]?|m[xytblr]?|gap(?:-[xy])?|space-[xy])-(\d+(?:\.\d+)?)$/)?.[1] ?? []);
   assert.deepEqual(unlisted(new Set(steps), SPACING_STEPS.map(String)), []);
@@ -56,17 +54,4 @@ test("every icon the site uses is on the style page", () => {
       .filter((name) => name && !name.startsWith("type ")),
   );
   assert.deepEqual(unlisted(names(siteCode), [...names(pageCode)]), []);
-});
-
-test("every colour variable and repainted class of globals.css is listed", () => {
-  const css = read(path.join(SOURCE_ROOT, "app/globals.css"));
-  const variables = (selector: string) => {
-    const block = css.match(new RegExp(`\\n${selector} \\{([^}]*)\\}`))?.[1];
-    assert.ok(block, `no ${selector} block`);
-    return [...block.matchAll(/(--[\w-]+):/g)].map((match) => match[1]);
-  };
-  assert.deepEqual(unlisted(variables(":root"), ROOT_VARIABLES), []);
-  assert.deepEqual(unlisted(variables("\\.admin-theme"), ADMIN_VARIABLES), []);
-  const repainted = [...css.matchAll(/^\.admin-theme \.((?:bg|text|border)-[\w\\/-]+?)(?=[,\s])/gm)].map((match) => match[1].replace("\\", ""));
-  assert.deepEqual(unlisted(repainted, [...ADMIN_BACKGROUNDS, ...ADMIN_TEXTS, ...ADMIN_BORDERS]), []);
 });

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 export function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section data-guide={id} className="mb-10 min-w-0">
-      <h2 className="mb-4 border-b border-slate-200 pb-2 text-lg font-extrabold text-club-navy">{title}</h2>
+      <h2 className="mb-4 border-b border-line-strong pb-2 text-lg font-extrabold text-fg">{title}</h2>
       <div className="flex flex-col gap-5">{children}</div>
     </section>
   );
@@ -20,9 +20,9 @@ export function Specimen({ name, source, preview = false, children }: {
   children: ReactNode;
 }) {
   return (
-    <div className="min-w-0 rounded-xl bg-white p-4 shadow-sm">
-      <p className="text-sm font-semibold text-club-navy">{name}</p>
-      <p className="mb-3 text-xs break-all text-slate-400">{source}</p>
+    <div className="min-w-0 rounded-xl bg-surface p-4 shadow-sm">
+      <p className="text-sm font-semibold text-fg">{name}</p>
+      <p className="mb-3 text-xs break-all text-fg-subtle">{source}</p>
       <div inert className={preview ? "admin-card-preview min-w-0 overflow-x-auto" : "min-w-0 overflow-x-auto"}>{children}</div>
     </div>
   );

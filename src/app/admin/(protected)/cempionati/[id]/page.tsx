@@ -42,8 +42,8 @@ export default async function AdminChampionshipCardPage({
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{championship.name}</h1>
-      <p className="mb-4 text-sm text-slate-500">
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">{championship.name}</h1>
+      <p className="mb-4 text-sm text-fg-subtle">
         {championship.sportName} · {championship.seasonName}
         {!championship.isCurrent && " · neaktuāls"}
         {championship.isFriendly && " · draudzības"}
@@ -67,9 +67,9 @@ export default async function AdminChampionshipCardPage({
       {active === "pieteikumi" && (
         <section aria-label="Pieteikumi">
           <TableScroll>
-            <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+            <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-400">
+                <tr className="border-b border-line-strong text-fg-subtle">
                   <th className="p-4 font-semibold"><span className="whitespace-nowrap">Pieteikums <HelpTip topic="championship.entriesTable" label="Pieteikums" /></span></th>
                   <th className="p-4 font-semibold">Kluba komandas</th>
                   <th className="p-4 font-semibold">Sastāvā</th>
@@ -78,20 +78,20 @@ export default async function AdminChampionshipCardPage({
               </thead>
               <tbody>
                 {championship.entries.map((entry) => (
-                  <tr key={entry.id} className="border-b border-slate-100 last:border-0">
-                    <td className="p-4 font-semibold text-club-navy">
+                  <tr key={entry.id} className="border-b border-line last:border-0">
+                    <td className="p-4 font-semibold text-fg">
                       <TextLink href={`/admin/cempionati/pieteikums/${entry.id}`}>{entry.name}</TextLink>
                     </td>
-                    <td className="p-4 text-slate-500">{entry.teams.join(", ") || "—"}</td>
-                    <td className="p-4 text-slate-500">{entry.roster}</td>
-                    <td className="p-4 text-slate-500">
+                    <td className="p-4 text-fg-subtle">{entry.teams.join(", ") || "—"}</td>
+                    <td className="p-4 text-fg-subtle">{entry.roster}</td>
+                    <td className="p-4 text-fg-subtle">
                       {entry.sources.map((source) => `${sourceTypeLabel(source.type)}${source.isScheduled ? "" : " (tikai ar roku)"}`).join(", ") || "—"}
                     </td>
                   </tr>
                 ))}
                 {championship.entries.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="p-8 text-center text-slate-400">Vēl nav neviena pieteikuma.</td>
+                    <td colSpan={4} className="p-8 text-center text-fg-subtle">Vēl nav neviena pieteikuma.</td>
                   </tr>
                 )}
               </tbody>

@@ -50,11 +50,11 @@ export function RosterView({ rows, withPhotos = false, help, empty, onEdit }: {
     <div className="flex flex-col gap-3">
       <RosterModeButton label="Labot" onClick={onEdit} />
       {rows.length === 0 ? (
-        <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">{empty}</p>
+        <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">{empty}</p>
       ) : (
-        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+        <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-400">
+            <tr className="border-b border-line-strong text-fg-subtle">
               {withPhotos && <th className="w-12 py-2 pr-2 pl-3"><span className="sr-only">Foto</span></th>}
               <th className="w-12 py-2 pr-2 pl-3 font-semibold">Nr.</th>
               <th className="p-2 font-semibold"><span className="whitespace-nowrap">Spēlētājs {help}</span></th>
@@ -63,14 +63,14 @@ export function RosterView({ rows, withPhotos = false, help, empty, onEdit }: {
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id} className={`border-b border-slate-100 align-top last:border-0 ${row.isDimmed ? "opacity-60" : ""}`}>
+              <tr key={row.id} className={`border-b border-line align-top last:border-0 ${row.isDimmed ? "opacity-60" : ""}`}>
                 {withPhotos && <td className="w-12 py-2 pr-2 pl-3"><PersonPhoto src={row.photoUrl ?? null} name={row.name} size="low" /></td>}
-                <td className="py-2 pr-2 pl-3 tabular-nums text-club-navy">{row.number ?? "—"}</td>
+                <td className="py-2 pr-2 pl-3 tabular-nums text-fg">{row.number ?? "—"}</td>
                 <td className="min-w-0 p-2 break-words">
-                  <TextLink href={`/admin/speletaji/${row.playerId}`} className="font-semibold text-club-navy">{row.name}</TextLink>
-                  <span className="block text-xs text-slate-400">{row.details}</span>
+                  <TextLink href={`/admin/speletaji/${row.playerId}`} className="font-semibold text-fg">{row.name}</TextLink>
+                  <span className="block text-xs text-fg-subtle">{row.details}</span>
                 </td>
-                <td className="p-2 text-club-navy">{row.position ?? "—"}</td>
+                <td className="p-2 text-fg">{row.position ?? "—"}</td>
               </tr>
             ))}
           </tbody>

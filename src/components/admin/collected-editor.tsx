@@ -23,10 +23,10 @@ import {
 // inside another). Nothing is written until "Saglabāt" in the window: adding, marking for deletion and moving only
 // change the page. A refusal leaves everything typed where it is.
 
-export const ADD_BUTTON_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-club-navy transition hover:border-club-red disabled:opacity-50";
+export const ADD_BUTTON_CLASS = "rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-fg transition hover:border-brand disabled:opacity-50";
 const ROW_BUTTON_CLASS = "admin-row-button inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition";
 /** The background of a row that will be written. */
-export const CHANGED_ROW_CLASS = "bg-amber-50";
+export const CHANGED_ROW_CLASS = "bg-warning-soft";
 
 /** The reason beside the actions that reload a tab (a move, a copy, an import) while it holds unsaved edits. */
 export const BULK_BLOCKED_TEXT = "Vispirms saglabājiet vai atmetiet izmaiņas sastāvā";
@@ -150,13 +150,13 @@ export function useCollectedEditor({ formId, action, title, siteEffects, reload,
       ref={formRef}
       noValidate
       onSubmit={onSubmit}
-      className={`z-10 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4${hasChanges ? " fixed inset-x-3 bottom-3 shadow-lg lg:left-[calc(16rem+0.75rem)]" : ""}`}
+      className={`z-10 flex flex-wrap items-center gap-3 rounded-xl border border-line-strong bg-surface p-4${hasChanges ? " fixed inset-x-3 bottom-3 shadow-lg lg:left-[calc(16rem+0.75rem)]" : ""}`}
     >
       <SaveButton label={<CountLabel label="Saglabāt izmaiņas" count={summary.count} tone="inherit" />} pending={pending} disabledReason={disabledReason} />
       <button type="button" onClick={cancellable ? cancel : () => setDiscarding(true)} disabled={pending || (cancellable ? cancelBlocked !== null : summary.count === 0)} className={QUIET_BUTTON}>
         {cancellable ? "Atcelt" : "Atmest izmaiņas"}
       </button>
-      {result?.error && !pending && !isAnswered && <p role="alert" className="w-full text-sm font-semibold text-club-red">{result.error}</p>}
+      {result?.error && !pending && !isAnswered && <p role="alert" className="w-full text-sm font-semibold text-brand">{result.error}</p>}
     </form>
     </>
   );
@@ -173,9 +173,9 @@ export function useCollectedEditor({ formId, action, title, siteEffects, reload,
         siteEffects={step.asked?.effects}
         onConfirm={() => { const asked = step.asked; if (asked) startTransition(() => run(asked.data)); }}
       >
-        {step.asked?.warnings.map((warning) => <p key={warning} className="font-semibold text-club-red">{warning}</p>)}
+        {step.asked?.warnings.map((warning) => <p key={warning} className="font-semibold text-brand">{warning}</p>)}
         {refused.length > 0 && (
-          <ul role="alert" className="font-semibold text-club-red">
+          <ul role="alert" className="font-semibold text-brand">
             {refused.map(([key, message]) => <li key={key}>{step.asked?.labels[key] ?? key}: {message}</li>)}
           </ul>
         )}
@@ -254,11 +254,11 @@ export function DraftFields({ editor, draft }: { editor: CollectedEditor; draft:
 
 export function RowError({ editor, rowKey }: { editor: CollectedEditor; rowKey: string }) {
   const error = editor.rowErrors[rowKey];
-  return error ? <p role="alert" className="mt-1 text-xs font-semibold text-club-red">{error}</p> : null;
+  return error ? <p role="alert" className="mt-1 text-xs font-semibold text-brand">{error}</p> : null;
 }
 
 /** The square buttons of a low roster row, as high as its fields. */
-const ICON_BUTTON_CLASS = "inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 transition disabled:cursor-not-allowed disabled:opacity-40";
+const ICON_BUTTON_CLASS = "inline-flex size-control-md shrink-0 items-center justify-center rounded-lg border border-line-strong transition disabled:cursor-not-allowed disabled:opacity-40";
 
 /** RowActions of a low roster row: the same two actions as icons, each named with its row. What it did to the row is
  *  said by RemovedNote, under the row's name. */
@@ -266,12 +266,12 @@ export function RowIconActions({ editor, rowKey, label }: { editor: CollectedEdi
   return (
     <div className="flex items-center justify-end gap-1">
       {(editor.isChanged(rowKey) || editor.rowErrors[rowKey]) && (
-        <button type="button" onClick={() => editor.undoRow(rowKey)} aria-label={`Atsaukt: ${label}`} title="Atsaukt" className={`${ICON_BUTTON_CLASS} text-club-navy hover:border-club-red`}>
+        <button type="button" onClick={() => editor.undoRow(rowKey)} aria-label={`Atsaukt: ${label}`} title="Atsaukt" className={`${ICON_BUTTON_CLASS} text-fg hover:border-brand`}>
           <Undo2 className="size-4" aria-hidden="true" />
         </button>
       )}
       {!editor.isRemoved(rowKey) && (
-        <button type="button" onClick={() => editor.markRemoved(rowKey, label)} disabled={editor.pending} aria-label={`Dzēst: ${label}`} title="Dzēst" className={`${ICON_BUTTON_CLASS} admin-delete hover:bg-red-500/10`}>
+        <button type="button" onClick={() => editor.markRemoved(rowKey, label)} disabled={editor.pending} aria-label={`Dzēst: ${label}`} title="Dzēst" className={`${ICON_BUTTON_CLASS} admin-delete hover:bg-danger-bright/10`}>
           <Trash2 className="size-4" aria-hidden="true" />
         </button>
       )}
@@ -280,7 +280,7 @@ export function RowIconActions({ editor, rowKey, label }: { editor: CollectedEdi
 }
 
 export function RemovedNote({ editor, rowKey }: { editor: CollectedEditor; rowKey: string }) {
-  return editor.isRemoved(rowKey) ? <span className="block text-xs font-semibold text-club-red">Tiks dzēsts, saglabājot</span> : null;
+  return editor.isRemoved(rowKey) ? <span className="block text-xs font-semibold text-brand">Tiks dzēsts, saglabājot</span> : null;
 }
 
 /** "Dzēst" marks the row; "Atsaukt" takes back the mark or the row's edits. `blocked`: why it cannot be deleted. */
@@ -299,7 +299,7 @@ export function RowActions({ editor, rowKey, label, blocked, beforeDelete, child
       <div className="flex items-center justify-end gap-1">
         {children}
         {(editor.isChanged(rowKey) || editor.rowErrors[rowKey]) && (
-          <button type="button" onClick={() => editor.undoRow(rowKey)} className={`${ROW_BUTTON_CLASS} text-club-navy underline`}>Atsaukt</button>
+          <button type="button" onClick={() => editor.undoRow(rowKey)} className={`${ROW_BUTTON_CLASS} text-fg underline`}>Atsaukt</button>
         )}
         {beforeDelete}
         {!isRemoved && (
@@ -307,7 +307,7 @@ export function RowActions({ editor, rowKey, label, blocked, beforeDelete, child
             type="button"
             onClick={() => editor.markRemoved(rowKey, label)}
             disabled={Boolean(blocked) || editor.pending}
-            className={`${ROW_BUTTON_CLASS} admin-delete hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40`}
+            className={`${ROW_BUTTON_CLASS} admin-delete hover:bg-danger-bright/10 disabled:cursor-not-allowed disabled:opacity-40`}
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             Dzēst
@@ -315,7 +315,7 @@ export function RowActions({ editor, rowKey, label, blocked, beforeDelete, child
         )}
       </div>
       {isRemoved && <span className="admin-delete text-xs font-semibold">Tiks dzēsts, saglabājot</span>}
-      {blocked && <span className="text-xs text-slate-500">{blocked}</span>}
+      {blocked && <span className="text-xs text-fg-subtle">{blocked}</span>}
     </div>
   );
 }
@@ -323,6 +323,6 @@ export function RowActions({ editor, rowKey, label, blocked, beforeDelete, child
 /** "Atsaukt" of a row that is not saved yet. */
 export function DropDraft({ editor, draft }: { editor: CollectedEditor; draft: Draft }) {
   return (
-    <button type="button" onClick={() => editor.dropDraft(draft.key)} className={`${ROW_BUTTON_CLASS} text-club-navy underline`}>Atsaukt</button>
+    <button type="button" onClick={() => editor.dropDraft(draft.key)} className={`${ROW_BUTTON_CLASS} text-fg underline`}>Atsaukt</button>
   );
 }

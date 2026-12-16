@@ -65,10 +65,10 @@ export type GameFormValues = {
   notes: string;
 };
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 // No `w-full` here: it wins over a width beside it, and the two numbers of a score would stand one under the other.
-const SCORE_FIELD_CLASS = "w-20 rounded-lg border border-slate-200 px-2 py-2 text-sm text-club-navy outline-none focus:border-club-red";
-const SECONDARY_BUTTON_CLASS = "rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-club-navy hover:bg-slate-50 disabled:opacity-50";
+const SCORE_FIELD_CLASS = "w-20 rounded-lg border border-line-strong px-2 py-2 text-sm text-fg outline-none focus:border-brand";
+const SECONDARY_BUTTON_CLASS = "rounded-lg border border-line-strong px-3 py-1.5 text-xs font-semibold text-fg hover:bg-surface-hover disabled:opacity-50";
 
 const STATUS_OPTIONS = [
   { value: "normal", label: "Normāla" },
@@ -221,15 +221,15 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
   const form = (
     <form ref={formRef} onSubmit={onSubmit} onChange={copy.markDirty} className="min-w-0 max-w-2xl">
       {game && <input type="hidden" name="version" value={game.version} />}
-      {!game && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">{isCopy ? "Jauna spēle (kopija)" : "Jauna spēle"}</h1>}
+      {!game && <h1 className="mb-6 text-2xl font-extrabold text-fg">{isCopy ? "Jauna spēle (kopija)" : "Jauna spēle"}</h1>}
       {isCopy && (
         <>
           <CopyNotice />
-          <p className="-mt-3 mb-5 text-sm text-slate-500">{COPY_LEFT_OUT}</p>
+          <p className="-mt-3 mb-5 text-sm text-fg-subtle">{COPY_LEFT_OUT}</p>
         </>
       )}
 
-      <label className="block text-sm font-semibold text-club-navy">
+      <label className="block text-sm font-semibold text-fg">
         <span className="whitespace-nowrap">Čempionāts <HelpTip topic="game.championship" label="Čempionāts" /></span>
         <select name="championshipId" required value={championshipId || ""} onChange={(event) => changeChampionship(Number(event.target.value))} className={FIELD_CLASS}>
           <option value="" disabled>Izvēlies...</option>
@@ -238,7 +238,7 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
           ))}
         </select>
       </label>
-      <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
+      <label className="mt-2 flex items-center gap-2 text-sm text-fg">
         <input type="checkbox" checked={showAllChampionships} onChange={(event) => setShowAllChampionships(event.target.checked)} />
         Rādīt visus čempionātus (arī neaktuālos — vēstures ievadei)
       </label>
@@ -266,7 +266,7 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
       </div>
 
       <SuggestInput name="venue" label="Vieta" help={<HelpTip topic="game.venue" label="Vieta" />} required value={venueName} onChange={setVenueName} options={choices.venues.map((option) => option.name)} className="mt-4" />
-      {venueName.trim() && !venue && <p className="mt-1 text-xs text-slate-500">Jauna vieta: saglabājot tā tiks pievienota vietu sarakstam.</p>}
+      {venueName.trim() && !venue && <p className="mt-1 text-xs text-fg-subtle">Jauna vieta: saglabājot tā tiks pievienota vietu sarakstam.</p>}
       <VenueLoad
         planned={{
           kind: "game", location: venue?.name ?? venueName, venueId: venue?.id ?? null, championshipId: championship?.id ?? null, date, startTime,
@@ -275,18 +275,18 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
         excludeKey={savedGameKey(game)}
       />
 
-      <div className="mt-4 rounded-lg border border-slate-200 p-3">
+      <div className="mt-4 rounded-lg border border-line-strong p-3">
         <div className="flex flex-wrap items-end gap-4">
           <TimeSelect name="endTime" label="Faktiskās beigas (nav obligāts)" help={<HelpTip topic="game.endTime" label="Faktiskās beigas" />} value={endTime} onChange={setEndTime} required={false} />
           <button type="button" onClick={() => setEndTime("")} disabled={!endTime} className={SECONDARY_BUTTON_CLASS}>Notīrīt</button>
         </div>
-        <p className="mt-2 text-xs text-slate-400">
+        <p className="mt-2 text-xs text-fg-subtle">
           Aprēķinātās beigas: <span className="tabular-nums">{calculatedEnd ? (calculatedEnd.date === date ? calculatedEnd.time : `${calculatedEnd.date} ${calculatedEnd.time}`) : "—"}</span>.
           Kalendārā un vietas noslodzē tiek ņemtas faktiskās beigas, ja tās ir norādītas.
         </p>
       </div>
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy sm:max-w-[calc(50%-0.5rem)]">
+      <label className="mt-4 block text-sm font-semibold text-fg sm:max-w-[calc(50%-0.5rem)]">
         <span className="whitespace-nowrap">Stāvoklis <HelpTip topic="game.status" label="Stāvoklis" /></span>
         <select name="status" value={status} onChange={(event) => setStatus(event.target.value)} className={FIELD_CLASS}>
           {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -294,14 +294,14 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
       </label>
 
       <fieldset className="mt-4">
-        <legend className="text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Rezultāts <HelpTip topic="game.result" label="Rezultāts" /></span></legend>
+        <legend className="text-sm font-semibold text-fg"><span className="whitespace-nowrap">Rezultāts <HelpTip topic="game.result" label="Rezultāts" /></span></legend>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <input type="number" name="homeScore" min={0} step={1} value={homeScore} onChange={(event) => setHomeScore(event.target.value)} aria-label="Saimnieku vārti" className={SCORE_FIELD_CLASS} />
           <span aria-hidden="true">:</span>
           <input type="number" name="awayScore" min={0} step={1} value={awayScore} onChange={(event) => setAwayScore(event.target.value)} aria-label="Viesu vārti" className={SCORE_FIELD_CLASS} />
         </div>
-        <p className="mt-1 text-xs text-slate-400">Rezultāts ietver papildlaiku; tukšs — spēle bez rezultāta (piemēram, bērnu spēle).</p>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-club-navy">
+        <p className="mt-1 text-xs text-fg-subtle">Rezultāts ietver papildlaiku; tukšs — spēle bez rezultāta (piemēram, bērnu spēle).</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-fg">
           Pēcspēles sitieni:
           <input type="number" name="homePenalties" min={0} step={1} value={homePenalties} onChange={(event) => setHomePenalties(event.target.value)} aria-label="Saimnieku pēcspēles sitieni" className={SCORE_FIELD_CLASS} />
           <span aria-hidden="true">:</span>
@@ -310,21 +310,21 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
       </fieldset>
 
       <fieldset className="mt-4">
-        <legend className="text-sm font-semibold text-club-navy">Formāts un reglaments (tukšs — kā čempionātam: <span className="whitespace-nowrap">{regulationHint}) <HelpTip topic="game.format" label="Formāts un reglaments" /></span></legend>
+        <legend className="text-sm font-semibold text-fg">Formāts un reglaments (tukšs — kā čempionātam: <span className="whitespace-nowrap">{regulationHint}) <HelpTip topic="game.format" label="Formāts un reglaments" /></span></legend>
         <div className="mt-1.5 flex flex-wrap gap-4">
           {[null, ...PLAYERS_PER_SIDE].map((value) => (
-            <label key={value ?? "none"} className="flex items-center gap-2 text-sm text-club-navy">
+            <label key={value ?? "none"} className="flex items-center gap-2 text-sm text-fg">
               <input type="radio" name="playersPerSide" data-change-label="Spēlētāju skaits" value={value ?? ""} defaultChecked={initial.playersPerSide === value} />
               {value ?? "kā čempionātam"}
             </label>
           ))}
         </div>
         <div className="mt-2 flex gap-3">
-          <label className="block flex-1 text-sm font-semibold text-club-navy">
+          <label className="block flex-1 text-sm font-semibold text-fg">
             Puslaiki
             <input type="number" name="periods" min={1} step={1} value={periods} onChange={(event) => setPeriods(event.target.value)} className={FIELD_CLASS} />
           </label>
-          <label className="block flex-1 text-sm font-semibold text-club-navy">
+          <label className="block flex-1 text-sm font-semibold text-fg">
             Minūtes puslaikā
             <input type="number" name="periodMinutes" min={1} step={1} value={periodMinutes} onChange={(event) => setPeriodMinutes(event.target.value)} className={FIELD_CLASS} />
           </label>
@@ -332,30 +332,30 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
       </fieldset>
 
       {/* Everything the public site never shows sits together under one note. */}
-      <fieldset className="mt-6 min-w-0 rounded-lg border border-slate-200 p-3">
-        <legend className="px-1 text-sm font-semibold text-club-navy">Papildu ziņas</legend>
+      <fieldset className="mt-6 min-w-0 rounded-lg border border-line-strong p-3">
+        <legend className="px-1 text-sm font-semibold text-fg">Papildu ziņas</legend>
         <InternalOnlyNote>šos laukus (arī «Spēlētāju skaits» augstāk) mājaslapa un kalendāri nerāda.</InternalOnlyNote>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <label className="block text-sm font-semibold text-club-navy">
+          <label className="block text-sm font-semibold text-fg">
             <span className="whitespace-nowrap">Kārta <HelpTip topic="game.round" label="Kārta" /></span>
             <input type="text" name="round" defaultValue={initial.round} placeholder="5. kārta" className={FIELD_CLASS} />
           </label>
-          <label className="block text-sm font-semibold text-club-navy">
+          <label className="block text-sm font-semibold text-fg">
             <span className="whitespace-nowrap">Skatītāji <HelpTip topic="game.attendance" label="Skatītāji" /></span>
             <input type="number" name="attendance" min={0} step={1} defaultValue={text(initial.attendance)} className={FIELD_CLASS} />
           </label>
         </div>
-        <label className="mt-3 flex items-center gap-2 text-sm text-club-navy">
+        <label className="mt-3 flex items-center gap-2 text-sm text-fg">
           <input type="checkbox" name="extraTime" defaultChecked={initial.extraTime} />
           Bija papildlaiks
         </label>
-        <label className="mt-3 block text-sm font-semibold text-club-navy">
+        <label className="mt-3 block text-sm font-semibold text-fg">
           Piezīme (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="game.notes" label="Piezīme" /></span>
           <textarea name="notes" rows={2} defaultValue={initial.notes} className={FIELD_CLASS} />
         </label>
       </fieldset>
 
-      {state?.error && <p role="alert" className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
+      {state?.error && <p role="alert" className="mt-3 text-sm font-semibold text-brand">{state.error}</p>}
 
       <SaveButton label={game ? "Saglabāt" : "Izveidot spēli"} {...saveButton} className="mt-6" />
       {game && (
@@ -381,8 +381,8 @@ export function GameForm({ choices, game: saved, copyOf, swap }: {
       preview={
         <>
           <MatchCard game={preview} homeBorderStripe={stripes[0]} awayBorderStripe={stripes[1]} compact />
-          {status === "cancelled" && <p className="mt-2 text-xs font-semibold text-amber-700">Atceltu spēli mājaslapa nerāda.</p>}
-          <p className="mt-2 flex items-center gap-1 text-xs text-slate-400">Par priekšskatījumu <HelpTip topic="game.preview" label="Priekšskatījums" /></p>
+          {status === "cancelled" && <p className="mt-2 text-xs font-semibold text-warning">Atceltu spēli mājaslapa nerāda.</p>}
+          <p className="mt-2 flex items-center gap-1 text-xs text-fg-subtle">Par priekšskatījumu <HelpTip topic="game.preview" label="Priekšskatījums" /></p>
         </>
       }
     />
@@ -424,10 +424,10 @@ function SideField({ label, help, side, value, onChange, entries, opponents, chi
   const options = value.kind === "entry" ? entries : opponents;
   return (
     <fieldset>
-      <legend className="text-sm font-semibold text-club-navy">{label} {help}</legend>
+      <legend className="text-sm font-semibold text-fg">{label} {help}</legend>
       <div className="mt-1.5 flex gap-4">
         {([["entry", "mūsu pieteikums"], ["opponent", "pretinieks"]] as const).map(([kind, kindLabel]) => (
-          <label key={kind} className="flex items-center gap-2 text-sm text-club-navy">
+          <label key={kind} className="flex items-center gap-2 text-sm text-fg">
             <input type="radio" name={`${side}Kind`} data-change-label={`${label}: veids`} value={kind} checked={value.kind === kind} onChange={() => onChange({ kind, id: 0 })} />
             {kindLabel}
           </label>
@@ -495,17 +495,17 @@ function NewEntry({ championship, teams, onCreated }: {
     );
   }
   return (
-    <div className="mt-3 rounded-lg border border-slate-200 p-3">
-      <p className="text-sm font-semibold text-club-navy">Jauns pieteikums čempionātā „{championship.name}”</p>
-      <label className="mt-2 block text-sm font-semibold text-club-navy">
+    <div className="mt-3 rounded-lg border border-line-strong p-3">
+      <p className="text-sm font-semibold text-fg">Jauns pieteikums čempionātā „{championship.name}”</p>
+      <label className="mt-2 block text-sm font-semibold text-fg">
         Nosaukums
         <input type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder="AFA Olaine U15" className={FIELD_CLASS} />
       </label>
       <fieldset className="mt-2">
-        <legend className="text-sm font-semibold text-club-navy">Saistītās komandas</legend>
+        <legend className="text-sm font-semibold text-fg">Saistītās komandas</legend>
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
           {sportTeams.map((team) => (
-            <label key={team.id} className="flex items-center gap-2 text-sm text-club-navy">
+            <label key={team.id} className="flex items-center gap-2 text-sm text-fg">
               <input
                 type="checkbox"
                 checked={teamIds.includes(team.id)}
@@ -515,12 +515,12 @@ function NewEntry({ championship, teams, onCreated }: {
             </label>
           ))}
         </div>
-        <label className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+        <label className="mt-2 flex items-center gap-2 text-xs text-fg-subtle">
           <input type="checkbox" checked={showAllTeams} onChange={(event) => setShowAllTeams(event.target.checked)} />
           Rādīt visas komandas
         </label>
       </fieldset>
-      {error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{error}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => (CONFIRM_ON_CREATE ? step.ask(true) : create())} disabled={pending || !name.trim()} className={SECONDARY_BUTTON_CLASS}>
           {pending ? <Busy>Veido...</Busy> : "Izveidot"}
@@ -592,8 +592,8 @@ function NewOpponent({ sportId, sportName, opponents, onPick, onCreated }: {
     );
   }
   return (
-    <div className="mt-2 rounded-lg border border-slate-200 p-3">
-      <label className="block text-sm font-semibold text-club-navy">
+    <div className="mt-2 rounded-lg border border-line-strong p-3">
+      <label className="block text-sm font-semibold text-fg">
         Jaunā pretinieka nosaukums ({sportName})
         <input
           type="text"
@@ -605,12 +605,12 @@ function NewOpponent({ sportId, sportName, opponents, onPick, onCreated }: {
         />
       </label>
       {existing && (
-        <p className="mt-2 text-sm text-club-navy">
+        <p className="mt-2 text-sm text-fg">
           Šāds pretinieks jau ir: „{existing.name}”.{" "}
           <button type="button" onClick={() => { onPick(existing.id); close(); }} className={SECONDARY_BUTTON_CLASS}>Izvēlēties „{existing.name}”</button>
         </p>
       )}
-      {error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{error}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" onClick={ask} disabled={pending || isBlocked} className={SECONDARY_BUTTON_CLASS}>{pending ? <Busy>Veido...</Busy> : "Izveidot"}</button>
         <button type="button" onClick={close} className={SECONDARY_BUTTON_CLASS}>Aizvērt</button>

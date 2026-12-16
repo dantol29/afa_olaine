@@ -60,30 +60,30 @@ export function AdminSearch({ placeholder = "Meklēt…", help, note }: {
       <label htmlFor={id} className="sr-only">Meklēt ierakstos</label>
       <div className="flex items-center gap-1">
         <div className="relative w-full max-w-md">
-          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-subtle" />
           <input
             id={id}
             type="search"
             value={query}
             onChange={(event) => applySearch(event.target.value)}
             placeholder={placeholder}
-            className="h-9 w-full rounded-xl border border-slate-200 bg-white pr-11 pl-10 text-sm text-club-navy shadow-sm outline-none placeholder:text-slate-400 focus:border-club-navy/30 focus:ring-2 focus:ring-club-navy/10 [&::-webkit-search-cancel-button]:appearance-none"
+            className="h-control-md w-full rounded-xl border border-line-strong bg-surface pr-11 pl-10 text-sm text-fg shadow-sm outline-none placeholder:text-fg-subtle focus:border-fg/30 focus:ring-2 focus:ring-fg/10 [&::-webkit-search-cancel-button]:appearance-none"
           />
           {query && (
-            <button type="button" onClick={() => applySearch("")} aria-label="Notīrīt meklēšanu" className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-club-navy">
+            <button type="button" onClick={() => applySearch("")} aria-label="Notīrīt meklēšanu" className="absolute top-1/2 right-1.5 flex size-control-md -translate-y-1/2 items-center justify-center rounded-lg text-fg-subtle hover:bg-surface-hover hover:text-fg">
               <X className="size-4" />
             </button>
           )}
         </div>
         {help}
       </div>
-      {note && <p className="mt-1 text-xs text-slate-400">{note}</p>}
+      {note && <p className="mt-1 text-xs text-fg-subtle">{note}</p>}
       {/* The heading keeps counting everything; this says how many of them the search left. */}
       {query && matches !== null && matches.shown > 0 && (
-        <p role="status" className="mt-2 text-sm text-slate-400"><CountLabel label="Atrasti" count={matches.shown} total={matches.all} /></p>
+        <p role="status" className="mt-2 text-sm text-fg-subtle"><CountLabel label="Atrasti" count={matches.shown} total={matches.all} /></p>
       )}
       {query && matches?.shown === 0 && (
-        <p role="status" className="mt-3 rounded-xl bg-white p-5 text-center text-sm text-slate-400 shadow-sm">
+        <p role="status" className="mt-3 rounded-xl bg-surface p-5 text-center text-sm text-fg-subtle shadow-sm">
           Nekas netika atrasts.
         </p>
       )}

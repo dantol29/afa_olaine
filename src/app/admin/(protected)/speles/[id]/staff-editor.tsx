@@ -25,7 +25,7 @@ type RefereeRow = { id: number; name: string; roleText: string | null; version: 
 type Side = { side: "home" | "away"; name: string; rows: StaffRow[] };
 type Props = { gameId: number; sides: Side[]; staffChoices: { id: number; name: string }[]; referees: RefereeRow[] };
 
-const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "w-full rounded-lg border border-line-strong px-2 py-1.5 text-sm text-fg outline-none focus:border-brand";
 
 export function StaffEditor(props: Props) {
   const rows = [...props.sides.flatMap((side) => side.rows), ...props.referees];
@@ -55,11 +55,11 @@ function Editor({ gameId, sides, staffChoices, referees, reload }: Props & { rel
         return (
           <section key={side.side} aria-labelledby={`staff-${side.side}`}>
             <div className="mb-3 flex items-center gap-1">
-              <h2 id={`staff-${side.side}`} className="text-lg font-bold text-club-navy"><CountLabel label={`Vadība: ${side.name}`} count={side.rows.length} /></h2>
+              <h2 id={`staff-${side.side}`} className="text-lg font-bold text-fg"><CountLabel label={`Vadība: ${side.name}`} count={side.rows.length} /></h2>
               {side.side === sides[0].side && <HelpTip topic="game.staffReferees" label="Vadība un tiesneši" />}
             </div>
             <TableScroll>
-              <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+              <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
                 <tbody>
                   {side.rows.map((row) => (
                     <Row
@@ -75,7 +75,7 @@ function Editor({ gameId, sides, staffChoices, referees, reload }: Props & { rel
                   {drafts.map((draft) => <DraftRow key={draft.key} editor={editor} draft={draft} />)}
                   {side.rows.length === 0 && drafts.length === 0 && (
                     <tr>
-                      <td colSpan={3} className="p-6 text-center text-slate-400">Vadība nav norādīta.</td>
+                      <td colSpan={3} className="p-6 text-center text-fg-subtle">Vadība nav norādīta.</td>
                     </tr>
                   )}
                 </tbody>
@@ -87,9 +87,9 @@ function Editor({ gameId, sides, staffChoices, referees, reload }: Props & { rel
       })}
 
       <section aria-labelledby="referees-title">
-        <h2 id="referees-title" className="mb-3 text-lg font-bold text-club-navy"><CountLabel label="Tiesneši" count={referees.length} /></h2>
+        <h2 id="referees-title" className="mb-3 text-lg font-bold text-fg"><CountLabel label="Tiesneši" count={referees.length} /></h2>
         <TableScroll>
-          <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+          <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
             <tbody>
               {referees.map((referee) => (
                 <Row key={referee.id} editor={editor} rowKey={`j${referee.id}`} label={refereeNames.get(referee.id)!} name={referee.name} roleText={referee.roleText} version={referee.version} />
@@ -97,7 +97,7 @@ function Editor({ gameId, sides, staffChoices, referees, reload }: Props & { rel
               {refereeDrafts.map((draft) => <DraftRow key={draft.key} editor={editor} draft={draft} />)}
               {referees.length === 0 && refereeDrafts.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="p-6 text-center text-slate-400">Tiesneši nav norādīti.</td>
+                  <td colSpan={3} className="p-6 text-center text-fg-subtle">Tiesneši nav norādīti.</td>
                 </tr>
               )}
             </tbody>
@@ -121,8 +121,8 @@ function Row({ editor, rowKey, label, name, roleText, version }: {
 }) {
   const isRemoved = editor.isRemoved(rowKey);
   return (
-    <tr data-row-label={label} className={`border-b border-slate-100 last:border-0 ${editor.isChanged(rowKey) ? CHANGED_ROW_CLASS : ""}`}>
-      <td className={`p-3 font-semibold text-club-navy ${isRemoved ? "line-through" : ""}`}>{name}</td>
+    <tr data-row-label={label} className={`border-b border-line last:border-0 ${editor.isChanged(rowKey) ? CHANGED_ROW_CLASS : ""}`}>
+      <td className={`p-3 font-semibold text-fg ${isRemoved ? "line-through" : ""}`}>{name}</td>
       <td className="p-3">
         <fieldset key={editor.fieldsKey(rowKey)} disabled={isRemoved} className="contents">
           <input form={editor.formId} type="text" name={rowField(rowKey, "roleText")} defaultValue={roleText ?? ""} placeholder="Loma" aria-label={`Loma: ${label}`} data-change-label="Loma" className={`${FIELD_CLASS} max-w-56`} />
@@ -137,10 +137,10 @@ function Row({ editor, rowKey, label, name, roleText, version }: {
 
 function DraftRow({ editor, draft }: { editor: CollectedEditor; draft: Draft }) {
   return (
-    <tr data-row-label={`+ ${draft.label}`} className={`border-b border-slate-100 last:border-0 ${CHANGED_ROW_CLASS}`}>
-      <td className="p-3 font-semibold text-club-navy">+ {draft.label}</td>
-      <td className="p-3 text-club-navy">
-        {draft.values.roleText || <span className="text-slate-400">bez lomas</span>}
+    <tr data-row-label={`+ ${draft.label}`} className={`border-b border-line last:border-0 ${CHANGED_ROW_CLASS}`}>
+      <td className="p-3 font-semibold text-fg">+ {draft.label}</td>
+      <td className="p-3 text-fg">
+        {draft.values.roleText || <span className="text-fg-subtle">bez lomas</span>}
         <DraftFields editor={editor} draft={draft} />
         <RowError editor={editor} rowKey={draft.key} />
       </td>
@@ -181,7 +181,7 @@ function AddStaff({ editor, side, staffChoices, added }: {
     setIsNew(false);
   };
   return (
-    <form onSubmit={add} className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-white p-4 shadow-sm">
+    <form onSubmit={add} className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-surface p-4 shadow-sm">
       {isNew
         ? <input type="text" name="newName" required placeholder="Vārds Uzvārds" aria-label="Jaunā cilvēka vārds" className={`${FIELD_CLASS} min-w-48 flex-1`} />
         : (
@@ -191,11 +191,11 @@ function AddStaff({ editor, side, staffChoices, added }: {
           </select>
         )}
       <input type="text" name="roleText" placeholder="Loma (Galvenais treneris)" aria-label="Loma" className={`${FIELD_CLASS} w-56`} />
-      <label className="flex items-center gap-1 text-xs text-club-navy">
+      <label className="flex items-center gap-1 text-xs text-fg">
         <input type="checkbox" checked={isNew} onChange={(event) => setIsNew(event.target.checked)} /> jauns cilvēks (slēpts)
       </label>
       <button type="submit" disabled={editor.pending} className={ADD_BUTTON_CLASS}>+ Pievienot sarakstam</button>
-      {error && <span role="alert" className="text-xs font-semibold text-club-red">{error}</span>}
+      {error && <span role="alert" className="text-xs font-semibold text-brand">{error}</span>}
     </form>
   );
 }
@@ -214,11 +214,11 @@ function AddReferee({ editor }: { editor: CollectedEditor }) {
     form.reset();
   };
   return (
-    <form onSubmit={add} className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-white p-4 shadow-sm">
+    <form onSubmit={add} className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-surface p-4 shadow-sm">
       <input type="text" name="name" required placeholder="Vārds Uzvārds" aria-label="Tiesneša vārds" className={`${FIELD_CLASS} min-w-48 flex-1`} />
       <input type="text" name="roleText" placeholder="Loma (Galvenais tiesnesis)" aria-label="Loma" className={`${FIELD_CLASS} w-56`} />
       <button type="submit" disabled={editor.pending} className={ADD_BUTTON_CLASS}>+ Pievienot sarakstam</button>
-      {error && <span role="alert" className="text-xs font-semibold text-club-red">{error}</span>}
+      {error && <span role="alert" className="text-xs font-semibold text-brand">{error}</span>}
     </form>
   );
 }

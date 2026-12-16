@@ -89,12 +89,13 @@ export function currentBranch(root) {
 /** When the database must go back with the code, what that costs, and the command: a restore is not part of an
  *  ordinary rollback, because it throws away everything entered since the copy was made. */
 export function databaseRecoveryLine(backup, noBackup = "no backup is recorded for this site.") {
-  const rule = "Database: keep it unless db:migrate of this deploy changed it (not after «nothing was changed»).";
+  const rule = "Database: keep it unless db:migrate of this deploy changed it (not after «nothing was changed»)."
+    + " Added tables alone do not count: the previous build runs on them.";
   if (!backup?.restoreDatabase) return `${rule} If it did: ${backup?.problem ?? noBackup}`;
   // The copy brings back the users as they were then, old passwords and accounts switched off since included.
   return `${rule} If it did, mind that everything entered after the copy is lost. Stop the app in Setup Node.js App, `
     + `run: ${backup.restoreDatabase} — then, before the site opens for everyone, run node scripts/admin-user.mjs list, `
-    + "repeat the switch-offs and password changes made after the copy, change SESSION_SECRET, and only then "
+    + "repeat the switch-offs and password changes made after the copy, change SESSION_SECRET, run npm run db:migrate if the site's code has newer tables than the copy, and only then "
     + `start the app (copy ${backup.ts}, check that it was made before this deploy).`;
 }
 
@@ -107,6 +108,8 @@ export function recoveryLines(root, backup = readLastBackup(root)) {
       + " npm install changed Next.js or React (the previous build would run on the new packages): then code and packages together.",
     `  - ${databaseRecoveryLine(backup, `run ${backupCommand(root)} before the next deploy.`)}`,
     `  - Code and packages together: git checkout ${previous ?? "<commit before the deploy, see git reflog>"} && npm install && ${backupCommand(root)} && BUILD_HEAP_MB=1536 npm run build:hosting`
+      + " (if that commit pins database package 1.0.x and this one a later one, first stop the app and run"
+      + " npm run db:migrate -- --revert-to-1.0.0 --app-stopped, or the old db:migrate will refuse the database; press Start App after the build)"
       + " (after the checkout db-ops is that version's, and its build wants its own fresh copy; that commit is where HEAD was before the last git command: check it against the commit you wrote"
       + ` down before the pull; back to this version: git checkout ${currentBranch(root) ?? "<the branch this was built from>"}).`,
   ];

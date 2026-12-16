@@ -37,9 +37,9 @@ const EVENT_LABELS: Record<string, string> = {
 };
 const GAME_STATUS_NOTES: Record<string, string> = { cancelled: "atcelta", postponed: "pārcelta", technical: "tehniskais" };
 
-const TABLE_CLASS = "w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm";
-const HEAD_ROW_CLASS = "border-b border-slate-200 text-slate-400";
-const ROW_CLASS = "border-b border-slate-100 last:border-0";
+const TABLE_CLASS = "w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm";
+const HEAD_ROW_CLASS = "border-b border-line-strong text-fg-subtle";
+const ROW_CLASS = "border-b border-line last:border-0";
 
 export default async function AdminPlayerCardPage({
   params,
@@ -66,18 +66,18 @@ export default async function AdminPlayerCardPage({
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{player.name}</h1>
-      <p className="mb-4 text-sm text-slate-500">
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">{player.name}</h1>
+      <p className="mb-4 text-sm text-fg-subtle">
         {formatIsoBirthdate(player.birthdate)} · {STATUS_LABELS[player.status]}
         {player.isVisible ? (
-          <> · <TextLink href={`/speletaji/${player.id}`} className="font-semibold text-club-navy">Profils mājaslapā</TextLink></>
+          <> · <TextLink href={`/speletaji/${player.id}`} className="font-semibold text-fg">Profils mājaslapā</TextLink></>
         ) : (
           " · slēpts mājaslapā (profils netiek rādīts)"
         )}
       </p>
 
       {player.namesakes.length > 0 && (
-        <p role="status" className="mb-4 rounded-lg bg-club-gray-light px-3 py-2 text-sm text-club-navy">
+        <p role="status" className="mb-4 rounded-lg bg-field px-3 py-2 text-sm text-fg">
           Tāds pats <span className="whitespace-nowrap">vārds <HelpTip topic="player.namesake" label="Tāds pats vārds" /></span>:{" "}
           {player.namesakes.map((other, index) => (
             <span key={other.id}>
@@ -85,7 +85,7 @@ export default async function AdminPlayerCardPage({
               <TextLink href={`/admin/speletaji/${other.id}`} className="font-semibold">
                 {formatIsoBirthdate(other.birthdate)}
               </TextLink>
-              {other.adminNote && <span className="text-slate-500"> ({other.adminNote})</span>}
+              {other.adminNote && <span className="text-fg-subtle"> ({other.adminNote})</span>}
             </span>
           ))}
           . Pārbaudiet, vai tas ir cits cilvēks.
@@ -93,7 +93,7 @@ export default async function AdminPlayerCardPage({
       )}
 
       {player.linkedStaff && (
-        <p role="status" className="mb-4 rounded-lg bg-club-gray-light px-3 py-2 text-sm text-club-navy">
+        <p role="status" className="mb-4 rounded-lg bg-field px-3 py-2 text-sm text-fg">
           Tas pats cilvēks vadībā:{" "}
           <TextLink href={`/admin/vadiba/${player.linkedStaff.id}`} className="font-semibold">{player.linkedStaff.name}</TextLink>.
           {mismatch && (
@@ -114,17 +114,17 @@ export default async function AdminPlayerCardPage({
       {active === "pamati" && (
         <>
           <PlayerForm mode="edit" player={{ ...player, birthdate: formatIsoBirthdate(player.birthdate) }} />
-          <section aria-labelledby="merge-title" className="mt-10 max-w-md rounded-xl bg-white p-4 shadow-sm">
+          <section aria-labelledby="merge-title" className="mt-10 max-w-md rounded-xl bg-surface p-4 shadow-sm">
             <div className="flex items-center gap-1">
-              <h2 id="merge-title" className="text-sm font-bold text-club-navy">Apvienot spēlētājus</h2>
+              <h2 id="merge-title" className="text-sm font-bold text-fg">Apvienot spēlētājus</h2>
               <HelpTip topic="player.merge" label="Apvienot spēlētājus" />
             </div>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-fg-subtle">
               Ja šim cilvēkam ir otrs ieraksts (dublikāts): viss pāriet uz šo spēlētāju, otrs ieraksts tiek dzēsts. Vispirms parāda, kas mainīsies.
             </p>
             <AdminLink
               href={`/admin/speletaji/${player.id}/apvienot`}
-              className="mt-3 inline-block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50"
+              className="mt-3 inline-block rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover"
             >
               Apvienot spēlētājus…
             </AdminLink>
@@ -166,26 +166,26 @@ async function PlayerRosters({ playerId }: { playerId: number }) {
           <tbody>
             {rows.map((row) => (
               <tr key={row.id} className={ROW_CLASS}>
-                <td className="p-4 text-slate-500">{row.season.name}</td>
-                <td className="p-4 font-semibold text-club-navy">
+                <td className="p-4 text-fg-subtle">{row.season.name}</td>
+                <td className="p-4 font-semibold text-fg">
                   <TextLink href={`/admin/komandas/${row.teamId}?tab=sastavs&sezona=${row.season.id}`}>{row.teamLabel}</TextLink>
-                  {!row.teamIsActive && <span className="ml-2 text-xs font-normal text-slate-400">neaktīva</span>}
-                  {row.hasLeft && <span className="mt-1 block text-xs font-semibold text-club-red">aizgājis</span>}
+                  {!row.teamIsActive && <span className="ml-2 text-xs font-normal text-fg-subtle">neaktīva</span>}
+                  {row.hasLeft && <span className="mt-1 block text-xs font-semibold text-brand">aizgājis</span>}
                 </td>
-                <td className="p-4 text-slate-500">{row.number ?? "—"}</td>
-                <td className="p-4 text-slate-500">{row.position ?? "—"}</td>
-                <td className="p-4 text-slate-500">{row.photoUrl ? "ir" : "—"}</td>
+                <td className="p-4 text-fg-subtle">{row.number ?? "—"}</td>
+                <td className="p-4 text-fg-subtle">{row.position ?? "—"}</td>
+                <td className="p-4 text-fg-subtle">{row.photoUrl ? "ir" : "—"}</td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="p-8 text-center text-slate-400">Spēlētājs nav nevienā komandas sastāvā.</td>
+                <td colSpan={5} className="p-8 text-center text-fg-subtle">Spēlētājs nav nevienā komandas sastāvā.</td>
               </tr>
             )}
           </tbody>
         </table>
       </TableScroll>
-      <p className="mt-3 text-xs text-slate-400">Sastāvus maina komandas kartītē, cilnē Sastāvs.</p>
+      <p className="mt-3 text-xs text-fg-subtle">Sastāvus maina komandas kartītē, cilnē Sastāvs.</p>
     </div>
   );
 }
@@ -208,16 +208,16 @@ async function PlayerEntries({ playerId }: { playerId: number }) {
         <tbody>
           {entries.map((entry) => (
             <tr key={entry.id} className={ROW_CLASS}>
-              <td className="p-4 text-slate-500">{entry.seasonName}</td>
-              <td className="p-4 text-club-navy"><TextLink href={`/admin/cempionati/${entry.championshipId}`}>{entry.championshipName}</TextLink></td>
-              <td className="p-4 font-semibold text-club-navy"><TextLink href={`/admin/cempionati/pieteikums/${entry.entryId}?tab=pieteikums`}>{entry.entryName}</TextLink></td>
-              <td className="p-4 text-slate-500">{entry.number ?? "—"}</td>
-              <td className="p-4 text-slate-500">{entry.position ?? "—"}</td>
+              <td className="p-4 text-fg-subtle">{entry.seasonName}</td>
+              <td className="p-4 text-fg"><TextLink href={`/admin/cempionati/${entry.championshipId}`}>{entry.championshipName}</TextLink></td>
+              <td className="p-4 font-semibold text-fg"><TextLink href={`/admin/cempionati/pieteikums/${entry.entryId}?tab=pieteikums`}>{entry.entryName}</TextLink></td>
+              <td className="p-4 text-fg-subtle">{entry.number ?? "—"}</td>
+              <td className="p-4 text-fg-subtle">{entry.position ?? "—"}</td>
             </tr>
           ))}
           {entries.length === 0 && (
             <tr>
-              <td colSpan={5} className="p-8 text-center text-slate-400">Spēlētājs nav nevienā pieteikumā.</td>
+              <td colSpan={5} className="p-8 text-center text-fg-subtle">Spēlētājs nav nevienā pieteikumā.</td>
             </tr>
           )}
         </tbody>
@@ -243,20 +243,20 @@ async function PlayerGames({ playerId }: { playerId: number }) {
         <tbody>
           {games.map((game) => (
             <tr key={game.id} className={ROW_CLASS}>
-              <td className="p-4 text-slate-500">{formatFullDate(game.date)}, {game.startTime}</td>
-              <td className="p-4 text-club-navy">
+              <td className="p-4 text-fg-subtle">{formatFullDate(game.date)}, {game.startTime}</td>
+              <td className="p-4 text-fg">
                 <TextLink href={`/admin/speles/${game.id}`} className={GAME_TITLE_WRAP_CLASS}>{keepNumberWithName(`${game.home} — ${game.away}`)}</TextLink>
-                {GAME_STATUS_NOTES[game.status] && <span className="ml-2 text-xs text-slate-400">{GAME_STATUS_NOTES[game.status]}</span>}
+                {GAME_STATUS_NOTES[game.status] && <span className="ml-2 text-xs text-fg-subtle">{GAME_STATUS_NOTES[game.status]}</span>}
               </td>
-              <td className="p-4 text-slate-500">{game.score ?? "—"}</td>
-              <td className="p-4 text-slate-500">
+              <td className="p-4 text-fg-subtle">{game.score ?? "—"}</td>
+              <td className="p-4 text-fg-subtle">
                 {[game.inLineup ? "sastāvā" : null, ...game.events.map((kind) => EVENT_LABELS[kind] ?? kind)].filter(Boolean).join(", ")}
               </td>
             </tr>
           ))}
           {games.length === 0 && (
             <tr>
-              <td colSpan={4} className="p-8 text-center text-slate-400">Spēlētājs nav nevienas spēles protokolā.</td>
+              <td colSpan={4} className="p-8 text-center text-fg-subtle">Spēlētājs nav nevienas spēles protokolā.</td>
             </tr>
           )}
         </tbody>

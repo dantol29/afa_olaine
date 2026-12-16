@@ -44,8 +44,8 @@ export default async function AdminOpponentCardPage({
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{opponent.name}</h1>
-      <p className="mb-4 text-sm text-slate-500">{opponent.sportName}</p>
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">{opponent.name}</h1>
+      <p className="mb-4 text-sm text-fg-subtle">{opponent.sportName}</p>
       <AdminTabs
         active={active}
         tabs={TABS.map((candidate) => ({

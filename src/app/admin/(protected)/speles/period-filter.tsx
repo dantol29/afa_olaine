@@ -14,11 +14,11 @@ export function PeriodFilter({ from, to }: { from: string; to: string }) {
     <>
       <div className="flex items-end gap-1">
         <DateField name="no" label="No" value={start} onChange={setStart} className="w-40" />
-        {start && <button type="button" onClick={() => setStart("")} aria-label="Notīrīt datumu „No”" className="pb-2 text-xs font-semibold text-slate-500 hover:text-club-navy">×</button>}
+        {start && <button type="button" onClick={() => setStart("")} aria-label="Notīrīt datumu „No”" className="pb-2 text-xs font-semibold text-fg-subtle hover:text-fg">×</button>}
       </div>
       <div className="flex items-end gap-1">
         <DateField name="lidz" label="Līdz" value={end} onChange={setEnd} min={start || undefined} className="w-40" />
-        {end && <button type="button" onClick={() => setEnd("")} aria-label="Notīrīt datumu „Līdz”" className="pb-2 text-xs font-semibold text-slate-500 hover:text-club-navy">×</button>}
+        {end && <button type="button" onClick={() => setEnd("")} aria-label="Notīrīt datumu „Līdz”" className="pb-2 text-xs font-semibold text-fg-subtle hover:text-fg">×</button>}
       </div>
     </>
   );

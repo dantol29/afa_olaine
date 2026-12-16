@@ -47,7 +47,7 @@ export default async function AdminVenueCardPage({
 
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-extrabold text-club-navy">{venue.name}</h1>
+      <h1 className="mb-4 text-2xl font-extrabold text-fg">{venue.name}</h1>
       <AdminTabs
         active={active}
         tabs={TABS.map((candidate) => ({ ...candidate, href: `/admin/vietas/${venue.id}?tab=${candidate.key}`, count: tabCounts[candidate.key] }))}
@@ -70,25 +70,25 @@ export default async function AdminVenueCardPage({
       {active === "speles" && <GameLinesTable games={venue.games} />}
       {active === "pasakumi" && (
         <TableScroll size="plain">
-          <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+          <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-400">
+              <tr className="border-b border-line-strong text-fg-subtle">
                 <th className="p-4 font-semibold">Datums</th>
                 <th className="p-4 font-semibold">Pasākums</th>
               </tr>
             </thead>
             <tbody>
               {venue.events.map((event) => (
-                <tr key={event.id} className="border-b border-slate-100 last:border-0">
-                  <td className="whitespace-nowrap p-4 text-slate-500">{formatFullDate(event.date)} {event.startTime}</td>
-                  <td className="p-4 font-semibold text-club-navy">
+                <tr key={event.id} className="border-b border-line last:border-0">
+                  <td className="whitespace-nowrap p-4 text-fg-subtle">{formatFullDate(event.date)} {event.startTime}</td>
+                  <td className="p-4 font-semibold text-fg">
                     <TextLink href={`/admin/events/${event.id}`}>{event.title}</TextLink>
                   </td>
                 </tr>
               ))}
               {venue.events.length === 0 && (
                 <tr>
-                  <td colSpan={2} className="p-8 text-center text-slate-400">Pasākumu nav.</td>
+                  <td colSpan={2} className="p-8 text-center text-fg-subtle">Pasākumu nav.</td>
                 </tr>
               )}
             </tbody>

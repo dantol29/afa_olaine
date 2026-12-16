@@ -70,11 +70,11 @@ export function UnusedGroup<Key extends number | string>({ kind, title, items, r
 
   return (
     <section>
-      <h2 className="mb-1 text-lg font-extrabold text-club-navy">{title}</h2>
-      <label className="mb-3 inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-club-navy">
+      <h2 className="mb-1 text-lg font-extrabold text-fg">{title}</h2>
+      <label className="mb-3 inline-flex min-h-control-md items-center gap-2 text-sm font-semibold text-fg">
         <input
           type="checkbox"
-          className="size-5 accent-[#fbb040]"
+          className="size-5 accent-brand"
           checked={isAll}
           ref={(box) => { if (box) box.indeterminate = !isAll && selected.length > 0; }}
           onChange={() => setPicked(new Set(isAll ? [] : items.map((item) => item.key)))}
@@ -84,28 +84,28 @@ export function UnusedGroup<Key extends number | string>({ kind, title, items, r
 
       <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         {items.map((item) => (
-          <li key={item.key} className={cn("relative min-w-0 border-2 bg-white", picked.has(item.key) ? "border-club-red" : "border-slate-200")}>
-            <button type="button" onClick={() => setViewed(item)} className="relative block aspect-[3/2] w-full bg-club-gray-light">
+          <li key={item.key} className={cn("relative min-w-0 border-2 bg-surface", picked.has(item.key) ? "border-brand" : "border-line-strong")}>
+            <button type="button" onClick={() => setViewed(item)} className="relative block aspect-[3/2] w-full bg-field">
               <Image src={item.src} alt={`${item.added}, apskatīt lielu`} fill sizes="(min-width: 1280px) 20vw, 50vw" className="object-contain" />
             </button>
-            <label className="absolute top-0 left-0 grid size-11 place-items-center bg-black/55">
-              <input type="checkbox" className="size-6 accent-[#fbb040]" checked={picked.has(item.key)} onChange={() => toggle(item.key)} />
+            <label className="absolute top-0 left-0 grid size-control-lg place-items-center bg-black/55">
+              <input type="checkbox" className="size-6 accent-brand" checked={picked.has(item.key)} onChange={() => toggle(item.key)} />
               <span className="sr-only">Atlasīt: {item.added}, {item.source}</span>
             </label>
             <p className="px-2 py-2 text-sm break-words">
-              <span className="block font-semibold text-club-navy">{item.added}</span>
-              <span className="block text-slate-500">{item.source}</span>
+              <span className="block font-semibold text-fg">{item.added}</span>
+              <span className="block text-fg-subtle">{item.source}</span>
             </p>
           </li>
         ))}
       </ul>
 
       {selected.length > 0 && (
-        <div className="sticky bottom-0 mt-4 flex flex-wrap gap-3 border border-slate-200 bg-white p-4">
+        <div className="sticky bottom-0 mt-4 flex flex-wrap gap-3 border border-line-strong bg-surface p-4">
           <button
             type="button"
             onClick={() => { setError(null); setAsking(true); }}
-            className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-800"
+            className="rounded-lg bg-danger-solid px-4 py-2 text-sm font-semibold text-white transition hover:bg-danger-solid-hover"
           >
             Dzēst atlasītos {selected.length}
           </button>
@@ -138,7 +138,7 @@ export function UnusedGroup<Key extends number | string>({ kind, title, items, r
       <AdminDialog open={viewed !== null} title={viewed?.added ?? ""} onClose={() => setViewed(null)} size="screen">
         {viewed && (
           <>
-            <p className="mb-2 text-slate-500 break-all">{viewed.source}</p>
+            <p className="mb-2 text-fg-subtle break-all">{viewed.source}</p>
             <div className="relative min-h-0 flex-1">
               <Image src={viewed.src} alt={viewed.added} fill sizes="100vw" className="object-contain" />
             </div>

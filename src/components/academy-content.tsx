@@ -34,7 +34,7 @@ export function AcademyContent({ teams, initialTeam, heading = "Akadēmijas koma
                 type="button"
                 aria-pressed={selected}
                 onClick={() => replaceSearchParam(TEAM_FILTER_PARAM, teamId === null ? null : String(teamId))}
-                className={`min-h-12 shrink-0 px-4 py-3 font-heading text-[18px] font-semibold uppercase leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-7 sm:text-[22px] ${selected ? "bg-white text-[#050505]" : "border border-white/40 text-white hover:border-white"}`}
+                className={`min-h-control-xl shrink-0 px-4 py-3 font-heading text-display-18 font-semibold uppercase leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-7 sm:text-display-20 ${selected ? "bg-white text-on-brand" : "border border-white/40 text-white hover:border-white"}`}
               >
                 {teamId === null ? "Visas komandas" : teams.find((team) => team.id === teamId)?.name}
               </button>
@@ -53,7 +53,7 @@ export function AcademyContent({ teams, initialTeam, heading = "Akadēmijas koma
             </div>
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-12">
               <div>
-                <div className="relative aspect-[16/10] overflow-hidden bg-[#171717]">
+                <div className="relative aspect-[16/10] overflow-hidden bg-surface">
                   {team.groupPhotoUrl ? (
                     <Image src={team.groupPhotoUrl} alt={`${team.name} komandas kopbilde`} fill sizes="(min-width: 1024px) 55vw, 100vw" className="object-cover" unoptimized />
                   ) : (
@@ -66,10 +66,10 @@ export function AcademyContent({ teams, initialTeam, heading = "Akadēmijas koma
                     <ul className="grid gap-4 sm:grid-cols-2">
                       {team.staff.map((person) => (
                         <li key={person.id}>
-                          <Link href={staffProfilePath(person.id)} className="group flex h-full items-center gap-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbb040]">
+                          <Link href={staffProfilePath(person.id)} className="group flex h-full items-center gap-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
                             {person.photoUrl && <Image src={person.photoUrl} alt={person.name} width={72} height={88} sizes="72px" className="h-[88px] w-[72px] shrink-0 object-contain object-bottom" />}
                             <div className="min-w-0">
-                              <p className="break-words font-heading text-xl font-semibold uppercase transition-colors group-hover:text-[#fbb040]">{person.name}</p>
+                              <p className="break-words font-heading text-xl font-semibold uppercase transition-colors group-hover:text-brand">{person.name}</p>
                               <p className="mt-1 text-sm text-white/55">{person.role}</p>
                             </div>
                           </Link>
@@ -87,8 +87,8 @@ export function AcademyContent({ teams, initialTeam, heading = "Akadēmijas koma
                   <ul className="divide-y divide-white/15 border-t border-white/15">
                     {team.players.map((player) => (
                       <li key={player.id} className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
-                        <span className="font-heading text-2xl text-[#fbb040]">{player.number ?? "—"}</span>
-                        <Link href={playerProfilePath(player.id)} className="font-heading text-xl font-semibold uppercase transition-colors hover:text-[#fbb040] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbb040]">{player.name}</Link>
+                        <span className="font-heading text-2xl text-brand">{player.number ?? "—"}</span>
+                        <Link href={playerProfilePath(player.id)} className="font-heading text-xl font-semibold uppercase transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">{player.name}</Link>
                         {player.position && <span className="col-start-2 text-sm text-white/55 sm:col-start-auto">{player.position}</span>}
                       </li>
                     ))}

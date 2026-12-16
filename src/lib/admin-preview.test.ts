@@ -31,7 +31,7 @@ describe("buildGamePreview", () => {
     const game = buildGamePreview({ ...emptyGame, home: { kind: "entry", id: 10 }, away: { kind: "opponent", id: 20 } }, choices);
     assert.deepEqual([game.home.logo, game.away.logo], ["/hero-logo.png", "/logos/paraugs.png"]);
     const bare = buildGamePreview({ ...emptyGame, away: { kind: "opponent", id: 21 } }, choices);
-    assert.deepEqual([bare.away.logo, bare.away.initials], [undefined, "FB"]);
+    assert.deepEqual([bare.away.logo, bare.away.initials], [undefined, "FKB"]);
   });
 
   test("the championship's name and logo, the date, the venue's address and a complete score", () => {

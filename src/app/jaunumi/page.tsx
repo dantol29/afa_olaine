@@ -22,7 +22,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
   const articles = await getArticles();
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <StructuredData data={webPageData({
         type: "CollectionPage",
         name: "AFA Olaine jaunumi",

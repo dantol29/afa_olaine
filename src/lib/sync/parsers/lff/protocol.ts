@@ -81,12 +81,12 @@ const KNOWN_SEPARATORS = new Set(
 );
 
 const EVENT_KIND_BY_CLASS: Record<string, LffEventKind> = {
-  goal: "goal", penalty: "penaltyGoal", penalty6: "penaltyGoal", own_goal: "ownGoal", penalty_failed: "missedPenalty",
+  goal: "goal", penalty: "penaltyGoal", penalty6: "penaltyGoal", penalty10: "penaltyGoal", own_goal: "ownGoal", penalty_failed: "missedPenalty",
   yellow: "yellow", second_yellow: "secondYellow", red: "red", substitution: "substitution",
 };
 // What the lineup shows next to a player, in the vocabulary of the feed (substitutions split by direction).
 const LINEUP_KIND_BY_CLASS: Record<string, string> = {
-  goal: "goal", penalty: "penaltyGoal", penalty6: "penaltyGoal", own_goal: "ownGoal", penalty_failed: "missedPenalty",
+  goal: "goal", penalty: "penaltyGoal", penalty6: "penaltyGoal", penalty10: "penaltyGoal", own_goal: "ownGoal", penalty_failed: "missedPenalty",
   yellow: "yellow", second_yellow: "secondYellow", red: "red", substitutionIn: "substitutionIn", substitutionOut: "substitutionOut",
 };
 

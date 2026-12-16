@@ -13,7 +13,7 @@ import { updateEntry } from "../../actions";
 
 // Pamati of an entry: its name and the club teams it plays for (components/admin/team-checks.tsx).
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 
 export function EntryForm({
   entry, teams, championshipSportId, mainIfUnlinked,
@@ -32,22 +32,22 @@ export function EntryForm({
     // Read when the window opens, after the ticks below were last drawn.
     extra: () => (
       <>
-        {checked.size === 0 && <p className="font-semibold text-club-red">Uzmanību: {ENTRY_WITHOUT_TEAM_WARNING}</p>}
+        {checked.size === 0 && <p className="font-semibold text-brand">Uzmanību: {ENTRY_WITHOUT_TEAM_WARNING}</p>}
         {mainIfUnlinked && !checked.has(mainIfUnlinked.teamId) && <MainChangeWarning change={mainIfUnlinked.change} />}
       </>
     ),
   });
   return (
     <form ref={formRef} onSubmit={onSubmit} className="max-w-md">
-      <label className="block text-sm font-semibold text-club-navy">
+      <label className="block text-sm font-semibold text-fg">
         <span className="whitespace-nowrap">Nosaukums <HelpTip topic="entry.name" label="Nosaukums" /></span>
         <input type="text" name="name" required defaultValue={entry.name} className={FIELD_CLASS} />
-        <span className="mt-1 block text-xs font-normal text-slate-400">Kā organizators raksta mūsu komandu; citas rakstības — variantos.</span>
+        <span className="mt-1 block text-xs font-normal text-fg-subtle">Kā organizators raksta mūsu komandu; citas rakstības — variantos.</span>
       </label>
 
       <TeamChecks teams={teams} checked={checked} onToggle={toggle} championshipSportId={championshipSportId} help={<HelpTip topic="entry.teams" label="Kluba komandas" />} />
 
-      {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
+      {state?.error && <p className="mt-3 text-sm font-semibold text-brand">{state.error}</p>}
 
       <SaveButton label="Saglabāt" {...saveButton} className="mt-6" />
       {dialog}

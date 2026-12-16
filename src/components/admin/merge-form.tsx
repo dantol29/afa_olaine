@@ -16,7 +16,7 @@ import { mergeButtonsDisabled } from "@/lib/merge-buttons";
 
 type FormState = { error?: string } | undefined;
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 
 export function MergeForm({
   recordName, targets, plan, merge, help,
@@ -65,16 +65,16 @@ export function MergeForm({
   if (targets.length === 0) return null;
 
   return (
-    <section aria-labelledby="merge-title" className="mt-10 max-w-md rounded-xl bg-white p-4 shadow-sm">
+    <section aria-labelledby="merge-title" className="mt-10 max-w-md rounded-xl bg-surface p-4 shadow-sm">
       <div className="flex items-center gap-1">
-        <h2 id="merge-title" className="text-sm font-bold text-club-navy">Apvienot ar…</h2>
+        <h2 id="merge-title" className="text-sm font-bold text-fg">Apvienot ar…</h2>
         {help}
       </div>
-      <p className="mt-1 text-xs text-slate-400">
+      <p className="mt-1 text-xs text-fg-subtle">
         Ja „{recordName}” ir tas pats, kas cits ieraksts: viss pāriet uz izvēlēto, šis ieraksts tiek dzēsts, tā nosaukums kļūst par variantu.
       </p>
       <form onSubmit={ask}>
-        <label className="mt-3 block text-sm font-semibold text-club-navy">
+        <label className="mt-3 block text-sm font-semibold text-fg">
           Paliek
           <select name="targetId" value={targetId} onChange={(event) => setTargetId(event.target.value)} className={FIELD_CLASS}>
             <option value="">Izvēlies...</option>
@@ -87,7 +87,7 @@ export function MergeForm({
             type="button"
             onClick={check}
             disabled={disabled.check}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover disabled:opacity-50"
           >
             {checking ? <Busy>Pārbaudīt</Busy> : "Pārbaudīt"}
           </button>
@@ -95,7 +95,7 @@ export function MergeForm({
           <button
             type="submit"
             disabled={disabled.merge}
-            className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
+            className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50"
           >
             {merging ? <Busy>Apvieno...</Busy> : "Apvienot"}
           </button>
@@ -103,9 +103,9 @@ export function MergeForm({
         </div>
       </form>
       {current && target && (
-        <p role="status" className="mt-3 text-sm text-club-navy">{planText(current, target.name)}</p>
+        <p role="status" className="mt-3 text-sm text-fg">{planText(current, target.name)}</p>
       )}
-      {(planError ?? state?.error) && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{planError ?? state?.error}</p>}
+      {(planError ?? state?.error) && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{planError ?? state?.error}</p>}
       <ConfirmDialog
         {...step.dialogState}
         title={`Apvienot „${recordName}” ar „${step.asked?.target ?? ""}”?`}

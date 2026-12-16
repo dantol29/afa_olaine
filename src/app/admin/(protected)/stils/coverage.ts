@@ -1,5 +1,9 @@
-// What the style page covers. style-guide.test.ts fails when a component, a colour variable, a text size, a weight,
-// a spacing step or an icon is in the site and neither shown nor, for a component, listed here with a reason.
+// What the style page covers. style-guide.test.ts fails when a component or an icon is in the site and not shown, a
+// colour of globals.css is not in colour-names.ts, or a text size, a weight or a spacing step is in the site and not
+// allowed in the lists below (those lists are not drawn on the page). A component may instead be listed here with a
+// reason.
+
+import { DISPLAY_SIZES } from "@/lib/sizes";
 
 /** Components of src/components that are not drawn on the page, by their path there. */
 export const SKIPPED_COMPONENTS: Record<string, string> = {
@@ -46,6 +50,7 @@ export const SKIPPED_COMPONENTS: Record<string, string> = {
   "event-view.tsx": "Vesela pasākuma lapa.",
   "full-width-gallery.tsx": "Karuseļa mehānisms, bez sava izskata.",
   "games-tabs.tsx": "Spēļu saraksta ekrāns ar filtriem; kartītes ir augstāk.",
+  "game-page-content.tsx": "Vesela spēles lapa; tās daļas ir augstāk («Spēles gaitas rinda», «Spēlētāja rinda protokolā»).",
   "header-custom-links.tsx": "Saites galvenē, kas ved uz publiskām lapām.",
   "inner-page-hero.tsx": "Liela lapas galva ar saiti uz sākumlapu, ko pārlūks ielādētu iepriekš.",
   "league-standings-rail.tsx": "Turnīra tabulu karuselis no LFF datiem.",
@@ -70,38 +75,10 @@ export const SKIPPED_COMPONENTS: Record<string, string> = {
   "week-calendar.tsx": "Vesels nedēļas kalendāra ekrāns.",
 };
 
-/** Colour variables of globals.css, by the block that defines them. */
-export const ROOT_VARIABLES = [
-  "--club-red", "--club-red-dark", "--club-navy", "--club-navy-light", "--club-gray-light", "--club-muted",
-  "--site-ink", "--site-panel", "--site-red", "--site-red-dark", "--background", "--foreground", "--card",
-  "--card-foreground", "--popover", "--popover-foreground", "--primary", "--primary-foreground", "--secondary",
-  "--secondary-foreground", "--muted", "--muted-foreground", "--accent", "--accent-foreground", "--destructive",
-  "--border", "--input", "--ring", "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", "--radius",
-  "--sidebar", "--sidebar-foreground", "--sidebar-primary", "--sidebar-primary-foreground", "--sidebar-accent",
-  "--sidebar-accent-foreground", "--sidebar-border", "--sidebar-ring",
-];
-export const ADMIN_VARIABLES = ["--club-red", "--club-red-dark", "--club-navy", "--club-gray-light", "--club-muted"];
-
-/** Classes the admin theme paints in its own colours. */
-export const ADMIN_BACKGROUNDS = [
-  "bg-white", "bg-club-gray-light", "bg-slate-50", "bg-slate-100", "bg-slate-200", "bg-amber-50", "bg-amber-100",
-  "bg-amber-50/60", "bg-red-50", "bg-emerald-50", "bg-blue-50", "bg-club-red",
-];
-export const ADMIN_TEXTS = [
-  "text-slate-400", "text-slate-500", "text-slate-600", "text-slate-700", "text-amber-700", "text-red-700",
-  "text-emerald-700", "text-blue-700",
-];
-export const ADMIN_BORDERS = ["border-slate-100", "border-slate-200"];
-
+/** Tailwind's own text sizes (with their line heights) and the site's display sizes (lib/sizes.ts). */
 export const TEXT_SIZES = [
-  "text-[10px]", "text-[11px]", "text-[12px]", "text-xs", "text-[13px]", "text-sm", "text-[14px]", "text-[15px]",
-  "text-base", "text-[16px]", "text-[17px]", "text-lg", "text-[18px]", "text-xl", "text-[20px]", "text-[21px]",
-  "text-[22px]", "text-2xl", "text-[24px]", "text-[25px]", "text-[26px]", "text-[27px]", "text-[28px]",
-  "text-[29px]", "text-3xl", "text-[30px]", "text-[32px]", "text-[34px]", "text-[35px]", "text-4xl", "text-[36px]",
-  "text-[40px]", "text-[42px]", "text-[44px]", "text-[46px]", "text-5xl", "text-[48px]", "text-[56px]",
-  "text-[58px]", "text-6xl", "text-[64px]", "text-[68px]", "text-[72px]", "text-[76px]", "text-[4.75rem]",
-  "text-[78px]", "text-[84px]", "text-[88px]", "text-[94px]", "text-8xl", "text-[96px]", "text-[132px]",
-  "text-[142px]", "text-[160px]", "text-[210px]",
+  "text-xs", "text-sm", "text-base", "text-lg", "text-xl", "text-2xl", "text-3xl", "text-4xl", "text-5xl", "text-6xl", "text-8xl",
+  ...DISPLAY_SIZES.map((size) => `text-display-${size}`),
 ];
 export const FONT_WEIGHTS = ["font-normal", "font-medium", "font-semibold", "font-bold", "font-extrabold"];
 

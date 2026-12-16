@@ -27,7 +27,7 @@ export function CalendarMonthGrid({ year, month, selectedKey, minKey, todayKey, 
 
   return (
     <div className="grid grid-cols-7 text-center">
-      {WEEKDAYS.map((label, index) => <span key={index} aria-hidden="true" className="py-2 text-xs text-slate-500">{label}</span>)}
+      {WEEKDAYS.map((label, index) => <span key={index} aria-hidden="true" className="py-2 text-xs text-fg-subtle">{label}</span>)}
       {Array.from({ length: offset }, (_, index) => <span key={`blank-${index}`} />)}
       {Array.from({ length: days }, (_, index) => {
         const day = index + 1;
@@ -44,10 +44,10 @@ export function CalendarMonthGrid({ year, month, selectedKey, minKey, todayKey, 
             disabled={minKey !== undefined && key < minKey}
             onClick={() => onPick(key)}
             className={cn(
-              "flex h-11 items-center justify-center rounded-lg text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-club-red disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent",
-              selected ? "bg-club-red font-semibold text-white" : "hover:bg-slate-100",
+              "flex h-control-lg items-center justify-center rounded-lg text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:text-fg-subtle disabled:hover:bg-transparent",
+              selected ? "bg-brand text-on-brand font-semibold" : "hover:bg-surface-hover",
               // A frame, not a fill: today stays apart from the chosen day.
-              key === todayKey && !selected && "font-semibold text-club-red ring-2 ring-inset ring-club-red",
+              key === todayKey && !selected && "font-semibold text-brand ring-2 ring-inset ring-brand",
             )}
           >
             {day}

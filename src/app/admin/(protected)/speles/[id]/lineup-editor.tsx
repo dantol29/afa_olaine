@@ -39,10 +39,10 @@ type RosterPlayer = { id: number; name: string; number: number | null };
 type ClubPlayer = { id: number; name: string; birthdate: string; status: PersonStatus };
 type Mode = "roster" | "club" | "new";
 
-const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "w-full rounded-lg border border-line-strong px-2 py-1.5 text-sm text-fg outline-none focus:border-brand";
 const MAX_SHOWN = 30;
 // One player is one <tr>: a table row where there is room, else two lines (number, name, actions; then the rest).
-const ROW_CLASS = "grid grid-cols-[3.5rem_minmax(0,1fr)_2.75rem_2.75rem] items-center gap-x-2 gap-y-1.5 border-b border-slate-100 px-3 py-2 last:border-0 @xl:table-row";
+const ROW_CLASS = "grid grid-cols-[3.5rem_minmax(0,1fr)_2.75rem_2.75rem] items-center gap-x-2 gap-y-1.5 border-b border-line px-3 py-2 last:border-0 @xl:table-row";
 const CELL_CLASS = "@xl:table-cell @xl:px-2 @xl:py-1.5 @xl:align-middle";
 const MODE_LABELS: Record<Mode, string> = { roster: "no pieteikuma sastāva", club: "cits kluba spēlētājs", new: "jauns spēlētājs" };
 
@@ -55,7 +55,7 @@ type Props = { gameId: number; sides: Side[]; clubPlayers: ClubPlayer[] };
 
 export function LineupEditor(props: Props) {
   const { key, reload } = useEditorKey(versionOf(props.sides.flatMap((side) => side.rows.map((row) => [row.id, row.version]))));
-  if (props.sides.length === 0) return <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">Spēlē nav mūsu komandas.</p>;
+  if (props.sides.length === 0) return <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">Spēlē nav mūsu komandas.</p>;
   return <Editor key={key} {...props} reload={reload} />;
 }
 
@@ -84,12 +84,12 @@ function Editor({ gameId, sides, clubPlayers, reload }: Props & { reload: () => 
         return (
           <section key={side.side} aria-labelledby={`lineup-${side.side}`} className="@container">
             <div className="mb-3 flex items-center gap-1">
-              <h2 id={`lineup-${side.side}`} className="text-lg font-bold text-club-navy"><CountLabel label={side.name} count={side.rows.length} /></h2>
+              <h2 id={`lineup-${side.side}`} className="text-lg font-bold text-fg"><CountLabel label={side.name} count={side.rows.length} /></h2>
               <HelpTip topic="game.lineupColumns" label="Sastāva lauki" className="@xl:hidden" />
             </div>
-            <table className="block w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm @xl:table">
+            <table className="block w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm @xl:table">
               <thead className="hidden @xl:table-header-group">
-                <tr className="border-b border-slate-200 text-slate-400">
+                <tr className="border-b border-line-strong text-fg-subtle">
                   <th className="w-24 py-2 pr-2 pl-3 font-semibold">Nr.</th>
                   <th className="p-2 font-semibold"><span className="whitespace-nowrap">Spēlētājs <HelpTip topic="game.lineupColumns" label="Sastāva lauki" /></span></th>
                   <th className="w-48 p-2 font-semibold">Sastāvā</th>
@@ -101,11 +101,11 @@ function Editor({ gameId, sides, clubPlayers, reload }: Props & { reload: () => 
               <tbody className="block @xl:table-row-group">
                 {side.rows.map((row) => <Row key={row.id} row={row} name={names.get(row.id)!} editor={editor} />)}
                 {drafts.map((draft) => (
-                  <tr key={draft.key} data-row-label={`+ ${draft.label}`} className={`block border-b border-slate-100 last:border-0 @xl:table-row ${CHANGED_ROW_CLASS}`}>
-                    <td colSpan={6} className="block px-3 py-2 text-club-navy @xl:table-cell">
+                  <tr key={draft.key} data-row-label={`+ ${draft.label}`} className={`block border-b border-line last:border-0 @xl:table-row ${CHANGED_ROW_CLASS}`}>
+                    <td colSpan={6} className="block px-3 py-2 text-fg @xl:table-cell">
                       <div className="flex flex-wrap items-center gap-x-3">
                         <span className="font-semibold">+ {draft.label}</span>
-                        <span className="min-w-0 flex-1 text-xs text-slate-500">{draft.summary}</span>
+                        <span className="min-w-0 flex-1 text-xs text-fg-subtle">{draft.summary}</span>
                         <DropDraft editor={editor} draft={draft} />
                       </div>
                       <DraftFields editor={editor} draft={draft} />
@@ -115,7 +115,7 @@ function Editor({ gameId, sides, clubPlayers, reload }: Props & { reload: () => 
                 ))}
                 {side.rows.length === 0 && drafts.length === 0 && (
                   <tr className="block @xl:table-row">
-                    <td colSpan={6} className="block p-6 text-center text-slate-400 @xl:table-cell">Spēles sastāvs nav aizpildīts.</td>
+                    <td colSpan={6} className="block p-6 text-center text-fg-subtle @xl:table-cell">Spēles sastāvs nav aizpildīts.</td>
                   </tr>
                 )}
               </tbody>
@@ -139,7 +139,7 @@ function Row({ row, name, editor }: { row: LineupRow; name: string; editor: Coll
       <td className={`col-start-1 row-start-1 ${CELL_CLASS} @xl:!pl-3`}>
         <input form={editor.formId} disabled={isRemoved} type="number" name={rowField(key, "number")} min={1} step={1} defaultValue={row.number ?? ""} aria-label={`Numurs: ${row.name}`} data-change-label="Numurs" className={`${FIELD_CLASS} text-center @xl:!w-16`} />
       </td>
-      <td className={`col-start-2 row-start-1 min-w-0 font-semibold break-words text-club-navy ${CELL_CLASS}`}>
+      <td className={`col-start-2 row-start-1 min-w-0 font-semibold break-words text-fg ${CELL_CLASS}`}>
         <TextLink href={`/admin/speletaji/${row.playerId}`} className={isRemoved ? "line-through" : undefined}>{row.name}</TextLink>
         <RemovedNote editor={editor} rowKey={key} />
         <RowMarks editor={editor} rowKey={key} version={row.version} />
@@ -154,7 +154,7 @@ function Row({ row, name, editor }: { row: LineupRow; name: string; editor: Coll
       </td>
       {([["isCaptain", "K", "Kapteinis", row.isCaptain, "col-start-3"], ["isGoalkeeper", "V", "Vārtsargs", row.isGoalkeeper, "col-start-4"]] as const).map(([field, letter, title, checked, column]) => (
         <td key={field} className={`row-start-2 ${column} ${CELL_CLASS} @xl:text-center`}>
-          <label title={title} className="flex items-center justify-center gap-1 text-xs text-club-navy">
+          <label title={title} className="flex items-center justify-center gap-1 text-xs text-fg">
             <input form={editor.formId} disabled={isRemoved} type="checkbox" name={rowField(key, field)} defaultChecked={checked} aria-label={`${title}: ${row.name}`} data-change-label={title} className="size-4" />
             <span aria-hidden="true" className="@xl:hidden">{letter}</span>
           </label>
@@ -233,11 +233,11 @@ function AddPlayer({ editor, side, roster, inSide, kept, clubPlayers }: {
   }
 
   return (
-    <form onSubmit={add} className="mt-4 rounded-xl bg-white p-4 shadow-sm">
-      <h3 className="mb-2 text-sm font-bold text-club-navy">Pievienot <span className="whitespace-nowrap">spēlētāju <HelpTip topic="game.lineupAdd" label="Pievienot spēlētāju" /></span></h3>
+    <form onSubmit={add} className="mt-4 rounded-xl bg-surface p-4 shadow-sm">
+      <h3 className="mb-2 text-sm font-bold text-fg">Pievienot <span className="whitespace-nowrap">spēlētāju <HelpTip topic="game.lineupAdd" label="Pievienot spēlētāju" /></span></h3>
       <div className="mb-3 flex flex-wrap gap-4">
         {(Object.keys(MODE_LABELS) as Mode[]).map((option) => (
-          <label key={option} className="flex items-center gap-2 text-sm text-club-navy">
+          <label key={option} className="flex items-center gap-2 text-sm text-fg">
             <input type="radio" name={`mode-${side}`} checked={mode === option} onChange={() => { setMode(option); setPlayerId(""); }} />
             {MODE_LABELS[option]}
           </label>
@@ -253,26 +253,26 @@ function AddPlayer({ editor, side, roster, inSide, kept, clubPlayers }: {
         <div>
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Meklēt pēc vārda…" aria-label="Meklēt kluba spēlētāju" className={FIELD_CLASS} />
           <input type="hidden" name="playerId" value={playerId} />
-          <ul className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-slate-200">
+          <ul className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-line-strong">
             {matches.map((player) => (
               <li key={player.id}>
-                <button type="button" disabled={kept.has(player.id)} onClick={() => setPlayerId(String(player.id))} className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm hover:bg-slate-50 disabled:opacity-40 ${String(player.id) === playerId ? "bg-slate-100 font-semibold" : ""}`}>
-                  <span className="text-club-navy">{player.name} <span className="text-slate-400">({formatIsoBirthdate(player.birthdate)}, {STATUS_LABELS[player.status]})</span></span>
+                <button type="button" disabled={kept.has(player.id)} onClick={() => setPlayerId(String(player.id))} className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-hover disabled:opacity-40 ${String(player.id) === playerId ? "bg-surface-raised font-semibold" : ""}`}>
+                  <span className="text-fg">{player.name} <span className="text-fg-subtle">({formatIsoBirthdate(player.birthdate)}, {STATUS_LABELS[player.status]})</span></span>
                   {kept.has(player.id) && <span className="text-xs">jau sastāvā</span>}
                 </button>
               </li>
             ))}
-            {folded && matches.length === 0 && <li className="px-3 py-2 text-sm text-slate-400">Neviens nav atrasts.</li>}
+            {folded && matches.length === 0 && <li className="px-3 py-2 text-sm text-fg-subtle">Neviens nav atrasts.</li>}
           </ul>
-          {playerId && <p className="mt-1 text-xs text-slate-500">Izvēlēts: {clubPlayers.find((player) => String(player.id) === playerId)?.name}</p>}
+          {playerId && <p className="mt-1 text-xs text-fg-subtle">Izvēlēts: {clubPlayers.find((player) => String(player.id) === playerId)?.name}</p>}
         </div>
       )}
       {mode === "new" && (
         <div className="flex flex-wrap gap-2">
           <input type="text" name="newName" required placeholder="Vārds Uzvārds" aria-label="Jaunā spēlētāja vārds" className={`${FIELD_CLASS} min-w-48 flex-1`} />
           <input type="text" name="newBirthdate" required placeholder="DD.MM.GGGG." inputMode="numeric" aria-label="Dzimšanas datums" className={`${FIELD_CLASS} w-36`} />
-          <label className="flex items-center gap-2 text-sm text-club-navy"><input type="checkbox" name="newApproximateDate" /> Datums aptuvens</label>
-          <p className="w-full text-xs text-slate-400">Jauns spēlētājs tiek izveidots kā slēpts un „nav no kluba”; vēlāk to var pārlabot sadaļā Spēlētāji.</p>
+          <label className="flex items-center gap-2 text-sm text-fg"><input type="checkbox" name="newApproximateDate" /> Datums aptuvens</label>
+          <p className="w-full text-xs text-fg-subtle">Jauns spēlētājs tiek izveidots kā slēpts un „nav no kluba”; vēlāk to var pārlabot sadaļā Spēlētāji.</p>
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -282,11 +282,11 @@ function AddPlayer({ editor, side, roster, inSide, kept, clubPlayers }: {
           <option value="1">pamatsastāvā</option>
           <option value="0">rezervē</option>
         </select>
-        <label className="flex items-center gap-1 text-xs text-club-navy"><input type="checkbox" name="isCaptain" /> kapteinis</label>
-        <label className="flex items-center gap-1 text-xs text-club-navy"><input type="checkbox" name="isGoalkeeper" /> vārtsargs</label>
+        <label className="flex items-center gap-1 text-xs text-fg"><input type="checkbox" name="isCaptain" /> kapteinis</label>
+        <label className="flex items-center gap-1 text-xs text-fg"><input type="checkbox" name="isGoalkeeper" /> vārtsargs</label>
         <button type="submit" disabled={editor.pending || (mode === "club" && !playerId)} className={ADD_BUTTON_CLASS}>+ Pievienot sarakstam</button>
         <DisabledReason text={mode === "club" && !playerId && "Vispirms izvēlieties spēlētāju"} />
-        {error && <span role="alert" className="text-xs font-semibold text-club-red">{error}</span>}
+        {error && <span role="alert" className="text-xs font-semibold text-brand">{error}</span>}
       </div>
     </form>
   );

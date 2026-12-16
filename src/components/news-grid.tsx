@@ -39,15 +39,15 @@ export function NewsCards({ articles, headingLevel = "h2" }: { articles: Article
   return (
     <div className="site-panel-enter grid gap-6 md:grid-cols-2 xl:grid-cols-3 xl:gap-x-7 xl:gap-y-10">
       {articles.map((article) => (
-        <Link key={article.slug} href={article.path} className="group block min-w-0 bg-[#19191b] text-white outline-offset-4 focus-visible:outline-2 focus-visible:outline-[#fbb040]">
+        <Link key={article.slug} href={article.path} className="group block min-w-0 bg-surface text-white outline-offset-4 focus-visible:outline-2 focus-visible:outline-brand">
           <article className="h-full">
-            <div className="relative aspect-video overflow-hidden bg-[#19191b]">
+            <div className="relative aspect-video overflow-hidden bg-surface">
               <NewsImage article={article} />
-              <span aria-hidden="true" className="absolute bottom-0 left-0 z-10 h-6 w-12 bg-[#19191b]"><span className="absolute right-0 top-0 h-3 w-6 bg-[#fbb040]" /><span className="absolute bottom-0 left-0 h-3 w-6 bg-[#050505]" /></span>
+              <span aria-hidden="true" className="absolute bottom-0 left-0 z-10 h-6 w-12 bg-surface"><span className="absolute right-0 top-0 h-3 w-6 bg-brand" /><span className="absolute bottom-0 left-0 h-3 w-6 bg-page" /></span>
             </div>
             <div className="relative min-h-[132px] px-4 pb-5 pt-4 sm:min-h-[146px] sm:px-5">
-              <p className="flex flex-wrap gap-x-2 font-sans text-sm leading-5"><span className="font-semibold text-[#fbb040]">{article.category}</span><time dateTime={article.dateKey} className="text-white/60">{article.date}</time></p>
-              <Heading className="mt-3 line-clamp-3 pt-[0.12em] font-heading text-[25px] font-semibold uppercase leading-[1.12] sm:text-[28px]">{article.title}</Heading>
+              <p className="flex flex-wrap gap-x-2 font-sans text-sm leading-5"><span className="font-semibold text-brand">{article.category}</span><time dateTime={article.dateKey} className="text-white/60">{article.date}</time></p>
+              <Heading className="mt-3 line-clamp-3 pt-[0.12em] font-heading text-display-24 font-semibold uppercase leading-[1.12] sm:text-display-30">{article.title}</Heading>
             </div>
           </article>
         </Link>
@@ -60,7 +60,7 @@ type FilterOption = { value: string; label: string };
 /** Options under a heading; the heading is left out when there is only one group. */
 type FilterGroup = { label: string; options: FilterOption[] };
 
-const OPTION_CLASS = "min-h-10 rounded-none font-heading text-[18px] uppercase data-highlighted:bg-white data-highlighted:text-[#050505] data-selected:text-[#fbb040] [&_svg]:text-[#fbb040]";
+const OPTION_CLASS = "min-h-10 rounded-none font-heading text-display-18 uppercase data-highlighted:bg-white data-highlighted:text-on-brand data-selected:text-brand [&_svg]:text-brand";
 
 function FilterOptions({ options }: { options: FilterOption[] }) {
   return options.map((option) => (
@@ -79,18 +79,18 @@ function Filter({ label, value, groups, onChange }: { label: string; value: stri
       <Select<string> value={selectedValue} onValueChange={(nextValue) => onChange(nextValue === "__all__" ? "" : nextValue ?? "")}>
         <SelectTrigger
           aria-label={label}
-          className={`min-h-12 w-full rounded-none px-4 py-3 font-heading text-[18px] font-semibold uppercase leading-none sm:w-auto sm:px-7 sm:text-[22px] ${value ? "border border-white bg-white text-[#050505] hover:bg-white" : "border border-white/40 bg-[#050505] text-white hover:border-white hover:bg-[#050505]"} focus-visible:ring-2 focus-visible:ring-[#fbb040]`}
+          className={`min-h-control-xl w-full rounded-none px-4 py-3 font-heading text-display-18 font-semibold uppercase leading-none sm:w-auto sm:px-7 sm:text-display-20 ${value ? "border border-white bg-white text-on-brand hover:bg-white" : "border border-white/40 bg-page text-white hover:border-white hover:bg-page"} focus-visible:ring-2 focus-visible:ring-brand`}
         >
           <SelectValue>{(current: string) => options.find((option) => option.value === current)?.label ?? label}</SelectValue>
         </SelectTrigger>
-        <SelectContent sideOffset={4} className="rounded-none border border-white/40 bg-[#121212] p-1 text-white shadow-xl">
+        <SelectContent sideOffset={4} className="rounded-none border border-white/40 bg-field p-1 text-white shadow-xl">
           <SelectItem value="__all__" className={OPTION_CLASS}>
             {label}
           </SelectItem>
           {groups.length > 1
             ? groups.map((group) => (
                 <SelectGroup key={group.label}>
-                  <SelectGroupLabel className="font-heading text-[14px] text-white/60 opacity-100">{group.label}</SelectGroupLabel>
+                  <SelectGroupLabel className="font-heading text-display-14 text-white/60 opacity-100">{group.label}</SelectGroupLabel>
                   <FilterOptions options={group.options} />
                 </SelectGroup>
               ))
@@ -109,7 +109,7 @@ export function NewsGrid({ articles, initialTeam, initialCategory }: { articles:
   const visibleArticles = filterArticles(articles, teamId, category);
 
   return (
-    <section aria-label="Jaunumu saraksts" className="bg-[#050505] pb-16 pt-6 text-white sm:pt-8 xl:pb-24">
+    <section aria-label="Jaunumu saraksts" className="bg-page pb-16 pt-6 text-white sm:pt-8 xl:pb-24">
       <div className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] md:w-[calc(100%-10rem)]">
         <div className="mb-8 grid grid-cols-2 gap-2 sm:mb-10 sm:flex sm:gap-3">
           <Filter

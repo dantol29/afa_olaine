@@ -45,7 +45,7 @@ type Props = Options & { gameId: number; home: SideInfo; away: SideInfo; events:
 
 const SECOND_LABELS: Record<string, string> = { goal: "Piespēle", penalty_goal: "Piespēle", penalty_goal_10m: "Piespēle", substitution: "Nomainītais (izgāja)" };
 
-const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "w-full rounded-lg border border-line-strong px-2 py-1.5 text-sm text-fg outline-none focus:border-brand";
 const SEQUENCE_FIELD = "sequence";
 
 function timeText(event: Pick<ProtocolEvent, "minute" | "addedMinutes" | "second">): string {
@@ -95,9 +95,9 @@ function Editor({ gameId, home, away, events, lineupPlayers, rosterPlayers, othe
   return (
     <div className="flex flex-col gap-6">
       <TableScroll size="wide">
-        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+        <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-400">
+            <tr className="border-b border-line-strong text-fg-subtle">
               <th className="p-3 font-semibold">Nr.</th>
               <th className="p-3 font-semibold">Laiks</th>
               <th className="p-3 font-semibold"><span className="whitespace-nowrap">Notikums <HelpTip topic="game.protocol" label="Protokols" /></span></th>
@@ -133,14 +133,14 @@ function Editor({ gameId, home, away, events, lineupPlayers, rosterPlayers, othe
           {order.length === 0 && (
             <tbody>
               <tr>
-                <td colSpan={6} className="p-8 text-center text-slate-400">Protokolā vēl nav notikumu.</td>
+                <td colSpan={6} className="p-8 text-center text-fg-subtle">Protokolā vēl nav notikumu.</td>
               </tr>
             </tbody>
           )}
         </table>
       </TableScroll>
-      <section aria-labelledby="new-event-title" className="rounded-xl bg-white p-4 shadow-sm">
-        <h2 id="new-event-title" className="mb-3 text-sm font-bold text-club-navy">Jauns notikums</h2>
+      <section aria-labelledby="new-event-title" className="rounded-xl bg-surface p-4 shadow-sm">
+        <h2 id="new-event-title" className="mb-3 text-sm font-bold text-fg">Jauns notikums</h2>
         <NewEvent editor={editor} sides={sides} options={options} nameOf={nameOf} />
       </section>
       {editor.saveBar}
@@ -168,14 +168,14 @@ function EventRows({ event, label, editor, sides, options, nameOf, sequence, pla
   return (
     // One body per line, so both of its rows are named the same in the window.
     <tbody data-row-label={label} className={editor.isChanged(key) ? CHANGED_ROW_CLASS : undefined}>
-      <tr className="border-t border-slate-100 align-top">
+      <tr className="border-t border-line align-top">
         <td className="w-px whitespace-nowrap p-3">{placeCell}</td>
-        <td className={`whitespace-nowrap p-3 tabular-nums text-slate-500 ${struck}`}>{timeText(event)}</td>
-        <td className={`p-3 font-semibold text-club-navy ${struck}`}>{EVENT_KIND_LABELS[event.kind] ?? event.kind}</td>
-        <td className="p-3 text-slate-500">{sides[event.side].name}</td>
-        <td className={`p-3 text-club-navy ${struck}`}>
-          {nameOf(event.playerId, event.playerName) ?? <span className="text-slate-400">nav norādīts</span>}
-          {second && <span className="block text-xs text-slate-500">{SECOND_LABELS[event.kind] ?? "Otrs dalībnieks"}: {second}</span>}
+        <td className={`whitespace-nowrap p-3 tabular-nums text-fg-subtle ${struck}`}>{timeText(event)}</td>
+        <td className={`p-3 font-semibold text-fg ${struck}`}>{EVENT_KIND_LABELS[event.kind] ?? event.kind}</td>
+        <td className="p-3 text-fg-subtle">{sides[event.side].name}</td>
+        <td className={`p-3 text-fg ${struck}`}>
+          {nameOf(event.playerId, event.playerName) ?? <span className="text-fg-subtle">nav norādīts</span>}
+          {second && <span className="block text-xs text-fg-subtle">{SECOND_LABELS[event.kind] ?? "Otrs dalībnieks"}: {second}</span>}
         </td>
         <td className="p-3">
           <input form={editor.formId} type="hidden" name={rowField(key, SEQUENCE_FIELD)} value={sequence} disabled={isRemoved} data-change-label="Vieta sarakstā" data-change-text={String(place)} />
@@ -183,11 +183,11 @@ function EventRows({ event, label, editor, sides, options, nameOf, sequence, pla
           <RowActions editor={editor} rowKey={key} label={label} beforeDelete={arrows} />
         </td>
       </tr>
-      <tr className="border-b border-slate-100">
+      <tr className="border-b border-line">
         <td colSpan={6} className="px-3 pb-3">
           <RowError editor={editor} rowKey={key} />
           <details>
-            <summary className="cursor-pointer text-xs font-semibold text-slate-500">Labot</summary>
+            <summary className="cursor-pointer text-xs font-semibold text-fg-subtle">Labot</summary>
             {/* As wide as the table's frame and held at its left, so on a phone it is filled without scrolling sideways. */}
             <fieldset key={editor.fieldsKey(key)} disabled={isRemoved} className="sticky left-3 mt-2 min-w-0 max-w-[calc(100cqw-1.5rem)]">
               <EventFields formId={editor.formId} name={(field) => rowField(key, field)} event={event} sides={sides} options={options} nameOf={nameOf} />
@@ -211,12 +211,12 @@ function DraftRows({ draft, editor, sides, sequence, placeCell, arrows }: {
   const { values } = draft;
   return (
     <tbody data-row-label={`+ ${draft.label}`} className={CHANGED_ROW_CLASS}>
-      <tr className="border-b border-t border-slate-100 align-top">
+      <tr className="border-b border-t border-line align-top">
         <td className="w-px whitespace-nowrap p-3">{placeCell}</td>
-        <td className="whitespace-nowrap p-3 tabular-nums text-slate-500">+ {values.minute ? `${values.minute}${values.addedMinutes ? `+${values.addedMinutes}` : ""}'` : "—"}</td>
-        <td className="p-3 font-semibold text-club-navy">{EVENT_KIND_LABELS[values.kind]}</td>
-        <td className="p-3 text-slate-500">{sides[values.side as EventSide].name}</td>
-        <td className="p-3 text-club-navy">
+        <td className="whitespace-nowrap p-3 tabular-nums text-fg-subtle">+ {values.minute ? `${values.minute}${values.addedMinutes ? `+${values.addedMinutes}` : ""}'` : "—"}</td>
+        <td className="p-3 font-semibold text-fg">{EVENT_KIND_LABELS[values.kind]}</td>
+        <td className="p-3 text-fg-subtle">{sides[values.side as EventSide].name}</td>
+        <td className="p-3 text-fg">
           {draft.summary}
           <DraftFields editor={editor} draft={draft} />
           {sequence !== null && <input form={editor.formId} type="hidden" name={draftField(draft.kind, draft.key, SEQUENCE_FIELD)} value={sequence} />}
@@ -251,7 +251,7 @@ function PersonFields({ formId, label, help, idName, textName, idLabel, textLabe
 }) {
   return (
     <div className="min-w-56 flex-1">
-      <span className="block text-xs font-semibold text-club-navy">{label} {help}</span>
+      <span className="block text-xs font-semibold text-fg">{label} {help}</span>
       {fromList && <select form={formId} name={idName} defaultValue={idValue ?? ""} aria-label={`${label}: no saraksta`} data-change-label={idLabel} className={`${FIELD_CLASS} mt-1`}>
         <option value="">— no saraksta nav izvēlēts —</option>
         {options.lineupPlayers.length > 0 && (
@@ -265,7 +265,7 @@ function PersonFields({ formId, label, help, idName, textName, idLabel, textLabe
         )}
       </select>}
       <input form={formId} type="text" name={textName} defaultValue={textValue ?? ""} placeholder={fromList ? "vai vārds tekstā (nezināms)" : "pretinieka spēlētāja vārds"} aria-label={`${label}: vārds tekstā`} data-change-label={textLabel} className={`${FIELD_CLASS} mt-1`} />
-      {keptName && <span className="mt-1 block text-xs text-slate-400">Ierakstā ir spēlētājs „{keptName}”: viņš paliek, ja vārdu neieraksta.</span>}
+      {keptName && <span className="mt-1 block text-xs text-fg-subtle">Ierakstā ir spēlētājs „{keptName}”: viņš paliek, ja vārdu neieraksta.</span>}
     </div>
   );
 }
@@ -289,7 +289,7 @@ function EventFields({ formId, name, event, sides, options, nameOf }: {
     event !== null && id !== null && !fromList && keepsStoredPlayer(person, event, { kind, side }) ? nameOf(id, null) : null;
   const help = (topic: HelpKey, label: string) => (event === null ? <HelpTip topic={topic} label={label} /> : null);
   const number = (field: string, label: string, value: number | null, tip?: ReactNode) => (
-    <label className="block text-xs font-semibold text-club-navy">
+    <label className="block text-xs font-semibold text-fg">
       {label} {tip}
       <input form={formId} type="number" name={name(field)} min={0} step={1} defaultValue={value ?? ""} data-change-label={label} className={`${FIELD_CLASS} mt-1 w-20`} />
     </label>
@@ -297,13 +297,13 @@ function EventFields({ formId, name, event, sides, options, nameOf }: {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="block text-xs font-semibold text-club-navy">
+        <label className="block text-xs font-semibold text-fg">
           Veids {help("game.eventKind", "Veids")}
           <select form={formId} name={name("kind")} required defaultValue={startKind} onChange={(change) => setKind(change.target.value)} data-change-label="Veids" className={`${FIELD_CLASS} mt-1`}>
             {Object.entries(EVENT_KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <label className="block text-xs font-semibold text-club-navy">
+        <label className="block text-xs font-semibold text-fg">
           Puse {help("game.eventSide", "Puse")}
           <select form={formId} name={name("side")} required defaultValue={startSide} onChange={(change) => setSide(change.target.value as EventSide)} data-change-label="Puse" className={`${FIELD_CLASS} mt-1`}>
             <option value="home">{sides.home.name}</option>
@@ -351,7 +351,7 @@ function NewEvent({ editor, sides, options, nameOf }: {
       <EventFields name={(field) => field} event={null} sides={sides} options={options} nameOf={nameOf} />
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={editor.pending} className={ADD_BUTTON_CLASS}>+ Pievienot sarakstam</button>
-        {error && <span role="alert" className="text-xs font-semibold text-club-red">{error}</span>}
+        {error && <span role="alert" className="text-xs font-semibold text-brand">{error}</span>}
       </div>
     </form>
   );

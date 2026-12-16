@@ -7,25 +7,25 @@ export default async function AdminDiagnosticsPage() {
   await requireOwner();
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Diagnostika</h1>
-      <section className="rounded-xl bg-white p-6 shadow-sm">
-        <p className="mb-3 text-sm text-slate-600">
+      <h1 className="mb-6 text-2xl font-extrabold text-fg">Diagnostika</h1>
+      <section className="rounded-xl bg-surface p-6 shadow-sm">
+        <p className="mb-3 text-sm text-fg-subtle">
           Zip fails ar datubāzes kopiju (<code>app.db</code>) un aprakstu (<code>MANIFEST.md</code>, <code>manifest.json</code>): tabulas,
           pēdējās ielādes, atvērtie jautājumi, pieprasījumu kopsavilkums, kā lasīt. No kopijas ir izņemts e-pasta adreses lauks,
           pieteikšanās mēģinājumi un lietotāju vārdi, e-pasti un paroļu dati; paroļu un atslēgu failā nav.
         </p>
-        <p className="mb-5 rounded-lg bg-club-gray-light p-3 text-sm font-semibold text-club-red">
+        <p className="mb-5 rounded-lg bg-field p-3 text-sm font-semibold text-brand">
           Fails satur bērnu personas datus (vārdus, dzimšanas datumus). Nevienam to nesūtiet.
         </p>
         {/* Not an AdminLink: it answers with a file, not a page of the admin. */}
         <a
           href="/admin/diagnostika/lejupielade"
-          className="inline-block rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark"
+          className="inline-block rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           Lejupielādēt datubāzes kopiju
         </a>{" "}
         <HelpTip topic="diagnostics.download" label="Datubāzes kopija" />
-        <p className="mt-3 text-xs text-slate-400">Kopijas izveide var ilgt dažas sekundes. Ja kopiju izveidot nevar (nepietiek vietas, datubāze pārāk liela, izveide jau notiek), atvērsies lapa ar paziņojumu.</p>
+        <p className="mt-3 text-xs text-fg-subtle">Kopijas izveide var ilgt dažas sekundes. Ja kopiju izveidot nevar (nepietiek vietas, datubāze pārāk liela, izveide jau notiek), atvērsies lapa ar paziņojumu.</p>
       </section>
     </div>
   );

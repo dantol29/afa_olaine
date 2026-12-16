@@ -59,9 +59,9 @@ export function ArticleForm(
 
   return (
     <form ref={formRef} onSubmit={onSubmit} className="max-w-2xl">
-      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauns raksts</h1>}
+      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-fg">Jauns raksts</h1>}
 
-      <label className="block text-sm font-semibold text-club-navy">
+      <label className="block text-sm font-semibold text-fg">
         <span className="whitespace-nowrap">Virsraksts <HelpTip topic="article.address" label="Virsraksts" /></span>
         <input
           type="text"
@@ -70,12 +70,12 @@ export function ArticleForm(
           defaultValue={article?.title ?? ""}
           onChange={(event) => setTitle(event.target.value)}
           aria-describedby="article-title-counter"
-          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red"
+          className="mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand"
         />
       </label>
       <CharCounter id="article-title-counter" value={title} max={MAX_ARTICLE_TITLE_LENGTH} />
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
+      <label className="mt-4 block text-sm font-semibold text-fg">
         <span className="whitespace-nowrap">Ievads <HelpTip topic="article.excerpt" label="Ievads" /></span>
         <textarea
           name="excerpt"
@@ -84,7 +84,7 @@ export function ArticleForm(
           defaultValue={article?.excerpt ?? ""}
           onChange={(event) => setExcerpt(event.target.value)}
           aria-describedby="article-excerpt-counter"
-          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red"
+          className="mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand"
         />
       </label>
       <CharCounter id="article-excerpt-counter" value={excerpt} max={MAX_ARTICLE_EXCERPT_LENGTH} />
@@ -92,13 +92,13 @@ export function ArticleForm(
       <div className="mt-4 flex gap-4">
         <DateField name="date" label="Datums" help={<HelpTip topic="article.date" label="Datums" />} required value={date} onChange={setDate} className="flex-1" />
 
-        <label className="block flex-1 text-sm font-semibold text-club-navy">
+        <label className="block flex-1 text-sm font-semibold text-fg">
           <span className="whitespace-nowrap">Kategorija <HelpTip topic="article.category" label="Kategorija" /></span>
           <select
             name="category"
             required
             defaultValue={article?.category ?? ""}
-            className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red"
+            className="mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand"
           >
             <option value="" disabled>
               Izvēlies...
@@ -113,14 +113,14 @@ export function ArticleForm(
       </div>
 
       <fieldset className="mt-4">
-        <legend className="text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Komandas <HelpTip topic="article.teams" label="Komandas" /></span></legend>
-        <p className="text-xs text-slate-500">Nav obligātas. Raksts bez komandām attiecas uz visu klubu un komandu filtrā netiek rādīts.</p>
+        <legend className="text-sm font-semibold text-fg"><span className="whitespace-nowrap">Komandas <HelpTip topic="article.teams" label="Komandas" /></span></legend>
+        <p className="text-xs text-fg-subtle">Nav obligātas. Raksts bez komandām attiecas uz visu klubu un komandu filtrā netiek rādīts.</p>
         {props.teamGroups.map((group) => (
           <div key={group.sport} role="group" aria-label={group.sport} className="mt-2">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-400">{group.sport}</span>
+            <span className="text-xs font-bold uppercase tracking-wide text-fg-subtle">{group.sport}</span>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5">
               {group.options.map((team) => (
-                <label key={team.id} className="flex items-center gap-2 text-sm text-club-navy">
+                <label key={team.id} className="flex items-center gap-2 text-sm text-fg">
                   <input
                     type="checkbox"
                     name="teamIds"
@@ -138,28 +138,28 @@ export function ArticleForm(
         ))}
       </fieldset>
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
+      <label className="mt-4 block text-sm font-semibold text-fg">
         Autors (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="article.author" label="Autors" /></span>
         <select
           name="authorStaffId"
           defaultValue={article?.authorStaffId ?? ""}
-          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red"
+          className="mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand"
         >
           <option value="">—</option>
           {props.authorOptions.map((author) => (
             // A hidden person can still sign an article; greyed so the admin notices the name is not on the site.
-            <option key={author.id} value={author.id} className={author.isVisible ? undefined : "text-slate-400"}>
+            <option key={author.id} value={author.id} className={author.isVisible ? undefined : "text-fg-subtle"}>
               {author.isVisible ? author.name : `${author.name} (slēpts)`}
             </option>
           ))}
         </select>
-        <p className="mt-1.5 text-xs text-slate-400">
+        <p className="mt-1.5 text-xs text-fg-subtle">
           Rakstā rāda autora vārdu un galveno lomu no cilvēka kartītes sadaļā Vadība; foto nerāda.
         </p>
       </label>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Attēls <HelpTip topic="article.image" label="Attēls" /></span></span>
+        <span className="block text-sm font-semibold text-fg"><span className="whitespace-nowrap">Attēls <HelpTip topic="article.image" label="Attēls" /></span></span>
         {article?.image && (
           <Image
             src={article.image}
@@ -172,7 +172,7 @@ export function ArticleForm(
         <ImageUploadField name="image" kind="wide" changeLabel="Attēls" required={props.mode === "create"} />
       </div>
 
-      <div className="mt-4 text-sm font-semibold text-club-navy">
+      <div className="mt-4 text-sm font-semibold text-fg">
         Raksta teksts
         <RichTextEditor
           name="body"
@@ -182,12 +182,12 @@ export function ArticleForm(
           maxLength={MAX_BODY_LENGTH}
           requiredMessage="Raksta teksts ir obligāts."
         />
-        <span className="mt-1 block text-xs font-normal text-slate-400">Jauna rindkopa: Enter. Jauna rinda tajā pašā rindkopā: Shift + Enter.</span>
+        <span className="mt-1 block text-xs font-normal text-fg-subtle">Jauna rindkopa: Enter. Jauna rinda tajā pašā rindkopā: Shift + Enter.</span>
       </div>
 
       <GalleryEditor saved={article?.gallery ?? []} coverInputName="image" coverName="vāks" />
 
-      {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
+      {state?.error && <p className="mt-3 text-sm font-semibold text-brand">{state.error}</p>}
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <SaveButton label={article ? "Saglabāt" : "Izveidot rakstu"} {...saveButton} />

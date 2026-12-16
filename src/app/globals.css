@@ -3,9 +3,9 @@
 @import "shadcn/tailwind.css";
 
 .rich-text-editor h2,
-.rich-page-content h2 { margin: 1.75em 0 0.55em; color: var(--color-club-navy); font-size: 1.5em; line-height: 1.25; }
+.rich-page-content h2 { margin: 1.75em 0 0.55em; color: white; font-size: 1.5em; line-height: 1.25; }
 .rich-text-editor h3,
-.rich-page-content h3 { margin: 1.5em 0 0.5em; color: var(--color-club-navy); font-size: 1.2em; line-height: 1.3; }
+.rich-page-content h3 { margin: 1.5em 0 0.5em; color: white; font-size: 1.2em; line-height: 1.3; }
 .rich-text-editor p,
 .rich-page-content p,
 .rich-text-editor > div,
@@ -15,67 +15,86 @@
 .rich-text-editor ol,
 .rich-page-content ol { margin: 1em 0 1.25em; list-style: decimal; padding-left: 1.5em; }
 .rich-text-editor blockquote,
-.rich-page-content blockquote { margin: 1.5em 0; border-left: 3px solid var(--color-club-red); padding-left: 1.25em; color: var(--color-club-navy); font-style: italic; }
+.rich-page-content blockquote { margin: 1.5em 0; border-left: 3px solid var(--brand); padding-left: 1.25em; color: rgb(255 255 255 / 75%); font-style: italic; }
 .rich-text-editor a,
-.rich-page-content a { color: var(--color-club-red); text-decoration: underline; text-underline-offset: 3px; }
-.rich-text-editor p.is-editor-empty:first-child::before { float: left; height: 0; color: #94a3b8; content: attr(data-placeholder); pointer-events: none; }
+.rich-page-content a { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
+.rich-text-editor p.is-editor-empty:first-child::before { float: left; height: 0; color: var(--fg-faint); content: attr(data-placeholder); pointer-events: none; }
 
 .rich-text-editor .tableWrapper,
 .rich-page-content .tableWrapper { max-width: 100%; overflow-x: auto; margin: 1.5em 0; }
 .rich-text-editor table,
 .rich-page-content table { width: 100%; border-collapse: collapse; font-size: 0.875em; }
 .rich-text-editor :is(th, td),
-.rich-page-content :is(th, td) { position: relative; min-width: 5rem; border: 1px solid #363636; padding: 0.65rem 0.85rem; text-align: left; vertical-align: top; }
+.rich-page-content :is(th, td) { position: relative; min-width: 5rem; border: 1px solid var(--line-strong); padding: 0.65rem 0.85rem; text-align: left; vertical-align: top; }
 .rich-text-editor th,
-.rich-page-content th { background: #242424; color: #fbb040; font-weight: 600; }
+.rich-page-content th { background: var(--surface-raised); color: var(--brand); font-weight: 600; }
 .rich-text-editor :is(th, td) > p,
 .rich-page-content :is(th, td) > p { margin: 0; }
-.rich-text-editor .selectedCell::after { position: absolute; inset: 0; z-index: 1; background: rgb(251 176 64 / 15%); content: ""; pointer-events: none; }
+.rich-text-editor .selectedCell::after { position: absolute; inset: 0; z-index: 1; background: color-mix(in srgb, var(--brand) 15%, transparent); content: ""; pointer-events: none; }
 .rich-text-editor .tableWrapper:focus-visible,
-.rich-page-content .tableWrapper:focus-visible { outline: 2px solid #fbb040; outline-offset: 3px; }
+.rich-page-content .tableWrapper:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 
-@custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  /* Text sizes of the site: text-display-<N>; the list is in lib/sizes.ts. No line height comes with them. */
+  --spacing-control-sm: var(--control-sm);
+  --spacing-control-md: var(--control-md);
+  --spacing-control-lg: var(--control-lg);
+  --spacing-control-xl: var(--control-xl);
+  --text-display-12: 12px;
+  --text-display-14: 14px;
+  --text-display-16: 16px;
+  --text-display-18: 18px;
+  --text-display-20: 20px;
+  --text-display-24: 24px;
+  --text-display-30: 30px;
+  --text-display-36: 36px;
+  --text-display-42: 42px;
+  --text-display-48: 48px;
+  --text-display-60: 60px;
+  --text-display-76: 76px;
+  --text-display-96: 96px;
+  --text-display-132: 132px;
+  --text-display-210: 210px;
   --color-club-red: var(--club-red);
-  --color-club-red-dark: var(--club-red-dark);
   --color-club-navy: var(--club-navy);
-  --color-club-navy-light: var(--club-navy-light);
-  --color-club-gray-light: var(--club-gray-light);
-  --color-club-muted: var(--club-muted);
+  /* The site's own colour names: one name, one colour, the same on every screen. Values are set in :root below. */
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-on-brand: var(--on-brand);
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-strong: var(--surface-strong);
+  --color-surface-hover: var(--surface-hover);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-fg-faint: var(--fg-faint);
+  --color-line-field: var(--line-field);
+  --color-danger-bright: var(--danger-bright);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-darkest: var(--brand-darkest);
+  --color-danger-badge: var(--danger-badge);
+  --color-team-green: var(--team-green);
+  --color-team-blue: var(--team-blue);
+  --color-team-violet: var(--team-violet);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-hover: var(--danger-solid-hover);
   --font-sans: var(--font-titillium);
   --font-heading: var(--font-oswald);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -90,91 +109,60 @@
    * to match. */
   color-scheme: dark;
   --club-red: #c90035;
-  --club-red-dark: #a8002c;
   --club-navy: #142e49;
-  --club-navy-light: #24446b;
-  --club-gray-light: #f5f7fa;
-  --club-muted: #66778b;
-  --site-ink: #050505;
-  --site-panel: #111111;
-  --site-red: #fbb040;
-  --site-red-dark: #cd8d2e;
-  --background: #f7f9fb;
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: var(--club-red);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: var(--club-navy);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  /* Named colours (see @theme inline above). Same values on the site and in the admin. */
+  --brand: #fbb040;
+  --brand-strong: #d99736;
+  --on-brand: #050505;
+  --page: #050505;
+  --surface: #171717;
+  --surface-raised: #242424;
+  --surface-strong: #383838;
+  --surface-hover: #2c2c2c;
+  --field: #111111;
+  --line: #292929;
+  --line-strong: #363636;
+  --fg: #f4f4f4;
+  --fg-muted: #dedede;
+  --fg-subtle: #a3a3a3;
+  --warning: #fbb040;
+  --warning-soft: #352816;
+  --danger: #fda4af;
+  --danger-soft: #321b1b;
+  --success: #86efac;
+  --success-soft: #183026;
+  --info: #93c5fd;
+  --info-soft: #172a3d;
+  --fg-faint: #858585;
+  --line-field: #444444;
+  --danger-bright: #ef4444;
+  --brand-hover: #ffc365;
+  --brand-deep: #8a6019;
+  --brand-darkest: #3c2608;
+  --danger-badge: #ff3b4e;
+  --team-green: #167c4c;
+  --team-blue: #1687c9;
+  --team-violet: #7c3aed;
+  --checker-dark: #3a3a3a;
+  --checker-light: #5a5a5a;
+  --danger-solid: #b91c1c;
+  --danger-solid-hover: #991b1b;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  /* The two heights of the admin's controls: small (rows of tables and lists) and medium (forms, filters, windows). */
+  --control-sm: 1.75rem;
+  --control-md: 2.25rem;
+  --control-lg: 2.5rem;
+  --control-xl: 3rem;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-line-strong outline-fg-subtle/50;
   }
   body {
-    @apply text-foreground overflow-x-hidden;
+    @apply text-on-brand overflow-x-hidden;
     /* The body's colour is what shows beyond the page: Safari's top and bottom bars on a phone and the overscroll. */
-    background-color: var(--site-ink);
+    background-color: var(--page);
   }
   html {
     @apply font-sans overflow-x-hidden;
@@ -207,7 +195,7 @@
   button:focus-visible,
   a:focus-visible,
   [role="button"]:focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 2px solid var(--fg-subtle);
     outline-offset: 2px;
   }
 }
@@ -242,94 +230,60 @@
   }
 }
 
-/* Admin screens share the public site's dark, sharp-edged visual language.
- * Scoped overrides let the existing forms and tables retain their behavior. */
-.admin-theme {
-  --club-red: #fbb040;
-  --club-red-dark: #d99736;
-  --club-navy: #f4f4f4;
-  --club-gray-light: #101010;
-  --club-muted: #a0a0a0;
-  color: #f4f4f4;
-}
+/* Admin screens share the public site's dark, sharp-edged visual language (sharp corners, flat cards). Colours are
+ * named in :root and used by name; nothing here repaints another name. */
+.admin-theme { color: var(--fg); }
 
 .admin-theme .admin-main h1 {
-  color: #fff;
+  color: white;
   font-size: clamp(2.25rem, 3vw, 3.5rem);
   font-weight: 600;
   line-height: 1;
   text-transform: uppercase;
 }
 
-.admin-theme .bg-white { background-color: #171717; }
-.admin-theme .bg-club-gray-light { background-color: #101010; }
-.admin-theme .bg-slate-50,
-.admin-theme .bg-slate-100 { background-color: #242424; }
-.admin-theme .bg-slate-200 { background-color: #383838; }
-.admin-theme .bg-amber-50,
-.admin-theme .bg-amber-100,
-.admin-theme .bg-amber-50\/60 { background-color: #352816; }
-.admin-theme .bg-red-50 { background-color: #321b1b; }
-.admin-theme .bg-emerald-50 { background-color: #183026; }
-.admin-theme .bg-blue-50 { background-color: #172a3d; }
-.admin-theme .border-slate-100,
-.admin-theme .divide-slate-100 > * { border-color: #292929; }
-.admin-theme .border-slate-200 { border-color: #363636; }
-.admin-theme .text-slate-400,
-.admin-theme .text-slate-500,
-.admin-theme .text-slate-600 { color: #a3a3a3; }
-.admin-theme .text-slate-700 { color: #dedede; }
-.admin-theme .text-amber-700 { color: #fbb040; }
-.admin-theme .text-red-700 { color: #fda4af; }
-.admin-theme .text-emerald-700 { color: #86efac; }
-.admin-theme .text-blue-700 { color: #93c5fd; }
 .admin-theme .shadow-sm { box-shadow: none; }
 .admin-theme .rounded-lg,
 .admin-theme .rounded-xl,
 .admin-theme .rounded-2xl { border-radius: 0; }
-.admin-theme .bg-club-red { color: #050505; }
-/* Hover backgrounds are light in the base palette and would hide the light admin text. */
-.admin-theme .hover\:bg-slate-50:hover,
-.admin-theme .hover\:bg-slate-100:hover,
-.admin-theme .text-club-navy.hover\:bg-white:hover { background-color: #2c2c2c; }
 
 .admin-theme .admin-main input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),
 .admin-theme .admin-main .admin-field,
 .admin-theme .admin-main select,
 .admin-theme .admin-main textarea {
-  border: 1px solid #444;
+  border: 1px solid var(--line-field);
   border-radius: 0;
-  background-color: #111;
-  color: #f4f4f4;
+  background-color: var(--field);
+  color: var(--fg);
 }
 .admin-theme .admin-main textarea { min-height: 2.75rem; }
 .admin-theme .admin-main input::placeholder,
-.admin-theme .admin-main textarea::placeholder { color: #858585; }
+.admin-theme .admin-main textarea::placeholder { color: var(--fg-faint); }
 .admin-theme .admin-main input:focus,
 .admin-theme .admin-main .admin-field:focus-visible,
 .admin-theme .admin-main .admin-field[data-popup-open],
 .admin-theme .admin-main select:focus,
-.admin-theme .admin-main textarea:focus { border-color: #fbb040; outline: none; }
+.admin-theme .admin-main textarea:focus { border-color: var(--brand); outline: none; }
 /* One height for the controls of forms, filters and windows, the same on every screen. The small buttons of table and
  * list rows (.admin-row-button) are lower. Icon-only buttons say their size in their own classes (size-8). Not covered: the sign-in page, the side menu, the calendars and big choices under the game form (their pills are
  * rounded-full), and the site's own cards shown as previews. */
-.admin-theme { --admin-control: 2.25rem; --admin-row-control: 1.75rem; }
+
 .admin-theme .admin-main input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),
 .admin-theme .admin-main select:not([multiple]):not([size]) {
   /* A fixed height, so a list beside a taller neighbour in a row is not stretched. */
-  height: var(--admin-control);
+  height: var(--control-md);
   padding-block: 0.375rem;
 }
-.admin-theme .admin-main .admin-field { min-height: var(--admin-control); padding-block: 0.375rem; }
+.admin-theme .admin-main .admin-field { min-height: var(--control-md); padding-block: 0.375rem; }
 /* min-height, not height: a long label may take two lines. */
 .admin-theme .admin-main :is(button, a).text-sm:is(.py-2, .py-1\.5):not(.w-full, .rounded-full, .admin-row-button, .admin-card-preview *),
 .admin-theme .admin-main :is(button, a).text-xs.py-1\.5:not(.w-full, .rounded-full, .admin-row-button, .admin-card-preview *) {
-  min-height: var(--admin-control);
+  min-height: var(--control-md);
   padding-block: 0.375rem;
   align-content: center;
 }
 .admin-theme .admin-main .admin-row-button {
-  min-height: var(--admin-row-control);
+  min-height: var(--control-sm);
   padding-block: 0.25rem;
   align-content: center;
 }
@@ -351,51 +305,34 @@
  * keep the longest). */
 .admin-theme .admin-filter-bar select { field-sizing: content; min-width: 7rem; max-width: 100%; }
 .admin-theme input[type="checkbox"],
-.admin-theme input[type="radio"] { accent-color: #fbb040; }
-.admin-theme select option { background: #171717; color: #fff; }
+.admin-theme input[type="radio"] { accent-color: var(--brand); }
+.admin-theme select option { background: var(--surface); color: white; }
 
-/* The card preview beside admin forms must look as on the site, so it takes back the site's club colors that the
- * admin theme swaps (initials badges are drawn in them). Keep in step with :root. */
-.admin-theme .admin-card-preview {
-  --club-red: #c90035;
-  --club-red-dark: #a8002c;
-  --club-navy: #142e49;
-  --club-navy-light: #24446b;
-}
-.admin-theme .admin-card-preview .bg-club-red,
-.admin-theme .admin-card-preview.bg-club-red { color: #fff; }
 .admin-theme .admin-main table,
-.admin-theme .admin-main [data-admin-search-item].bg-white { border: 1px solid #292929; }
+.admin-theme .admin-main [data-admin-search-item].bg-surface { border: 1px solid var(--line); }
 .admin-theme .admin-main th {
-  color: #aaa;
+  color: var(--fg-subtle);
   font-family: var(--font-oswald);
   font-size: 0.9rem;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-/* Every way to delete is plain red: the theme's "club red" is yellow, which reads as an ordinary action. */
-.admin-theme button[aria-label="Dzēst"], .admin-theme .admin-delete { color: #ef4444; }
+/* Every way to delete is plain red, not the yellow of an ordinary action. */
+.admin-theme button[aria-label="Dzēst"], .admin-theme .admin-delete { color: var(--danger-bright); }
 .admin-theme :is(a, button, input, textarea, select):focus-visible {
-  outline: 2px solid #fbb040;
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 
-.rich-page-content.custom-page-body :is(h2, h3) { color: white; }
 /* A club page's text keeps a readable line (756px, about 75 characters); its tables take the whole column. */
 .club-page-measure,
 .rich-page-content.club-page-body > :not(.tableWrapper) { max-width: 47.25rem; }
-.rich-page-content.custom-page-body a { color: #fbb040; }
-.rich-page-content.custom-page-body blockquote { border-color: #fbb040; color: rgb(255 255 255 / 75%); }
 /* Shared by the editor, club pages and news: Tiptap wraps list items in <p>, and preflight resets heading weight. */
 :is(.rich-text-editor, .rich-page-content) :is(h2, h3) { font-weight: 600; }
 :is(.rich-text-editor, .rich-page-content) li > p { margin: 0; }
 :is(.rich-text-editor, .rich-page-content) li + li { margin-top: 0.4em; }
 :is(.rich-text-editor, .rich-page-content) blockquote > :last-child { margin-bottom: 0; }
-/* The admin is dark, like the public pages: the editor uses the same colours as .custom-page-body above. */
-.rich-text-editor :is(h2, h3) { color: white; }
-.rich-text-editor a { color: #fbb040; }
-.rich-text-editor blockquote { border-color: #fbb040; color: rgb(255 255 255 / 75%); }
 /* News article body: same paragraph rhythm as before (28px at 20px text), no stray margins at the ends. */
 .rich-page-content.article-body { overflow-wrap: break-word; }
 .rich-page-content.article-body > :first-child { margin-top: 0; }
@@ -453,7 +390,7 @@
     inset-inline: 0;
     bottom: -4px;
     height: 1px;
-    background: #fbb040;
+    background: var(--brand);
     transform: scaleX(0);
     transform-origin: left;
     transition: transform 180ms var(--site-motion-ease);
@@ -484,7 +421,7 @@
 @media (hover: hover) and (pointer: fine) {
   .site-tv-card:hover .site-tv-play {
     transform: translateX(3px) scale(1.06);
-    background-color: #ffc365;
+    background-color: var(--brand-hover);
   }
 }
 
@@ -499,4 +436,41 @@
   .site-tv-play { transition: none; }
   .site-tv-card:hover .site-tv-play,
   .site-tv-card:focus-visible .site-tv-play { transform: none; }
+}
+
+/* Named backgrounds drawn with gradients. Colours come from the names above; the page colour fades to see-through. */
+.hero-shade {
+  background-image: linear-gradient(180deg,
+    color-mix(in srgb, var(--page) 55%, transparent) 0%,
+    color-mix(in srgb, var(--page) 8%, transparent) 42%,
+    color-mix(in srgb, var(--page) 76%, transparent) 100%);
+}
+.player-shade {
+  background-image: linear-gradient(180deg,
+    color-mix(in srgb, var(--page) 92%, transparent) 0%,
+    color-mix(in srgb, var(--page) 35%, transparent) 28%,
+    color-mix(in srgb, var(--page) 20%, transparent) 55%,
+    var(--page) 100%);
+}
+.login-shade {
+  background-image: linear-gradient(180deg,
+    color-mix(in srgb, black 55%, transparent) 0%,
+    color-mix(in srgb, black 10%, transparent) 34%,
+    color-mix(in srgb, black 25%, transparent) 58%,
+    var(--page) 100%);
+}
+.standings-ours { background-image: linear-gradient(135deg, var(--brand-deep), var(--brand-darkest)); }
+/* The warm glow at the foot of every inner page's hero. */
+.inner-hero-glow {
+  background:
+    radial-gradient(ellipse 42% 85% at 22% 105%, rgba(158, 151, 135, 0.34), transparent 72%),
+    radial-gradient(ellipse 44% 95% at 54% 108%, rgba(153, 92, 24, 0.54), transparent 73%),
+    radial-gradient(ellipse 42% 90% at 82% 106%, color-mix(in srgb, var(--brand) 43%, transparent), transparent 72%),
+    linear-gradient(180deg, var(--page) 0%, #090807 48%, #15110b 100%);
+}
+/* Grey squares: a see-through background shows as them, an opaque one hides them. */
+.transparency-grid {
+  background-color: var(--checker-dark);
+  background-image: conic-gradient(var(--checker-light) 25%, transparent 0 50%, var(--checker-light) 0 75%, transparent 0);
+  background-size: 16px 16px;
 }

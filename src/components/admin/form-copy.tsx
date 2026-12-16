@@ -52,7 +52,7 @@ export function CopyFormButton({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={() => onClick()}
-      className="mt-6 ml-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-club-navy transition hover:bg-club-gray-light"
+      className="mt-6 ml-3 inline-flex items-center gap-2 rounded-lg border border-line-strong px-4 py-2 text-sm font-semibold text-fg transition hover:bg-field"
     >
       <Copy aria-hidden="true" className="h-4 w-4" />
       Kopēt
@@ -62,7 +62,7 @@ export function CopyFormButton({ onClick }: { onClick: () => void }) {
 
 export function CopyNotice() {
   return (
-    <p className="mb-5 rounded-lg bg-club-gray-light px-4 py-3 text-sm text-club-navy">
+    <p className="mb-5 rounded-lg bg-field px-4 py-3 text-sm text-fg">
       Šī ir kopija. Saglabājot tiks izveidots jauns ieraksts, oriģināls netiks mainīts.
     </p>
   );
@@ -75,7 +75,7 @@ export function CopyRowLink({ href, label }: { href: string; label: string }) {
       href={href}
       aria-label={label}
       title="Kopēt"
-      className="flex size-8 items-center justify-center rounded-lg text-club-navy transition hover:bg-club-gray-light"
+      className="flex size-control-md items-center justify-center rounded-lg text-fg transition hover:bg-field"
     >
       <Copy className="h-4 w-4" />
     </AdminLink>

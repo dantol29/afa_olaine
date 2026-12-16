@@ -2,7 +2,7 @@ import Image from "next/image";
 import { TeamLogo } from "./team-logo";
 import { AddressWithPin } from "./venue-address";
 
-import { colorFor, initialsFor, MONTHS, type Team, type UpcomingGame } from "@/lib/games";
+import { colorFor, MONTHS, shortClubName, type Team, type UpcomingGame } from "@/lib/games";
 import { yearUnlessCurrent } from "@/lib/date-display";
 
 /** `isTechnical`: a technical result, its score awarded; the card marks it "tehn." (plan §5.3). `isPostponed`: the game
@@ -27,7 +27,7 @@ function MatchScore({ game }: { game: MatchCardGame }) {
   const label = `Rezultāts ${homeScore} pret ${awayScore}${hasShootout ? `, pēcspēles sitieni ${homePenalties} pret ${awayPenalties}` : ""}`;
   return (
     <span aria-label={label} className="flex flex-col items-center whitespace-nowrap font-heading font-semibold leading-none tabular-nums">
-      <span className="text-[34px] sm:text-[40px]">{homeScore} : {awayScore}</span>
+      <span className="text-display-36 sm:text-display-42">{homeScore} : {awayScore}</span>
       {hasShootout && <span className="mt-1 text-base text-white/80">({homePenalties}:{awayPenalties} pen.)</span>}
     </span>
   );
@@ -35,7 +35,7 @@ function MatchScore({ game }: { game: MatchCardGame }) {
 
 function MatchCrest({ team }: { team: Team }) {
   // A club without a logo shows its initials on its own color, as the admin lists do.
-  const initials = team.initials ?? initialsFor(team.name);
+  const initials = team.initials ?? shortClubName(team.name);
   const color = team.color ?? colorFor(team.name);
   return <TeamLogo src={team.logo} name={team.name} width={62} height={62} className="size-[62px] object-contain" fallbackText={initials} fallbackClassName={`grid size-[62px] place-items-center rounded-full font-heading text-lg text-white ${color}`} />;
 }
@@ -53,20 +53,20 @@ export function MatchCard({
 }) {
   return (
     <article
-      className={`relative isolate flex overflow-hidden bg-[#151515] p-5 pb-3 text-white sm:p-6 sm:pb-4 ${compact ? "min-h-[360px] sm:min-h-[390px]" : "min-h-[400px] xl:min-h-[460px] xl:p-8 xl:pb-4"}`}
+      className={`relative isolate flex overflow-hidden bg-field p-5 pb-3 text-white sm:p-6 sm:pb-4 ${compact ? "min-h-[360px] sm:min-h-[390px]" : "min-h-[400px] xl:min-h-[460px] xl:p-8 xl:pb-4"}`}
     >
       <div aria-hidden="true" className="absolute inset-x-0 top-0 z-10 h-1.5" style={{ backgroundImage: homeBorderStripe }} />
       <div aria-hidden="true" className="absolute inset-x-0 bottom-0 z-10 h-1.5" style={{ backgroundImage: awayBorderStripe }} />
-      <span aria-hidden="true" className="pointer-events-none absolute left-6 top-5 -z-10 font-heading text-[96px] font-semibold uppercase leading-none tracking-[-0.08em] text-white/[0.07] sm:text-[132px]">
-        {game.home.name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 3)}
+      <span aria-hidden="true" className="pointer-events-none absolute left-6 top-5 -z-10 font-heading text-display-96 font-semibold uppercase leading-none tracking-[-0.08em] text-white/[0.07] sm:text-display-132">
+        {shortClubName(game.home.name)}
       </span>
-      <span aria-hidden="true" className="pointer-events-none absolute bottom-24 right-6 -z-10 font-heading text-[96px] font-semibold uppercase leading-none tracking-[-0.08em] text-white/[0.07] sm:text-[132px]">
-        {game.away.name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 3)}
+      <span aria-hidden="true" className="pointer-events-none absolute bottom-24 right-6 -z-10 font-heading text-display-96 font-semibold uppercase leading-none tracking-[-0.08em] text-white/[0.07] sm:text-display-132">
+        {shortClubName(game.away.name)}
       </span>
 
       <div className="flex w-full flex-col">
         {game.isPostponed && (
-          <p className="-mx-5 mb-4 mt-[-0.875rem] bg-[#fbb040] px-5 py-2 text-center font-heading text-[24px] font-semibold uppercase leading-none tracking-wide text-[#050505] sm:-mx-6 sm:mt-[-1.125rem]">Pārcelta</p>
+          <p className="-mx-5 mb-4 mt-[-0.875rem] bg-brand px-5 py-2 text-center font-heading text-display-24 font-semibold uppercase leading-none tracking-wide text-on-brand sm:-mx-6 sm:mt-[-1.125rem]">Pārcelta</p>
         )}
         <div className="flex items-center justify-between gap-4 text-sm font-semibold">
           <span>{game.day}. {game.month}</span>
@@ -79,10 +79,10 @@ export function MatchCard({
             <MatchScore game={game} />
             <MatchCrest team={game.away} />
           </div>
-          <h3 className={`mt-5 max-w-[520px] font-heading font-semibold uppercase leading-[1.12] ${compact ? "text-[24px] sm:text-[28px]" : "text-[24px] sm:text-[30px] xl:text-[36px]"}`}>
+          <h3 className={`mt-5 max-w-[520px] font-heading font-semibold uppercase leading-[1.12] ${compact ? "text-display-24 sm:text-display-30" : "text-display-24 sm:text-display-30 xl:text-display-36"}`}>
             {game.home.name}<br />{game.away.name}
           </h3>
-          <p className="mt-4 font-sans text-[15px] font-semibold text-white sm:text-base">
+          <p className="mt-4 font-sans text-display-14 font-semibold text-white sm:text-base">
             {dateLabel(game)}
             {game.isTechnical && <abbr title="Tehniskais rezultāts" className="ml-2 font-normal text-white/65 no-underline">tehn.</abbr>}
           </p>

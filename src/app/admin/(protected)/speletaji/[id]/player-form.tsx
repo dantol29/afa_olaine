@@ -30,7 +30,7 @@ type Player = {
   sitePages: string[];
 };
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 const STATUSES: PersonStatus[] = ["active", "former", "external"];
 
 export function PlayerForm(props: { mode: "create" } | { mode: "edit"; player: Player }) {
@@ -49,40 +49,40 @@ export function PlayerForm(props: { mode: "create" } | { mode: "edit"; player: P
     <form ref={formRef} onSubmit={onSubmit} className="max-w-2xl">
       {props.mode === "create" && (
         <>
-          <h1 className="mb-2 text-2xl font-extrabold text-club-navy">Jauns spēlētājs</h1>
-          <p className="mb-6 text-sm text-slate-500">Komanda nav vajadzīga: sastāvā spēlētāju pievieno komandas kartītē, cilnē Sastāvs.</p>
+          <h1 className="mb-2 text-2xl font-extrabold text-fg">Jauns spēlētājs</h1>
+          <p className="mb-6 text-sm text-fg-subtle">Komanda nav vajadzīga: sastāvā spēlētāju pievieno komandas kartītē, cilnē Sastāvs.</p>
         </>
       )}
 
-      <label className="block text-sm font-semibold text-club-navy">
+      <label className="block text-sm font-semibold text-fg">
         Vārds, uzvārds
         <input type="text" name="name" required defaultValue={player?.name ?? ""} className={FIELD_CLASS} />
       </label>
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
+      <label className="mt-4 block text-sm font-semibold text-fg">
         Dzimšanas <span className="whitespace-nowrap">datums <HelpTip topic="player.birthdate" label="Dzimšanas datums" /></span>
         <input type="text" name="birthdate" required inputMode="numeric" placeholder="DD.MM.GGGG." defaultValue={player?.birthdate ?? ""} className={FIELD_CLASS} />
       </label>
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
+      <label className="mt-4 block text-sm font-semibold text-fg">
         Administratora piezīme (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="player.adminNote" label="Administratora piezīme" /></span>
         <textarea name="adminNote" rows={2} defaultValue={player?.adminNote ?? ""} className={FIELD_CLASS} />
-        <span className="mt-1 block text-xs font-normal text-slate-400">
+        <span className="mt-1 block text-xs font-normal text-fg-subtle">
           Redzama tikai administrācijā; palīdz atšķirt vienādvārdiešus. Ja datums nav precīzs, ierakstiet „datums aptuvens”.
         </span>
       </label>
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
+      <label className="mt-4 block text-sm font-semibold text-fg">
         Pilsonība (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="player.nationality" label="Pilsonība" /></span>
         <input type="text" name="nationality" placeholder="Latvija" defaultValue={player?.nationality ?? ""} className={FIELD_CLASS} />
       </label>
 
       <div className="mt-4 flex gap-4">
-        <label className="block flex-1 text-sm font-semibold text-club-navy">
+        <label className="block flex-1 text-sm font-semibold text-fg">
           Galvenais <span className="whitespace-nowrap">numurs <HelpTip topic="player.mainNumber" label="Galvenais numurs" /></span>
           <input type="number" name="number" min={MIN_SHIRT_NUMBER} step={1} defaultValue={player?.number ?? ""} className={FIELD_CLASS} />
         </label>
-        <label className="block flex-1 text-sm font-semibold text-club-navy">
+        <label className="block flex-1 text-sm font-semibold text-fg">
           Galvenā pozīcija
           <select name="position" defaultValue={player?.position ?? ""} className={FIELD_CLASS}>
             <option value="">—</option>
@@ -90,40 +90,40 @@ export function PlayerForm(props: { mode: "create" } | { mode: "edit"; player: P
           </select>
         </label>
       </div>
-      <p className="mt-1 text-xs text-slate-400">Galvenais numurs un pozīcija ir profilā; komandas lapā — tie, kas ierakstīti komandas sastāvā.</p>
+      <p className="mt-1 text-xs text-fg-subtle">Galvenais numurs un pozīcija ir profilā; komandas lapā — tie, kas ierakstīti komandas sastāvā.</p>
 
       <div className="mt-4 flex gap-4">
-        <label className="block flex-1 text-sm font-semibold text-club-navy">
+        <label className="block flex-1 text-sm font-semibold text-fg">
           <span className="whitespace-nowrap">Statuss <HelpTip topic="player.status" label="Statuss" /></span>
           <select name="status" required defaultValue={player?.status ?? "active"} onChange={(event) => setStatus(event.target.value as PersonStatus)} className={FIELD_CLASS}>
             {STATUSES.map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
           </select>
         </label>
-        <label className="mt-7 flex flex-1 items-center gap-2 text-sm font-semibold text-club-navy">
+        <label className="mt-7 flex flex-1 items-center gap-2 text-sm font-semibold text-fg">
           <input type="checkbox" name="isVisible" defaultChecked={player?.isVisible ?? true} onChange={(event) => setVisible(event.target.checked)} />
           <span>Rādīt <span className="whitespace-nowrap">mājaslapā <HelpTip topic="player.visible" label="Rādīt mājaslapā" /></span></span>
         </label>
       </div>
-      <p role="status" className="mt-2 text-sm text-club-navy">{playerSiteText(player?.sitePages ?? [], status, isVisible)}</p>
+      <p role="status" className="mt-2 text-sm text-fg">{playerSiteText(player?.sitePages ?? [], status, isVisible)}</p>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Galvenais foto (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="player.photo" label="Galvenais foto" /></span></span>
+        <span className="block text-sm font-semibold text-fg">Galvenais foto (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="player.photo" label="Galvenais foto" /></span></span>
         {player?.photoUrl && (
           <PersonPhoto src={player.photoUrl} name={player.name} size="card" className="mt-1.5" />
         )}
         <ImageUploadField name="photo" kind="person" changeLabel="Galvenais foto" />
         {player?.photoUrl && (
-          <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
+          <label className="mt-2 flex items-center gap-2 text-sm text-fg">
             <input type="checkbox" name="removePhoto" />
             Noņemt foto
           </label>
         )}
-        <p className="mt-1 text-xs text-slate-400">
+        <p className="mt-1 text-xs text-fg-subtle">
           Ja galvenā foto nav, profilā rāda foto no komandas sastāva. Aizstājot vai noņemot foto, fails netiek dzēsts — to var izmantot citur.
         </p>
       </div>
 
-      {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
+      {state?.error && <p className="mt-3 text-sm font-semibold text-brand">{state.error}</p>}
 
       <SaveButton label={player ? "Saglabāt" : "Izveidot spēlētāju"} {...saveButton} className="mt-6" />
       {dialog}

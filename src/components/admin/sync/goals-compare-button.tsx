@@ -14,22 +14,22 @@ import type { GoalsComparison } from "@/lib/admin-sync-data";
 const STATUS_LABELS: Readonly<Record<string, string>> = { same: "sakrīt", differs: "atšķiras", sourceOnly: "tikai avotā", oursOnly: "tikai pie mums" };
 
 function Table({ result }: { result: GoalsComparison }) {
-  if ("error" in result) return <p role="alert" className="font-semibold text-club-red">{result.error}</p>;
-  if (result.rows.length === 0) return <p className="text-slate-500">Vārtu nav ne avotā, ne protokolos.</p>;
+  if ("error" in result) return <p role="alert" className="font-semibold text-brand">{result.error}</p>;
+  if (result.rows.length === 0) return <p className="text-fg-subtle">Vārtu nav ne avotā, ne protokolos.</p>;
   return (
     <TableScroll>
-      <table className="w-full border border-slate-200 text-left">
+      <table className="w-full border border-line-strong text-left">
         <thead>
-          <tr className="border-b border-slate-200 text-slate-400">
+          <tr className="border-b border-line-strong text-fg-subtle">
             <th className="p-2 font-semibold">Spēlētājs</th><th className="p-2 font-semibold">LFF vārti</th>
             <th className="p-2 font-semibold">Mūsu protokolos</th><th className="p-2 font-semibold">Stāvoklis</th>
           </tr>
         </thead>
         <tbody>
           {result.rows.map((row) => (
-            <tr key={`${row.name}-${row.status}`} className={row.status === "same" ? "border-b border-slate-100" : "border-b border-slate-100 bg-club-red/5"}>
+            <tr key={`${row.name}-${row.status}`} className={row.status === "same" ? "border-b border-line" : "border-b border-line bg-brand/5"}>
               <td className="p-2">{row.name}</td><td className="p-2">{row.source ?? "—"}</td><td className="p-2">{row.ours ?? "—"}</td>
-              <td className="p-2 text-slate-500">{STATUS_LABELS[row.status]}</td>
+              <td className="p-2 text-fg-subtle">{STATUS_LABELS[row.status]}</td>
             </tr>
           ))}
         </tbody>
@@ -57,9 +57,9 @@ export function GoalsCompareButton({ sourceId, name }: { sourceId: number; name:
 
   return (
     <>
-      <button type="button" onClick={compare} className="text-xs font-semibold text-club-red hover:underline">Salīdzināt vārtus ar LFF</button>
+      <button type="button" onClick={compare} className="text-xs font-semibold text-brand hover:underline">Salīdzināt vārtus ar LFF</button>
       <AdminDialog open={open} title={`Salīdzināt vārtus ar LFF: ${name}`} onClose={() => setOpen(false)}>
-        {pending || result === null ? <p role="status" className="text-slate-500"><Busy>Lasa LFF lapu…</Busy></p> : <Table result={result} />}
+        {pending || result === null ? <p role="status" className="text-fg-subtle"><Busy>Lasa LFF lapu…</Busy></p> : <Table result={result} />}
       </AdminDialog>
     </>
   );

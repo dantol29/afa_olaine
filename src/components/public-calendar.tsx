@@ -144,23 +144,23 @@ export function PublicCalendar({ entries, teams, teamOptions, year, months, toda
             </ul>
           ) : (
             <div className="border border-white/20 px-6 py-10 sm:px-8 sm:py-12">
-              <p className="font-heading text-[26px] font-semibold uppercase sm:text-[32px]">{isLoading ? "Ielādē…" : selectedDate ? "Šajā dienā nav spēļu vai pasākumu" : "Šajā mēnesī nav spēļu vai pasākumu"}</p>
+              <p className="font-heading text-display-24 font-semibold uppercase sm:text-display-30">{isLoading ? "Ielādē…" : selectedDate ? "Šajā dienā nav spēļu vai pasākumu" : "Šajā mēnesī nav spēļu vai pasākumu"}</p>
               <p className="mt-2 font-sans text-sm text-white/60 sm:text-base">Izvēlies kalendārā citu dienu vai komandu.</p>
             </div>
           )}
         </div>
 
         <div className="self-start">
-        <div className="bg-[#1b1b1b] p-5 sm:p-7 lg:p-5 xl:p-7" aria-label="Kalendārs">
+        <div className="bg-surface p-5 sm:p-7 lg:p-5 xl:p-7" aria-label="Kalendārs">
           <div className="mb-6 flex items-center justify-between gap-3">
-            <h2 className="font-heading text-[29px] font-semibold uppercase leading-none sm:text-[35px] lg:text-[29px] xl:text-[35px]">{displayMonth(visibleMonth)}</h2>
+            <h2 className="font-heading text-display-30 font-semibold uppercase leading-none sm:text-display-36 lg:text-display-30 xl:text-display-36">{displayMonth(visibleMonth)}</h2>
             <div className="flex gap-2">
-              <button type="button" aria-label="Iepriekšējais mēnesis" onClick={() => navigateMonth(-1)} className="grid size-10 place-items-center border border-white/35 transition-colors hover:border-white hover:bg-white hover:text-[#050505] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040]"><ArrowLeft className="size-4" aria-hidden="true" /></button>
-              <button type="button" aria-label="Nākamais mēnesis" onClick={() => navigateMonth(1)} className="grid size-10 place-items-center border border-white/35 transition-colors hover:border-white hover:bg-white hover:text-[#050505] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040]"><ArrowRight className="size-4" aria-hidden="true" /></button>
+              <button type="button" aria-label="Iepriekšējais mēnesis" onClick={() => navigateMonth(-1)} className="grid size-control-lg place-items-center border border-white/35 transition-colors hover:border-white hover:bg-white hover:text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><ArrowLeft className="size-4" aria-hidden="true" /></button>
+              <button type="button" aria-label="Nākamais mēnesis" onClick={() => navigateMonth(1)} className="grid size-control-lg place-items-center border border-white/35 transition-colors hover:border-white hover:bg-white hover:text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><ArrowRight className="size-4" aria-hidden="true" /></button>
             </div>
           </div>
           <div className="grid grid-cols-7 text-center" aria-label={displayMonth(visibleMonth)}>
-            {weekdays.map((day) => <div key={day} className="pb-3 font-sans text-[11px] font-semibold uppercase tracking-wide text-white/45 sm:text-xs">{day}</div>)}
+            {weekdays.map((day) => <div key={day} className="pb-3 font-sans text-display-12 font-semibold uppercase tracking-wide text-white/45 sm:text-xs">{day}</div>)}
             {calendarDays(visibleMonth).map((day) => {
               const key = dateKey(day);
               const hasEntries = filtered.some(entry => overlaps(entry, key, key));
@@ -175,15 +175,15 @@ export function PublicCalendar({ entries, teams, teamOptions, year, months, toda
                   aria-pressed={isSelected}
                   aria-current={isToday ? "date" : undefined}
                   onClick={() => selectDay(day)}
-                  className={`relative mx-auto flex size-10 flex-col items-center justify-center border-2 font-sans text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040] sm:size-12 sm:text-base lg:size-10 xl:size-12 ${isSelected ? "border-[#fbb040]" : "border-transparent"} ${isCurrentMonth ? `${isToday ? "text-[#fbb040]" : "text-white"} hover:bg-white/15` : "text-white/25 hover:bg-white/10"}`}
+                  className={`relative mx-auto flex size-control-lg flex-col items-center justify-center border-2 font-sans text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:size-control-xl sm:text-base lg:size-control-lg xl:size-control-xl ${isSelected ? "border-brand" : "border-transparent"} ${isCurrentMonth ? `${isToday ? "text-brand" : "text-white"} hover:bg-white/15` : "text-white/25 hover:bg-white/10"}`}
                 >
                   {day.getUTCDate()}
-                  {hasEntries && <span className="absolute bottom-1 size-1 rounded-full bg-[#fbb040]" aria-hidden="true" />}
+                  {hasEntries && <span className="absolute bottom-1 size-1 rounded-full bg-brand" aria-hidden="true" />}
                 </button>
               );
             })}
           </div>
-          <div className="mt-5 flex items-center gap-2 border-t border-white/15 pt-4 font-sans text-xs text-white/60"><span className="size-1.5 rounded-full bg-[#fbb040]" /> Dienas ar spēlēm vai pasākumiem</div>
+          <div className="mt-5 flex items-center gap-2 border-t border-white/15 pt-4 font-sans text-xs text-white/60"><span className="size-1.5 rounded-full bg-brand" /> Dienas ar spēlēm vai pasākumiem</div>
         </div>
         {offeredTeam && <TeamCalendarSubscribe teamId={offeredTeam.id} teamName={offeredTeam.name} siteUrl={siteUrl} />}
         </div>

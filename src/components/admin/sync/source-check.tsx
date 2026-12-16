@@ -19,8 +19,8 @@ import { PREVIEW_STATE_LABELS, type PreviewState, type SourcePreview } from "@/l
 // A refusal is told in the window and stays on the page after it.
 
 const STATE_CLASSES: Readonly<Record<PreviewState, string>> = {
-  new: "text-emerald-700", differs: "text-amber-700", linked: "text-slate-500", waiting: "text-amber-700", duplicate: "text-amber-700",
-  suggestion: "text-blue-700", missing: "text-red-700", ignored: "text-slate-500", same: "text-slate-500",
+  new: "text-success", differs: "text-warning", linked: "text-fg-subtle", waiting: "text-warning", duplicate: "text-warning",
+  suggestion: "text-info", missing: "text-danger", ignored: "text-fg-subtle", same: "text-fg-subtle",
 };
 
 /** What a save writes, in one line above the table: the rows alone can all say «Jau ir» while something still waits. */
@@ -47,7 +47,7 @@ function Summary({ counts }: { counts: SourcePreview["counts"] }) {
     <>
       <ul className="list-disc pl-5">{shown.map(([label, value]) => <li key={label}>{label}: {value}</li>)}</ul>
       {counts.protocols > 0 && (
-        <p className="mt-2 text-slate-500">Saglabājot tiks nolasīti arī protokoli: {counts.protocols}. Tie var pievienot vēl izmaiņas un jautājumus.</p>
+        <p className="mt-2 text-fg-subtle">Saglabājot tiks nolasīti arī protokoli: {counts.protocols}. Tie var pievienot vēl izmaiņas un jautājumus.</p>
       )}
     </>
   );
@@ -99,12 +99,12 @@ export function SourceCheck({ sourceId, preview, runningSince, wizardHref }: {
   );
 
   return (
-    <div className="text-sm text-club-navy">
-      {runningSince && <p role="status" className="mb-3 bg-amber-50 p-3 text-amber-700">Pašlaik notiek ielāde (kopš {runningSince}): saglabāt varēs, kad tā beigsies.</p>}
-      {preview.partial && <p className="mb-3 bg-amber-50 p-3 text-amber-700">Saraksts nolasīts daļēji: tajā var trūkt spēļu.</p>}
-      {preview.warning && <p className="mb-3 bg-amber-50 p-3 text-amber-700">{preview.warning}</p>}
-      {preview.problems.length > 0 && <p className="mb-3 text-amber-700">{preview.problems.join("; ")}</p>}
-      <p className="mb-3 text-slate-500">Rindas avota sarakstā: {preview.listed}; mūsu spēles zemāk: {preview.rows.length}.</p>
+    <div className="text-sm text-fg">
+      {runningSince && <p role="status" className="mb-3 bg-warning-soft p-3 text-warning">Pašlaik notiek ielāde (kopš {runningSince}): saglabāt varēs, kad tā beigsies.</p>}
+      {preview.partial && <p className="mb-3 bg-warning-soft p-3 text-warning">Saraksts nolasīts daļēji: tajā var trūkt spēļu.</p>}
+      {preview.warning && <p className="mb-3 bg-warning-soft p-3 text-warning">{preview.warning}</p>}
+      {preview.problems.length > 0 && <p className="mb-3 text-warning">{preview.problems.join("; ")}</p>}
+      <p className="mb-3 text-fg-subtle">Rindas avota sarakstā: {preview.listed}; mūsu spēles zemāk: {preview.rows.length}.</p>
       <p className="mb-3 font-semibold">{topLine(preview)}</p>
       {saving && <p role="status" className="mb-3 font-semibold"><Busy>Pārbauda avotu vēlreiz un sāk saglabāšanu…</Busy></p>}
       {waits && (
@@ -117,28 +117,28 @@ export function SourceCheck({ sourceId, preview, runningSince, wizardHref }: {
       )}
 
       {preview.rows.length === 0 ? (
-        <p className="rounded-xl bg-white p-6 text-center text-slate-400 shadow-sm">Sarakstā nav atpazīta neviena mūsu spēle.</p>
+        <p className="rounded-xl bg-surface p-6 text-center text-fg-subtle shadow-sm">Sarakstā nav atpazīta neviena mūsu spēle.</p>
       ) : (
         <TableScroll>
-          <table className="w-full overflow-hidden rounded-xl bg-white text-left shadow-sm">
+          <table className="w-full overflow-hidden rounded-xl bg-surface text-left shadow-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-400">
+              <tr className="border-b border-line-strong text-fg-subtle">
                 <th className="p-3 font-semibold">Kad</th><th className="p-3 font-semibold">Spēle</th>
                 <th className="p-3 font-semibold">Rezultāts</th><th className="p-3 font-semibold"><span className="whitespace-nowrap">Stāvoklis <HelpTip topic="check.stateColumn" label="Stāvoklis" /></span></th>
               </tr>
             </thead>
             <tbody>
               {preview.rows.map((row) => (
-                <tr key={row.key} className="border-b border-slate-100 align-top last:border-0">
-                  <td className="whitespace-nowrap p-3 text-slate-500">{row.date} {row.time ?? "--:--"}</td>
+                <tr key={row.key} className="border-b border-line align-top last:border-0">
+                  <td className="whitespace-nowrap p-3 text-fg-subtle">{row.date} {row.time ?? "--:--"}</td>
                   <td className="p-3">
                     <span className="font-semibold">{row.home} – {row.away}</span>
-                    {row.venue && <span className="block text-xs text-slate-500">{row.venue}</span>}
+                    {row.venue && <span className="block text-xs text-fg-subtle">{row.venue}</span>}
                   </td>
                   <td className="p-3">{row.score ?? "—"}</td>
                   <td className="p-3">
                     <span className={`font-semibold ${STATE_CLASSES[row.state]}`}>{PREVIEW_STATE_LABELS[row.state]}</span>
-                    {row.notes.map((note) => <span key={note} className="block text-xs text-slate-500">{note}</span>)}
+                    {row.notes.map((note) => <span key={note} className="block text-xs text-fg-subtle">{note}</span>)}
                   </td>
                 </tr>
               ))}
@@ -150,7 +150,7 @@ export function SourceCheck({ sourceId, preview, runningSince, wizardHref }: {
       {preview.asks.length > 0 && (
         <details className="mt-6">
           <summary className="cursor-pointer text-lg font-extrabold"><CountLabel label="Jautājumi un ieteikumi, kas radīsies" count={preview.asks.length} /></summary>
-          <ul className="mt-2 list-disc pl-5 text-slate-600">{preview.asks.map((ask, index) => <li key={`${index}-${ask}`}>{ask}</li>)}</ul>
+          <ul className="mt-2 list-disc pl-5 text-fg-subtle">{preview.asks.map((ask, index) => <li key={`${index}-${ask}`}>{ask}</li>)}</ul>
         </details>
       )}
 
@@ -159,7 +159,7 @@ export function SourceCheck({ sourceId, preview, runningSince, wizardHref }: {
         <button type="button" className={QUIET_BUTTON} disabled={saving || reading} onClick={() => { setMessage(null); startRead(() => router.refresh()); }}>
           {reading ? <Busy>Lasa avotu...</Busy> : "Pārbaudīt vēlreiz"}
         </button>
-        {message && <p role="alert" className="font-semibold text-club-red">{message}</p>}
+        {message && <p role="alert" className="font-semibold text-brand">{message}</p>}
       </div>
 
       <ConfirmDialog

@@ -23,8 +23,8 @@ import type { WizardPlan, WizardSaved } from "../../../season-wizard-writes";
 // 3) "Pārbaudīt" shows the plan, 4) "Izveidot sastāvus" saves it once, 5) "Rādīt mājaslapā" switches the
 // site. Changing anything after the check hides the plan: the saved plan is always the one that was shown.
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
-const SELECT_CLASS = "rounded-lg border border-slate-200 px-2 py-1 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
+const SELECT_CLASS = "rounded-lg border border-line-strong px-2 py-1 text-sm text-fg outline-none focus:border-brand";
 
 const NEW_SEASON = "new";
 const OUTCOME_LABELS = { create: "izveidos", exists: "jau ir", left: "aizgājis — izlaists" } as const;
@@ -114,23 +114,23 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
 
   return (
     <div className="max-w-4xl">
-      <TextLink href="/admin/sezonas" className="text-sm font-semibold text-slate-500">← Sezonas</TextLink>
-      <h1 className="mt-2 text-2xl font-extrabold text-club-navy">Jauna sezona: {setup.sportName}</h1>
-      <p className="mt-1 text-sm text-slate-500">
+      <TextLink href="/admin/sezonas" className="text-sm font-semibold text-fg-subtle">← Sezonas</TextLink>
+      <h1 className="mt-2 text-2xl font-extrabold text-fg">Jauna sezona: {setup.sportName}</h1>
+      <p className="mt-1 text-sm text-fg-subtle">
         Sastāvi tiek pārnesti no mājaslapas sezonas ({setup.currentSeasonName ?? "nav izvēlēta"}); tās rindas netiek mainītas.
         Sezona mājaslapā nemainās, kamēr nenospiežat „Rādīt mājaslapā”.
       </p>
 
       {setup.currentSeasonName === null ? (
-        <p role="alert" className="mt-6 rounded-xl bg-white p-4 text-sm font-semibold text-club-red shadow-sm">
+        <p role="alert" className="mt-6 rounded-xl bg-surface p-4 text-sm font-semibold text-brand shadow-sm">
           Vispirms izvēlieties mājaslapas sezonu: nav, no kuras pārnest sastāvus.{" "}
           <TextLink href={`/admin/sezonas/veids/${setup.sportId}`}>Sporta veida kartīte</TextLink>
         </p>
       ) : (
         <>
-          <section aria-labelledby="wizard-season" className="mt-6 rounded-xl bg-white p-4 shadow-sm">
-            <h2 id="wizard-season" className="text-sm font-bold text-club-navy">1. Sezona</h2>
-            <label className="mt-3 block text-sm font-semibold text-club-navy">
+          <section aria-labelledby="wizard-season" className="mt-6 rounded-xl bg-surface p-4 shadow-sm">
+            <h2 id="wizard-season" className="text-sm font-bold text-fg">1. Sezona</h2>
+            <label className="mt-3 block text-sm font-semibold text-fg">
               Kurā sezonā veidot <span className="whitespace-nowrap">sastāvus <HelpTip topic="wizard.season" label="Kurā sezonā veidot sastāvus" /></span>
               <select value={seasonChoice} onChange={(event) => changed(setSeasonChoice)(event.target.value)} className={FIELD_CLASS}>
                 <option value={NEW_SEASON}>Jauna sezona…</option>
@@ -138,25 +138,25 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
               </select>
             </label>
             {seasonChoice === NEW_SEASON && (
-              <label className="mt-3 block text-sm font-semibold text-club-navy">
+              <label className="mt-3 block text-sm font-semibold text-fg">
                 Jaunās sezonas nosaukums
                 <input type="text" value={seasonName} onChange={(event) => changed(setSeasonName)(event.target.value)} placeholder="Piemēram, 2027" className={FIELD_CLASS} />
               </label>
             )}
           </section>
 
-          <section aria-labelledby="wizard-teams" className="mt-6 rounded-xl bg-white p-4 shadow-sm">
+          <section aria-labelledby="wizard-teams" className="mt-6 rounded-xl bg-surface p-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1">
-                <h2 id="wizard-teams" className="text-sm font-bold text-club-navy">2. Kurp iet spēlētāji</h2>
+                <h2 id="wizard-teams" className="text-sm font-bold text-fg">2. Kurp iet spēlētāji</h2>
                 <HelpTip topic="wizard.targets" label="Kurp iet spēlētāji" />
               </div>
-              <label className="flex items-center gap-2 text-xs text-slate-500">
+              <label className="flex items-center gap-2 text-xs text-fg-subtle">
                 <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />
                 Rādīt visus (arī neaktīvās komandas)
               </label>
             </div>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-fg-subtle">
               Tajā pašā komandā numurs, pozīcija un foto tiek pārnesti; citā komandā rinda sākas tukša. Aizgājušie netiek pārnesti. {inactiveTeamsNote(setup.teams.filter((team) => !team.isActive).map((team) => team.name))}
               {!hasSeasonYear && " Ierakstiet sezonas nosaukumu ar gadu, lai redzētu, kurš izvēlētajā komandā būs par vecu."}
             </p>
@@ -166,12 +166,12 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
               const teamValue = teamChoice[team.id] ?? SAME_TEAM;
               const tooOld = teamRows.filter((row) => outgrown.has(row.rowId)).length;
               return (
-                <fieldset key={team.id} className="mt-4 border-t border-slate-100 pt-3">
+                <fieldset key={team.id} className="mt-4 border-t border-line pt-3">
                   <legend className="sr-only">{team.name}</legend>
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-sm font-bold text-club-navy"><CountLabel label={team.name} count={teamRows.length} /></span>
-                    {tooOld > 0 && <span className="text-xs font-semibold text-amber-700">par vecu: {tooOld}</span>}
-                    <label className="ml-auto flex items-center gap-2 text-xs text-slate-500">
+                    <span className="text-sm font-bold text-fg"><CountLabel label={team.name} count={teamRows.length} /></span>
+                    {tooOld > 0 && <span className="text-xs font-semibold text-warning">par vecu: {tooOld}</span>}
+                    <label className="ml-auto flex items-center gap-2 text-xs text-fg-subtle">
                       Visi uz
                       <select
                         aria-label={`${team.name}: visi uz`}
@@ -190,7 +190,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
                       const minYear = outgrown.get(row.rowId) ?? null;
                       return (
                         <li key={row.rowId} className="flex flex-wrap items-center gap-3 text-sm">
-                          <span className="w-56 text-club-navy">{row.playerName} <span className="text-slate-400">{row.birthYear}</span></span>
+                          <span className="w-56 text-fg">{row.playerName} <span className="text-fg-subtle">{row.birthYear}</span></span>
                           <select
                             aria-label={`${row.playerName}: kurp`}
                             value={own}
@@ -204,12 +204,12 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
                           >
                             {teamOptions(team.id, true, own)}
                           </select>
-                          <span className="text-xs text-slate-400">{ruleText(effective)}</span>
-                          {minYear !== null && <span className="text-xs font-semibold text-amber-700">par vecu: no {minYear}. g.</span>}
+                          <span className="text-xs text-fg-subtle">{ruleText(effective)}</span>
+                          {minYear !== null && <span className="text-xs font-semibold text-warning">par vecu: no {minYear}. g.</span>}
                         </li>
                       );
                     })}
-                    {teamRows.length === 0 && <li className="text-xs text-slate-400">Mājaslapas sezonas sastāvā nav neviena spēlētāja.</li>}
+                    {teamRows.length === 0 && <li className="text-xs text-fg-subtle">Mājaslapas sezonas sastāvā nav neviena spēlētāja.</li>}
                   </ul>
                 </fieldset>
               );
@@ -226,12 +226,12 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
         </>
       )}
 
-      {error && <p role="alert" className="mt-3 text-sm font-semibold text-club-red">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-sm font-semibold text-brand">{error}</p>}
 
       {plan && (
-        <section aria-labelledby="wizard-plan" className="mt-6 rounded-xl bg-white p-4 shadow-sm">
-          <h2 id="wizard-plan" className="text-sm font-bold text-club-navy">Plāns: sezona „{plan.season.name}”</h2>
-          <p role="status" className="mt-1 text-sm text-club-navy">
+        <section aria-labelledby="wizard-plan" className="mt-6 rounded-xl bg-surface p-4 shadow-sm">
+          <h2 id="wizard-plan" className="text-sm font-bold text-fg">Plāns: sezona „{plan.season.name}”</h2>
+          <p role="status" className="mt-1 text-sm text-fg">
             {plan.season.isNew ? "Tiks izveidota jauna sezona (sarakstā augšā). " : "Sezona jau ir. "}
             Izveidos {plan.counts.create}, jau ir {plan.counts.exists}{plan.counts.left > 0 ? `, aizgājuši melnrakstā (izlaisti) ${plan.counts.left}` : ""}
             {plan.skipped > 0 ? `; netiks pārnesti ${plan.skipped}` : ""}.
@@ -239,7 +239,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
           <TableScroll>
             <table className="mt-3 w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-400">
+                <tr className="border-b border-line-strong text-fg-subtle">
                   <th className="py-2 pr-3 font-semibold">Spēlētājs</th>
                   <th className="py-2 pr-3 font-semibold">No</th>
                   <th className="py-2 pr-3 font-semibold">Uz</th>
@@ -250,21 +250,21 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
               </thead>
               <tbody>
                 {plan.lines.map((line) => (
-                  <tr key={`${line.playerId}:${line.targetTeamId}`} className="border-b border-slate-100 last:border-0">
-                    <td className="py-2 pr-3 text-club-navy">{line.playerName}</td>
-                    <td className="py-2 pr-3 text-slate-500">{line.fromTeamNames.join(", ")}</td>
-                    <td className="py-2 pr-3 text-club-navy">{line.targetTeamName}</td>
-                    <td className="py-2 pr-3 font-semibold text-club-navy">{OUTCOME_LABELS[line.outcome]}</td>
-                    <td className="py-2 text-xs text-slate-500">
+                  <tr key={`${line.playerId}:${line.targetTeamId}`} className="border-b border-line last:border-0">
+                    <td className="py-2 pr-3 text-fg">{line.playerName}</td>
+                    <td className="py-2 pr-3 text-fg-subtle">{line.fromTeamNames.join(", ")}</td>
+                    <td className="py-2 pr-3 text-fg">{line.targetTeamName}</td>
+                    <td className="py-2 pr-3 font-semibold text-fg">{OUTCOME_LABELS[line.outcome]}</td>
+                    <td className="py-2 text-xs text-fg-subtle">
                       {line.carried
                         ? [line.carried.number !== null ? `Nr. ${line.carried.number}` : null, line.carried.position, line.carried.photoId !== null ? "foto" : null].filter(Boolean).join(", ") || "nav ko pārnest"
                         : "—"}
                     </td>
-                    <td className="py-2 text-xs font-semibold text-club-red">{line.warning ?? ""}</td>
+                    <td className="py-2 text-xs font-semibold text-brand">{line.warning ?? ""}</td>
                   </tr>
                 ))}
                 {plan.lines.length === 0 && (
-                  <tr><td colSpan={6} className="py-4 text-center text-slate-400">Neviens spēlētājs netiek pārnests.</td></tr>
+                  <tr><td colSpan={6} className="py-4 text-center text-fg-subtle">Neviens spēlētājs netiek pārnests.</td></tr>
                 )}
               </tbody>
             </table>
@@ -273,7 +273,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
       )}
 
       {saved && (
-        <p role="status" className="mt-6 rounded-xl bg-white p-4 text-sm font-semibold text-club-navy shadow-sm">
+        <p role="status" className="mt-6 rounded-xl bg-surface p-4 text-sm font-semibold text-fg shadow-sm">
           Sezona „{saved.seasonName}”: izveidoti {saved.counts.create}, jau bija {saved.counts.exists}, aizgājuši (izlaisti) {saved.counts.left}.
           Mājaslapa vēl rāda iepriekšējo sezonu: zemāk nospiediet „Rādīt mājaslapā”.
         </p>
@@ -338,24 +338,24 @@ function CurrentSeasonStep({ sportId, drafts, done, onDone }: { sportId: number;
       setError(NO_ANSWER_TEXT);
     }
   });
-  if (drafts.length === 0) return done ? <p role="status" className="mt-6 text-sm font-semibold text-club-navy">Sezona „{done}” ir mājaslapā.</p> : null;
+  if (drafts.length === 0) return done ? <p role="status" className="mt-6 text-sm font-semibold text-fg">Sezona „{done}” ir mājaslapā.</p> : null;
 
   return (
-    <section aria-labelledby="wizard-current" className="mt-6 rounded-xl bg-white p-4 shadow-sm">
+    <section aria-labelledby="wizard-current" className="mt-6 rounded-xl bg-surface p-4 shadow-sm">
       <div className="flex items-center gap-1">
-        <h2 id="wizard-current" className="text-sm font-bold text-club-navy">5. Rādīt mājaslapā</h2>
+        <h2 id="wizard-current" className="text-sm font-bold text-fg">5. Rādīt mājaslapā</h2>
         <HelpTip topic="wizard.makeCurrent" label="Rādīt mājaslapā" />
       </div>
-      <p className="mt-1 text-xs text-slate-400">Līdz tam mājaslapa rāda iepriekšējo sezonu.</p>
+      <p className="mt-1 text-xs text-fg-subtle">Līdz tam mājaslapa rāda iepriekšējo sezonu.</p>
       {drafts.map((draft) => (
         <div key={draft.id} className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-          <span className="font-semibold text-club-navy">{draft.name}</span>
-          {draft.emptyTeams.length > 0 && <span className="text-xs text-club-red">{draft.emptyTeams.length === 1 ? "1 aktīvajai komandai" : `${draft.emptyTeams.length} aktīvajām komandām`} sastāvs ir tukšs: {draft.emptyTeams.join(", ")}</span>}
+          <span className="font-semibold text-fg">{draft.name}</span>
+          {draft.emptyTeams.length > 0 && <span className="text-xs text-brand">{draft.emptyTeams.length === 1 ? "1 aktīvajai komandai" : `${draft.emptyTeams.length} aktīvajām komandām`} sastāvs ir tukšs: {draft.emptyTeams.join(", ")}</span>}
           <button type="button" disabled={pending} onClick={() => { setError(null); step.ask(draft); }} className={PREVIEW_SECONDARY_BUTTON_CLASS}>Rādīt mājaslapā</button>
         </div>
       ))}
-      {done && <p role="status" className="mt-3 text-sm font-semibold text-club-navy">Sezona „{done}” ir mājaslapā.</p>}
-      {error && <p role="alert" className="mt-3 text-sm font-semibold text-club-red">{error}</p>}
+      {done && <p role="status" className="mt-3 text-sm font-semibold text-fg">Sezona „{done}” ir mājaslapā.</p>}
+      {error && <p role="alert" className="mt-3 text-sm font-semibold text-brand">{error}</p>}
       <ConfirmDialog
         {...step.dialogState}
         title={`Rādīt sezonu „${step.asked?.name ?? ""}” mājaslapā?`}

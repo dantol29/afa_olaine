@@ -3,6 +3,8 @@
 // 503 even with a session (sync then runs only from the admin buttons). Decided in src/proxy.ts before any
 // database access, so it also works while the database is missing. Nothing here may import the database.
 
+import { PAGE_COLOUR, STANDALONE_TEXT_MUTED_COLOUR } from "./colours";
+
 /** Environment variable that turns the mode on; any value other than "1" leaves it off. */
 export const ADMIN_ONLY_VARIABLE = "SITE_ADMIN_ONLY";
 
@@ -33,11 +35,11 @@ const MAINTENANCE_HTML = `<!doctype html>
 <meta name="robots" content="noindex">
 <title>Apkope — AFA Olaine</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #050505; color: #fff;
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: ${PAGE_COLOUR}; color: white;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; }
   main { padding: 2rem; max-width: 32rem; }
   h1 { font-size: 1.75rem; margin: 0 0 0.75rem; }
-  p { margin: 0; color: #d4d4d4; line-height: 1.5; }
+  p { margin: 0; color: ${STANDALONE_TEXT_MUTED_COLOUR}; line-height: 1.5; }
 </style>
 </head>
 <body>

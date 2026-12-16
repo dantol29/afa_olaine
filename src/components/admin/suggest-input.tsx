@@ -6,7 +6,7 @@ import { CharCounter } from "@/components/admin/char-counter";
 import { matchSuggestions } from "@/lib/admin-suggestions";
 import { cn } from "@/lib/utils";
 
-const INPUT_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const INPUT_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 
 /** A text field that lists values used before as the admin types. Picking one fills the field; any other text is kept
  *  as typed, so a new value needs no extra step. Arrow keys move through the list, Enter picks, Escape closes. */
@@ -71,7 +71,7 @@ export function SuggestInput({
   }
 
   return (
-    <div className={cn("text-sm font-semibold text-club-navy", className)}>
+    <div className={cn("text-sm font-semibold text-fg", className)}>
       <label htmlFor={inputId}>{label}</label> {help}
       {/* The list hangs from the field itself, over the counter. */}
       <div className="relative">
@@ -100,7 +100,7 @@ export function SuggestInput({
           className={INPUT_CLASS}
         />
         {isListShown && (
-          <ul id={listId} role="listbox" aria-label={label} className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto border border-slate-200 bg-white py-1 shadow-lg">
+          <ul id={listId} role="listbox" aria-label={label} className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto border border-line-strong bg-surface py-1 shadow-lg">
             {suggestions.map((option, index) => (
               <li
                 key={option}
@@ -112,8 +112,8 @@ export function SuggestInput({
                 onClick={() => pick(option)}
                 onMouseEnter={() => setActiveIndex(index)}
                 className={cn(
-                  "flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-normal text-club-navy",
-                  index === activeIndex && "bg-slate-100",
+                  "flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-normal text-fg",
+                  index === activeIndex && "bg-surface-raised",
                 )}
               >
                 {iconFor?.(option)}

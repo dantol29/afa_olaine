@@ -31,11 +31,11 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: P
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold text-club-navy">Vadība</h1>
+        <h1 className="text-2xl font-extrabold text-fg">Vadība</h1>
         {active === "cilveki" && (
           <AdminLink
             href="/admin/vadiba/new"
-            className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark"
+            className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
           >
             + Pievienot
           </AdminLink>
@@ -53,12 +53,12 @@ async function StaffList() {
     <div>
       <AdminSearch placeholder="Meklēt cilvēkus…" />
       {people.length === 0 ? (
-        <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">Vēl nav neviena cilvēka.</p>
+        <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">Vēl nav neviena cilvēka.</p>
       ) : (
         <TableScroll>
-          <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+          <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-400">
+              <tr className="border-b border-line-strong text-fg-subtle">
                 <th className="p-4 font-semibold">Foto</th>
                 <th className="p-4 font-semibold">Vārds</th>
                 <th className="p-4 font-semibold">Amati</th>
@@ -73,19 +73,19 @@ async function StaffList() {
                   <tr
                     key={person.id}
                     data-admin-search-item={`${person.name} ${positions.map((position) => position.label).join(" ")}`}
-                    className="border-b border-slate-100 last:border-0"
+                    className="border-b border-line last:border-0"
                   >
                     <td className="p-4">
                       <PersonPhoto src={person.photoUrl} name={person.name} />
                     </td>
-                    <td className="p-4 font-semibold text-club-navy">
+                    <td className="p-4 font-semibold text-fg">
                       <TextLink href={`/admin/vadiba/${person.id}`}>{person.name}</TextLink>
-                      {!person.isVisible && <span className="mt-1 block text-xs font-normal text-slate-400">slēpts mājaslapā</span>}
+                      {!person.isVisible && <span className="mt-1 block text-xs font-normal text-fg-subtle">slēpts mājaslapā</span>}
                     </td>
-                    <td className="p-4 text-slate-500">
+                    <td className="p-4 text-fg-subtle">
                       {positions.length > 0 ? positions.map((position) => <span key={position.id} className="block">{position.label}</span>) : "—"}
                     </td>
-                    <td className="p-4 text-slate-500">{STATUS_LABELS[person.status]}</td>
+                    <td className="p-4 text-fg-subtle">{STATUS_LABELS[person.status]}</td>
                     <td className="p-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <DeleteAction compact action={deleteStaff.bind(null, person.id)} check={checkStaffDelete.bind(null, person.id)} title={`Dzēst „${person.name}”?`} what="Kopā tiek dzēsti cilvēka amati un vārda varianti." />

@@ -45,6 +45,7 @@ const EVENT_TYPE_STYLES: Record<
     cardBg: string;
     /** Grid-card title/time/location text colors. */
     cardTitle: string;
+    pillText: string;
     cardMuted: string;
     /** Grid-card small icon badge. */
     iconBadge: string;
@@ -54,9 +55,10 @@ const EVENT_TYPE_STYLES: Record<
   }
 > = {
   game: {
-    accent: "bg-club-red",
-    cardBg: "bg-club-red",
+    accent: "bg-brand text-on-brand",
+    cardBg: "bg-brand text-on-brand",
     cardTitle: "text-white",
+    pillText: "text-on-brand",
     cardMuted: "text-white/75",
     iconBadge: "bg-white/20 text-white",
     icon: Volleyball,
@@ -65,11 +67,12 @@ const EVENT_TYPE_STYLES: Record<
   },
   // Grid cards use the same solid color as their filter pill and legend dot, so a type reads the same everywhere.
   other: {
-    accent: "bg-slate-400",
-    cardBg: "bg-slate-400",
-    cardTitle: "text-slate-950",
-    cardMuted: "text-slate-800",
-    iconBadge: "bg-black/10 text-slate-900",
+    accent: "bg-fg-subtle",
+    cardBg: "bg-fg-subtle",
+    cardTitle: "text-on-brand",
+    pillText: "text-on-brand",
+    cardMuted: "text-on-brand",
+    iconBadge: "bg-black/10 text-on-brand",
     icon: CalendarDays,
     label: "Cits",
     singular: "Cits",
@@ -153,7 +156,7 @@ const MIN_CARD_HEIGHT = 36;
 type StripItem = { event: CalendarEvent; label: string };
 
 /** The entry an admin form is planning: dashed, and not clickable (it is not saved yet). */
-const PLANNED_CARD_CLASS = "outline-2 outline-dashed outline-club-red -outline-offset-2";
+const PLANNED_CARD_CLASS = "outline-2 outline-dashed outline-brand -outline-offset-2";
 
 /** Visual gap kept between a card and the grid lines / neighbouring cards. */
 const CARD_INSET = 4;
@@ -324,7 +327,7 @@ function ClashIcon({ show, className }: { show: boolean; className?: string }) {
   if (!show) return null;
   return (
     // A white sign on red with a white ring, so it shows on every card colour (games red, events grey).
-    <span role="img" aria-label={CLASH_WARNING} title={CLASH_WARNING} className={cn("ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded bg-red-600", className)}>
+    <span role="img" aria-label={CLASH_WARNING} title={CLASH_WARNING} className={cn("ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded bg-danger-bright", className)}>
       <TriangleAlert className="h-3 w-3 text-white" aria-hidden="true" />
     </span>
   );
@@ -349,14 +352,14 @@ function EventCardBody({ event, hasClash }: { event: CalendarEvent; hasClash: bo
         <ClashIcon show={hasClash} />
       </p>
       {!event.allDay && (
-        <p className={cn("truncate pt-1 pl-[26px] text-[10px] leading-tight", style.cardMuted)}>
+        <p className={cn("truncate pt-1 pl-[26px] text-display-12 leading-tight", style.cardMuted)}>
           {formatClockTime(event.start)} – {formatClockTime(event.end)}
         </p>
       )}
       {event.location && (
         <p
           className={cn(
-            "mt-auto flex min-w-0 items-center gap-1 pt-0.5 pl-[26px] text-[10px] leading-tight",
+            "mt-auto flex min-w-0 items-center gap-1 pt-0.5 pl-[26px] text-display-12 leading-tight",
             style.cardMuted,
           )}
         >
@@ -403,7 +406,7 @@ function TeamBadgeMini({ name, logo }: { name: string; logo: string | null }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
       <TeamLogo src={logo} name={name} width={40} height={40} className="h-10 w-10 object-contain" fallbackClassName={cn("flex h-10 w-10 items-center justify-center rounded-full text-base font-extrabold text-white", colorFor(name))} />
-      <span className="line-clamp-2 text-[11px] leading-tight text-club-navy">{name}</span>
+      <span className="line-clamp-2 text-display-12 leading-tight text-fg">{name}</span>
     </div>
   );
 }
@@ -683,15 +686,15 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
         <div className="relative flex min-h-24 min-w-0 flex-1 flex-col items-center justify-center sm:min-h-32 sm:items-start">
           <span
             aria-hidden
-            className="pointer-events-none absolute top-1/2 left-0 -translate-y-1/2 text-[4.75rem] leading-none font-extrabold tracking-tight whitespace-nowrap text-club-navy/[0.06] uppercase select-none sm:text-8xl"
+            className="pointer-events-none absolute top-1/2 left-0 -translate-y-1/2 text-display-76 leading-none font-extrabold tracking-tight whitespace-nowrap text-fg/[0.06] uppercase select-none sm:text-8xl"
           >
             Kalendārs
           </span>
-          <h2 className="relative text-center text-3xl tracking-[-0.02em] text-club-navy sm:text-left sm:text-4xl lg:pl-4">
+          <h2 className="relative text-center text-3xl tracking-[-0.02em] text-fg sm:text-left sm:text-4xl lg:pl-4">
             Kalendārs
           </h2>
         </div>
-        <span className="hidden text-2xl text-club-navy sm:block sm:text-3xl">
+        <span className="hidden text-2xl text-fg sm:block sm:text-3xl">
           {rangeLabel}
         </span>
       </div>
@@ -714,8 +717,8 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                   "flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white transition",
                   // The type's own text color: white on the light gray of «Cits» could not be read.
                   isActive
-                    ? [style.accent, style.cardTitle]
-                    : "bg-slate-100 text-slate-500 hover:bg-slate-200",
+                    ? [style.accent, style.pillText]
+                    : "bg-surface-raised text-fg-subtle hover:bg-surface-hover",
                 )}
               >
                 <Icon className="h-4 w-4" />
@@ -735,14 +738,14 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
             type="button"
             onClick={() => navigateDays("prev")}
             aria-label="Iepriekšējās dienas"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
+            className="flex h-control-md w-9 items-center justify-center rounded-lg bg-surface-raised text-fg transition hover:bg-surface-hover"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <button
             type="button"
             onClick={goToToday}
-            className="rounded-lg bg-slate-100 px-4 pt-2 pb-3 text-sm font-semibold text-club-navy transition hover:bg-slate-200 sm:text-base"
+            className="rounded-lg bg-surface-raised px-4 pt-2 pb-3 text-sm font-semibold text-fg transition hover:bg-surface-hover sm:text-base"
           >
             Šī nedēļa
           </button>
@@ -750,16 +753,16 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
             type="button"
             onClick={() => navigateDays("next")}
             aria-label="Nākamās dienas"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
+            className="flex h-control-md w-9 items-center justify-center rounded-lg bg-surface-raised text-fg transition hover:bg-surface-hover"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
       </div>
 
-      {isLoading && <p role="status" className="text-sm text-slate-500">Ielādē kalendāru…</p>}
+      {isLoading && <p role="status" className="text-sm text-fg-subtle">Ielādē kalendāru…</p>}
       {loadError === weekKey && (
-        <p role="alert" className="text-sm text-club-red">
+        <p role="alert" className="text-sm text-brand">
           Neizdevās ielādēt kalendāru.{" "}
           <button type="button" onClick={() => setLoadError(null)} className="font-semibold underline">Mēģināt vēlreiz</button>
         </p>
@@ -774,7 +777,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
             type="button"
             onClick={() => navigateMobileDay("prev")}
             aria-label="Iepriekšējā diena"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
+            className="flex h-control-md w-9 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-fg transition hover:bg-surface-hover"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -782,19 +785,19 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
           <button
             type="button"
             onClick={goToTodayMobile}
-            className="flex flex-1 flex-col items-center rounded-lg bg-slate-100 px-2 py-2 transition hover:bg-slate-200"
+            className="flex flex-1 flex-col items-center rounded-lg bg-surface-raised px-2 py-2 transition hover:bg-surface-hover"
           >
             <span
               className={cn(
                 "text-base font-bold",
                 mobileDay.dateKey === todayKey
-                  ? "text-club-red"
-                  : "text-club-navy",
+                  ? "text-brand"
+                  : "text-fg",
               )}
             >
               {WEEKDAY_LABELS[mobileDay.weekdayIndex]}
             </span>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-fg-subtle">
               {mobileDay.dayNumber}. {MONTH_LABELS[mobileDay.monthNumber - 1]} {yearUnlessCurrent(mobileDay.year)}
             </span>
           </button>
@@ -803,15 +806,15 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
             type="button"
             onClick={() => navigateMobileDay("next")}
             aria-label="Nākamā diena"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-club-navy transition hover:bg-slate-200"
+            className="flex h-control-md w-9 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-fg transition hover:bg-surface-hover"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex min-h-[220px] flex-col gap-2 rounded-2xl border border-slate-100 p-2">
+        <div className="flex min-h-[220px] flex-col gap-2 rounded-2xl border border-line p-2">
           {mobileDayEvents.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-400">
+            <p className="py-8 text-center text-sm text-fg-subtle">
               {isLoading ? "Ielādē kalendāru…" : loadError === weekKey ? "Kalendārs pašlaik nav pieejams." : "Šajā dienā nekas nav ieplānots."}
             </p>
           ) : (
@@ -823,23 +826,23 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                   key={event.uid}
                   type="button"
                   onClick={() => event.uid !== PLANNED_UID && setSelectedEvent(event)}
-                  className={cn("flex items-center gap-3 rounded-xl border border-slate-100 p-3 text-left transition hover:bg-slate-50", event.uid === PLANNED_UID && PLANNED_CARD_CLASS)}
+                  className={cn("flex items-center gap-3 rounded-xl border border-line p-3 text-left transition hover:bg-surface-hover", event.uid === PLANNED_UID && PLANNED_CARD_CLASS)}
                 >
                   <span
                     className={cn(
                       "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
                       style.accent,
-                      style.cardTitle,
+                      style.pillText,
                     )}
                   >
                     <Icon className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-club-navy">
+                    <p className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-fg">
                       <span className="truncate">{event.title}</span>
                       <ClashIcon show={hasClashOn(event, mobileDay.dateKey)} />
                     </p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-fg-subtle">
                       <span className="flex shrink-0 items-center gap-1">
                         <Clock className="h-3 w-3 shrink-0" />
                         {timeText}
@@ -859,29 +862,29 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
         </div>
       </div>
 
-      <div className="hidden overflow-hidden rounded-2xl border border-slate-100 bg-white sm:block">
+      <div className="hidden overflow-hidden rounded-2xl border border-line bg-surface sm:block">
         <div className="overflow-x-auto">
           <div className="min-w-0 sm:min-w-[560px]">
             <div className="max-h-[600px] overflow-y-auto">
               {/* Header row */}
               <div
                 className={cn(
-                  "sticky top-0 z-10 grid border-b border-slate-100 bg-white",
+                  "sticky top-0 z-10 grid border-b border-line bg-surface",
                   GRID_COLS_CLASS[half],
                 )}
               >
-                <div className="flex items-center justify-center p-1 text-[11px] font-bold text-club-navy sm:p-3 sm:text-sm">
+                <div className="flex items-center justify-center p-1 text-display-12 font-bold text-fg sm:p-3 sm:text-sm">
                   Laiks
                 </div>
                 {visibleDays.map((day) => (
                   <div
                     key={day.dateKey}
-                    className="flex flex-col items-center gap-0.5 border-l border-slate-100 p-1 text-center sm:p-3"
+                    className="flex flex-col items-center gap-0.5 border-l border-line p-1 text-center sm:p-3"
                   >
-                    <span className="truncate text-[11px] font-bold text-club-navy sm:text-base">
+                    <span className="truncate text-display-12 font-bold text-fg sm:text-base">
                       {WEEKDAY_LABELS_FULL[day.weekdayIndex]}
                     </span>
-                    <span className="text-[10px] text-slate-400 sm:text-xs">
+                    <span className="text-display-12 text-fg-subtle sm:text-xs">
                       {day.dayNumber}. {MONTH_LABELS[day.monthNumber - 1]}.
                     </span>
                   </div>
@@ -889,12 +892,12 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
               </div>
 
               {hasStrip && (
-                <div className={cn("grid border-b border-slate-100", GRID_COLS_CLASS[half])}>
-                  <div className="flex items-center justify-center p-1 text-center text-[10px] font-bold text-club-navy sm:p-2 sm:text-xs">
+                <div className={cn("grid border-b border-line", GRID_COLS_CLASS[half])}>
+                  <div className="flex items-center justify-center p-1 text-center text-display-12 font-bold text-fg sm:p-2 sm:text-xs">
                     Visu dienu
                   </div>
                   {visibleDays.map((day) => (
-                    <div key={day.dateKey} className="flex min-w-0 flex-col gap-1 border-l border-slate-100 p-1">
+                    <div key={day.dateKey} className="flex min-w-0 flex-col gap-1 border-l border-line p-1">
                       {(stripByDay.get(day.dateKey) ?? []).map(({ event, label }) => {
                         const style = EVENT_TYPE_STYLES[event.eventType];
                         return (
@@ -903,7 +906,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                             type="button"
                             title={`${event.title} · ${label}`}
                             onClick={() => event.uid !== PLANNED_UID && setSelectedEvent(event)}
-                            className={cn("min-w-0 rounded-md px-2 py-1 text-left text-[11px] leading-tight shadow-sm", style.cardBg, event.uid === PLANNED_UID && PLANNED_CARD_CLASS)}
+                            className={cn("min-w-0 rounded-md px-2 py-1 text-left text-display-12 leading-tight shadow-sm", style.cardBg, event.uid === PLANNED_UID && PLANNED_CARD_CLASS)}
                           >
                             <span className={cn("flex min-w-0 items-center gap-1 font-bold", style.cardTitle)}>
                               <span className="truncate">{event.title}</span>
@@ -919,7 +922,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
               )}
 
               {!grid && !hasStrip && (
-                <p className="py-10 text-center text-sm text-slate-400">
+                <p className="py-10 text-center text-sm text-fg-subtle">
                   {isLoading ? "Ielādē kalendāru…" : loadError === weekKey ? "Kalendārs pašlaik nav pieejams." : "Šajās dienās nekas nav ieplānots."}
                 </p>
               )}
@@ -933,7 +936,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                   {hours.map((hour) => (
                     <div
                       key={hour}
-                      className="absolute inset-x-0 border-b border-slate-50 px-2 pt-2 text-center text-[10px] text-slate-400 sm:px-3 sm:pt-3 sm:text-xs"
+                      className="absolute inset-x-0 border-b border-line px-2 pt-2 text-center text-display-12 text-fg-subtle sm:px-3 sm:pt-3 sm:text-xs"
                       style={{
                         top: (hour - grid.startHour) * grid.rowHeight,
                         height: grid.rowHeight,
@@ -951,13 +954,13 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                   return (
                     <div
                       key={day.dateKey}
-                      className="relative border-l border-slate-100"
+                      className="relative border-l border-line"
                       style={{ height: hours.length * grid.rowHeight }}
                     >
                       {hours.map((hour) => (
                         <div
                           key={hour}
-                          className="absolute inset-x-0 border-b border-slate-50"
+                          className="absolute inset-x-0 border-b border-line"
                           style={{
                             top: (hour - grid.startHour) * grid.rowHeight,
                             height: grid.rowHeight,
@@ -1066,13 +1069,13 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                                       onClick={() =>
                                         setOpenOverflow(isOpen ? null : chipId)
                                       }
-                                      className="flex h-full w-full items-center justify-center overflow-hidden rounded-lg bg-club-navy/70 px-1.5 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-club-navy"
+                                      className="flex h-full w-full items-center justify-center overflow-hidden rounded-lg bg-fg/70 px-1.5 py-1 text-display-12 font-semibold text-white shadow-sm transition hover:bg-fg"
                                     >
                                       +{overflowEvents.length}
                                     </button>
 
                                     {isOpen && (
-                                      <div className="absolute top-full left-0 z-20 mt-1 flex w-48 flex-col gap-1.5 rounded-lg border border-slate-100 bg-white p-1.5 shadow-lg">
+                                      <div className="absolute top-full left-0 z-20 mt-1 flex w-48 flex-col gap-1.5 rounded-lg border border-line bg-surface p-1.5 shadow-lg">
                                         {overflowEvents.map((event) => (
                                           <EventCard
                                             key={event.uid}
@@ -1104,12 +1107,12 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                     style={{ top: (nowFraction - grid.startHour) * grid.rowHeight }}
                   >
                     <span className="flex w-16 shrink-0 justify-end pr-1 sm:w-24 sm:pr-2">
-                      <span className="rounded bg-white px-1 text-[10px] font-bold text-club-red sm:text-xs">
+                      <span className="rounded bg-surface px-1 text-display-12 font-bold text-brand sm:text-xs">
                         {formatClockTime(now)}
                       </span>
                     </span>
-                    <span className="-ml-1 h-2 w-2 shrink-0 rounded-full bg-club-red" />
-                    <span className="h-px flex-1 bg-club-red" />
+                    <span className="-ml-1 h-2 w-2 shrink-0 rounded-full bg-brand text-on-brand" />
+                    <span className="h-px flex-1 bg-brand text-on-brand" />
                   </div>
                 )}
               </div>}
@@ -1118,9 +1121,9 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
         </div>
       </div>
 
-      <div className="hidden flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500 sm:flex">
+      <div className="hidden flex-wrap items-center gap-x-5 gap-y-2 text-xs text-fg-subtle sm:flex">
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-club-red" />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-brand text-on-brand" />
           Šodiena
         </span>
         {ALL_EVENT_TYPES.map((type) => {
@@ -1140,7 +1143,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
           onClick={() => setSelectedEvent(null)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
+            className="w-full max-w-sm rounded-2xl bg-surface p-5 shadow-xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -1149,7 +1152,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                   className={cn(
                     "flex h-8 w-8 items-center justify-center rounded-full",
                     EVENT_TYPE_STYLES[selectedEvent.eventType].accent,
-                    EVENT_TYPE_STYLES[selectedEvent.eventType].cardTitle,
+                    EVENT_TYPE_STYLES[selectedEvent.eventType].pillText,
                   )}
                 >
                   {(() => {
@@ -1158,7 +1161,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                     return <Icon className="h-4 w-4" />;
                   })()}
                 </span>
-                <span className="text-xs font-bold text-slate-400 uppercase">
+                <span className="text-xs font-bold text-fg-subtle uppercase">
                   {EVENT_TYPE_STYLES[selectedEvent.eventType].singular}
                 </span>
               </div>
@@ -1166,7 +1169,7 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
                 type="button"
                 onClick={() => setSelectedEvent(null)}
                 aria-label="Aizvērt"
-                className="rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                className="rounded-full p-1 text-fg-subtle transition hover:bg-surface-hover hover:text-fg"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1177,18 +1180,18 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
             selectedEvent.awayTeam ? (
               <div className="mt-3 flex items-center justify-between gap-2">
                 <TeamBadgeMini name={selectedEvent.homeTeam} logo={selectedEvent.homeLogo ?? null} />
-                <span className="shrink-0 text-xs font-extrabold text-slate-300">VS</span>
+                <span className="shrink-0 text-xs font-extrabold text-fg-subtle">VS</span>
                 <TeamBadgeMini name={selectedEvent.awayTeam} logo={selectedEvent.awayLogo ?? null} />
               </div>
             ) : (
-              <h3 className="mt-3 text-lg font-bold text-club-navy">{selectedEvent.title}</h3>
+              <h3 className="mt-3 text-lg font-bold text-fg">{selectedEvent.title}</h3>
             )}
 
-            {selectedEvent.isPostponed && <p className="mt-3 text-sm font-bold text-amber-700">Pārcelta spēle: vietu šajā laikā neaizņem.</p>}
+            {selectedEvent.isPostponed && <p className="mt-3 text-sm font-bold text-warning">Pārcelta spēle: vietu šajā laikā neaizņem.</p>}
 
-            <div className="mt-3 flex flex-col gap-2 text-sm text-slate-600">
+            <div className="mt-3 flex flex-col gap-2 text-sm text-fg-subtle">
               <span className="flex items-center gap-2">
-                <CalendarDays className="h-4 w-4 shrink-0 text-club-red" />
+                <CalendarDays className="h-4 w-4 shrink-0 text-brand" />
                 {/* Several days: the start time goes with the first day and the end time with the last, on one line. */}
                 {selectedEventLastDay
                   ? formatEventSpan(selectedEvent.dateKey, formatClockTime(selectedEvent.start), selectedEventLastDay, formatClockTime(selectedEvent.end))
@@ -1196,27 +1199,27 @@ export function WeekCalendar({ events }: WeekCalendarProps) {
               </span>
               {!selectedEvent.allDay && !selectedEventLastDay && (
                 <span className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 shrink-0 text-club-red" />
+                  <Clock className="h-4 w-4 shrink-0 text-brand" />
                   {formatClockTime(selectedEvent.start)} –{" "}
                   {formatClockTime(selectedEvent.end)}
                 </span>
               )}
               {selectedEvent.location && (
                 <span className="flex items-start gap-2">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-club-red" />
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                   <span>{selectedEvent.location}</span>
                 </span>
               )}
             </div>
             {clashDaysByUid.has(selectedEvent.uid) && (
-              <p className="mt-4 flex items-start gap-2 text-sm font-semibold text-red-600">
+              <p className="mt-4 flex items-start gap-2 text-sm font-semibold text-danger-bright">
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 {CLASH_WARNING}. Sīkāk — ieraksta formā.
               </p>
             )}
             {selectedEvent.href && (
               // The calendar sits beside admin forms, so the public page opens in a new tab and the form stays.
-              <Link href={selectedEvent.href} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-club-red px-4 text-sm font-semibold text-white hover:bg-club-red-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-club-red">
+              <Link href={selectedEvent.href} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-control-lg items-center rounded-lg bg-brand text-on-brand px-4 text-sm font-semibold hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
                 Vairāk
               </Link>
             )}

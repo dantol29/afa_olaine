@@ -24,7 +24,7 @@ import type { OurEntryPlan, OurEntryProtocol } from "../our-entry-writes";
 type FormState = { error?: string; message?: string } | undefined;
 type Target = { championshipId: string; entryId: string; name: string; teamIds: string[] };
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 const NEW_ENTRY = "new";
 
 const PROTOCOL_TEXTS: Readonly<Record<OurEntryProtocol, string>> = {
@@ -100,17 +100,17 @@ export function OurEntryForm({
   };
 
   return (
-    <section aria-labelledby="our-entry-title" className="max-w-2xl rounded-xl bg-white p-4 shadow-sm">
+    <section aria-labelledby="our-entry-title" className="max-w-2xl rounded-xl bg-surface p-4 shadow-sm">
       <div className="flex items-center gap-1">
-        <h2 id="our-entry-title" className="text-sm font-bold text-club-navy">Tā ir mūsu komanda</h2>
+        <h2 id="our-entry-title" className="text-sm font-bold text-fg">Tā ir mūsu komanda</h2>
         <HelpTip topic="opponent.ourEntry" label="Tā ir mūsu komanda" />
       </div>
-      <p className="mt-1 text-xs text-slate-400">
+      <p className="mt-1 text-xs text-fg-subtle">
         Ja „{opponentName}” patiesībā ir mūsu pieteikums: izvēlētā čempionāta spēlēs tā vietā būs pieteikums, tas saņems
         pretinieka nosaukumus un avota numurus, un ielāde spēles nolasīs vēlreiz jau ar mūsu pusi. Citu čempionātu spēles netiek mainītas.
       </p>
       <form onSubmit={ask}>
-        <label className="mt-3 block text-sm font-semibold text-club-navy">
+        <label className="mt-3 block text-sm font-semibold text-fg">
           Čempionāts
           <select
             name="championshipId"
@@ -127,12 +127,12 @@ export function OurEntryForm({
             ))}
           </select>
         </label>
-        <label className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+        <label className="mt-2 flex items-center gap-2 text-xs text-fg-subtle">
           <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />
           Rādīt visus (arī čempionātus, kuros pretiniekam nav spēļu)
         </label>
         {championship && (
-          <label className="mt-3 block text-sm font-semibold text-club-navy">
+          <label className="mt-3 block text-sm font-semibold text-fg">
             Pieteikums
             <select value={entryChoice} onChange={(event) => setEntryChoice(event.target.value)} className={FIELD_CLASS}>
               <option value="">Izvēlies...</option>
@@ -143,7 +143,7 @@ export function OurEntryForm({
         )}
         {isNew && (
           <>
-            <label className="mt-3 block text-sm font-semibold text-club-navy">
+            <label className="mt-3 block text-sm font-semibold text-fg">
               Jaunā pieteikuma nosaukums
               <input value={newName} onChange={(event) => setNewName(event.target.value)} className={FIELD_CLASS} />
             </label>
@@ -158,7 +158,7 @@ export function OurEntryForm({
             type="button"
             onClick={check}
             disabled={!championshipId || !entryChoice || checking}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover disabled:opacity-50"
           >
             {checking ? <Busy>Pārbaudīt</Busy> : "Pārbaudīt"}
           </button>
@@ -166,7 +166,7 @@ export function OurEntryForm({
           <button
             type="submit"
             disabled={!current || saving}
-            className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
+            className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50"
           >
             {saving ? <Busy>Saglabā...</Busy> : "Saglabāt"}
           </button>
@@ -174,7 +174,7 @@ export function OurEntryForm({
         </div>
       </form>
       {current && <PlanView plan={current} />}
-      {(planError ?? saveResult?.error) && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{planError ?? saveResult?.error}</p>}
+      {(planError ?? saveResult?.error) && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{planError ?? saveResult?.error}</p>}
       <ConfirmDialog
         {...step.dialogState}
         title={`„${opponentName}” ir mūsu pieteikums „${step.asked?.plan.entry.name ?? ""}”?`}
@@ -188,7 +188,7 @@ export function OurEntryForm({
             <p>Čempionātā „{step.asked.plan.championship.name}” mainīsies spēles: {step.asked.plan.games.length}.</p>
             {step.asked.plan.entry.id === null && <p>Tiks izveidots jauns pieteikums „{step.asked.plan.entry.name}”{teamsText(step.asked.plan)}.</p>}
             {step.asked.plan.entry.id === null && step.asked.plan.teams.length === 0 && (
-              <p className="font-semibold text-club-red">Uzmanību: {ENTRY_WITHOUT_TEAM_WARNING}</p>
+              <p className="font-semibold text-brand">Uzmanību: {ENTRY_WITHOUT_TEAM_WARNING}</p>
             )}
             <p>{step.asked.plan.opponentRemoved ? `Pretinieks „${step.asked.plan.opponent.name}” tiks dzēsts.` : `Pretinieks „${step.asked.plan.opponent.name}” paliek: tam ir spēles citos čempionātos.`}</p>
             {step.asked.plan.proposals > 0 && <p>Fona jautājumi par šo pretinieku tiks aizvērti: {step.asked.plan.proposals}.</p>}
@@ -204,7 +204,7 @@ const teamsText = (plan: OurEntryPlan) => (plan.teams.length > 0 ? ` (komandas: 
 function PlanView({ plan }: { plan: OurEntryPlan }) {
   const entryName = plan.entry.name;
   return (
-    <div role="status" className="mt-4 space-y-2 text-sm text-club-navy">
+    <div role="status" className="mt-4 space-y-2 text-sm text-fg">
       {plan.entry.id === null && <p>Tiks izveidots jauns pieteikums „{entryName}” čempionātā „{plan.championship.name}”{teamsText(plan)}.</p>}
       {plan.games.length === 0 ? <p>Šajā čempionātā pretiniekam spēļu nav.</p> : (
         <div>
@@ -215,7 +215,7 @@ function PlanView({ plan }: { plan: OurEntryPlan }) {
               return (
                 <li key={game.id} className="text-xs">
                   {formatFullDate(game.date)} {game.startTime}: {game.home} — {game.away} → <span className="font-semibold">{after.home} — {after.away}</span>
-                  <span className="text-slate-500"> · {PROTOCOL_TEXTS[game.protocol]}</span>
+                  <span className="text-fg-subtle"> · {PROTOCOL_TEXTS[game.protocol]}</span>
                 </li>
               );
             })}
@@ -233,7 +233,7 @@ function PlanView({ plan }: { plan: OurEntryPlan }) {
           : `Pretinieks „${plan.opponent.name}” paliek ar saviem variantiem: tam ir spēles citos čempionātos.`}
       </p>
       {plan.proposals > 0 && <p>Fona jautājumi par šo pretinieku tiks aizvērti: {plan.proposals}.</p>}
-      {plan.warnings.map((warning) => <p key={warning} className="rounded-lg bg-club-red/10 px-3 py-2 text-club-red">Uzmanību: {warning}</p>)}
+      {plan.warnings.map((warning) => <p key={warning} className="rounded-lg bg-brand/10 px-3 py-2 text-brand">Uzmanību: {warning}</p>)}
     </div>
   );
 }

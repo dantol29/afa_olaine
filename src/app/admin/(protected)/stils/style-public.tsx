@@ -1,10 +1,13 @@
 "use client";
 
 import { AnnoBanner } from "@/components/anno-banner";
+import { CLUB_NAVY_COLOUR, CLUB_RED_COLOUR } from "@/lib/colours";
 import { ArticleShareButtons } from "@/components/article-share-buttons";
 import { CalendarDatePicker } from "@/components/calendar-date-picker";
+import { BallIcon } from "@/components/ball-icon";
 import { CalendarMonthGrid } from "@/components/calendar-month-grid";
 import { EventCard } from "@/components/event-card";
+import { GameFlowRow, ProtocolPlayerRow } from "@/components/game-protocol-parts";
 import { MatchCard } from "@/components/match-card";
 import { MonthPicker } from "@/components/month-picker";
 import { NewsCards } from "@/components/news-grid";
@@ -24,9 +27,20 @@ const nothing = () => {};
 
 const GAME = {
   id: -1, day: "12", month: "DEC", year: "2026", weekday: "Sestdiena", time: "12:00",
-  home: { name: "AFA Olaine", initials: "AFA", color: "#c90035" }, away: { name: "Parauga komanda", initials: "PK", color: "#142e49" },
+  home: { name: "AFA Olaine", initials: "AFA", color: CLUB_RED_COLOUR }, away: { name: "Parauga komanda", initials: "PAR", color: CLUB_NAVY_COLOUR },
   venue: "Parauga stadions", venueAddress: "Parauga iela 1, Olaine", league: "Parauga līga", homeScore: 2, awayScore: 1,
 };
+const FLOW_LINE = { id: -1, sequence: 1, kind: "goal", side: "home" as const, playerId: -1, who: "Parauga spēlētājs", secondPlayerId: -2, second: "Parauga komandas biedrs", minute: 12, addedMinutes: null, score: "1:0" };
+const FLOW_LINES = [
+  FLOW_LINE,
+  { ...FLOW_LINE, id: -2, kind: "yellow", side: "away" as const, who: "Parauga pretinieks", second: null, minute: 45, addedMinutes: 2, score: null },
+  { ...FLOW_LINE, id: -3, kind: "substitution", who: "Parauga maiņa", second: "Parauga spēlētājs", minute: 60, score: null },
+];
+const PROTOCOL_PLAYER = { playerId: -1, number: 7, name: "Parauga spēlētājs", isGoalkeeper: false, isCaptain: true, isStarter: true };
+const PROTOCOL_MARKS = [
+  { kind: "goal" as const, label: "12'" }, { kind: "own_goal" as const, label: "20'" }, { kind: "missed_penalty" as const, label: "30'" }, { kind: "yellow" as const, label: "45+2'" },
+  { kind: "red" as const, label: "80'" }, { kind: "on" as const, label: "60'" }, { kind: "off" as const, label: "75'" },
+];
 const EVENT = {
   id: -1, title: "Parauga pasākums", day: "19", month: "DEC", year: "2026", rawDate: "2026-12-19", rawEndDate: null,
   startTime: "10:00", endTime: "12:00", location: "Parauga halle", address: "Parauga iela 1, Olaine", teams: [], href: null, isPast: false,
@@ -51,6 +65,18 @@ export function StylePublic() {
   return (
     <Section id="public" title="Publiskās daļas elementi">
       <Specimen preview name="Spēles kartīte" source="components/match-card.tsx; venue-address.tsx"><div className="max-w-md"><MatchCard game={GAME} homeBorderStripe="" awayBorderStripe="" /></div></Specimen>
+      <Specimen preview name="Spēles gaitas rinda (spēles lapa)" source="components/game-protocol-parts.tsx">
+        <ol className="flex max-w-3xl flex-col gap-2">{FLOW_LINES.map((line) => <GameFlowRow key={line.id} line={line} teamLabel={line.side === "home" ? "AFA" : "PAR"} />)}</ol>
+      </Specimen>
+      <Specimen preview name="Spēlētāja rinda protokolā: ar saiti uz profilu; ar daudzām atzīmēm (spēles lapa)" source="components/game-protocol-parts.tsx">
+        <ul className="max-w-xl bg-field p-5">
+          <ProtocolPlayerRow player={PROTOCOL_PLAYER} marks={PROTOCOL_MARKS} href="#" />
+          <ProtocolPlayerRow player={PROTOCOL_PLAYER} marks={[...PROTOCOL_MARKS, ...PROTOCOL_MARKS, ...PROTOCOL_MARKS]} />
+        </ul>
+      </Specimen>
+      <Specimen preview name="Vārtu bumba: vārti un vārti savos vārtos" source="components/ball-icon.tsx">
+        <div className="flex gap-3 bg-field p-5"><BallIcon /><BallIcon own /></div>
+      </Specimen>
       <Specimen preview name="Pasākuma kartīte" source="components/event-card.tsx; venue-address.tsx"><div className="max-w-md"><EventCard event={EVENT} borderStripe="" /></div></Specimen>
       <Specimen preview name="Ziņu kartītes" source="components/news-grid.tsx"><NewsCards articles={[ARTICLE]} headingLevel="h3" /></Specimen>
       <Specimen preview name="Komandas filtrs, mēneša izvēle, datuma izvēle" source="team-filter-select.tsx; month-picker.tsx; calendar-date-picker.tsx">

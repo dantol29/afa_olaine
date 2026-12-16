@@ -260,6 +260,8 @@ test("the bundle runs on bare Node from an empty folder, with schema 1.0.0 built
     const report = JSON.parse(result.stdout);
     assert.equal(report.schema.builtFrom.sha256, builtFrom.sha256);
     assert.equal(report.schema.statements, SCHEMA_STATEMENTS.length);
+    // Checked on the bundle itself: the translation creates 1.0.0, without the tables later packages add.
+    assert.ok(!readFileSync(outfile, "utf8").includes("opponent_protocols"));
     assert.match(result.stderr, /Checks passed: 7 question\(s\)/);
 
     // The translation itself, with the site's club page parser built in, under bare Node.

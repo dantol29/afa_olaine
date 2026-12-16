@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 
+import { GamePageTextLink } from "@/components/admin/game-page-link";
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { RecordHistory } from "@/components/admin/record-history";
@@ -63,7 +64,7 @@ async function ClubWeek() {
   const events = await getScheduleForWeekBrowsing().catch(() => []);
   return (
     <section className="mt-10 min-w-0">
-      <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-club-navy">
+      <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-fg">
         Esošais grafiks (lai zinātu, kas jau ir aizņemts) <HelpTip topic="game.weekSchedule" label="Esošais grafiks" />
       </h2>
       <WeekCalendar events={events} />
@@ -109,16 +110,17 @@ export default async function AdminGameCardPage({
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{card.home.name} — {card.away.name}</h1>
-      <p className="mb-4 text-sm text-slate-500">
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">{card.home.name} — {card.away.name}</h1>
+      <p className="mb-4 text-sm text-fg-subtle">
         {card.championship.name} · {formatFullDate(game.date)} {game.startTime} · {card.venue.name}
       </p>
+      <p className="mb-4"><GamePageTextLink gameId={game.id} /></p>
       {card.warnings.length > 0 && (
-        <div className="mb-4 flex flex-col gap-1 rounded-xl border-l-4 border-amber-500 bg-amber-500/10 p-3 text-sm text-club-navy">
+        <div className="mb-4 flex flex-col gap-1 rounded-xl border-l-4 border-warning bg-warning/10 p-3 text-sm text-fg">
           <ul aria-label="Brīdinājumi" className="flex flex-col gap-1">
             {card.warnings.map((warning) => <li key={warning.key}>🟠 {warning.text}</li>)}
           </ul>
-          <p className="flex items-center gap-1 text-xs text-slate-500">Par brīdinājumiem <HelpTip topic="game.warnings" label="Brīdinājumi" /></p>
+          <p className="flex items-center gap-1 text-xs text-fg-subtle">Par brīdinājumiem <HelpTip topic="game.warnings" label="Brīdinājumi" /></p>
         </div>
       )}
       <AdminTabs
@@ -142,10 +144,10 @@ export default async function AdminGameCardPage({
               },
             }}
             />
-            <div className="flex max-w-2xl items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
-              <span className="text-sm text-club-navy">
+            <div className="flex max-w-2xl items-center justify-between gap-3 rounded-xl bg-surface p-4 shadow-sm">
+              <span className="text-sm text-fg">
                 Dzēst <span className="whitespace-nowrap">spēli. <HelpTip topic="games.delete" label="Dzēst spēli" /></span>{" "}
-                {deleteNote(origin) !== null && <span className="font-semibold text-club-red">{deleteNote(origin)}</span>}
+                {deleteNote(origin) !== null && <span className="font-semibold text-brand">{deleteNote(origin)}</span>}
               </span>
               <DeleteAction
                 action={deleteGame.bind(null, game.id)}
@@ -206,7 +208,7 @@ function ProtocolTab({ card }: { card: GameCard }) {
   return (
     <>
       {card.protocolManual && (
-        <p className="mb-3 w-fit bg-amber-50 p-3 text-sm text-amber-700">
+        <p className="mb-3 w-fit bg-warning-soft p-3 text-sm text-warning">
           <strong>Protokols labots ar roku.</strong>
           {card.sources.length > 0 && " Ielāde to vairs neaizstāj; atšķirības rāda Ieteikumos."}
         </p>
@@ -245,9 +247,9 @@ function SourcesTab({ card }: { card: GameCard }) {
   return (
     <div>
       <TableScroll>
-        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+        <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-400">
+            <tr className="border-b border-line-strong text-fg-subtle">
               <th className="p-4 font-semibold"><span className="whitespace-nowrap">Avots <HelpTip topic="game.sourcesTable" label="Avoti" /></span></th>
               <th className="p-4 font-semibold">Numurs avotā</th>
               <th className="p-4 font-semibold">Protokols</th>
@@ -256,23 +258,23 @@ function SourcesTab({ card }: { card: GameCard }) {
           </thead>
           <tbody>
             {card.sources.map((source) => (
-              <tr key={source.id} className="border-b border-slate-100 last:border-0">
-                <td className="p-4 font-semibold text-club-navy">
+              <tr key={source.id} className="border-b border-line last:border-0">
+                <td className="p-4 font-semibold text-fg">
                   <TextLink href={`/admin/cempionati/pieteikums/${source.entryId}?tab=avoti`}>{sourceTypeLabel(source.type)} · {source.entryName}</TextLink>
-                  {!source.isScheduled && <span className="ml-2 text-xs font-normal text-slate-400">tikai ar roku</span>}
+                  {!source.isScheduled && <span className="ml-2 text-xs font-normal text-fg-subtle">tikai ar roku</span>}
                 </td>
-                <td className="p-4 text-slate-500">{source.externalId ?? "—"}</td>
+                <td className="p-4 text-fg-subtle">{source.externalId ?? "—"}</td>
                 <td className="p-4">
                   {source.url
-                    ? <a href={source.url} target="_blank" rel="noreferrer" className={cn("font-semibold text-club-navy", TEXT_LINK_CLASS)}>{sourceTypeLabel(source.type)} protokols</a>
-                    : <span className="text-slate-400">—</span>}
+                    ? <a href={source.url} target="_blank" rel="noreferrer" className={cn("font-semibold text-fg", TEXT_LINK_CLASS)}>{sourceTypeLabel(source.type)} protokols</a>
+                    : <span className="text-fg-subtle">—</span>}
                 </td>
-                <td className="p-4 text-slate-500">{RIGA_DATE_TIME.format(new Date(source.lastSeenAt))}</td>
+                <td className="p-4 text-fg-subtle">{RIGA_DATE_TIME.format(new Date(source.lastSeenAt))}</td>
               </tr>
             ))}
             {card.sources.length === 0 && (
               <tr>
-                <td colSpan={4} className="p-8 text-center text-slate-400">Šo spēli neviens avots neredz — tā ievadīta ar roku.</td>
+                <td colSpan={4} className="p-8 text-center text-fg-subtle">Šo spēli neviens avots neredz — tā ievadīta ar roku.</td>
               </tr>
             )}
           </tbody>

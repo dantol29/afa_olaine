@@ -19,8 +19,8 @@ export function RunButton({ label, action, confirm, quiet = false, pendingLabel 
   const [error, setError] = useState<string | null>(null);
   const step = useConfirmStep<true>(pending, error);
   const className = quiet
-    ? "whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-club-navy transition hover:border-club-red disabled:opacity-50"
-    : "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
+    ? "whitespace-nowrap rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-semibold text-fg transition hover:border-brand disabled:opacity-50"
+    : "rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50";
   const run = () => startTransition(async () => {
     setError(null);
     try {

@@ -63,7 +63,7 @@ export default async function StaffPage({ params }: StaffPageProps) {
 
   const path = staffProfilePath(person.id);
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <StructuredData data={webPageData({
         type: "ProfilePage",
         name: person.name,

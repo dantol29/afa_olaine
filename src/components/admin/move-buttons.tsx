@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 // place number stands alone at the left. Used by every manually ordered list; nothing is written until the screen's own
 // save. A list of one has no arrows; at an end of a list the impossible arrow keeps its space unseen.
 
-const BUTTON_CLASS = "inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-club-navy transition hover:border-club-red disabled:cursor-not-allowed disabled:opacity-30";
+const BUTTON_CLASS = "inline-flex size-control-md shrink-0 items-center justify-center rounded-lg border border-line-strong text-fg transition hover:border-brand disabled:cursor-not-allowed disabled:opacity-30";
 
 type Direction = "up" | "down";
 
@@ -55,12 +55,12 @@ export function MoveButtons({ label, isFirst, isLast, disabled = false, onMove }
 
 /** The number of an ordered row, at its left. */
 export function PlaceNumber({ place }: { place: number }) {
-  return <span className="inline-block min-w-6 tabular-nums text-slate-500">{place}.</span>;
+  return <span className="inline-block min-w-6 tabular-nums text-fg-subtle">{place}.</span>;
 }
 
 /** Under a moved row's name: where it stood. */
 export function MovedNote({ place, was }: { place: number; was: number }) {
-  return place === was ? null : <span className="block text-xs font-normal text-slate-500">bija {was}.</span>;
+  return place === was ? null : <span className="block text-xs font-normal text-fg-subtle">bija {was}.</span>;
 }
 
 /** The order of rows as moved by the arrows, not saved yet. `of(keys)` takes the rows as they stand now. */

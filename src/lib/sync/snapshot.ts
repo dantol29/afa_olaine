@@ -5,10 +5,11 @@ import { and, asc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import {
   auditLog, championships, entries, entryAliases, entryRosters, gameEvents, gameLineups, gameReferees, games, gameSources,
   gameStaff, opponentAliases, opponents, photos, playerAliases, players as playersTable, seasons, sourceLinks, sources, sports, staff, staffAliases,
-  syncIgnoredGames, syncProposals, venueAliases, venues,
+  syncIgnoredGames, syncProposals, venueAliases, venues, opponentProtocols,
 } from "@/db/schema";
 import { readMatchablePlayers } from "@/lib/preview/player-snapshot";
 import { answerPersonTableOf, ignoredNumberKey } from "@/lib/sync/keys";
+import { type OpponentAttempt, opponentAttemptKey } from "@/lib/sync/opponent-pages";
 import { toStoredProposal } from "@/lib/sync/proposals/store";
 import { type AuditRow, isLogoManual, readEntryRosterHistory, readGameHistory } from "@/lib/sync/solve/history";
 import type {
@@ -88,6 +89,16 @@ async function gameAuditRows(executor: Executor, gameId: number): Promise<AuditR
     ),
   )).orderBy(asc(auditLog.id));
   return rows.map(toAuditRow);
+}
+
+/** When each link's opponent page was last asked for and what is stored; not part of the snapshot or its fingerprint. */
+export async function readOpponentAttempts(executor: Executor, sourceIds: readonly number[]): Promise<Map<string, OpponentAttempt>> {
+  if (sourceIds.length === 0) return new Map();
+  const rows = await executor.select({
+    sourceId: gameSources.sourceId, externalId: gameSources.externalId, data: opponentProtocols.data, triedAt: opponentProtocols.triedAt,
+  }).from(opponentProtocols).innerJoin(gameSources, eq(gameSources.id, opponentProtocols.gameSourceId))
+    .where(and(inArray(gameSources.sourceId, [...sourceIds]), isNotNull(gameSources.externalId)));
+  return new Map(rows.map((row) => [opponentAttemptKey(row.sourceId, row.externalId!), { data: row.data, triedAt: row.triedAt }]));
 }
 
 /** Whether the game's protocol is the admin's: the same rule by which the load leaves it as it is (solve/history.ts). */

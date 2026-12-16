@@ -17,7 +17,7 @@ import { RecordFilter } from "./record-filter";
 // Žurnāls: every change of club data and every click on the sync, newest first under the heading of its day. The filters are plain form fields sent by "Rādīt" (GET), so a
 // filtered journal has its own address; "Rādīt vēl" continues after the last row shown.
 
-const FIELD_CLASS = "mt-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 
 function whoValue(filters: ReturnType<typeof parseJournalFilters>): string {
   if (!filters.who) return "";
@@ -51,9 +51,9 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Žurnāls <HelpTip topic="journal.table" label="Žurnāla ieraksti" /></h1>
+      <h1 className="mb-6 text-2xl font-extrabold text-fg">Žurnāls <HelpTip topic="journal.table" label="Žurnāla ieraksti" /></h1>
 
-      <form method="get" className="admin-filter-bar mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
+      <form method="get" className="admin-filter-bar mb-6 flex flex-wrap items-end gap-3 rounded-xl bg-surface p-4 shadow-sm">
         {/* Keyed by the address, so "Rādīt" and "back" show the filter that was applied. */}
         <RecordFilter
           key={`${filters.table}:${filters.recordKey}`}
@@ -62,7 +62,7 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
           record={record}
           fieldClass={FIELD_CLASS}
         />
-        <label className="block text-sm font-semibold text-club-navy">
+        <label className="block text-sm font-semibold text-fg">
           Kas
           <select name="kas" defaultValue={whoValue(filters)} className={cn(FIELD_CLASS, "block")}>
             <option value="">visi</option>
@@ -87,7 +87,7 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
         }))}
       />
       {hasMore && (
-        <AdminLink href={`/admin/zurnals?${next}`} className="mt-4 inline-block rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark">
+        <AdminLink href={`/admin/zurnals?${next}`} className="mt-4 inline-block rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong">
           Rādīt vēl {JOURNAL_PAGE_SIZE}
         </AdminLink>
       )}

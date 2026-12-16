@@ -3,7 +3,7 @@ import { MapPin } from "lucide-react";
 import { mapsSearchUrl } from "@/lib/venue";
 
 // The tap area is wider than the pin itself and drawn outside the layout, so it moves nothing around it.
-const MAPS_LINK_CLASS = "group/map text-[#fbb040] transition-colors after:absolute after:left-1/2 after:top-1/2 after:size-10 after:-translate-x-1/2 after:-translate-y-1/2 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040]";
+const MAPS_LINK_CLASS = "group/map text-brand transition-colors after:absolute after:left-1/2 after:top-1/2 after:size-10 after:-translate-x-1/2 after:-translate-y-1/2 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 /** The end of an address that stays on one line with the pin, so the pin never wraps alone. Capped for an address
  *  typed without spaces, which must still be able to break. */

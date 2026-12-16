@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 
-// Reads the source for the controls and the size classes each can get, for the «Izmēri» section of /admin/stils
-// (stils/sizes-data.ts). Only tests import it, so the TypeScript compiler never reaches the site.
+// Reads the source for the controls and the size classes each can get, for the tests of the admin's control heights
+// (stils/style-guide-sizes.test.ts). Only tests import it, so the TypeScript compiler never reaches the site.
 
 export type ControlKind = "input" | "select" | "file" | "button" | "link";
 export type Control = { file: string; line: number; kind: ControlKind; className: string; signature: string };

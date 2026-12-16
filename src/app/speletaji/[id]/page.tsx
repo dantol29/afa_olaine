@@ -67,7 +67,7 @@ export default async function PlayerPage({ params }: PlayerPageProps) {
 
   const path = playerProfilePath(player.id);
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <StructuredData data={webPageData({
         type: "ProfilePage",
         name: player.name,

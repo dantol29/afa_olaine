@@ -47,10 +47,10 @@ export function TableScroll({ size = "list", children }: { size?: keyof typeof S
     <div className="min-w-0">
       {shown && (
         <div aria-hidden="true" className="mb-2 flex items-center gap-3">
-          <span className="h-1 flex-1 bg-slate-200">
-            <span className="block h-full bg-club-red" style={{ width: `${shown.share * 100}%`, marginLeft: `${shown.start * 100}%` }} />
+          <span className="h-1 flex-1 bg-surface-strong">
+            <span className="block h-full bg-brand text-on-brand" style={{ width: `${shown.share * 100}%`, marginLeft: `${shown.start * 100}%` }} />
           </span>
-          <span className="text-xs font-semibold text-club-red">{isAtEnd ? "← vēl kolonnas" : "vēl kolonnas →"}</span>
+          <span className="text-xs font-semibold text-brand">{isAtEnd ? "← vēl kolonnas" : "vēl kolonnas →"}</span>
         </div>
       )}
       <div className="relative">
@@ -59,7 +59,7 @@ export function TableScroll({ size = "list", children }: { size?: keyof typeof S
           onScroll={measure}
           // Reachable by keyboard only when there is something to scroll.
           {...(shown && { tabIndex: 0, role: "region", "aria-label": "Tabula, ritināma uz sāniem" })}
-          className={cn("@container overflow-x-auto focus-visible:outline-2 focus-visible:outline-club-red", SIZES[size])}
+          className={cn("@container overflow-x-auto focus-visible:outline-2 focus-visible:outline-brand", SIZES[size])}
         >
           {children}
         </div>

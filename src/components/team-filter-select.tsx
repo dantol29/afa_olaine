@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectGroup, SelectGroupLabel, SelectItem, Selec
 type TeamOption = { id: number; name: string; sport: string };
 
 const ALL_TEAMS_VALUE = "__all__";
-const OPTION_CLASS = "min-h-10 rounded-none font-heading text-[18px] uppercase data-highlighted:bg-white data-highlighted:text-[#050505] data-selected:text-[#fbb040] [&_svg]:text-[#fbb040]";
+const OPTION_CLASS = "min-h-10 rounded-none font-heading text-display-18 uppercase data-highlighted:bg-white data-highlighted:text-on-brand data-selected:text-brand [&_svg]:text-brand";
 
 function TeamOptions({ options }: { options: readonly TeamOption[] }) {
   return options.map((team) => <SelectItem key={team.id} value={String(team.id)} className={OPTION_CLASS}>{team.name}</SelectItem>);
@@ -28,15 +28,15 @@ export function TeamFilterSelect({ teamOptions, teamId, selectedName, onChange }
       value={teamId === null ? ALL_TEAMS_VALUE : String(teamId)}
       onValueChange={(value) => onChange(!value || value === ALL_TEAMS_VALUE ? null : Number(value))}
     >
-      <SelectTrigger aria-label="Komanda" className={`min-h-12 w-full max-w-full rounded-none px-4 py-3 font-heading text-[18px] font-semibold uppercase leading-none sm:w-auto sm:min-w-48 sm:px-7 sm:text-[22px] ${teamId !== null ? "border border-white bg-white text-[#050505] hover:bg-white" : "border border-white/40 bg-[#050505] text-white hover:border-white hover:bg-[#050505]"} focus-visible:ring-2 focus-visible:ring-[#fbb040]`}>
+      <SelectTrigger aria-label="Komanda" className={`min-h-control-xl w-full max-w-full rounded-none px-4 py-3 font-heading text-display-18 font-semibold uppercase leading-none sm:w-auto sm:min-w-48 sm:px-7 sm:text-display-20 ${teamId !== null ? "border border-white bg-white text-on-brand hover:bg-white" : "border border-white/40 bg-page text-white hover:border-white hover:bg-page"} focus-visible:ring-2 focus-visible:ring-brand`}>
         <SelectValue>{(value: string) => value === ALL_TEAMS_VALUE ? "Komanda" : teamOptions.find((team) => String(team.id) === value)?.name ?? selectedName}</SelectValue>
       </SelectTrigger>
-      <SelectContent sideOffset={4} className="rounded-none border border-white/40 bg-[#121212] p-1 text-white shadow-xl">
+      <SelectContent sideOffset={4} className="rounded-none border border-white/40 bg-field p-1 text-white shadow-xl">
         <SelectItem value={ALL_TEAMS_VALUE} className={OPTION_CLASS}>Visas komandas</SelectItem>
         {groups.length > 1
           ? groups.map((group) => (
               <SelectGroup key={group.sport}>
-                <SelectGroupLabel className="font-heading text-[14px] text-white/60 opacity-100">{group.sport}</SelectGroupLabel>
+                <SelectGroupLabel className="font-heading text-display-14 text-white/60 opacity-100">{group.sport}</SelectGroupLabel>
                 <TeamOptions options={group.options} />
               </SelectGroup>
             ))

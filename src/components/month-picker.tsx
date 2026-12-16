@@ -13,9 +13,9 @@ export function monthLabel(month: string): string {
   return `${name[0].toUpperCase()}${name.slice(1)} ${month.slice(0, 4)}`;
 }
 
-const TRIGGER_CLASS = "flex min-h-12 w-full items-center justify-between gap-4 border px-4 py-3 font-heading text-[18px] font-semibold uppercase leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040] sm:w-auto sm:min-w-64 sm:px-7 sm:text-[22px]";
-const ARROW_CLASS = "grid size-10 place-items-center border border-white/35 transition-colors enabled:hover:border-white disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040]";
-const CELL_CLASS = "relative mx-auto flex size-14 items-center justify-center border-2 font-sans text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040]";
+const TRIGGER_CLASS = "flex min-h-control-xl w-full items-center justify-between gap-4 border px-4 py-3 font-heading text-display-18 font-semibold uppercase leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:w-auto sm:min-w-64 sm:px-7 sm:text-display-20";
+const ARROW_CLASS = "grid size-control-lg place-items-center border border-white/35 transition-colors enabled:hover:border-white disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+const CELL_CLASS = "relative mx-auto flex size-control-xl items-center justify-center border-2 font-sans text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 /** The time filter of /speles and /kalendars: a year with its twelve months, those in `months` ("YYYY-MM") marked with
  *  a dot like the calendar's days. `extra` is a choice above the months that is not a month. */
@@ -47,21 +47,21 @@ export function MonthPicker({ label, isFiltered, selected, months, currentYear, 
 
   return (
     <Popover.Root open={open} onOpenChange={changeOpen}>
-      <Popover.Trigger className={`${TRIGGER_CLASS} ${isFiltered ? "border-white bg-white text-[#050505]" : "border-white/40 bg-[#050505] text-white hover:border-white"}`}>
+      <Popover.Trigger className={`${TRIGGER_CLASS} ${isFiltered ? "border-white bg-white text-on-brand" : "border-white/40 bg-page text-white hover:border-white"}`}>
         {label}
         <ChevronDown className="size-4 shrink-0 opacity-60" aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={4} align="start" className="z-50">
-          <Popover.Popup aria-label="Mēneša izvēle" className="w-80 max-w-[calc(100vw-3rem)] border border-white/40 bg-[#121212] p-4 text-white shadow-xl">
+          <Popover.Popup aria-label="Mēneša izvēle" className="w-80 max-w-[calc(100vw-3rem)] border border-white/40 bg-field p-4 text-white shadow-xl">
             {extra && (
-              <button type="button" aria-pressed={selected === null} onClick={() => choose(extra.onSelect)} className={`mb-3 min-h-12 w-full border-2 font-heading text-[18px] font-semibold uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040] ${selected === null ? "border-[#fbb040]" : "border-white/35 hover:border-white"}`}>
+              <button type="button" aria-pressed={selected === null} onClick={() => choose(extra.onSelect)} className={`mb-3 min-h-control-xl w-full border-2 font-heading text-display-18 font-semibold uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${selected === null ? "border-brand" : "border-white/35 hover:border-white"}`}>
                 {extra.label}
               </button>
             )}
             <div className="mb-3 flex items-center justify-between">
               <button type="button" aria-label="Iepriekšējais gads" disabled={year <= Math.min(...years)} onClick={() => setYear(year - 1)} className={ARROW_CLASS}><ChevronLeft className="size-4" aria-hidden="true" /></button>
-              <span className="font-heading text-[24px] font-semibold">{year}</span>
+              <span className="font-heading text-display-24 font-semibold">{year}</span>
               <button type="button" aria-label="Nākamais gads" disabled={year >= Math.max(...years)} onClick={() => setYear(year + 1)} className={ARROW_CLASS}><ChevronRight className="size-4" aria-hidden="true" /></button>
             </div>
             <div className="grid grid-cols-4 gap-1">
@@ -70,9 +70,9 @@ export function MonthPicker({ label, isFiltered, selected, months, currentYear, 
                 const isSelected = month === selected;
                 const hasEntries = months.includes(month);
                 return (
-                  <button key={month} type="button" aria-label={`${monthLabel(month)}${hasEntries ? ", ir ieraksti" : ""}`} aria-pressed={isSelected} onClick={() => choose(() => onSelect(month))} className={`${CELL_CLASS} ${isSelected ? "border-[#fbb040]" : "border-transparent hover:bg-white/15"}`}>
+                  <button key={month} type="button" aria-label={`${monthLabel(month)}${hasEntries ? ", ir ieraksti" : ""}`} aria-pressed={isSelected} onClick={() => choose(() => onSelect(month))} className={`${CELL_CLASS} ${isSelected ? "border-brand" : "border-transparent hover:bg-white/15"}`}>
                     {name}
-                    {hasEntries && <span className="absolute bottom-1.5 size-1 rounded-full bg-[#fbb040]" aria-hidden="true" />}
+                    {hasEntries && <span className="absolute bottom-1.5 size-1 rounded-full bg-brand" aria-hidden="true" />}
                   </button>
                 );
               })}

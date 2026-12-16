@@ -1,7 +1,7 @@
 # Hosting: how AFA Olaine and FK Olaine run on the cPanel account
 
 Both sites run on one cPanel account as Node.js applications (CloudLinux "Setup Node.js App", Phusion Passenger,
-`server.js` → `next start`). This is AFA's copy; FK keeps its own, and facts about the shared server (limits, paths)
+`server.js`, a small custom HTTP server around Next.js, started with `node server.js`). This is AFA's copy; FK keeps its own, and facts about the shared server (limits, paths)
 are corrected in both. Paths are relative to the account's home folder (`~`). Facts marked *checked* were
 seen on the server on the date given; values of secrets are never written here.
 
@@ -41,8 +41,8 @@ Both sites, the build and everything else on the account share:
 - **memory: 3 GB** in total (the host raised it). Each site's Passenger process takes about 270–290 MB;
 - **CPU: 200%**, two cores (was one). A build still slows the other site down meanwhile;
 - **files (inodes): 800,000** (was 250,000). About 235,000 were used on 2026-11-24, measured under the old limit. Most
-  are in `~/nodevenv` (both sites' packages), `~/public_html`, `~/repositories/fk_olaine_code` (mostly
-  `node_modules.backup/`) and the npm cache `~/.npm`;
+  are in `~/nodevenv` (both sites' packages), `~/repositories/fk_olaine_code` (mostly `node_modules.backup/`) and the
+  npm cache `~/.npm`; until 2026-12-15 also in `~/public_html` (see "Account access and old folders");
 - processes 750, entry processes 150, disk I/O 10 MB/s (was 5 MB/s).
 
 "Faults" in Resource Usage mark the hours when a limit was hit. Each site runs as **one** Passenger process
@@ -56,15 +56,23 @@ Set only in **Setup Node.js App** of each site. There are no `.env` files in the
 - Both sites: `CRON_SECRET`, `NODE_AUTH_TOKEN`, `SESSION_SECRET`, `SITE_URL`, `SMTP_HOST`,
   `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_USER`, `TURSO_DATABASE_URL`, `UPLOADS_DIR`. FK also sets `NODE_ENV=production` and `ADMIN_PASSWORD`.
   AFA also needs `NOTIFY_EMAIL`: the address of the sync's technical letters (without it none are sent).
-- `ADMIN_PASSWORD`: only FK reads it. AFA does not (each person has an own login, see `docs/admin-users.md`); it can be
-  deleted from AFA's settings.
+- `UPLOADS_DIR` must be exactly `public/uploads` (inside the application folder). `scripts/db-ops.mjs` refuses `backup`,
+  `nightly`, `install` and `photo-location`, and `build:hosting` refuses to build, when it points anywhere else or is
+  not set (the default `uploads` is refused too).
+- Read but optional: `TZ` (shown in the diagnostics) and `YOUTUBE_API_KEY` (without it the video cards show the last
+  values checked by hand).
+- `ADMIN_PASSWORD`: only FK reads it. AFA does not (each person has an own login, see `docs/admin-users.md`); it was
+  deleted from the settings of AFA's test and production sites on 2026-12-15 (*checked* in the settings list).
+- `SMTP_USER` / `SMTP_PASSWORD` of AFA's test and production sites are one and the same mailbox: changing its password
+  means changing `SMTP_PASSWORD` in both sites' settings and restarting both. The letters go out from `SMTP_USER`.
 - `SESSION_SECRET` signs the admin sessions and the login-attempt counters; AFA's test and production sites must have
   different values. Changing it signs everybody out.
 - `SHARED_CALENDAR_SECRET` (both) and `AFA_CALENDAR_URL` (FK) are left over from the calendar exchange between the
   sites, which was removed in November 2026. No code reads them; they can be deleted from the settings.
 - `SITE_ADMIN_ONLY=1` (AFA): "admin only" maintenance mode. Only a signed-in admin
-  sees the site (public pages, photos, calendar, admin area). A guest gets a plain 503 "Apkope" page everywhere except
-  the login page; `/api/cron/*` answers 503 for everyone, so scheduled jobs do nothing. Checked before the database is
+  sees the site (public pages, photos, calendar, admin area). A guest gets a plain 503 "Apkope" page on every public
+  address; under `/admin` a guest is sent to the login page as usual, and the login page with its files (`/_next/static/*`
+  and two images) stays open (`src/proxy.ts`, `src/lib/admin-only.ts`); `/api/cron/*` answers 503 for everyone, so scheduled jobs do nothing. Checked before the database is
   opened. To turn it on, add the variable and restart the application; to turn it off, delete it and restart. Any
   other value leaves the mode off. For complete silence (no admin either), stop the application instead.
   *Checked 2026-12-09 on the test site:* with the flag a guest gets 503 "Apkope" (`no-store`, `retry-after: 600`) on
@@ -145,6 +153,9 @@ nothing is sent. Only a server named `localhost`, `127.0.0.1` or `::1` may stay 
   other site is busy) do not reliably fit into the account's 3 GB. On the host `build:hosting` stops, changing nothing, when another build
   of either site runs (this script or `next build`; it lists them). To look yourself:
   `ps -u "$USER" -o pid,etime,args | grep -E 'build-hosting|next build' | grep -v grep`.
+- The build works on a copy of the source in `.build-work/source` that includes the whole `public` folder, so every photo
+  in `public/uploads` is copied for the time of the build (disk and files, see "Account limits"). `BUILD_HEAP_MB` takes
+  256 to 4096 (512 by default); `BUILD_LOG_DIR` moves the log (the home folder by default).
 - **Run it in the background**, so a closed or reloaded terminal page does not cut it off, and follow the output:
 
   ```bash
@@ -260,8 +271,8 @@ Everything lies in the site's copies folder (`~/afa_olaine-backups`, test: `~/af
   rotated or replaced). `release` and `return` need the application stopped. A `release` needs schema 1.0.0
   (`user_version` 1); `t0` and `return` may also be of the old schema (`user_version` 0), for a rollback.
 - `verify <set>`: checks a set against its record; for a set in the store, every photo it needs is read in full and
-  checked against its SHA-256 (a damaged store file is named with the photos on it). A nightly copy checks store files
-  it already has by their size only; run `verify` on a copy to check it fully.
+  checked against its SHA-256 (a damaged store file is named with the photos on it). Any copy (`backup`, `nightly`) checks
+  store files it already has by their size only; run `verify` on a copy to check it fully.
 - `install <set> --role … --expect <database SHA-256> --app-stopped`: see "Rolling back". It refuses while the site runs
   (`ps`), when the hash is not the one printed when the set was made, for a set of another site (only prod's `t0-` to
   the test site and the test site's `release-` to prod are allowed; a set in the store only on its own site) and when a
@@ -342,7 +353,7 @@ profile stay). With the site's environment active:
 *Checked* (`crontab -l`): every 6 hours at :15 the LFF fixture sync (`POST /api/cron/sync-fixtures` with
 `CRON_SECRET`) runs for each site, logging to `~/cron-sync.log` (FK) and `~/cron-sync_afa_olaine.log` (AFA). The
 top-scorer sync is not scheduled. The address takes `POST` only, with `Authorization: Bearer $CRON_SECRET`, and answers at
-once: 202 (run started), 409 (a run is going), 503 (database busy). A secret in the address (`?secret=`) is not read; the
+once: 202 (run started), 401 (wrong or missing secret), 409 (a run is going), 503 (database busy). A secret in the address (`?secret=`) is not read; the
 cron lines of both sites send the header (checked 2026-12-10). The AFA run reads only the connections
 with "Ielādēt automātiski" ticked.
 
@@ -363,27 +374,31 @@ Always in this order, each step only after the previous one was accepted:
 (`source ~/nodevenv/repositories/<site folder>/24/bin/activate && cd ~/repositories/<site folder>`). The first time on
 a host the script is not there yet: `git pull` once by hand.
 
-- **Checks first, nothing written:** the folder belongs to `--role`, Node 24, the site's environment is the active one
+- **Checks first, nothing changed in the site** (the report file is still written, and `git fetch` runs): the folder belongs to `--role`, Node 24, the site's environment is the active one
   (`check-hosting-env.mjs`), no local changes (Passenger's `tmp/` and a package-lock.json rewritten by the host's npm
-  are allowed; the lock file is put back before the pull), branch `main`, no other build, free disk space, `git fetch`, the pinned
-  database package can be downloaded (`NODE_AUTH_TOKEN` is set, `npm view`), the environment check of
+  are allowed; the lock file is put back before the pull), branch `main` with no commits that `origin/main` lacks, no other build, at least 500 MB free on the volume, `git fetch`, the pinned
+  database package can be downloaded (`NODE_AUTH_TOKEN` is set; `npm view` runs only when the installed version differs from the pinned one), the environment check of
   `check-hosting-env.mjs`, cron lines counted (their text is never read into the report). Any problem refuses the run.
 - **Steps, each after `y`** (Enter alone is not an answer; `q` stops, `s` skips a step that is safe to skip: the copy): copy
   (`db-ops.mjs backup`), `git pull --ff-only` (then the script starts itself again with the pulled code,
   `--after-pull`), `npm install` only when the packages do not match `package.json` or `package.json` / the lock file
   changed in the pull, `npm run db:migrate`, `BUILD_HEAP_MB=1536 npm run build:hosting` (detached, with its output in a
   file, so a closed terminal does not cut it), then the checks: new `.next/BUILD_ID`, the newest copy intact, and
-  `/`, `/sitemap.xml`, `/feed.xml` answer for up to 90 seconds (200 on production; 200, 401 or 503 on the test site,
-  which may be closed to guests). A failed step offers retry, skip (where safe) or quit.
+  `/`, `/sitemap.xml`, `/feed.xml` answer, with 90 seconds shared by the three addresses (200 on production; 200, 401 or
+  503 on the test site, where a 503 counts only if it is the "Apkope" page of the closed site). Without `SITE_URL` the
+  pages are not checked, which is only reported. Before `git pull` there is one more step, putting back a
+  `package-lock.json` the host's npm rewrote, also after `y`. A failed step offers retry, skip (where safe) or quit.
 - `--dry-run` runs only the checks and prints the plan. `--yes` asks nothing but stops at the first failure and never
   retries. Without a terminal it needs `--yes`.
 - One update of a site at a time (a lock under `~/deploy-logs/`; a dead process's lock is cleared). The commit the
   packages were last installed for is kept there too, so a run after a closed terminal still installs what changed.
-- It never rolls back and never touches the other site. After a failure it prints the rollback lines (above) and the
-  report path.
-- **One report:** `~/deploy-logs/<folder>-<role>-<UTC time>.log` has the script's commit, the commands with their
-  complete output, the answers, durations, versions, the names (never values) of the settings present, the page checks
-  and the result. Values of settings that look like secrets, `Bearer` headers, GitHub and npm tokens and web-address
+- It never rolls back and never touches the other site. After a failure that came after a step that writes had started,
+  it prints the rollback lines ("Rolling back", below) and the report path. Exit code: 0 done (or a dry run complete),
+  1 failed or refused, 2 stopped by the person.
+- **One report:** `~/deploy-logs/<folder>-<role>-<UTC time>.log` has the commit the site is at (`HEAD`), the commands with
+  their complete output, the answers, durations, versions, which of ten fixed settings (list `KNOWN_SETTINGS` in the
+  script; never values) are present, the page checks and the result. Beside it lie the build's output
+  (`<report>-build.out` and `<report>-build.out.code`) and the update lock (`.lock-<folder>`). Values of settings that look like secrets, `Bearer` headers, GitHub and npm tokens and web-address
   passwords are masked before anything is printed or written. Hand over that file when something went wrong.
 - If the terminal closes during the build, the build goes on; wait for it (`ps -u "$USER" -o pid,etime,args | grep -E
   'build-hosting|next build'`), then run the script again: it repeats the cheap steps and builds once more.
@@ -395,7 +410,8 @@ a host the script is not there yet: `git pull` once by hand.
 3. `npm run db:migrate` (`scripts/db-migrate.mjs`). It first prints the installed `@olaine/database` version, then
    checks the environment, a fresh copy set and a finished snapshot installation, then runs the package's standard
    migration and its "schema is clean" checks:
-   - a database already on schema 1.0.0 is checked and left unchanged (safe to repeat);
+   - a database already on the current schema is checked and left unchanged (safe to repeat);
+   - a schema 1.0.0 database gets the tables a later package adds, in one transaction (`user_version` stays 1);
    - an old 0.1.x database is refused unchanged: it has to be translated to 1.0.0 first (`npm run build:translate`,
      `scripts/translate/cli.mjs`); the migration never converts it;
    - an empty database, or none at the configured path, is refused unless the command is
@@ -416,7 +432,13 @@ build:rollback` prints the database step again.
   the packages: a build rollback keeps the database. Not when this deploy's `npm install` changed Next.js or React (the
   update to database 1.0.0 did): the previous build would run on the new packages. Then roll back code and packages
   together.
-- **Database**, only when `db:migrate` of this deploy actually changed it (an old build cannot read a changed schema).
+- **Added tables** (database package 1.1.0 over 1.0.0) need no restore: the previous build does not read them.
+  `npm run build:rollback` is enough. Only to go back to **code and packages** built for database 1.0.0: stop the app in
+  Setup Node.js App, run `npm run db:migrate -- --revert-to-1.0.0 --app-stopped` with the new code still checked out (it
+  drops the added tables and their rows, which the sync reads again after an update; a process Passenger has not closed
+  yet is named with `--lingering-pid`, see "A stopped application"), then check out, install, back up, build and
+  **Start App**.
+- **Database**, only when `db:migrate` of this deploy changed something an old build cannot read.
   After "nothing was changed" or a refusal that left the file alone, keep the current database. **Restoring a copy loses
   everything entered after it was made**: games, scores, users, loaded data. To restore: check that the copy was made
   before the deploy, stop the app in Setup Node.js App, run the `db-ops.mjs install … --app-stopped` command the build
@@ -448,6 +470,8 @@ Any set can be put back the same way: a `manual-`, `nightly-` or `monthly-` set,
    changes made after the copy's date (the copy brings back the old passwords); change `SESSION_SECRET` (Setup Node.js
    App → the site → its variables; a new value from
    `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`, never the other site's value).
+   **A copy made before a database upgrade has no new tables:** run `npm run db:migrate` now, before Start App; the
+   installation check does not notice their absence.
 6. If the photos came back into an empty or incomplete folder from a copy made **before the clean-up of shooting
    places**, run that clean-up again (first only the report, then the clean-up, see "Shooting places in old photos").
    It needs a `backup-` copy made that day, which only the previous db-ops makes (this one makes `manual-` copies):
@@ -467,8 +491,9 @@ Any set can be put back the same way: a `manual-`, `nightly-` or `monthly-` set,
 
 Where to look:
 
-- **Requests with time and status:** `~/access-logs/<domain>-ssl_log` (table above). For example, everything one
-  address sent around a time:
+- **Requests with time and status:** `~/access-logs/<domain>-ssl_log` (table above). *Checked 2026-12-15:* these files
+  hold only the time since cPanel last archived the statistics (that day); the month so far is in
+  `~/logs/<domain>-ssl_log-<Mon>-<Year>.gz` (read with `zcat`). For example, everything one address sent around a time:
   `grep -h '<IP>' ~/access-logs/afaolaine.lv* | awk '$4 >= "[24/Nov/2026:12:58:30" && $4 <= "[24/Nov/2026:12:59:30"'`.
 - **Refusals by the web server:** cPanel → **Errors**.
 - **Limits hit:** cPanel → **Resource Usage** (faults per hour).
@@ -477,6 +502,10 @@ Where to look:
   `failed to get redirect response … fetch failed` (after an admin save the app cannot call itself on this host; the
   browser then loads the page itself). `The client reference manifest … does not exist`, `500.html ENOENT` and
   `i[a] is not a function` come from requests served while a new build was being installed.
+- **A diagnostics archive** (the owner's screen «Diagnostika», see `docs/admin-tools.md`) builds a masked copy of the
+  database and logs in a temporary folder `afa-diagnostika-*` of the system's temp directory (one older than an hour
+  is a leftover and is removed). It needs free space of three times the database and log size plus 50 MB, and refuses
+  a database over 200 MB (copy such a database from the server's files instead).
 - To tell the site from the visitor's connection, request the page from the server itself
   (`curl -s -o /dev/null -w "%{http_code}\n" https://<domain>/`) while it fails in the browser.
 
@@ -497,3 +526,27 @@ and a test keeps admin code off plain `next/link`. The public pages still prefet
 
 *Checked 2026-11-23:* the shared volume has about 214 GB free (79% used); the account's home folder takes 29 GB. The
 limit that matters is the number of files (see "Account limits").
+
+## Account access and old folders
+
+*Checked 2026-12-15.*
+
+- **How the account is reached:** through cPanel with one admin login for the team. ssh from outside is closed by the
+  host. `~/.ssh/authorized_keys` is empty on purpose (the previous list is kept next to it as
+  `authorized_keys.bak-<date>`); the `.pub` files in `~/.ssh` are cPanel's key list and can be removed in cPanel →
+  **Security → SSH Access**. Add a key only for a person who needs it, and say who it belongs to.
+- **Contact address for account notices and password resets:** a mailbox outside the hosting (one on the account's own
+  domains would be unreachable exactly when it is needed, and readable by whoever controls the account). The files
+  `~/.cpanel/contactinfo` and `~/.contactemail` are stale copies; the real address is
+  `uapi --output=jsonpretty Variables get_user_information` (`contact_email`; cut it after the `@` when pasting output).
+- **Public folders of the domains** (`~/public_html`, `~/fkolaine.com`, `~/olainecup.lv`) hold only `.htaccess` (the
+  Passenger settings of the site), `.well-known` (certificates) and `cgi-bin`. A file there named like a page
+  (`robots.txt`, `index.php`) is served before the application and overrides it, so nothing else belongs in them.
+- **Old sites:** until 2026-12-15 `~/public_html` held an old PHP site and a WordPress, `~/fkolaine.com` held leftovers
+  of its own and `~/olainecup.lv` a WordPress. Their contents were moved, not deleted, to `~/quarantine-20261215`,
+  `~/quarantine-fk-20261215` and `~/quarantine-olainecup-20261215` (mode 700, not served by the web server). Do not move
+  anything back or run it. The old PHP site's media folder `files` (about 20 GB: gallery, news, player photos) is in the
+  first one and exists nowhere else, so copy it off the host before anything is deleted. The quarantines are removed
+  only on the owner's command, after the owner and the FK developer agree.
+- **The host's malware scanner** (files `~/.imunify_*`) appears to run on the account and may empty or rewrite
+  suspicious files by itself; do not read a changed date on an old file as a person's work.

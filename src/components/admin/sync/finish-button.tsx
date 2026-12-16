@@ -19,7 +19,7 @@ export function FinishButton({ href, left, unsaved, disabled }: { href: string; 
     <div>
       <button
         type="button" disabled={disabled} onClick={() => (warning ? setAsking(true) : finish())}
-        className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50"
+        className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50"
       >
         Pabeigt
       </button>
@@ -28,7 +28,7 @@ export function FinishButton({ href, left, unsaved, disabled }: { href: string; 
         onConfirm={() => { setAsking(false); finish(); }} onClose={() => setAsking(false)}
       >
         {warning?.left && <p>{warning.left}</p>}
-        {warning?.unsaved && <p className="font-semibold text-club-red">{warning.unsaved}</p>}
+        {warning?.unsaved && <p className="font-semibold text-brand">{warning.unsaved}</p>}
       </ConfirmDialog>
     </div>
   );

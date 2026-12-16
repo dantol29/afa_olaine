@@ -19,7 +19,7 @@ export default async function ContactPage() {
   const settings = await getPublicSiteSettings();
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <StructuredData data={webPageData({ type: "ContactPage", name: "AFA Olaine kontakti", path: "/kontakti", mainEntity: { "@id": `${getSiteUrl()}/#organization` } })} />
       <BreadcrumbData items={[{ name: "Sākums", path: "/" }, { name: "Kontakti", path: "/kontakti" }]} />
       <SiteHeader />

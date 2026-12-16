@@ -13,8 +13,8 @@ import { confirmFocus } from "@/lib/admin-dialog-focus";
 /** `before` is empty where only the result is worth saying (a list's additions, a long text). */
 export type ChangeLine = { group?: string; label: string; before: string; after: string };
 
-const DANGER_BUTTON = "rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-800 disabled:opacity-50";
-const SECTION_TITLE = "text-xs font-bold text-slate-500";
+const DANGER_BUTTON = "rounded-lg bg-danger-solid px-4 py-2 text-sm font-semibold text-white transition hover:bg-danger-solid-hover disabled:opacity-50";
+const SECTION_TITLE = "text-xs font-bold text-fg-subtle";
 
 export function ConfirmDialog({
   open, title, confirmLabel, pendingLabel = "Saglabā…", pending, confirmDisabled = false, error, changes, siteEffects,
@@ -91,9 +91,9 @@ export function ConfirmDialog({
                 {siteEffects.map((line) => <p key={line}>{line}</p>)}
               </div>
             )}
-            {irreversible && <p className="font-semibold text-club-red">{irreversible}</p>}
+            {irreversible && <p className="font-semibold text-brand">{irreversible}</p>}
           </div>
-          {error && !pending && <p role="alert" className="mt-3 font-semibold text-club-red">{error}</p>}
+          {error && !pending && <p role="alert" className="mt-3 font-semibold text-brand">{error}</p>}
           <div className="mt-5 flex flex-wrap justify-end gap-3">
             <button type="button" onClick={onClose} disabled={pending} data-autofocus={focus === "cancel" || undefined} className={QUIET_BUTTON}>Atcelt</button>
             {/* A held Enter that opened the window must not run on into the action. */}

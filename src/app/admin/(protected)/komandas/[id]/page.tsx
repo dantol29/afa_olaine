@@ -46,8 +46,8 @@ export default async function AdminTeamCardPage({
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{team.name}</h1>
-      <p className="mb-4 text-sm text-slate-500">
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">{team.name}</h1>
+      <p className="mb-4 text-sm text-fg-subtle">
         {team.sportName}
         {team.isMain && <> · <span className="whitespace-nowrap">Pamatkomanda <HelpTip topic="team.main" label="Pamatkomanda" /></span></>}
         {!team.isActive && " · neaktīva"}
@@ -79,7 +79,7 @@ async function TeamRoster({ teamId, sportId, requestedSeasonId, counts }: { team
   ]);
   if (!season) {
     return (
-      <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">
+      <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">
         Šim sporta veidam vēl nav nevienas sezonas. Sezonu pievieno sadaļā Sezonas.
       </p>
     );
@@ -87,7 +87,7 @@ async function TeamRoster({ teamId, sportId, requestedSeasonId, counts }: { team
   const memberships = await loadRosterMemberships([...new Set([season.id, ...seasons.filter((choice) => choice.isCurrent).map((choice) => choice.id)])]);
   return (
     <div>
-      <p className="mb-1 flex items-center gap-1 text-xs text-slate-500">Sezonas <HelpTip topic="teamRoster.seasons" label="Sezonas" /></p>
+      <p className="mb-1 flex items-center gap-1 text-xs text-fg-subtle">Sezonas <HelpTip topic="teamRoster.seasons" label="Sezonas" /></p>
       <AdminSwitch
         label="Sezonas"
         active={season.id}
@@ -98,14 +98,14 @@ async function TeamRoster({ teamId, sportId, requestedSeasonId, counts }: { team
           count: counts.get(choice.id) ?? 0,
           note: (
             <>
-              {choice.isCurrent && <span className="ml-1.5 text-xs font-normal text-club-red">mājaslapā</span>}
-              {choice.isDraft && <span className="ml-1.5 text-xs font-normal text-slate-400">melnraksts</span>}
+              {choice.isCurrent && <span className="ml-1.5 text-xs font-normal text-brand">mājaslapā</span>}
+              {choice.isDraft && <span className="ml-1.5 text-xs font-normal text-fg-subtle">melnraksts</span>}
             </>
           ),
         }))}
       />
       {season.isDraft && (
-        <p className="mb-4 rounded-lg bg-club-gray-light px-3 py-2 text-sm text-club-navy">
+        <p className="mb-4 rounded-lg bg-field px-3 py-2 text-sm text-fg">
           Šī sezona vēl nav mājaslapā: tur rāda iepriekš izvēlētās sezonas sastāvu, līdz sezonu pārslēdz sadaļā Sezonas.
         </p>
       )}
@@ -130,33 +130,33 @@ async function TeamStaff({ teamId }: { teamId: number }) {
   return (
     <div>
       <TableScroll size="plain">
-        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+        <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-400">
+            <tr className="border-b border-line-strong text-fg-subtle">
               <th className="p-4 font-semibold"><span className="whitespace-nowrap">Cilvēks <HelpTip topic="teamStaff.tab" label="Vadība" /></span></th>
               <th className="p-4 font-semibold">Loma</th>
             </tr>
           </thead>
           <tbody>
             {positions.map((position) => (
-              <tr key={position.id} className="border-b border-slate-100 last:border-0">
-                <td className="p-4 font-semibold text-club-navy">
-                  <TextLink href={`/admin/vadiba/${position.staffId}`} className={position.isVisible ? undefined : "text-slate-400"}>
+              <tr key={position.id} className="border-b border-line last:border-0">
+                <td className="p-4 font-semibold text-fg">
+                  <TextLink href={`/admin/vadiba/${position.staffId}`} className={position.isVisible ? undefined : "text-fg-subtle"}>
                     {position.isVisible ? position.staffName : `${position.staffName} (slēpts)`}
                   </TextLink>
                 </td>
-                <td className="p-4 text-slate-500">{position.role.name}</td>
+                <td className="p-4 text-fg-subtle">{position.role.name}</td>
               </tr>
             ))}
             {positions.length === 0 && (
               <tr>
-                <td colSpan={2} className="p-8 text-center text-slate-400">Šajā komandā vēl nav neviena amata.</td>
+                <td colSpan={2} className="p-8 text-center text-fg-subtle">Šajā komandā vēl nav neviena amata.</td>
               </tr>
             )}
           </tbody>
         </table>
       </TableScroll>
-      <p className="mt-3 text-xs text-slate-400">Amatus pievieno un noņem cilvēka kartītē sadaļā Vadība.</p>
+      <p className="mt-3 text-xs text-fg-subtle">Amatus pievieno un noņem cilvēka kartītē sadaļā Vadība.</p>
     </div>
   );
 }

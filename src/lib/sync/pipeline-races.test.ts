@@ -262,6 +262,21 @@ describe("a write that cannot be done does not stop the run", () => {
     assert.equal(whole.status, "partial");
   });
 
+  test("busy twice on the opponent's page: the game is written, the run is not an error, the next run stores it", async () => {
+    const opponentPoint = (point: string) => point.startsWith("write:opponent:");
+    const stored = () => world.main.select().from(schema.opponentProtocols);
+    await world.main.delete(schema.opponentProtocols);
+    busyBetween(opponentPoint, (point) => !opponentPoint(point));
+    await runOnce(world);
+    const { whole, black, orange } = await lastRun();
+    assert.deepEqual([whole.status, black?.status, orange?.status], ["success", "success", "success"]);
+    assert.equal(whole.emailStatus, null, "no letter about it");
+    assert.deepEqual(await stored(), []);
+    world.harness.clock += 60_000;
+    await runOnce(world);
+    assert.ok((await stored()).length > 0);
+  });
+
   test("a logo written by the sync counts as a change of its connection", async () => {
     await world.main.update(schema.opponents).set({ logoPhotoId: null }).where(eq(schema.opponents.id, world.sync.opponents.other));
     await runOnce(world);

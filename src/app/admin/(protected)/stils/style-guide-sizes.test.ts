@@ -3,35 +3,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { isAdminFile, PUBLIC_IN_ADMIN, scanControls, sizeSignature } from "../../../../../test/control-scan";
-import { SIZE_SAMPLES, SKIPPED_SIZES } from "./sizes-data";
+import { isAdminFile, PUBLIC_IN_ADMIN, scanControls } from "../../../../../test/control-scan";
 
-// The «Izmēri» section of /admin/stils must show every size the admin's controls come in.
+// The sizes of the admin's controls (the rule printed on /admin/stils): one height for each kind, the same at every
+// screen width. The page shows no sample per size; these tests hold the rule and keep the list of
+// public components that the admin draws complete.
 
 const controls = scanControls();
-const key = (kind: string, signature: string) => `${kind} [${signature}]`;
-
-test("every size of an admin control has a sample", () => {
-  const shown = new Set(SIZE_SAMPLES.map((sample) => key(sample.kind, sizeSignature(sample.className))));
-  const skipped = (file: string, signature: string) => SKIPPED_SIZES.some((skip) => skip.file === file && skip.signature === signature);
-  const missing = controls
-    .filter((control) => isAdminFile(control.file) && !shown.has(key(control.kind, control.signature)) && !skipped(control.file, control.signature))
-    .map((control) => `${key(control.kind, control.signature)} ${control.file}:${control.line}`);
-  assert.deepEqual([...new Set(missing)], [], "add a sample to stils/sizes-data.ts, or a reason to SKIPPED_SIZES");
-});
-
-test("every sample's class string is still written in the file it names", () => {
-  const stale = SIZE_SAMPLES.filter((sample) => !controls.some((control) => control.file === sample.file && control.kind === sample.kind && control.className === sample.className))
-    .map((sample) => `${sample.file}: ${sample.className}`);
-  assert.deepEqual(stale, []);
-});
-
-test("every skipped size is still there and says why", () => {
-  for (const skip of SKIPPED_SIZES) {
-    assert.ok(controls.some((control) => control.file === skip.file && control.signature === skip.signature), `${skip.file} [${skip.signature}]`);
-    assert.ok(skip.reason.trim().length > 10, skip.file);
-  }
-});
 
 // Public components an admin file imports: these draw no control of the admin's own (cards and whole pages shown as a
 // preview), so their sizes are the public site's.
@@ -46,11 +24,11 @@ test("a public component the admin draws is either scanned with the admin or onl
   assert.deepEqual([...new Set(imported)].filter((name) => !known.has(name)).sort(), [], "add to PUBLIC_IN_ADMIN in test/control-scan.ts, or to PREVIEW_ONLY");
 });
 
-// The one height of the admin's controls lives in the shared stylesheet, which the samples cannot prove.
+// The one height of the admin's controls lives in the shared stylesheet, which no sample can prove.
 test("the shared heights are the agreed ones, the same at every screen width", () => {
   const css = readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
-  assert.match(css, /\.admin-theme \{ --admin-control: 2\.25rem; --admin-row-control: 1\.75rem; \}/);
-  assert.equal(css.match(/--admin-(row-)?control:/g)?.length, 2, "one value each, no other one for a narrow screen");
+  assert.match(css, /\n  --control-sm: 1\.75rem;\n  --control-md: 2\.25rem;\n/);
+  assert.equal(css.match(/\n  --control-(sm|md):/g)?.length, 2, "one value each, no other one for a narrow screen");
   assert.doesNotMatch(css, /admin-filter-submit|admin-rows-compact/);
 });
 

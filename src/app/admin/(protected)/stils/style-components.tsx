@@ -63,18 +63,18 @@ export function StyleComponents() {
         <Specimen name="Tukša tabula" source="components/admin/game-lines-table.tsx"><GameLinesTable games={[]} /></Specimen>
         <Specimen name="Šaura tabula ar foto" source="components/admin/table-scroll.tsx; person-photo.tsx">
           <TableScroll size="plain">
-            <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+            <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-400"><th className="p-4 font-semibold">Foto</th><th className="p-4 font-semibold">Vārds</th></tr>
+                <tr className="border-b border-line-strong text-fg-subtle"><th className="p-4 font-semibold">Foto</th><th className="p-4 font-semibold">Vārds</th></tr>
               </thead>
               <tbody>
-                <tr className="border-b border-slate-100 last:border-0">
+                <tr className="border-b border-line last:border-0">
                   <td className="p-4"><PersonPhoto src={null} name="Parauga Spēlētājs" /></td>
-                  <td className="p-4 font-semibold text-club-navy">Parauga Spēlētājs</td>
+                  <td className="p-4 font-semibold text-fg">Parauga Spēlētājs</td>
                 </tr>
-                <tr className="border-b border-slate-100 last:border-0">
+                <tr className="border-b border-line last:border-0">
                   <td className="p-4"><PersonPhoto src={PLACEHOLDER_PHOTOS[0]} name="Cits Paraugs" /></td>
-                  <td className="p-4 font-semibold text-club-navy">Cits Paraugs</td>
+                  <td className="p-4 font-semibold text-fg">Cits Paraugs</td>
                 </tr>
               </tbody>
             </table>
@@ -84,10 +84,10 @@ export function StyleComponents() {
 
       <Section id="cards" title="Kartītes un cilnes">
         <Specimen name="Kartīte" source="admin lapu sadaļas">
-          <section className="rounded-xl bg-white p-6 shadow-sm">
-            <h2 className="mb-2 text-lg font-extrabold text-club-navy">Sadaļas virsraksts</h2>
-            <p className="mb-3 text-sm text-slate-600">Paskaidrojums zem virsraksta.</p>
-            <p className="text-xs text-slate-400">Sīka piezīme.</p>
+          <section className="rounded-xl bg-surface p-6 shadow-sm">
+            <h2 className="mb-2 text-lg font-extrabold text-fg">Sadaļas virsraksts</h2>
+            <p className="mb-3 text-sm text-fg-subtle">Paskaidrojums zem virsraksta.</p>
+            <p className="text-xs text-fg-subtle">Sīka piezīme.</p>
           </section>
         </Specimen>
         <Specimen name="Ielādes brīdinājums" source="components/admin/sync/run-alert.tsx">
@@ -96,8 +96,8 @@ export function StyleComponents() {
         <Specimen name="Ielāžu vēsture: rindas bez izmaiņām (atveramas) un laiks bez ielādēm" source="components/admin/sync/run-groups.tsx">
           <ul className="flex flex-col gap-3">
             <QuietRuns summary="01.05. 06:00 – 03.05. 18:00 · bez izmaiņām, 6 ielādes">
-              <li className="py-2 font-semibold text-club-navy">03.05. 18:00 — bez izmaiņām</li>
-              <li className="py-2 font-semibold text-club-navy">03.05. 06:00 — bez izmaiņām</li>
+              <li className="py-2 font-semibold text-fg">03.05. 18:00 — bez izmaiņām</li>
+              <li className="py-2 font-semibold text-fg">03.05. 06:00 — bez izmaiņām</li>
             </QuietRuns>
             <NoLoadsLine>04.05. 06:00 – 05.05. 18:00 · Ielāžu nebija</NoLoadsLine>
           </ul>
@@ -116,13 +116,13 @@ export function StyleComponents() {
           <AliasesEditor aliases={[{ id: -1, kind: "name", sourceType: null, value: "Parauga nosaukums" }]} addAction={answerNothing} deleteAction={answerNothing} />
         </Specimen>
         <Specimen name="Veidlapa ar priekšskatījumu" source="components/admin/form-preview.tsx">
-          <FormWithPreview form={<div className="rounded-xl bg-white p-6 text-sm shadow-sm">Veidlapa</div>} preview={<div className="rounded-xl bg-white p-6 text-sm shadow-sm">Priekšskatījums</div>} />
+          <FormWithPreview form={<div className="rounded-xl bg-surface p-6 text-sm shadow-sm">Veidlapa</div>} preview={<div className="rounded-xl bg-surface p-6 text-sm shadow-sm">Priekšskatījums</div>} />
         </Specimen>
       </Section>
 
       <Section id="badges" title="Nozīmītes un skaitļi">
         <Specimen name="Skaitlis pie nosaukuma" source="components/admin/count-label.tsx">
-          <div className="flex flex-wrap gap-6 text-base font-semibold text-club-navy">
+          <div className="flex flex-wrap gap-6 text-base font-semibold text-fg">
             <span><CountLabel label="Parasts" count={12} /></span>
             <span><CountLabel label="Gaida" count={2} tone="attention" /></span>
             <span><CountLabel label="Atlasīti" count={3} total={25} /></span>
@@ -167,15 +167,15 @@ export function StyleComponents() {
 
       <Section id="notices" title="Paziņojumi">
         <Specimen name="Uzmanību" source="components/admin/team-checks.tsx">
-          <p className="rounded-lg bg-club-red/10 px-3 py-2 text-sm text-club-red">Uzmanību: saglabāt var, bet pārbaudiet.</p>
+          <p className="rounded-lg bg-brand/10 px-3 py-2 text-sm text-brand">Uzmanību: saglabāt var, bet pārbaudiet.</p>
         </Specimen>
         <Specimen name="Svarīgs brīdinājums" source="app/admin/(protected)/diagnostika/page.tsx">
-          <p className="rounded-lg bg-club-gray-light p-3 text-sm font-semibold text-club-red">Fails satur personas datus.</p>
+          <p className="rounded-lg bg-field p-3 text-sm font-semibold text-brand">Fails satur personas datus.</p>
         </Specimen>
-        <Specimen name="Kļūda" source="components/admin/confirm-dialog.tsx"><p className="font-semibold text-club-red">Saglabāt neizdevās.</p></Specimen>
+        <Specimen name="Kļūda" source="components/admin/confirm-dialog.tsx"><p className="font-semibold text-brand">Saglabāt neizdevās.</p></Specimen>
         <Specimen name="Tikai iekšējai lietošanai" source="components/admin/internal-only-note.tsx"><InternalOnlyNote>Mājaslapā to nerāda.</InternalOnlyNote></Specimen>
         <Specimen name="Tukšs saraksts" source="admin sarakstu lapas">
-          <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">Vēl nav neviena ieraksta.</p>
+          <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">Vēl nav neviena ieraksta.</p>
         </Specimen>
       </Section>
     </>

@@ -38,7 +38,7 @@ export function ArticleShareButtons({ title, address }: { title: string; address
     await copyLink("Saite nokopēta — ielīmē to Instagram");
   }
 
-  const buttonClass = "grid size-9 place-items-center border border-white/35 text-white transition-colors hover:border-[#fbb040] hover:bg-[#fbb040] hover:text-[#050505] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbb040]";
+  const buttonClass = "grid size-control-md place-items-center border border-white/35 text-white transition-colors hover:border-brand hover:bg-brand hover:text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
   return (
     <div className="flex items-center gap-2" role="group" aria-label="Dalīties ar rakstu">

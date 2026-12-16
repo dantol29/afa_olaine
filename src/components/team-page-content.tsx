@@ -36,13 +36,13 @@ export function TeamPageContent({ playerGroups, coaches, initialTab = "players" 
   }
 
   return (
-    <section className="bg-[#050505] pb-20 pt-6 sm:pt-8 xl:pb-28">
+    <section className="bg-page pb-20 pt-6 sm:pt-8 xl:pb-28">
       <div className="w-full">
         <div role="tablist" aria-label="Komandas saturs" className="mx-auto mb-8 grid grid-cols-2 gap-2 sm:mb-10 sm:flex sm:gap-3 w-[calc(100%-3rem)] max-w-[1500px] md:w-[calc(100%-10rem)]">
-          <button id="players-tab" type="button" role="tab" aria-selected={activeTab === "players"} aria-controls="players-panel" onClick={() => selectTab("players")} className={`min-h-12 px-4 py-3 font-heading text-[18px] font-semibold uppercase leading-none transition-colors sm:px-7 sm:text-[22px] ${activeTab === "players" ? "bg-white text-[#050505]" : "border border-white/40 text-white hover:border-white"}`}>
+          <button id="players-tab" type="button" role="tab" aria-selected={activeTab === "players"} aria-controls="players-panel" onClick={() => selectTab("players")} className={`min-h-control-xl px-4 py-3 font-heading text-display-18 font-semibold uppercase leading-none transition-colors sm:px-7 sm:text-display-20 ${activeTab === "players" ? "bg-white text-on-brand" : "border border-white/40 text-white hover:border-white"}`}>
             Spēlētāji
           </button>
-          <button id="staff-tab" type="button" role="tab" aria-selected={activeTab === "staff"} aria-controls="staff-panel" onClick={() => selectTab("staff")} className={`min-h-12 px-4 py-3 font-heading text-[18px] font-semibold uppercase leading-none transition-colors sm:px-7 sm:text-[22px] ${activeTab === "staff" ? "bg-white text-[#050505]" : "border border-white/40 text-white hover:border-white"}`}>
+          <button id="staff-tab" type="button" role="tab" aria-selected={activeTab === "staff"} aria-controls="staff-panel" onClick={() => selectTab("staff")} className={`min-h-control-xl px-4 py-3 font-heading text-display-18 font-semibold uppercase leading-none transition-colors sm:px-7 sm:text-display-20 ${activeTab === "staff" ? "bg-white text-on-brand" : "border border-white/40 text-white hover:border-white"}`}>
             Treneri
           </button>
         </div>

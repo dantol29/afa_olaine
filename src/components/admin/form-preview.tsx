@@ -15,7 +15,7 @@ export function FormWithPreview({ form, preview, formWidth = "narrow" }: { form:
     <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-10", COLUMNS[formWidth])}>
       {form}
       <aside aria-label="Priekšskatījums" className="max-w-md">
-        <h2 className="mb-3 text-sm font-semibold text-slate-500">Kā izskatīsies vietnē</h2>
+        <h2 className="mb-3 text-sm font-semibold text-fg-subtle">Kā izskatīsies vietnē</h2>
         <div className="admin-card-preview">{preview}</div>
       </aside>
     </div>

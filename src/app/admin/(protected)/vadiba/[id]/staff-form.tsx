@@ -27,7 +27,7 @@ type Person = {
   playerMismatch: { nameDiffers: boolean; birthdateDiffers: boolean } | null;
 };
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 const STATUSES: PersonStatus[] = ["active", "former", "external"];
 
 export function StaffForm(
@@ -44,63 +44,63 @@ export function StaffForm(
 
   return (
     <form ref={formRef} onSubmit={onSubmit} className="max-w-2xl">
-      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Jauns vadības cilvēks</h1>}
+      {props.mode === "create" && <h1 className="mb-6 text-2xl font-extrabold text-fg">Jauns vadības cilvēks</h1>}
 
       {mismatch && person?.linkedPlayer && (
-        <p role="status" className="mb-4 rounded-lg bg-club-gray-light px-3 py-2 text-sm text-club-navy">
+        <p role="status" className="mb-4 rounded-lg bg-field px-3 py-2 text-sm text-fg">
           Saistītajam spēlētājam {mismatch.nameDiffers && <>ir cits vārds ({person.linkedPlayer.name})</>}
           {mismatch.nameDiffers && mismatch.birthdateDiffers && " un "}
           {mismatch.birthdateDiffers && <>cits dzimšanas datums ({person.linkedPlayer.birthdate})</>}. Pārbaudiet, vai tas ir tas pats cilvēks.
         </p>
       )}
 
-      <label className="block text-sm font-semibold text-club-navy">
+      <label className="block text-sm font-semibold text-fg">
         Vārds, uzvārds
         <input type="text" name="name" required defaultValue={person?.name ?? ""} className={FIELD_CLASS} />
       </label>
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
+      <label className="mt-4 block text-sm font-semibold text-fg">
         Dzimšanas datums (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="staff.birthdate" label="Dzimšanas datums" /></span>
         <input type="text" name="birthdate" inputMode="numeric" placeholder="DD.MM.GGGG." defaultValue={person?.birthdate ?? ""} className={FIELD_CLASS} />
       </label>
 
       <div className="mt-4 flex gap-4">
-        <label className="block flex-1 text-sm font-semibold text-club-navy">
+        <label className="block flex-1 text-sm font-semibold text-fg">
           <span className="whitespace-nowrap">Statuss <HelpTip topic="staff.status" label="Statuss" /></span>
           <select name="status" required defaultValue={person?.status ?? "active"} className={FIELD_CLASS}>
             {STATUSES.map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
           </select>
         </label>
-        <label className="mt-7 flex flex-1 items-center gap-2 text-sm font-semibold text-club-navy">
+        <label className="mt-7 flex flex-1 items-center gap-2 text-sm font-semibold text-fg">
           <input type="checkbox" name="isVisible" defaultChecked={person?.isVisible ?? true} />
           <span>Rādīt <span className="whitespace-nowrap">mājaslapā <HelpTip topic="staff.visible" label="Rādīt mājaslapā" /></span></span>
         </label>
       </div>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Foto (nav obligāts)</span>
+        <span className="block text-sm font-semibold text-fg">Foto (nav obligāts)</span>
         {person?.photoUrl && (
           <PersonPhoto src={person.photoUrl} name={person.name} size="card" className="mt-1.5" />
         )}
         <ImageUploadField name="photo" kind="person" changeLabel="Foto" />
         {person?.photoUrl && (
-          <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
+          <label className="mt-2 flex items-center gap-2 text-sm text-fg">
             <input type="checkbox" name="removePhoto" />
             Noņemt foto
           </label>
         )}
-        <p className="mt-1 text-xs text-slate-400">Aizstājot vai noņemot foto, fails netiek dzēsts — to var izmantot citur.</p>
+        <p className="mt-1 text-xs text-fg-subtle">Aizstājot vai noņemot foto, fails netiek dzēsts — to var izmantot citur.</p>
       </div>
 
-      <div className="mt-4 text-sm font-semibold text-club-navy">
+      <div className="mt-4 text-sm font-semibold text-fg">
         Apraksts (nav obligāts)
         <RichTextEditor name="description" label="Apraksts" defaultValue={person?.description ?? ""} maxLength={MAX_BODY_LENGTH} />
-        <span className="mt-1 block text-xs font-normal text-slate-400">Licenci un pieredzi raksta šeit; tas tiek rādīts profilā.</span>
+        <span className="mt-1 block text-xs font-normal text-fg-subtle">Licenci un pieredzi raksta šeit; tas tiek rādīts profilā.</span>
       </div>
 
       <PlayerPicker players={props.players} initialId={person?.playerId ?? null} />
 
-      {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
+      {state?.error && <p className="mt-3 text-sm font-semibold text-brand">{state.error}</p>}
 
       <SaveButton label={person ? "Saglabāt" : "Izveidot cilvēku"} {...saveButton} className="mt-6" />
       {dialog}

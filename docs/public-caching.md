@@ -7,7 +7,8 @@ repeated reads within one render.
 
 Cache keys include a version prefix (`afa-public-vN` in `src/lib/public-data-cache.ts`), the data query, its arguments,
 and a hashed database scope. Bump the prefix when the shape of cached data changes, because the data cache survives
-builds and would otherwise serve the old shape.
+builds and would otherwise serve the old shape. On the host, `build:hosting` carries only the webpack cache into the
+new `.next`, so the data cache may start empty after such a build (not checked).
 
 The current prefix is `afa-public-v8`: with it article lists no longer carry the text, and a hidden author is left out of
 the public data.
@@ -22,9 +23,13 @@ separate uncached reader because it formerly shared its getter with the footer.
 Game/training schedule queries remain fresh.
 
 External LFF HTML and YouTube fetches retain their existing hourly cache.
-Public pages that Next can pre-render inherit the data cache's revalidation
-interval. Admin pages explicitly opt out of pre-rendering. Cache Components
-are not enabled.
+The home page, a news page, an event page, `sitemap.xml` and `feed.xml` set `revalidate = 3600`: Next may keep their
+rendered result for up to an hour, separately from the 60-second data cache. A save in the admin drops `/`,
+`/feed.xml` and `/sitemap.xml` at once (`PAGES_AFTER_WRITE`, `src/lib/write/audit-write.ts`); a news or an event page is
+not in that list, so it can show the old text until its hour is over (not checked on the live site). Admin pages
+explicitly opt out of pre-rendering. Cache Components are not enabled.
+The page of one game (`/speles/<id>`, opened from the admin) is `force-dynamic`: it is read on every request, so a
+protocol entered by hand shows at once; few people open it.
 No migration or environment configuration is required; build/restart through
 the usual deployment process to apply it.
 

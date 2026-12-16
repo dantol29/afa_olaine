@@ -18,10 +18,10 @@ export function JournalSubject({ entry, href }: { entry: JournalEntry; href?: st
   const name = headline(entry);
   return (
     <>
-      <span className="font-semibold text-club-navy">
+      <span className="font-semibold text-fg">
         {href ? <TextLink href={href} title="Rādīt tikai šī ieraksta izmaiņas">{name}</TextLink> : name}
       </span>
-      <span className="block text-xs font-normal text-slate-500">{[entry.context, entry.action].filter(Boolean).join(" · ")}</span>
+      <span className="block text-xs font-normal text-fg-subtle">{[entry.context, entry.action].filter(Boolean).join(" · ")}</span>
     </>
   );
 }
@@ -30,8 +30,8 @@ function Line({ line }: { line: ChangeLine }) {
   if (line.type === "note") return line.text;
   return (
     <>
-      <span className="text-slate-500">{line.label}:</span>{" "}
-      {line.type === "value" ? line.value : <>{line.before} <span className="text-club-red">→</span> {line.after}</>}
+      <span className="text-fg-subtle">{line.label}:</span>{" "}
+      {line.type === "value" ? line.value : <>{line.before} <span className="text-brand">→</span> {line.after}</>}
     </>
   );
 }
@@ -39,6 +39,6 @@ function Line({ line }: { line: ChangeLine }) {
 export function JournalLines({ entry }: { entry: JournalEntry }) {
   // By place: two lines of one row may read alike.
   return entry.lines.map((line, at) => (
-    <span key={at} className="block break-words text-club-navy [overflow-wrap:anywhere]"><Line line={line} /></span>
+    <span key={at} className="block break-words text-fg [overflow-wrap:anywhere]"><Line line={line} /></span>
   ));
 }

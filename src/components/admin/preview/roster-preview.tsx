@@ -19,8 +19,8 @@ import {
 // "Saglabāt" once every row is answered. The preview lives only in the page: the save sends the same input back with
 // the answers and the row versions, and the server checks everything again. The caller owns the input fields.
 
-export const PREVIEW_BUTTON_CLASS = "rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white transition hover:bg-club-red-dark disabled:opacity-50";
-export const PREVIEW_SECONDARY_BUTTON_CLASS = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-club-navy hover:bg-slate-50 disabled:opacity-50";
+export const PREVIEW_BUTTON_CLASS = "rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand-strong disabled:opacity-50";
+export const PREVIEW_SECONDARY_BUTTON_CLASS = "rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg hover:bg-surface-hover disabled:opacity-50";
 
 type Preview = {
   inputKey: string;
@@ -76,18 +76,18 @@ export function PreviewRows({ plan, answers, staleKeys, reopened, onAnswer }: {
     const current = staleKeys.has(row.key) ? answers[row.key] ?? null : effectiveAnswer(row, answers);
     const change = changeText(changeFor(plan, row, current));
     return (
-      <div key={row.key} className="rounded-lg border border-slate-200 p-3">
+      <div key={row.key} className="rounded-lg border border-line-strong p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-400">{row.line.lineNumber}.</span>
-          <span className="font-semibold text-club-navy">{row.line.name}</span>
-          <span className="text-xs text-slate-500">{lineDetails(row)}</span>
+          <span className="text-xs text-fg-subtle">{row.line.lineNumber}.</span>
+          <span className="font-semibold text-fg">{row.line.name}</span>
+          <span className="text-xs text-fg-subtle">{lineDetails(row)}</span>
           <span className="ml-auto"><RowStatusBadge status={rowStatus(plan, row, answers, staleKeys)} /></span>
         </div>
-        <p className="mt-1 truncate font-mono text-xs text-slate-400" title={row.line.text}>{row.line.text}</p>
+        <p className="mt-1 truncate font-mono text-xs text-fg-subtle" title={row.line.text}>{row.line.text}</p>
         <div className="mt-2">
           <PersonQuestion row={row} answer={current} onAnswer={(value) => onAnswer(row, value)} />
         </div>
-        {change && <p className="mt-2 text-xs text-club-navy">{change}</p>}
+        {change && <p className="mt-2 text-xs text-fg">{change}</p>}
       </div>
     );
   };
@@ -96,7 +96,7 @@ export function PreviewRows({ plan, answers, staleKeys, reopened, onAnswer }: {
       {open.map(card)}
       {sure.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-sm font-semibold text-club-navy">Atrasti pēc vārda un datuma: {sure.length}</summary>
+          <summary className="cursor-pointer text-sm font-semibold text-fg">Atrasti pēc vārda un datuma: {sure.length}</summary>
           <div className="mt-3 flex flex-col gap-3">{sure.map(card)}</div>
         </details>
       )}
@@ -203,7 +203,7 @@ export function RosterPreview({
 
       {preview && (
         <div className="mt-5 flex flex-col gap-3">
-          <h3 className="text-sm font-bold text-club-navy"><span className="whitespace-nowrap">Pārbaude <HelpTip topic="preview.roster" label="Pārbaude" /></span></h3>
+          <h3 className="text-sm font-bold text-fg"><span className="whitespace-nowrap">Pārbaude <HelpTip topic="preview.roster" label="Pārbaude" /></span></h3>
           <PreviewRows
             plan={preview.plan} answers={preview.answers} staleKeys={preview.staleKeys} reopened={preview.reopened}
             onAnswer={answer}
@@ -217,11 +217,11 @@ export function RosterPreview({
             <button type="button" onClick={askSave} disabled={pending || blocker !== null} className={PREVIEW_BUTTON_CLASS}>
               {pending ? <Busy>Saglabā...</Busy> : "Saglabāt"}
             </button>
-            {blocker && <span className="whitespace-pre-line text-xs text-slate-500">{blocker}</span>}
+            {blocker && <span className="whitespace-pre-line text-xs text-fg-subtle">{blocker}</span>}
           </div>
         </div>
       )}
-      {error && <p role="alert" className="mt-3 whitespace-pre-line text-sm font-semibold text-club-red">{error}</p>}
+      {error && <p role="alert" className="mt-3 whitespace-pre-line text-sm font-semibold text-brand">{error}</p>}
       <ConfirmDialog
         {...step.dialogState}
         title="Saglabāt sarakstu?"

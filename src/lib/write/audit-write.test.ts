@@ -113,7 +113,9 @@ describe("game_sources", () => {
     await withWrite(sync(lffSource), (writer) => writer.update(schema.gameSources, { id: gameSource.id }, {
       url: "https://example.com/protokols/9001", lastSeenAt: LATER + 1,
     }));
+    await db.insert(schema.opponentProtocols).values({ gameSourceId: gameSource.id, triedAt: LATER, createdAt: LATER });
     await withWrite(admin, (writer) => writer.remove(schema.gameSources, { id: gameSource.id }));
+    assert.equal((await db.select().from(schema.opponentProtocols)).length, 0, "unlinking removes the opponent's page copy");
 
     const rows = await auditRows();
     assert.deepEqual(rows.map((row) => [row.actor, row.table, row.action]), [
@@ -185,7 +187,8 @@ describe("delete with parts", () => {
     await db.insert(schema.gameEvents).values({ ...at, kind: "yellow", side: "home", playerId: data.players.goalkeeper });
     await db.insert(schema.gameStaff).values({ ...at, side: "home", staffId: data.staff.coach });
     await db.insert(schema.gameReferees).values({ ...at, name: "Tiesnesis Izdomāts" });
-    await db.insert(schema.gameSources).values({ ...at, sourceId: lffSource, externalId: "77", lastSeenAt: SEEN_AT });
+    const [link] = await db.insert(schema.gameSources).values({ ...at, sourceId: lffSource, externalId: "77", lastSeenAt: SEEN_AT }).returning();
+    await db.insert(schema.opponentProtocols).values({ gameSourceId: link.id, triedAt: SEEN_AT, createdAt: SEEN_AT });
     await db.insert(schema.syncProposals).values({
       sourceId: lffSource, gameId: game.id, kind: "game_missing", subjectKey: `game:${game.id}|missing`,
       message: "Spēle pazuda", lastSeenAt: SEEN_AT, createdAt: SEEN_AT,
@@ -202,6 +205,7 @@ describe("delete with parts", () => {
     assert.ok(rows.slice(0, -1).every((row) => row.before.game_id === game.id));
     assert.equal(rows.at(-1)!.before.date, "2026-07-04", "the whole record, to restore it");
     assert.equal((await db.select().from(schema.syncProposals)).length, 0);
+    assert.equal((await db.select().from(schema.opponentProtocols)).length, 0, "the copy of the opponent's page goes unlogged");
   });
 
   test("a part still referenced elsewhere fails the whole write; nothing is deleted or logged", async () => {

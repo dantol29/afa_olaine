@@ -7,7 +7,7 @@ import { HelpTip } from "@/components/admin/help-tip";
 import { MoveButtons } from "@/components/admin/move-buttons";
 import type { PageAction } from "@/lib/club-page-media";
 
-const FIELD = "mt-1.5 w-full border border-slate-200 px-3 py-2 text-sm";
+const FIELD = "mt-1.5 w-full border border-line-strong px-3 py-2 text-sm";
 
 export function PageActionsEditor({ initialActions }: { initialActions: PageAction[] }) {
   const [actions, setActions] = useState(() => initialActions.map((action, index) => ({ ...action, key: String(index) })));
@@ -24,16 +24,16 @@ export function PageActionsEditor({ initialActions }: { initialActions: PageActi
       return next;
     });
   }
-  return <fieldset className="mt-8 border-t border-slate-200 pt-6">
+  return <fieldset className="mt-8 border-t border-line-strong pt-6">
     <legend className="px-1 text-base font-semibold">Darbību <span className="whitespace-nowrap">pogas <HelpTip topic="clubPage.buttons" label="Darbību pogas" /></span></legend>
-    <p className="mb-4 text-sm text-slate-500">Pogas zem lapas teksta, piemēram, “Pieteikties” vai “Sazināties”.</p>
+    <p className="mb-4 text-sm text-fg-subtle">Pogas zem lapas teksta, piemēram, “Pieteikties” vai “Sazināties”.</p>
     <input ref={input} type="hidden" name="actionButtons" value={value} data-change-label="Pogas" data-change-kind="summary" data-change-text="pogas mainītas" />
-    <div className="space-y-4">{actions.map((action, index) => <div key={action.key} className="border border-slate-200 bg-white p-4">
+    <div className="space-y-4">{actions.map((action, index) => <div key={action.key} className="border border-line-strong bg-surface p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <span className="text-sm font-semibold">Poga {index + 1}</span>
         <div className="flex items-center gap-2">
           <MoveButtons label={`Poga ${index + 1}`} isFirst={index === 0} isLast={index === actions.length - 1} onMove={(direction) => move(index, direction === "up" ? -1 : 1)} />
-        <button type="button" onClick={() => setActions(current => current.filter(row => row.key !== action.key))} aria-label={`Noņemt ${index + 1}. pogu`} className="admin-delete grid size-8 place-items-center"><Trash2 className="size-4" /></button>
+        <button type="button" onClick={() => setActions(current => current.filter(row => row.key !== action.key))} aria-label={`Noņemt ${index + 1}. pogu`} className="admin-delete grid size-control-md place-items-center"><Trash2 className="size-4" /></button>
         </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -43,6 +43,6 @@ export function PageActionsEditor({ initialActions }: { initialActions: PageActi
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={action.newTab} onChange={event => update(action.key, { newTab: event.target.checked })} />Atvērt jaunā cilnē</label>
       </div>
     </div>)}</div>
-    <button type="button" disabled={actions.length >= 6} onClick={() => setActions(current => [...current, { key: crypto.randomUUID(), label: "", href: "", style: "primary", newTab: false }])} className="mt-4 flex min-h-9 items-center gap-2 border border-slate-200 px-4 text-sm disabled:opacity-40"><Plus className="size-4" />Pievienot pogu</button>
+    <button type="button" disabled={actions.length >= 6} onClick={() => setActions(current => [...current, { key: crypto.randomUUID(), label: "", href: "", style: "primary", newTab: false }])} className="mt-4 flex min-h-control-md items-center gap-2 border border-line-strong px-4 text-sm disabled:opacity-40"><Plus className="size-4" />Pievienot pogu</button>
   </fieldset>;
 }

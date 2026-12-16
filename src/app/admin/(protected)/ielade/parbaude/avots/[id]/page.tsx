@@ -19,9 +19,9 @@ import { IeladeTabs } from "../../../ielade-tabs";
 
 async function Check({ sourceId, wizardHref }: { sourceId: number; wizardHref?: string }) {
   const [loaded, since] = await Promise.all([loadSourceCheck(sourceId), loadRunningSince()]);
-  if (loaded.state === "gone") return <p role="alert" className="font-semibold text-club-red">Avots nav atrasts.</p>;
+  if (loaded.state === "gone") return <p role="alert" className="font-semibold text-brand">Avots nav atrasts.</p>;
   if (loaded.state === "error") {
-    return <p role="alert" className="rounded-xl bg-white p-5 text-sm font-semibold text-club-red shadow-sm">Avots nav nolasīts: {loaded.error}. Nekas nav saglabāts.</p>;
+    return <p role="alert" className="rounded-xl bg-surface p-5 text-sm font-semibold text-brand shadow-sm">Avots nav nolasīts: {loaded.error}. Nekas nav saglabāts.</p>;
   }
   return <SourceCheck sourceId={sourceId} preview={loaded.preview} runningSince={since === null ? null : formatClock(since)} wizardHref={wizardHref} />;
 }
@@ -39,23 +39,23 @@ export default async function SourceCheckPage({ params }: { params: Promise<{ id
   const refusal = isBeingSaved ? null : takeSaveRefusal(sourceId);
   return (
     <div className="max-w-5xl">
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">Ielāde</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">Ielāde</h1>
       <IeladeTabs active="parbaude" />
-      <h2 className="text-lg font-extrabold text-club-navy">Pārbaude: {sourceTypeLabel(connection.type)} · {connection.entryName}</h2>
-      <p className="mb-4 text-sm text-slate-500">
+      <h2 className="text-lg font-extrabold text-fg">Pārbaude: {sourceTypeLabel(connection.type)} · {connection.entryName}</h2>
+      <p className="mb-4 text-sm text-fg-subtle">
         {connection.championshipName} · Pārbaude neko neieraksta. ·{" "}
-        <TextLink href={`/admin/cempionati/pieteikums/${connection.entryId}?tab=avoti`} className="font-semibold text-club-red">Labot avotu</TextLink>
+        <TextLink href={`/admin/cempionati/pieteikums/${connection.entryId}?tab=avoti`} className="font-semibold text-brand">Labot avotu</TextLink>
       </p>
       {wizardHref && <ConnectStepBar current={1} />}
       {wizardHref && wizard.unfinished && (
-        <p className="mb-3 text-sm"><TextLink href={wizardHref} className="font-semibold text-club-red">Turpināt pieslēgšanu</TextLink></p>
+        <p className="mb-3 text-sm"><TextLink href={wizardHref} className="font-semibold text-brand">Turpināt pieslēgšanu</TextLink></p>
       )}
-      {refusal && <p role="alert" className="mb-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-club-red">Saglabāšana netika sākta: {refusal}</p>}
+      {refusal && <p role="alert" className="mb-3 rounded-xl bg-warning-soft p-3 text-sm font-semibold text-brand">Saglabāšana netika sākta: {refusal}</p>}
       {isBeingSaved ? (
         // Reloaded while «Saglabāt» is at work: the source is not read again, the page follows until the load starts.
-        <p role="status" className="text-sm font-semibold text-club-navy"><Busy className="text-amber-700">Saglabāšana sākas: avotu pārbauda vēlreiz…</Busy><RunRefresh /></p>
+        <p role="status" className="text-sm font-semibold text-fg"><Busy className="text-warning">Saglabāšana sākas: avotu pārbauda vēlreiz…</Busy><RunRefresh /></p>
       ) : (
-      <Suspense fallback={<p role="status" className="text-sm text-slate-500"><Spinner className="mr-1.5 text-amber-500" />Lasa avota sarakstu: {sourceTypeLabel(connection.type)} · {connection.entryName} (1–2 lapas, parasti dažas sekundes)…</p>}>
+      <Suspense fallback={<p role="status" className="text-sm text-fg-subtle"><Spinner className="mr-1.5 text-warning" />Lasa avota sarakstu: {sourceTypeLabel(connection.type)} · {connection.entryName} (1–2 lapas, parasti dažas sekundes)…</p>}>
         <Check sourceId={sourceId} wizardHref={wizardHref} />
       </Suspense>
       )}

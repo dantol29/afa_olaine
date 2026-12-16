@@ -21,7 +21,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const coaches = team?.staff ?? [];
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <SiteHeader />
       <InnerPageHero title="Komanda" id="team-page-title" />
       <TeamPageContent initialTab={teamTabFromSearchParam(skats)} playerGroups={playerGroups} coaches={coaches} />

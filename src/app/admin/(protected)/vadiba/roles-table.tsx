@@ -19,13 +19,13 @@ import { saveRoleChanges } from "./actions";
 
 type Role = { id: number; name: string; sortOrder: number | null; positions: number; version: string };
 
-const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 const SORT_FIELD = "sortOrder";
 /** Sent in the place field while the arrows were not used: the server keeps the stored number. */
 const KEPT_PLACE = "kept";
 
 // On a phone the four columns do not fit: a row stands as a block, the name across its whole width.
-const ROW_CLASS = "border-b border-slate-100 align-top max-sm:flex max-sm:flex-wrap max-sm:items-start";
+const ROW_CLASS = "border-b border-line align-top max-sm:flex max-sm:flex-wrap max-sm:items-start";
 const WIDE_CELL = "p-3 max-sm:w-full max-sm:pb-0";
 
 const keyOf = (role: { id: number }) => `r${role.id}`;
@@ -54,10 +54,10 @@ function Editor({ roles, reload }: { roles: Role[]; reload: () => void }) {
     <div className="flex flex-col gap-6">
       <div>
         {/* Outside the table head, which phones do not show. */}
-        <p className="mb-1 flex items-center justify-end gap-1 text-xs text-slate-500">Secība un amati <HelpTip topic="roles.table" label="Secība un amati" /></p>
-        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm max-sm:block">
+        <p className="mb-1 flex items-center justify-end gap-1 text-xs text-fg-subtle">Secība un amati <HelpTip topic="roles.table" label="Secība un amati" /></p>
+        <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm max-sm:block">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-400 max-sm:hidden">
+            <tr className="border-b border-line-strong text-fg-subtle max-sm:hidden">
               <th className="p-3 font-semibold">Nr.</th>
               <th className="p-3 font-semibold">Loma</th>
               <th className="p-3 font-semibold">Amati</th>
@@ -83,24 +83,24 @@ function Editor({ roles, reload }: { roles: Role[]; reload: () => void }) {
             })}
             {editor.drafts.map((draft) => (
               <tr key={draft.key} data-row-label={`+ ${draft.label}`} className={`${ROW_CLASS} ${CHANGED_ROW_CLASS}`}>
-                <td className="p-3 text-slate-500 max-sm:hidden">—</td>
+                <td className="p-3 text-fg-subtle max-sm:hidden">—</td>
                 <td className={WIDE_CELL}>
-                  <span className="font-semibold text-club-navy">+ {draft.values.name}</span>
+                  <span className="font-semibold text-fg">+ {draft.values.name}</span>
                   <DraftFields editor={editor} draft={draft} />
                   <RowError editor={editor} rowKey={draft.key} />
                 </td>
-                <td className="p-3 text-slate-500">jauna</td>
+                <td className="p-3 text-fg-subtle">jauna</td>
                 <td className="p-3 text-right"><DropDraft editor={editor} draft={draft} /></td>
               </tr>
             ))}
             {roles.length === 0 && editor.drafts.length === 0 && (
               <tr>
-                <td colSpan={4} className="p-8 text-center text-slate-400">Vēl nav nevienas lomas.</td>
+                <td colSpan={4} className="p-8 text-center text-fg-subtle">Vēl nav nevienas lomas.</td>
               </tr>
             )}
           </tbody>
         </table>
-        <p className="mt-2 text-xs text-slate-400">Jauna loma pievienojas aiz pēdējās lomas ar numuru.</p>
+        <p className="mt-2 text-xs text-fg-subtle">Jauna loma pievienojas aiz pēdējās lomas ar numuru.</p>
       </div>
 
       <NewRole editor={editor} names={roles.filter((role) => !editor.isRemoved(keyOf(role))).map((role) => role.name)} />
@@ -136,7 +136,7 @@ function Row({ role, editor, place, was, isReordered, onMove, isFirst, isLast }:
         <RowMarks editor={editor} rowKey={key} version={role.version} />
         <RowError editor={editor} rowKey={key} />
       </td>
-      <td className="p-3 text-slate-500"><span className="sm:hidden">Amati: </span>{role.positions}</td>
+      <td className="p-3 text-fg-subtle"><span className="sm:hidden">Amati: </span>{role.positions}</td>
       <td className="p-3">
         <RowActions
           editor={editor} rowKey={key} label={role.name} blocked={role.positions > 0 ? `Nevar dzēst: ir amati (${role.positions})` : null}
@@ -163,13 +163,13 @@ function NewRole({ editor, names }: { editor: CollectedEditor; names: string[] }
   return (
     <div>
       <form onSubmit={add} className="flex max-w-xl flex-wrap items-end gap-3">
-        <label className="block min-w-48 flex-1 text-sm font-semibold text-club-navy">
+        <label className="block min-w-48 flex-1 text-sm font-semibold text-fg">
           Jauna loma
           <input type="text" name="name" required placeholder="Trenera asistents" className={`mt-1.5 ${FIELD_CLASS}`} />
         </label>
         <button type="submit" disabled={editor.pending} className={ADD_BUTTON_CLASS}>+ Pievienot sarakstam</button>
       </form>
-      {error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{error}</p>}
     </div>
   );
 }

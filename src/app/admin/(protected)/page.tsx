@@ -32,32 +32,32 @@ function Groups({ heading, groups, urgent }: { heading: string; groups: Attentio
   if (groups.length === 0) return null;
   return (
     <section className="mb-8">
-      <h2 className="mb-3 text-lg font-extrabold text-club-navy">
+      <h2 className="mb-3 text-lg font-extrabold text-fg">
         <CountLabel label={heading} count={groups.reduce((sum, group) => sum + group.items.length + group.hiddenCount, 0)} tone={urgent ? "attention" : "quiet"} />
       </h2>
       <div className="space-y-4">
         {groups.map((group) => (
-          <div key={group.key} className="rounded-xl bg-white p-5 shadow-sm">
-            <h3 className="mb-3 flex items-start gap-1 text-sm font-semibold text-club-navy">
+          <div key={group.key} className="rounded-xl bg-surface p-5 shadow-sm">
+            <h3 className="mb-3 flex items-start gap-1 text-sm font-semibold text-fg">
               <span><CountLabel label={group.title} count={group.items.length + group.hiddenCount} /></span>
               <HelpTip topic={GROUP_HELP[group.key]} label={group.title} />
             </h3>
-            <ul className="divide-y divide-slate-100 text-sm">
+            <ul className="divide-y divide-line text-sm">
               {group.items.map((item) => (
                 <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span className="text-slate-600">{item.text}</span>
+                  <span className="text-fg-subtle">{item.text}</span>
                   <span className="flex gap-3">
                     {item.links.map((link) => link.external
-                      ? <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className={`text-xs font-semibold text-club-red ${TEXT_LINK_CLASS}`}>{link.label}</a>
-                      : <TextLink key={link.href} href={link.href} className="text-xs font-semibold text-club-red">{link.label}</TextLink>)}
+                      ? <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className={`text-xs font-semibold text-brand ${TEXT_LINK_CLASS}`}>{link.label}</a>
+                      : <TextLink key={link.href} href={link.href} className="text-xs font-semibold text-brand">{link.label}</TextLink>)}
                   </span>
                 </li>
               ))}
             </ul>
             {group.hiddenCount > 0 && (
-              <p className="mt-2 text-xs text-slate-400">
+              <p className="mt-2 text-xs text-fg-subtle">
                 {group.moreHref
-                  ? <TextLink href={group.moreHref} className="font-semibold text-club-red">un vēl {group.hiddenCount} — rādīt visus</TextLink>
+                  ? <TextLink href={group.moreHref} className="font-semibold text-brand">un vēl {group.hiddenCount} — rādīt visus</TextLink>
                   : <>un vēl {group.hiddenCount}</>}
               </p>
             )}
@@ -79,39 +79,39 @@ export default async function AdminHomePage() {
 
   return (
     <div className="max-w-4xl">
-      <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Uzmanību</h1>
-      {isEmpty && <p className="mb-8 rounded-xl bg-white p-8 text-center text-sm font-semibold text-club-navy shadow-sm">Viss kārtībā: nekam nav vajadzīga uzmanība.</p>}
+      <h1 className="mb-6 text-2xl font-extrabold text-fg">Uzmanību</h1>
+      {isEmpty && <p className="mb-8 rounded-xl bg-surface p-8 text-center text-sm font-semibold text-fg shadow-sm">Viss kārtībā: nekam nav vajadzīga uzmanība.</p>}
 
       <section className="mb-8" aria-label="Ielāde">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-5 text-sm shadow-sm">
-          <p className="text-club-navy">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface p-5 text-sm shadow-sm">
+          <p className="text-fg">
             <span className="font-semibold">Ielāde: {loading.state}</span>
             {loading.lastAt !== null && <> · pēdējā <span className="whitespace-nowrap">{formatRunShort(loading.lastAt)}</span></>}
             {" · "}
             <span className="whitespace-nowrap">
-              <TextLink href="/admin/ielade/parbaude" className="font-semibold text-club-red">Skatīt</TextLink> <HelpTip topic="home.loading" label="Ielāde" />
+              <TextLink href="/admin/ielade/parbaude" className="font-semibold text-brand">Skatīt</TextLink> <HelpTip topic="home.loading" label="Ielāde" />
             </span>
           </p>
           <RunAllButton sources={scheduled} />
         </div>
         {(loading.run !== null || loading.attention.length > 0) && (
-          <ul className="mt-2 divide-y divide-slate-100 rounded-xl bg-white px-5 text-sm shadow-sm">
+          <ul className="mt-2 divide-y divide-line rounded-xl bg-surface px-5 text-sm shadow-sm">
             {loading.run !== null && (
-              <li className="py-2 text-slate-600">
-                <TextLink href="/admin/ielade/parbaude" className="font-semibold text-club-navy">Visa ielāde</TextLink>
-                {": "}<span className="text-club-red">{loading.run}</span>
+              <li className="py-2 text-fg-subtle">
+                <TextLink href="/admin/ielade/parbaude" className="font-semibold text-fg">Visa ielāde</TextLink>
+                {": "}<span className="text-brand">{loading.run}</span>
               </li>
             )}
             {loading.attention.map((source) => (
-              <li key={source.id} className="py-2 text-slate-600">
-                <ConnectionLink entryId={source.entryId} className="font-semibold text-club-navy">{source.label}</ConnectionLink>
-                {": "}<span className="text-club-red">{source.problems.join(" · ")}</span>
+              <li key={source.id} className="py-2 text-fg-subtle">
+                <ConnectionLink entryId={source.entryId} className="font-semibold text-fg">{source.label}</ConnectionLink>
+                {": "}<span className="text-brand">{source.problems.join(" · ")}</span>
               </li>
             ))}
           </ul>
         )}
         {(open.questions > 0 || open.suggestions > 0) && (
-          <p className="mt-2 flex flex-wrap items-center gap-5 px-5 text-sm font-semibold text-club-red">
+          <p className="mt-2 flex flex-wrap items-center gap-5 px-5 text-sm font-semibold text-brand">
             {open.questions > 0 && <TextLink href="/admin/ielade/parbaude"><CountLabel label="Atvērti jautājumi" count={open.questions} tone="attention" /></TextLink>}
             {open.suggestions > 0 && <TextLink href="/admin/ielade/ieteikumi"><CountLabel label="Ieteikumi" count={open.suggestions} tone="attention" /></TextLink>}
             <HelpTip topic="ielade.questionsAndSuggestions" label="Atvērti jautājumi un ieteikumi" className="-ml-3" />
@@ -121,22 +121,22 @@ export default async function AdminHomePage() {
 
       {gamesWithoutScore.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-3 text-lg font-extrabold text-club-navy">
+          <h2 className="mb-3 text-lg font-extrabold text-fg">
             <CountLabel label="Spēles bez rezultāta" count={gamesWithoutScore.length + hiddenScorelessCount} tone="attention" />{" "}
             <HelpTip topic="home.gamesWithoutScore" label="Spēles bez rezultāta" />
           </h2>
-          <ul className="divide-y divide-slate-100 rounded-xl bg-white px-5 text-sm shadow-sm">
+          <ul className="divide-y divide-line rounded-xl bg-surface px-5 text-sm shadow-sm">
             {gamesWithoutScore.map((game) => (
               <li key={game.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span>
-                  <TextLink href={`/admin/speles/${game.id}`} className={`font-semibold text-club-navy ${GAME_TITLE_WRAP_CLASS}`}>{keepNumberWithName(game.title)}</TextLink>
-                  <span className="block text-xs text-slate-500">{game.when} · {game.championship}</span>
+                  <TextLink href={`/admin/speles/${game.id}`} className={`font-semibold text-fg ${GAME_TITLE_WRAP_CLASS}`}>{keepNumberWithName(game.title)}</TextLink>
+                  <span className="block text-xs text-fg-subtle">{game.when} · {game.championship}</span>
                 </span>
                 <QuickScoreForm game={game.title} action={saveQuickScore.bind(null, game.id)} />
               </li>
             ))}
           </ul>
-          {hiddenScorelessCount > 0 && <p className="mt-2 text-xs text-slate-400">un vēl {hiddenScorelessCount}</p>}
+          {hiddenScorelessCount > 0 && <p className="mt-2 text-xs text-fg-subtle">un vēl {hiddenScorelessCount}</p>}
         </section>
       )}
 

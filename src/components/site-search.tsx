@@ -22,9 +22,9 @@ function groupResults(results: SearchResults) {
 export function SearchResultGroups({ results, onNavigate }: { results: SearchResults; onNavigate: () => void }) {
   return (
     <div className="mt-8 grid gap-x-12 gap-y-8 sm:grid-cols-2">{groupResults(results).map((group) => <section key={group.title} aria-label={group.title}>
-      <h3 className="mb-3 font-heading text-2xl font-semibold uppercase text-[#fbb040]">{group.title}</h3>
+      <h3 className="mb-3 font-heading text-2xl font-semibold uppercase text-brand">{group.title}</h3>
       <ul className="divide-y divide-white/15 border-t border-white/15">{group.items.map((item) => <li key={item.key}>
-        <Link href={item.href} onClick={onNavigate} className="flex items-center gap-4 py-4 hover:text-[#fbb040] focus-visible:outline-2 focus-visible:outline-[#fbb040]">
+        <Link href={item.href} onClick={onNavigate} className="flex items-center gap-4 py-4 hover:text-brand focus-visible:outline-2 focus-visible:outline-brand">
           {item.photo !== undefined && (
             <span data-search-photo className="relative grid size-14 shrink-0 place-items-center overflow-hidden bg-white/10">
               {item.photo ? <Image src={item.photo} alt="" fill sizes="56px" className="object-cover object-top" /> : <UserRound className="size-6 text-white/45" aria-hidden="true" />}
@@ -90,19 +90,19 @@ export function SiteSearch({ className = "", onOpen }: { className?: string; onO
   const groups = results ? groupResults(results) : [];
 
   return <>
-    <button ref={trigger} type="button" aria-label="Meklēt" aria-haspopup="dialog" aria-expanded={open} onClick={() => { onOpen?.(); setResults(null); setError(false); setLoading(term.length >= 2); setOpen(true); }} className={`${className} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbb040]`}><Search className="size-6" aria-hidden="true" /></button>
+    <button ref={trigger} type="button" aria-label="Meklēt" aria-haspopup="dialog" aria-expanded={open} onClick={() => { onOpen?.(); setResults(null); setError(false); setLoading(term.length >= 2); setOpen(true); }} className={`${className} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand`}><Search className="size-6" aria-hidden="true" /></button>
     {open && createPortal(
-      <dialog ref={dialog} aria-labelledby={`${id}-heading`} onCancel={() => setOpen(false)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto border-0 bg-[#050505] p-0 text-white backdrop:bg-black/70 selection:bg-[#fbb040] selection:text-[#050505]">
+      <dialog ref={dialog} aria-labelledby={`${id}-heading`} onCancel={() => setOpen(false)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto border-0 bg-page p-0 text-white backdrop:bg-black/70 selection:bg-brand selection:text-on-brand">
         <div className="site-overlay-enter mx-auto w-[calc(100%-3rem)] max-w-[960px] py-6 sm:py-10">
           <div className="mb-8 flex items-center justify-between gap-4">
             <h2 id={`${id}-heading`} className="font-heading text-3xl font-semibold uppercase sm:text-4xl">Meklēt</h2>
-            <button type="button" aria-label="Aizvērt meklēšanu" onClick={() => setOpen(false)} className="grid size-11 cursor-pointer place-items-center hover:text-[#fbb040] focus-visible:outline-2 focus-visible:outline-[#fbb040]"><X className="size-7" aria-hidden="true" /></button>
+            <button type="button" aria-label="Aizvērt meklēšanu" onClick={() => setOpen(false)} className="grid size-control-lg cursor-pointer place-items-center hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"><X className="size-7" aria-hidden="true" /></button>
           </div>
-          <form role="search" onSubmit={(event) => event.preventDefault()} className="flex items-center gap-3 border-b border-white/40 pb-4 focus-within:border-[#fbb040]">
-            <Search className="size-6 shrink-0 text-[#fbb040]" aria-hidden="true" />
+          <form role="search" onSubmit={(event) => event.preventDefault()} className="flex items-center gap-3 border-b border-white/40 pb-4 focus-within:border-brand">
+            <Search className="size-6 shrink-0 text-brand" aria-hidden="true" />
             <label htmlFor={`${id}-query`} className="sr-only">Meklēt vietnē</label>
-            <input ref={input} id={`${id}-query`} type="search" value={query} onChange={(event) => updateQuery(event.target.value)} placeholder="Jaunumi, spēlētāji, komandas…" autoComplete="off" className="min-w-0 flex-1 bg-transparent py-2 font-sans text-lg text-white caret-[#fbb040] outline-none placeholder:text-white/60 sm:text-2xl [&::-webkit-search-cancel-button]:appearance-none" />
-            {query && <button type="button" aria-label="Notīrīt meklēšanu" onClick={() => { updateQuery(""); input.current?.focus(); }} className="grid size-11 shrink-0 cursor-pointer place-items-center text-white/65 hover:text-[#fbb040] focus-visible:outline-2 focus-visible:outline-[#fbb040]"><X className="size-5" aria-hidden="true" /></button>}
+            <input ref={input} id={`${id}-query`} type="search" value={query} onChange={(event) => updateQuery(event.target.value)} placeholder="Jaunumi, spēlētāji, komandas…" autoComplete="off" className="min-w-0 flex-1 bg-transparent py-2 font-sans text-lg text-white caret-brand outline-none placeholder:text-white/60 sm:text-2xl [&::-webkit-search-cancel-button]:appearance-none" />
+            {query && <button type="button" aria-label="Notīrīt meklēšanu" onClick={() => { updateQuery(""); input.current?.focus(); }} className="grid size-control-lg shrink-0 cursor-pointer place-items-center text-white/65 hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"><X className="size-5" aria-hidden="true" /></button>}
           </form>
           <div className="mt-6 text-sm text-white/65" role="status" aria-live="polite">
             {term.length < 2 ? "Ievadi vismaz divus burtus, lai meklētu." : loading ? "Meklē…" : error ? "Neizdevās ielādēt rezultātus. Mēģini mainīt meklēšanas vārdu." : results && groups.length === 0 ? "Nekas nav atrasts. Mēģini citu meklēšanas vārdu." : results ? `Rezultāti: ${groups.reduce((count, group) => count + group.items.length, 0)}` : null}

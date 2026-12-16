@@ -83,5 +83,7 @@ test("what the proxy loads never reaches the database", () => {
   const imports = (file: string) => [...readFileSync(path.join(process.cwd(), file), "utf8").matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(imports("src/proxy.ts").sort(), ["@/lib/admin-only", "@/lib/auth", "next/server"]);
   assert.deepEqual(imports("src/lib/auth.ts"), []);
-  assert.deepEqual(imports("src/lib/admin-only.ts"), []);
+  // The maintenance page takes its few colours from a file that itself imports nothing.
+  assert.deepEqual(imports("src/lib/admin-only.ts"), ["./colours"]);
+  assert.deepEqual(imports("src/lib/colours.ts"), []);
 });

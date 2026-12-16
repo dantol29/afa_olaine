@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { createDatabase } from "@olaine/database/client";
 import { SCHEMA_STATEMENTS } from "@olaine/database/schema-sql";
 import { REMOVED_TABLES } from "@olaine/database/schema-checks";
+import { SCHEMA_STATEMENTS as STATEMENTS_1_0_0 } from "@olaine/database-1.0.0/schema-sql";
 
 import { passwordProblem, verifyPassword } from "../src/lib/admin-credentials.mjs";
 import { runMigration } from "./db-migrate.mjs";
@@ -29,9 +30,9 @@ const VERSION_LINE = /^@olaine\/database \S+ \(@dantol29\/database\) from /;
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 
 /** db:migrate on `file`, as the command runs it off the host; `lines` collects what it prints. */
-function migrate(file, { newInstall = false, home }) {
+function migrate(file, { newInstall = false, revert = false, appStopped = false, home }) {
   const lines = [];
-  const run = runMigration({ root: projectRoot, packageDir, env: { TURSO_DATABASE_URL: `file:${file}` }, home, newInstall, log: (line) => lines.push(line) });
+  const run = runMigration({ root: projectRoot, packageDir, env: { TURSO_DATABASE_URL: `file:${file}` }, home, newInstall, revert, appStopped, log: (line) => lines.push(line) });
   return { lines, run };
 }
 
@@ -83,14 +84,14 @@ test("an empty or missing database: refused without --new-install, created and s
     const empty = path.join(dir, "empty.db");
     writeFileSync(empty, "");
     const refusedEmpty = migrate(empty, { home: dir });
-    await assert.rejects(refusedEmpty.run, /The database is empty\. To create schema 1\.0\.0 in it, run with --new-install/);
+    await assert.rejects(refusedEmpty.run, /The database is empty\. To create schema 1\.1\.0 in it, run with --new-install/);
     assert.equal(statSync(empty).size, 0);
 
     const first = await localSetup(missing, dir);
     assert.match(first.lines[0], VERSION_LINE);
     assert.equal(first.migrated.result, "created");
     assert.equal(first.migrated.schemaVersion, 1);
-    assert.match(first.lines.at(-1), /Created schema 1\.0\.0 \(user_version 1\); the schema checks found nothing/);
+    assert.match(first.lines.at(-1), /Created the schema \(user_version 1\); the schema checks found nothing/);
     assert.equal(first.seeded, true);
     assertCleanSchema(missing);
     const seeded = readAll(missing);
@@ -136,8 +137,9 @@ test("an old 0.1.x database is refused until translated; then both commands pass
     writeFileSync(answersFile, JSON.stringify(answers));
     runTranslate({ command: "translate", role: "local", database, answers: answersFile, reportOut: path.join(dir, "report.json"), env: {}, home: dir, cwd: projectRoot, now: 1800000000000 });
 
+    // The translation creates schema 1.0.0; the ordinary migration then adds what the installed package adds.
     const first = migrate(database, { home: dir });
-    assert.equal((await first.run).result, "unchanged");
+    assert.equal((await first.run).result, "upgraded");
     assertCleanSchema(database);
     const translated = readAll(database);
     const hash = sha256(database);
@@ -151,6 +153,44 @@ test("an old 0.1.x database is refused until translated; then both commands pass
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a 1.0.0 database is upgraded; the revert needs the stopped application and gives 1.0.0 back", async () => {
+  const dir = scratch("database-commands-upgrade-");
+  const database = path.join(dir, "app.db");
+  const handle = new DatabaseSync(database);
+  for (const statement of STATEMENTS_1_0_0) handle.exec(statement);
+  handle.exec("PRAGMA user_version = 1");
+  handle.close();
+  const filled = new DatabaseSync(database);
+  filled.exec("INSERT INTO sports (key, name, created_at) VALUES ('football', 'Futbols', 1)");
+  filled.close();
+  const tables = () => readAll(database).tables;
+  const sports = () => readAll(database).rows.sports;
+  const kept = sports();
+  const old = tables();
+
+  const upgrade = migrate(database, { home: dir });
+  assert.equal((await upgrade.run).result, "upgraded");
+  assert.match(upgrade.lines.at(-1), /Upgraded schema 1\.0\.0: the new tables were added/);
+  assert.ok(tables().includes("opponent_protocols"));
+  assert.deepEqual(sports(), kept);
+  const written = new DatabaseSync(database);
+  written.exec("PRAGMA foreign_keys = OFF");
+  written.exec("INSERT INTO opponent_protocols (game_source_id, tried_at, created_at) VALUES (1, 1, 1)");
+  written.close();
+
+  const hash = sha256(database);
+  await assert.rejects(migrate(database, { revert: true, home: dir }).run, /stop the application first and add --app-stopped/);
+  await assert.rejects(migrate(database, { revert: true, appStopped: true, newInstall: true, home: dir }).run, /do not go together/);
+  assert.equal(sha256(database), hash);
+
+  const revert = migrate(database, { revert: true, appStopped: true, home: dir });
+  assert.equal((await revert.run).result, "reverted");
+  assert.match(revert.lines.at(-1), /Reverted to schema 1\.0\.0/);
+  assert.deepEqual(tables(), old);
+  assert.deepEqual(sports(), kept);
+  assert.equal((await migrate(database, { revert: true, appStopped: true, home: dir }).run).result, "unchanged");
 });
 
 test("on the host the check runs first: no active environment stops it before the database is touched", async () => {

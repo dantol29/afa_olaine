@@ -16,9 +16,9 @@ import { NEW_PLAYER_STATUSES } from "@/lib/preview/roster-plan";
 // people, opponents and venues have a one-line control for the question's row. Each one reports the admin's answer as a draft (null: not answered); the server checks it before anything is written. A
 // group's legend is for screen readers only where it would repeat the card's title.
 
-const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
-const LABEL_CLASS = "block text-xs font-semibold text-club-navy";
-const ROW_FIELD_CLASS = "w-full min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
+const LABEL_CLASS = "block text-xs font-semibold text-fg";
+const ROW_FIELD_CLASS = "w-full min-w-0 rounded-lg border border-line-strong px-2 py-1.5 text-sm text-fg outline-none focus:border-brand";
 
 export type InputProps = {
   card: ProposalCard;
@@ -32,7 +32,7 @@ export type InputProps = {
 
 function Radio({ name, checked, onSelect, children }: { name: string; checked: boolean; onSelect: () => void; children: ReactNode }) {
   return (
-    <label className="flex items-start gap-2 text-sm text-club-navy">
+    <label className="flex items-start gap-2 text-sm text-fg">
       <input type="radio" name={name} className="mt-1" checked={checked} onChange={onSelect} />
       <span className="flex-1">{children}</span>
     </label>
@@ -78,12 +78,12 @@ export function NewPersonFields({ draft, onChange }: { draft: Extract<AnswerDraf
         </select>
       </label>
       {draft.kind === "newPlayer" && (
-        <label className="flex items-center gap-2 pb-2 text-sm text-club-navy">
+        <label className="flex items-center gap-2 pb-2 text-sm text-fg">
           <input type="checkbox" checked={draft.approximateDate} onChange={(event) => change({ approximateDate: event.target.checked })} />
           Datums aptuvens
         </label>
       )}
-      <span className="w-full text-xs text-slate-400">Jauns cilvēks mājaslapā netiek rādīts, kamēr to neieslēdz kartītē.</span>
+      <span className="w-full text-xs text-fg-subtle">Jauns cilvēks mājaslapā netiek rādīts, kamēr to neieslēdz kartītē.</span>
     </div>
   );
 }
@@ -96,7 +96,7 @@ function SideInput({ card, draft, onChange }: InputProps & { card: ProposalCard 
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className="sr-only">Par kuru pusi?</legend>
-      {input.ownGoal && <p className="text-xs text-slate-500">Pašgols: izvēlieties komandu, kurai vārti ieskaitīti.</p>}
+      {input.ownGoal && <p className="text-xs text-fg-subtle">Pašgols: izvēlieties komandu, kurai vārti ieskaitīti.</p>}
       {(["home", "away"] as const).map((chosen) => {
         const players = input[chosen];
         return (
@@ -171,12 +171,12 @@ function PersonControl({ card, draft, onChange, label, options }: RowInputProps 
   if (input.candidates.length === 0 && !foundByHand) {
     return (
       <div className="flex flex-wrap items-center gap-x-3">
-        <label className="flex min-h-9 items-center gap-2 text-sm font-semibold text-club-navy">
+        <label className="flex min-h-control-md items-center gap-2 text-sm font-semibold text-fg">
           <input type="checkbox" aria-label={`${newText}: ${label}`} checked={isNew} onChange={(event) => onChange(event.target.checked ? newPersonDraft(input) : null)} className="size-4" />
           {newText}
         </label>
         {!input.staff && !isNew && (
-          <button type="button" aria-label={`${OTHER_TEXT} ${label}`} onClick={() => setSearching(true)} className="text-xs font-semibold text-club-red underline">{OTHER_TEXT}</button>
+          <button type="button" aria-label={`${OTHER_TEXT} ${label}`} onClick={() => setSearching(true)} className="text-xs font-semibold text-brand underline">{OTHER_TEXT}</button>
         )}
       </div>
     );
@@ -266,17 +266,17 @@ export function ProposalInput(props: InputProps) {
     case "person": case "opponent": case "venue": case "plain": case "rejectOnly": case "oneGame": return null;
     case "side": return <SideInput {...props} card={{ ...card, input }} />;
     case "entryByNumber":
-      return input.entryId === null ? <p className="text-xs text-slate-500">Numurs norāda uz mūsu pieteikumu, bet to neizdevās atrast: noraidiet jautājumu.</p> : (
+      return input.entryId === null ? <p className="text-xs text-fg-subtle">Numurs norāda uz mūsu pieteikumu, bet to neizdevās atrast: noraidiet jautājumu.</p> : (
         <div className="flex flex-col gap-1.5">
           <Radio name={group} checked={draft?.kind === "entry"} onSelect={() => onChange({ kind: "entry", entryId: input.entryId as number })}>
             tas ir mūsu pieteikums «{entryName(options, input.entryId)}»
           </Radio>
           {input.opponentId !== null && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-fg-subtle">
               Ja pretiniekam ar šo nosaukumu jau ir spēles, tās pārceliet uz pieteikumu ar{" "}
               <a
                 href={`/admin/pretinieki/${input.opponentId}?tab=musu&cempionats=${input.championshipId}&pieteikums=${input.entryId}`}
-                className={`font-semibold text-club-red ${TEXT_LINK_CLASS}`}
+                className={`font-semibold text-brand ${TEXT_LINK_CLASS}`}
               >
                 „Tā ir mūsu komanda”
               </a>.
@@ -290,7 +290,7 @@ export function ProposalInput(props: InputProps) {
           <legend className="sr-only">Kura komanda ir mūsu?</legend>
           {input.teams.map((team) => (
             <Radio key={team.externalId} name={group} checked={draft?.kind === "team" && draft.externalId === team.externalId} onSelect={() => onChange({ kind: "team", externalId: team.externalId })}>
-              {team.name} <span className="text-xs text-slate-400">({team.externalId})</span>
+              {team.name} <span className="text-xs text-fg-subtle">({team.externalId})</span>
             </Radio>
           ))}
         </fieldset>
@@ -364,10 +364,10 @@ export function ProposalInput(props: InputProps) {
     case "pick":
       return (
         <fieldset className="flex flex-col gap-1.5">
-          <legend className="mb-1 text-xs font-bold text-club-navy">Kuru vērtību ņemt?</legend>
+          <legend className="mb-1 text-xs font-bold text-fg">Kuru vērtību ņemt?</legend>
           {input.members.map((member) => (
             <Radio key={member.proposalId} name={group} checked={pick === member.proposalId} onSelect={() => onPick(member.proposalId)}>
-              Ņemt {member.valueText} <span className="text-xs text-slate-400">({member.connection})</span>
+              Ņemt {member.valueText} <span className="text-xs text-fg-subtle">({member.connection})</span>
             </Radio>
           ))}
         </fieldset>

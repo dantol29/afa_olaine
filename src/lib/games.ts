@@ -27,7 +27,7 @@ export const FRIENDLY_LEAGUE = "Draudzības spēle";
 
 /** How a club shows on a card: its logo, or initials on a stable color when no logo is on file. */
 export function clubDisplay(name: string, logo: string | null): Team {
-  return logo ? { name, logo } : { name, initials: initialsFor(name), color: colorFor(name) };
+  return logo ? { name, logo } : { name, initials: shortClubName(name), color: colorFor(name) };
 }
 
 export const MONTHS = [
@@ -48,21 +48,15 @@ export const MONTHS = [
 const FALLBACK_TEAM_COLORS = [
   "bg-club-navy",
   "bg-club-red",
-  "bg-[#167c4c]",
-  "bg-[#1687c9]",
-  "bg-[#7c3aed]",
+  "bg-team-green",
+  "bg-team-blue",
+  "bg-team-violet",
 ];
 
-/** Two-letter (or two-word-initial) fallback badge text for a club with no
- *  logo on file. */
-export function initialsFor(name: string) {
-  return name
-    .split(/[\s/]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join("")
-    .toUpperCase();
+/** A club in three symbols, as the site writes it everywhere (beside a score, on the badge of a club with no logo):
+ *  the first three letters or digits of its name, in capitals. */
+export function shortClubName(name: string): string {
+  return name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 3).toLocaleUpperCase("lv");
 }
 
 /** A stable, deterministic Tailwind background color for a club's fallback

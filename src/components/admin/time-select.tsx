@@ -5,7 +5,7 @@ import { useRef, type ReactNode } from "react";
 import { useAnnounceInput } from "@/components/admin/form-changes";
 import { hourOptions, minuteOptions, splitTime } from "@/lib/admin-time";
 
-const SELECT_CLASS = "w-full rounded-lg border border-slate-200 px-2 py-2 text-sm text-club-navy outline-none focus:border-club-red disabled:opacity-50";
+const SELECT_CLASS = "w-full rounded-lg border border-line-strong px-2 py-2 text-sm text-fg outline-none focus:border-brand disabled:opacity-50";
 
 /** Hour and minute lists instead of a free time field, so only quarter hours can be picked. The form still receives
  *  one "HH:MM" value under `name`, as the server expects. Minutes unlock once an hour is chosen. */
@@ -31,7 +31,7 @@ export function TimeSelect({
   useAnnounceInput(input, value);
 
   return (
-    <fieldset className="flex-1 text-sm font-semibold text-club-navy">
+    <fieldset className="flex-1 text-sm font-semibold text-fg">
       <legend>{label} {help}</legend>
       <div className="mt-1.5 flex items-center gap-1.5">
         <select

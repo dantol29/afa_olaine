@@ -104,14 +104,14 @@ export function EventForm(
   const form = (
     <form ref={formRef} onSubmit={onSubmit} onInput={copy.markDirty} className="max-w-md">
       {/* A saved event's card has its own heading; a copy started on it is a new record and says so. */}
-      {isCreate && <CopyHeading className="mb-6 text-2xl font-extrabold text-club-navy">Jauns pasākums{isCopy ? " (kopija)" : ""}</CopyHeading>}
+      {isCreate && <CopyHeading className="mb-6 text-2xl font-extrabold text-fg">Jauns pasākums{isCopy ? " (kopija)" : ""}</CopyHeading>}
       {isCopy && <CopyNotice />}
 
       <SuggestInput name="title" label="Nosaukums" required value={title} onChange={edit(setTitle)} options={props.hints.titles} maxChars={MAX_EVENT_TITLE_LENGTH} />
 
       <DateField name="date" label="Datums" required value={date} onChange={edit(setDate)} className="mt-4" />
 
-      <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
+      <label className="mt-2 flex items-center gap-2 text-sm text-fg">
         <input type="checkbox" checked={isMultiDay} onChange={(changeEvent) => setIsMultiDay(changeEvent.target.checked)} />
         <span>Vairākas <span className="whitespace-nowrap">dienas <HelpTip topic="event.dates" label="Vairākas dienas" /></span></span>
       </label>
@@ -135,7 +135,7 @@ export function EventForm(
 
       <SuggestInput name="location" label="Vieta" help={<HelpTip topic="event.venue" label="Vieta" />} required value={location} onChange={edit(setLocation)} options={venueNames} maxChars={MAX_EVENT_PLACE_LENGTH} className="mt-4" />
       {location.trim() && !venue && (
-        <p className="mt-1 text-xs text-slate-500">Jauna vieta: saglabājot tā tiks pievienota vietu sarakstam.</p>
+        <p className="mt-1 text-xs text-fg-subtle">Jauna vieta: saglabājot tā tiks pievienota vietu sarakstam.</p>
       )}
       <VenueLoad
         // Clashes are decided by the venue record; a new venue has no bookings yet.
@@ -144,14 +144,14 @@ export function EventForm(
       />
 
       <fieldset className="mt-4">
-        <legend className="text-sm font-semibold text-club-navy"><span className="whitespace-nowrap">Komandas <HelpTip topic="event.teams" label="Komandas" /></span></legend>
-        <p className="text-xs text-slate-500">Nav obligātas. Pasākumu bez komandām rāda visu komandu filtros un kalendāros; ar atzīmētām — tikai to.</p>
+        <legend className="text-sm font-semibold text-fg"><span className="whitespace-nowrap">Komandas <HelpTip topic="event.teams" label="Komandas" /></span></legend>
+        <p className="text-xs text-fg-subtle">Nav obligātas. Pasākumu bez komandām rāda visu komandu filtros un kalendāros; ar atzīmētām — tikai to.</p>
         {props.teamGroups.map((group) => (
           <div key={group.sport} role="group" aria-label={group.sport} className="mt-2">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-400">{group.sport}</span>
+            <span className="text-xs font-bold uppercase tracking-wide text-fg-subtle">{group.sport}</span>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5">
               {group.options.map((team) => (
-                <label key={team.id} className="flex items-center gap-2 text-sm text-club-navy">
+                <label key={team.id} className="flex items-center gap-2 text-sm text-fg">
                   <input
                     type="checkbox"
                     name="teamIds"
@@ -169,17 +169,17 @@ export function EventForm(
         ))}
       </fieldset>
 
-      <label className="mt-4 block text-sm font-semibold text-club-navy">
+      <label className="mt-4 block text-sm font-semibold text-fg">
         Piezīmes (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="event.notes" label="Piezīmes" /></span>
         <textarea
           name="notes"
           rows={3}
           defaultValue={event?.notes ?? ""}
-          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red"
+          className="mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand"
         />
       </label>
 
-      <div className="mt-4 text-sm font-semibold text-club-navy">
+      <div className="mt-4 text-sm font-semibold text-fg">
         Apraksts (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="event.description" label="Apraksts" /></span>
         <RichTextEditor
           name="description"
@@ -188,16 +188,16 @@ export function EventForm(
           defaultValue={event?.description ?? ""}
           maxLength={MAX_BODY_LENGTH}
         />
-        <span className="mt-1 block text-xs font-normal text-slate-400">Redzams pasākuma lapā. Jauna rindkopa: Enter. Jauna rinda tajā pašā rindkopā: Shift + Enter.</span>
+        <span className="mt-1 block text-xs font-normal text-fg-subtle">Redzams pasākuma lapā. Jauna rindkopa: Enter. Jauna rinda tajā pašā rindkopā: Shift + Enter.</span>
       </div>
 
       <div className="mt-4">
-        <span className="block text-sm font-semibold text-club-navy">Galvenais attēls (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="event.image" label="Galvenais attēls" /></span></span>
+        <span className="block text-sm font-semibold text-fg">Galvenais attēls (nav <span className="whitespace-nowrap">obligāts) <HelpTip topic="event.image" label="Galvenais attēls" /></span></span>
         {/* A copy starts without photos: files are not copied. */}
-        {savedImage && <Image src={savedImage} alt="" width={120} height={80} className="mt-1.5 h-20 w-32 rounded-lg bg-club-gray-light object-contain" />}
+        {savedImage && <Image src={savedImage} alt="" width={120} height={80} className="mt-1.5 h-20 w-32 rounded-lg bg-field object-contain" />}
         <ImageUploadField name="image" kind="wide" changeLabel="Galvenais attēls" />
         {savedImage && (
-          <label className="mt-2 flex items-center gap-2 text-sm text-club-navy">
+          <label className="mt-2 flex items-center gap-2 text-sm text-fg">
             <input type="checkbox" name="removeImage" />
             Noņemt attēlu
           </label>
@@ -207,7 +207,7 @@ export function EventForm(
       {/* A copy is a new event: it starts without the original's gallery, keeping the photos chosen for it. */}
       <GalleryEditor saved={savedGallery} isCopy={copy.isCopy} coverInputName="image" coverName="galvenais attēls" />
 
-      {state?.error && <p className="mt-3 text-sm font-semibold text-club-red">{state.error}</p>}
+      {state?.error && <p className="mt-3 text-sm font-semibold text-brand">{state.error}</p>}
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <SaveButton label={isCreate ? "Izveidot pasākumu" : "Saglabāt"} {...saveButton} />

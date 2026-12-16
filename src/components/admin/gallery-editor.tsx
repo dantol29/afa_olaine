@@ -23,7 +23,7 @@ import { prepareAsIs } from "@/lib/upload-image-browser";
 /** A saved gallery row as the form opens with it. */
 export type GalleryEditorPhoto = { id: number; src: string; caption: string };
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 const PREPARING_TEXT = "Foto vēl tiek sagatavoti; uzgaidi un saglabā vēlreiz.";
 
 /** The bytes chosen in the form's cover input, which the same save sends. */
@@ -214,10 +214,10 @@ export function GalleryEditor({ saved, coverInputName, coverName, isCopy = false
 
   return (
     <fieldset className="mt-4 min-w-0">
-      <legend className="text-sm font-semibold text-club-navy">
+      <legend className="text-sm font-semibold text-fg">
         Galerija (nav <span className="whitespace-nowrap">obligāta) <HelpTip topic="content.gallery" label="Galerija" /></span>
       </legend>
-      <p className="mt-1 text-xs text-slate-500">Secība kā mājaslapā. Jauni foto nāk saraksta beigās; uz vajadzīgo vietu tos pārvieto ar bultiņām.</p>
+      <p className="mt-1 text-xs text-fg-subtle">Secība kā mājaslapā. Jauni foto nāk saraksta beigās; uz vajadzīgo vietu tos pārvieto ar bultiņām.</p>
       <input ref={listInput} type="hidden" name={GALLERY_LIST_FIELD} value={listText} data-change-label="Galerija" data-change-kind="summary" data-change-text={summary} />
       <input ref={filesInput} type="file" name={GALLERY_FILES_FIELD} multiple hidden tabIndex={-1} aria-hidden="true" data-change-key={GALLERY_LIST_FIELD} />
 
@@ -227,18 +227,18 @@ export function GalleryEditor({ saved, coverInputName, coverName, isCopy = false
             const place = placeOf(item.key);
             const name = item.removed ? "noņemamais foto" : `${place}. foto`;
             return (
-              <li key={item.key} aria-label={name} className="min-w-0 border border-slate-200 bg-white p-3">
+              <li key={item.key} aria-label={name} className="min-w-0 border border-line-strong bg-surface p-3">
                 <div className="flex items-center justify-between gap-3">
                   {item.removed
-                    ? <span className="text-sm text-slate-500">—</span>
+                    ? <span className="text-sm text-fg-subtle">—</span>
                     : <PlaceNumber place={place} />}
                   {item.removed
-                    ? <button type="button" onClick={() => update(item.key, { removed: false })} className="text-sm font-semibold text-club-navy underline decoration-1 underline-offset-4 hover:decoration-2">Atsaukt</button>
+                    ? <button type="button" onClick={() => update(item.key, { removed: false })} className="text-sm font-semibold text-fg underline decoration-1 underline-offset-4 hover:decoration-2">Atsaukt</button>
                     : (
                       <div className="flex shrink-0 items-center gap-2">
                         <button type="button" onClick={() => void crop(item)} disabled={preparing} aria-label={`Izgriezt ${name}`} className={QUIET_BUTTON}>Izgriezt</button>
                         <MoveButtons label={name} isFirst={place === 1} isLast={place === kept.length} onMove={(direction) => move(item.key, direction)} />
-                        <button type="button" onClick={() => remove(item)} aria-label={`Noņemt ${name}`} title="Noņemt" className="admin-delete grid size-8 shrink-0 place-items-center"><Trash2 className="size-4" aria-hidden="true" /></button>
+                        <button type="button" onClick={() => remove(item)} aria-label={`Noņemt ${name}`} title="Noņemt" className="admin-delete grid size-control-md shrink-0 place-items-center"><Trash2 className="size-4" aria-hidden="true" /></button>
                       </div>
                     )}
                 </div>
@@ -249,13 +249,13 @@ export function GalleryEditor({ saved, coverInputName, coverName, isCopy = false
                     width={160}
                     height={120}
                     unoptimized={item.file !== null}
-                    className={`aspect-[4/3] w-24 shrink-0 bg-club-gray-light object-cover sm:w-32 ${item.removed ? "opacity-40" : ""}`}
+                    className={`aspect-[4/3] w-24 shrink-0 bg-field object-cover sm:w-32 ${item.removed ? "opacity-40" : ""}`}
                   />
                   <div className="min-w-0 flex-1">
                     {item.removed ? (
-                      <p className="text-sm font-semibold text-amber-700">Tiks noņemts no galerijas, saglabājot</p>
+                      <p className="text-sm font-semibold text-warning">Tiks noņemts no galerijas, saglabājot</p>
                     ) : (
-                      <label className="block text-xs font-medium text-club-navy">
+                      <label className="block text-xs font-medium text-fg">
                         Apraksts
                         <input
                           type="text"
@@ -267,8 +267,8 @@ export function GalleryEditor({ saved, coverInputName, coverName, isCopy = false
                         />
                       </label>
                     )}
-                    {item.file && <p className="mt-1 text-xs text-slate-500">jauns, vēl nav saglabāts · {formatMegabytes(item.file.size)}</p>}
-                    {item.replaced && <button type="button" onClick={() => { letGo(item.src); update(item.key, uncropItem(item)); }} className="mt-1 text-xs font-semibold text-club-navy underline decoration-1 underline-offset-4 hover:decoration-2">Atsaukt izgriešanu</button>}
+                    {item.file && <p className="mt-1 text-xs text-fg-subtle">jauns, vēl nav saglabāts · {formatMegabytes(item.file.size)}</p>}
+                    {item.replaced && <button type="button" onClick={() => { letGo(item.src); update(item.key, uncropItem(item)); }} className="mt-1 text-xs font-semibold text-fg underline decoration-1 underline-offset-4 hover:decoration-2">Atsaukt izgriešanu</button>}
                     {!item.removed && item.rowId !== null && <MovedNote place={place} was={openedPlaceOf(item.rowId)} />}
                   </div>
                 </div>
@@ -294,17 +294,17 @@ export function GalleryEditor({ saved, coverInputName, coverName, isCopy = false
       <button type="button" onClick={() => picker.current?.click()} disabled={preparing} className={`mt-3 inline-flex items-center gap-2 ${QUIET_BUTTON}`}>
         <Plus className="size-4" aria-hidden="true" />{preparing ? "Sagatavo…" : "Pievienot foto"}
       </button>
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-fg-subtle">
         Var izvēlēties vairākus uzreiz; tos ņem kā ir, rāmi var mainīt ar „Izgriezt”. Jaunie foto un {coverName} kopā: {total} no {limit}.
       </p>
       {problems.length > 0 && (
-        <ul role="alert" className="mt-2 text-sm font-semibold text-club-red">
+        <ul role="alert" className="mt-2 text-sm font-semibold text-brand">
           {problems.map((problem, index) => <li key={index}>{problem}</li>)}
         </ul>
       )}
       {upload.window}
       {(overBudget || heldWhilePreparing) && (
-        <p ref={alert} role="alert" className="mt-2 text-sm font-semibold text-club-red">
+        <p ref={alert} role="alert" className="mt-2 text-sm font-semibold text-brand">
           {heldWhilePreparing
             ? PREPARING_TEXT
             : `Vienā saglabāšanā var nosūtīt līdz ${limit}, bet jaunie foto un ${coverName} kopā ir ${total}. Saglabā pa daļām: noņem dažus jaunos foto, saglabā, tad pievieno tos atkal. Izvēlētais nav pazudis.`}

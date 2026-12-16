@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Oswald, Titillium_Web } from "next/font/google";
+import { PAGE_COLOUR } from "@/lib/colours";
 import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
 import { getPublishedClubPages } from "@/lib/club-pages-server";
@@ -42,7 +43,7 @@ export const metadata: Metadata = {
 };
 
 /** Phone browsers that colour their bars by this rather than by the page (globals.css, --site-ink). */
-export const viewport: Viewport = { themeColor: "#050505" };
+export const viewport: Viewport = { themeColor: PAGE_COLOUR };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const customPages = await getPublishedClubPages();

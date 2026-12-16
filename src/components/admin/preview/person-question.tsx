@@ -11,17 +11,17 @@ import { cn } from "@/lib/utils";
 // Pieces of the shared preview "Pārbaude": the "Kas tas ir?" choice of one row (a player on file, a new player, or
 // "neimportēt") and the row's status. Used by every roster typed or pasted by the admin.
 
-const FIELD_CLASS = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
-const LABEL_CLASS = "block text-xs font-semibold text-club-navy";
+const FIELD_CLASS = "w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
+const LABEL_CLASS = "block text-xs font-semibold text-fg";
 
 const STATUS_CLASSES: Record<RowStatus, string> = {
-  save: "bg-club-gray-light text-club-navy",
-  waiting: "bg-club-red/10 text-club-red",
-  incomplete: "bg-club-red/10 text-club-red",
-  unrecognized: "bg-club-red/10 text-club-red",
-  unchanged: "bg-slate-100 text-slate-500",
-  skipped: "bg-slate-100 text-slate-500",
-  stale: "bg-club-red text-white",
+  save: "bg-field text-fg",
+  waiting: "bg-brand/10 text-brand",
+  incomplete: "bg-brand/10 text-brand",
+  unrecognized: "bg-brand/10 text-brand",
+  unchanged: "bg-surface-raised text-fg-subtle",
+  skipped: "bg-surface-raised text-fg-subtle",
+  stale: "bg-brand text-on-brand",
 };
 
 export function RowStatusBadge({ status }: { status: RowStatus }) {
@@ -54,9 +54,9 @@ export function PersonQuestion({
 
   return (
     <fieldset className="flex flex-col gap-1.5">
-      <legend className="mb-1 text-xs font-bold text-club-navy">Kas tas ir?</legend>
+      <legend className="mb-1 text-xs font-bold text-fg">Kas tas ir?</legend>
       {row.candidates.map((candidate) => (
-        <label key={candidate.id} className="flex items-start gap-2 text-sm text-club-navy">
+        <label key={candidate.id} className="flex items-start gap-2 text-sm text-fg">
           <input
             type="radio"
             name={group}
@@ -66,18 +66,18 @@ export function PersonQuestion({
           />
           <span>
             <span className="font-semibold">{candidate.name}</span>{" "}
-            <span className="text-slate-500">{formatIsoBirthdate(candidate.birthdate)}</span>
-            {candidate.adminNote && <span className="text-slate-500"> · {candidate.adminNote}</span>}
+            <span className="text-fg-subtle">{formatIsoBirthdate(candidate.birthdate)}</span>
+            {candidate.adminNote && <span className="text-fg-subtle"> · {candidate.adminNote}</span>}
             {candidateMarks(row, candidate).map((mark) => (
-              <span key={mark} className="ml-1.5 rounded bg-club-gray-light px-1.5 py-0.5 text-xs text-club-navy">{mark}</span>
+              <span key={mark} className="ml-1.5 rounded bg-field px-1.5 py-0.5 text-xs text-fg">{mark}</span>
             ))}
           </span>
         </label>
       ))}
       {row.candidates.length >= MAX_SURNAME_CANDIDATES && (
-        <p className="text-xs text-slate-400">Rādīti pirmie {MAX_SURNAME_CANDIDATES}; ja vajadzīgā nav, ierakstiet sarakstā pilnu vārdu un pārbaudiet vēlreiz.</p>
+        <p className="text-xs text-fg-subtle">Rādīti pirmie {MAX_SURNAME_CANDIDATES}; ja vajadzīgā nav, ierakstiet sarakstā pilnu vārdu un pārbaudiet vēlreiz.</p>
       )}
-      <label className="flex items-center gap-2 text-sm text-club-navy">
+      <label className="flex items-center gap-2 text-sm text-fg">
         <input type="radio" name={group} checked={answer?.kind === "new"} onChange={() => onAnswer(newAnswer)} />
         jauns spēlētājs
       </label>
@@ -109,14 +109,14 @@ export function PersonQuestion({
               {NEW_PLAYER_STATUSES.map(({ status, label }) => <option key={status} value={status}>{label}</option>)}
             </select>
           </label>
-          <label className="flex items-center gap-2 pb-2 text-sm text-club-navy">
+          <label className="flex items-center gap-2 pb-2 text-sm text-fg">
             <input type="checkbox" checked={newAnswer.approximateDate} onChange={(event) => setNew({ approximateDate: event.target.checked })} />
             Datums aptuvens
           </label>
-          <span className="w-full text-xs text-slate-400">Jauns spēlētājs mājaslapā netiek rādīts, kamēr to neieslēdz spēlētāja kartītē.</span>
+          <span className="w-full text-xs text-fg-subtle">Jauns spēlētājs mājaslapā netiek rādīts, kamēr to neieslēdz spēlētāja kartītē.</span>
         </div>
       )}
-      <label className="flex items-center gap-2 text-sm text-club-navy">
+      <label className="flex items-center gap-2 text-sm text-fg">
         <input type="radio" name={group} checked={answer?.kind === "skip"} onChange={() => onAnswer({ kind: "skip" })} />
         neimportēt
       </label>

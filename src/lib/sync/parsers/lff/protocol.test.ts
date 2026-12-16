@@ -159,6 +159,15 @@ describe("parseLffProtocol on futsal with extra time", () => {
     assert.deepEqual([penalty.kind, penalty.penaltyDistanceText, penalty.side], ["penaltyGoal", "6m", "away"]);
   });
 
+  test("a futsal «(10m)» penalty, marked with its own class, is read and counted: the page is not partial", () => {
+    const tenMetres = readSyncFixture("lff/protocol-futsal-et.html").replaceAll("penalty6", "penalty10").replaceAll("(6m)", "(10m)");
+    const result = parseLffProtocol(tenMetres, expect);
+    assert.equal(result.kind, "ok");
+    const penalty = eventsOf(result)[1];
+    assert.deepEqual([penalty.kind, penalty.penaltyDistanceText, penalty.side], ["penaltyGoal", "10m", "away"]);
+    assert.deepEqual(notesOf(result), notesOf(parseLffProtocol(readSyncFixture("lff/protocol-futsal-et.html"), expect)));
+  });
+
   test("the separator alone is not extra time: without a numbered event after it the flag stays false", () => {
     const withoutLateGoal = readSyncFixture("lff/protocol-futsal-et.html").split("\n").filter((line) => !line.includes('<span class="seconds">30</span>')).join("\n");
     const result = parseLffProtocol(withoutLateGoal, expect);

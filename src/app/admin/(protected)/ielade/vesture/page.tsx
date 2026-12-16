@@ -44,13 +44,13 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const olderDays = olderAt === null ? null : Math.max(days + DAYS_STEP, Math.ceil((now - olderAt) / MS_PER_DAY / DAYS_STEP) * DAYS_STEP);
   return (
     <div className="max-w-5xl">
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">Ielāde</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">Ielāde</h1>
       <IeladeTabs active="vesture" />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <RunAllButton sources={scheduled} />
-        <span className="text-xs text-slate-400">Tā pati ielāde, ko sāk grafiks: visi avoti ar «Ielādēt automātiski». Ja ielāde jau notiek, tiks paziņots.</span>
+        <span className="text-xs text-fg-subtle">Tā pati ielāde, ko sāk grafiks: visi avoti ar «Ielādēt automātiski». Ja ielāde jau notiek, tiks paziņots.</span>
       </div>
-      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-subtle">
         <span className="inline-flex items-center gap-1">Vēsture <HelpTip topic="history.list" label="Vēsture" /></span>
         <span className="inline-flex items-center gap-1">Ielādes rezultāts <HelpTip topic="ielade.runResult" label="Ielādes rezultāts" /></span>
         <span className="inline-flex items-center gap-1">Vēstule <HelpTip topic="run.mail" label="Vēstule" /></span>
@@ -58,7 +58,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       <ul className="flex flex-col gap-3">
         {items.map((item) => {
           if (item.kind === "errorSeries") return (
-            <li key={`series-${item.rows[0].id}`} className="rounded-xl bg-white p-4 text-sm shadow-sm">
+            <li key={`series-${item.rows[0].id}`} className="rounded-xl bg-surface p-4 text-sm shadow-sm">
               <RunAlert>neizdevās {seriesText(item)}: {runErrorText(item.errorText)}</RunAlert>
             </li>
           );
@@ -68,13 +68,13 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
               {item.rows.map((row) => <RunEntry key={row.id} run={row} className="py-2" {...shared} />)}
             </QuietRuns>
           );
-          return <RunEntry key={item.row.id} run={item.row} className="rounded-xl bg-white p-4 text-sm shadow-sm" {...shared} />;
+          return <RunEntry key={item.row.id} run={item.row} className="rounded-xl bg-surface p-4 text-sm shadow-sm" {...shared} />;
         })}
-        {items.length === 0 && <li className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">Ielādes vēl nav bijušas.</li>}
+        {items.length === 0 && <li className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">Ielādes vēl nav bijušas.</li>}
       </ul>
       {olderDays !== null && (
         <p className="mt-4 text-sm">
-          <TextLink href={`/admin/ielade/vesture?dienas=${olderDays}`} scroll={false} className="font-semibold text-club-red">Rādīt vecākas</TextLink>
+          <TextLink href={`/admin/ielade/vesture?dienas=${olderDays}`} scroll={false} className="font-semibold text-brand">Rādīt vecākas</TextLink>
         </p>
       )}
     </div>
@@ -89,20 +89,20 @@ function RunEntry({ run, names, entryIds, changes, now, className }: {
   return (
     <li className={className}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-semibold text-club-navy">
+        <span className="font-semibold text-fg">
           {formatRunShort(run.run.startedAt)}{quiet ? ` — ${NO_CHANGES_TEXT}` : own.state ? ` — ${own.state}` : ""}
         </span>
-        <TextLink href={`/admin/ielade/parbaude?run=${run.run.id}`} className="text-xs font-semibold text-club-red">Izmaiņas</TextLink>
+        <TextLink href={`/admin/ielade/parbaude?run=${run.run.id}`} className="text-xs font-semibold text-brand">Izmaiņas</TextLink>
       </div>
       {trouble && <RunAlert>{trouble}</RunAlert>}
       {notable.length > 0 && (
-        <ul className="mt-1 text-slate-600">
+        <ul className="mt-1 text-fg-subtle">
           {notable.map(({ row, outcome }) => {
             const said = [outcome.changes, outcome.asked].filter(Boolean).join("; ");
             const going = !said && !outcome.trouble && !outcome.warning;
             return (
               <li key={row.id} className="py-1">
-                <ConnectionLink entryId={entryIds.get(row.sourceId as number)} className="font-semibold text-club-navy">{names.get(row.sourceId as number) ?? `avots ${row.sourceId}`}</ConnectionLink>
+                <ConnectionLink entryId={entryIds.get(row.sourceId as number)} className="font-semibold text-fg">{names.get(row.sourceId as number) ?? `avots ${row.sourceId}`}</ConnectionLink>
                 {(said || going) && ` — ${said || RUNNING_LABEL}`}
                 {outcome.trouble && <RunAlert>{outcome.trouble}</RunAlert>}
                 {outcome.warning && <RunAlert>{outcome.warning}</RunAlert>}

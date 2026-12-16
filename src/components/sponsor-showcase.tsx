@@ -9,11 +9,11 @@ export function SponsorShowcase({ partners, contactEmail }: { partners: Sponsor[
   if (partners.length === 0) return null;
 
   return (
-    <section aria-label="Sponsori" className="bg-[#050505] pb-20 pt-16 text-white sm:pb-24 sm:pt-20">
+    <section aria-label="Sponsori" className="bg-page pb-20 pt-16 text-white sm:pb-24 sm:pt-20">
       <div className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] md:w-[calc(100%-10rem)]">
         <div className="flex flex-wrap items-center justify-between gap-5">
-          <h2 className="font-heading text-[34px] font-semibold uppercase leading-none sm:text-[40px]">Sponsori</h2>
-          <a href={`mailto:${contactEmail}`} className="border border-white/35 px-5 py-3 font-heading text-sm font-semibold uppercase transition-colors hover:border-white hover:bg-white hover:text-[#050505] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Sazināties</a>
+          <h2 className="font-heading text-display-36 font-semibold uppercase leading-none sm:text-display-42">Sponsori</h2>
+          <a href={`mailto:${contactEmail}`} className="border border-white/35 px-5 py-3 font-heading text-sm font-semibold uppercase transition-colors hover:border-white hover:bg-white hover:text-on-brand focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Sazināties</a>
         </div>
 
         <ul className="mt-10 grid grid-cols-2 items-center gap-x-8 gap-y-12 sm:mt-12 sm:grid-cols-3 sm:gap-y-16 lg:grid-cols-6">
@@ -31,7 +31,7 @@ export function SponsorShowcase({ partners, contactEmail }: { partners: Sponsor[
             return (
               <li key={partner.id} className="flex min-h-20 items-center justify-center">
                 {partner.websiteUrl ? (
-                  <a href={partner.websiteUrl} target="_blank" rel="noopener noreferrer" aria-label={partner.name} className="flex min-h-12 items-center justify-center outline-offset-4 focus-visible:outline-2 focus-visible:outline-white">{logo}</a>
+                  <a href={partner.websiteUrl} target="_blank" rel="noopener noreferrer" aria-label={partner.name} className="flex min-h-control-xl items-center justify-center outline-offset-4 focus-visible:outline-2 focus-visible:outline-white">{logo}</a>
                 ) : logo}
               </li>
             );

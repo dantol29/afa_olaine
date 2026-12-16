@@ -23,7 +23,9 @@ export function findSchemaPackage(env = process.env) {
   const exports = JSON.parse(readFileSync(manifest, "utf8")).exports ?? {};
   return {
     dir,
-    resolve: (subpath) => path.join(dir, "src", `${subpath}.mjs`),
+    // The translation creates schema 1.0.0: a later package keeps its statements frozen under `<name>-1.0.0`, and the
+    // site's ordinary migration brings the translated database up to date afterwards.
+    resolve: (subpath) => path.join(dir, exports[`./${subpath}-1.0.0`] ?? path.join("src", `${subpath}.mjs`)),
     /** A file the package exports as `@olaine/database/<subpath>`; null when it exports no such path. */
     resolveExport: (subpath) => (exports[`./${subpath}`] ? path.join(dir, exports[`./${subpath}`]) : null),
   };

@@ -39,7 +39,8 @@ const MATCHES_SHOWN = 10;
 const BUILD_PROCESS = /build-hosting\.mjs|next build\b/;
 /** Webpack's incremental cache inside a build. It names files by absolute path, so the build copy always has the same
  *  path (.build-work/source) and starts with the live build's cache: only what changed is compiled again. A site that
- *  turns the cache off for the hosting build (FK's next.config.ts under NEXT_LOW_MEMORY_BUILD) has none to reuse. */
+ *  turns the cache off for the hosting build (next.config.ts under NEXT_LOW_MEMORY_BUILD, as in FK and in AFA) has
+ *  none to reuse. */
 const WEBPACK_CACHE = path.join(".next", "cache", "webpack");
 
 /** This account's processes as `{ pid, elapsed, args }`, from `ps`. */

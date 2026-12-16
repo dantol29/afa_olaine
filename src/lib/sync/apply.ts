@@ -3,10 +3,12 @@ import "server-only";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 
 import {
-  auditLog, entries, entryRosters, games, gameSources, opponents, photos, playerAliases, players, sources, staff, venues,
+  auditLog, entries, entryRosters, games, gameSources, opponentProtocols, opponents, photos, playerAliases, players, sources, staff, venues,
 } from "@/db/schema";
 import { forgetLinkedNumbers, rememberedNumbersOf } from "@/lib/sync/ignored-games";
+import { gameOpponentId } from "@/lib/opponent-protocol";
 import { bindNewGame } from "@/lib/sync/keys";
+import { decideOpponentWrite, opponentHalf, type OpponentPage } from "@/lib/sync/opponent-pages";
 import { closeApplied, closeExpired, closeOutdated, markSeen, sweepConnection, upsertProposal, type UpsertOutcome } from "@/lib/sync/proposals/store";
 import { isAllowedLogoUrl } from "@/lib/sync/registry";
 import type { RunDeps } from "@/lib/sync/run/deps";
@@ -387,6 +389,30 @@ export async function applyLogo(write: LogoWrite, ctx: Omit<ApplyContext, "snaps
     const photoId = existing?.id ?? (await writer.insert(photos, { url: write.url, width: null, height: null, createdAt: now })).id;
     await writer.update(opponents, { id: write.opponentId }, { logoPhotoId: photoId });
     return true;
+  }, ctx.deps.db);
+}
+
+/**
+ * The service copy of one page's opponent half, in its own transaction after the game writes. The link is looked up
+ * again by the connection and the game's number (a game created in this run has it by now); no link, another address on
+ * it (the game write failed) or a game without an opponent writes nothing.
+ */
+export async function applyOpponentPage(page: OpponentPage, entryId: number, ctx: Omit<ApplyContext, "snapshot" | "createdGameIds">): Promise<void> {
+  return withServiceWrite(async (service, tx) => {
+    const now = ctx.deps.now();
+    await assertRunAlive(tx, ctx.run, now);
+    if ((await disabledSources(tx, [page.sourceId])).length > 0) return;
+    const [link] = await tx.select({ id: gameSources.id, gameId: gameSources.gameId, url: gameSources.url }).from(gameSources)
+      .where(and(eq(gameSources.sourceId, page.sourceId), eq(gameSources.externalId, page.externalId))).limit(1);
+    if (!link || link.url !== page.url) return;
+    const [game] = await tx.select({
+      homeEntryId: games.homeEntryId, awayEntryId: games.awayEntryId, homeOpponentId: games.homeOpponentId, awayOpponentId: games.awayOpponentId,
+    }).from(games).where(eq(games.id, link.gameId)).limit(1);
+    if (!game || gameOpponentId(game) === null) return;
+    const [row] = await tx.select().from(opponentProtocols).where(eq(opponentProtocols.gameSourceId, link.id)).limit(1);
+    const write = decideOpponentWrite(row ?? null, opponentHalf(page.observation, game, entryId), page, now);
+    if (write.kind === "insert") await service.insert(opponentProtocols).values({ gameSourceId: link.id, ...write.values });
+    else if (write.kind === "update") await service.update(opponentProtocols).set(write.set).where(eq(opponentProtocols.id, row.id));
   }, ctx.deps.db);
 }
 

@@ -1,5 +1,7 @@
+import { BRAND_COLOUR } from "./colours";
+
 /** The club's amber, used when a crest gives no colors. */
-export const DEFAULT_BORDER_COLOR = "#fbb040";
+export const DEFAULT_BORDER_COLOR = BRAND_COLOUR;
 
 /** A one-color card stripe. Stripes are drawn as a background image, which takes a gradient but not a bare color. */
 export function solidStripe(color: string) {

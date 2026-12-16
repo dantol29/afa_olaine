@@ -42,12 +42,12 @@ export default async function AdminUnusedPhotosPage() {
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-extrabold text-club-navy"><CountLabel label="Neizmantotie foto" count={total} /></h1>
+      <h1 className="mb-6 text-2xl font-extrabold text-fg"><CountLabel label="Neizmantotie foto" count={total} /></h1>
       {total === 0 ? (
-        <p className="rounded-xl bg-white p-6 text-sm text-slate-500 shadow-sm">Neizmantotu foto nav.</p>
+        <p className="rounded-xl bg-surface p-6 text-sm text-fg-subtle shadow-sm">Neizmantotu foto nav.</p>
       ) : (
         <>
-          <p className="mb-6 text-sm text-slate-500">Šos foto neizmanto neviena lapa. Pieskarieties attēlam, lai to redzētu lielu.</p>
+          <p className="mb-6 text-sm text-fg-subtle">Šos foto neizmanto neviena lapa. Pieskarieties attēlam, lai to redzētu lielu.</p>
           <div className="flex flex-col gap-10">
             {records.length > 0 && <UnusedGroup kind="records" title="Ieraksti datubāzē" items={records} remove={deletePhotos} />}
             {files.length > 0 && <UnusedGroup kind="files" title="Faili serverī bez ieraksta" items={files} remove={deleteFiles} />}

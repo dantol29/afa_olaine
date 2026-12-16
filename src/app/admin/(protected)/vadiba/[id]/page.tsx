@@ -56,7 +56,7 @@ export default async function AdminStaffCardPage({
 
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-extrabold text-club-navy">{person.name}</h1>
+      <h1 className="mb-4 text-2xl font-extrabold text-fg">{person.name}</h1>
       <AdminTabs
         active={active}
         tabs={TABS.map((candidate) => ({

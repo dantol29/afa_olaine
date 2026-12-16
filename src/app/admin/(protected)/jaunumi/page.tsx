@@ -30,10 +30,10 @@ export default async function AdminArticlesPage() {
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold text-club-navy"><CountLabel label="Jaunumi" count={rows.length} /></h1>
+        <h1 className="text-2xl font-extrabold text-fg"><CountLabel label="Jaunumi" count={rows.length} /></h1>
         <AdminLink
           href="/admin/jaunumi/new"
-          className="rounded-lg bg-club-red px-4 py-2 text-sm font-semibold text-white hover:bg-club-red-dark"
+          className="rounded-lg bg-brand text-on-brand px-4 py-2 text-sm font-semibold hover:bg-brand-strong"
         >
           + Pievienot
         </AdminLink>
@@ -41,7 +41,7 @@ export default async function AdminArticlesPage() {
       <AdminSearch placeholder="Meklēt jaunumus…" />
 
       {rows.length === 0 ? (
-        <p className="rounded-xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">
+        <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">
           Vēl nav neviena raksta.
         </p>
       ) : (
@@ -50,10 +50,10 @@ export default async function AdminArticlesPage() {
             <div
               key={article.id}
               data-admin-search-item={`${article.title} ${article.date} ${formatFullDate(article.date)} ${article.category} ${article.teamNames}`}
-              className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+              className="overflow-hidden rounded-xl border border-line-strong bg-surface shadow-sm"
             >
               {/* The picture opens the article too; the title beside it is the link read aloud and reached by keyboard. */}
-              <AdminLink href={`/admin/jaunumi/${article.id}`} tabIndex={-1} aria-hidden="true" className="relative block aspect-video bg-club-gray-light">
+              <AdminLink href={`/admin/jaunumi/${article.id}`} tabIndex={-1} aria-hidden="true" className="relative block aspect-video bg-field">
                 {article.image ? (
                   <Image
                     src={article.image}
@@ -64,18 +64,18 @@ export default async function AdminArticlesPage() {
                   />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center">
-                    <Newspaper className="h-10 w-10 text-club-muted" strokeWidth={1.5} />
+                    <Newspaper className="h-10 w-10 text-fg-subtle" strokeWidth={1.5} />
                   </div>
                 )}
               </AdminLink>
               <div className="p-3">
-                <p className="truncate text-sm font-semibold text-club-navy"><TextLink href={`/admin/jaunumi/${article.id}`}>{article.title}</TextLink></p>
-                <p className="text-xs text-slate-400">{formatDate(article.date)}</p>
-                <p className="mt-1 break-words text-xs font-semibold text-club-red">
+                <p className="truncate text-sm font-semibold text-fg"><TextLink href={`/admin/jaunumi/${article.id}`}>{article.title}</TextLink></p>
+                <p className="text-xs text-fg-subtle">{formatDate(article.date)}</p>
+                <p className="mt-1 break-words text-xs font-semibold text-brand">
                   {article.category}
                   {article.teamNames ? ` · ${article.teamNames}` : ""}
                 </p>
-                <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-2">
+                <div className="mt-3 flex items-center justify-end gap-2 border-t border-line pt-2">
                   <DeleteAction
                     compact
                     action={deleteArticle.bind(null, article.id)}

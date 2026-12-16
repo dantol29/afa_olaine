@@ -18,7 +18,7 @@ export default async function AcademyPage({ searchParams }: { searchParams: Prom
   const academyTeams = await getAcademyTeams();
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <SiteHeader />
       <InnerPageHero title="Akadēmija" id="academy-page-title" />
       <AcademyContent teams={academyTeams} initialTeam={firstSearchParam(params[TEAM_FILTER_PARAM]) ?? null} />

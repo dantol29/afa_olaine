@@ -8,8 +8,8 @@ export default async function AdminStylePage() {
   await requireOwner();
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-extrabold text-club-navy">Stils</h1>
-      <p className="mb-6 text-sm text-slate-600">
+      <h1 className="mb-6 text-2xl font-extrabold text-fg">Stils</h1>
+      <p className="mb-6 text-sm text-fg-subtle">
         Krāsas, fonti un kopīgie komponenti, kā tos zīmē pati vietne. Visi dati ir izdomāti; paraugi neko nedara un neko nesaglabā.
       </p>
       <StyleGuide />

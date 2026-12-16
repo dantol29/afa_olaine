@@ -22,7 +22,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
   const cards = await getGamesPageCards(new Date(), initialTeam, initialMonth);
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <SiteHeader />
       <InnerPageHero title="Spēles" id="games-page-title" />
       <div className="mx-auto w-[calc(100%-3rem)] max-w-[1500px] pb-20 md:w-[calc(100%-10rem)] xl:pb-28">

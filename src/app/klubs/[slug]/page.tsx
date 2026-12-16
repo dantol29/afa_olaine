@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CustomClubPage({ params }: PageProps) {
   const page = await getPage(params);
-  return <main className="min-h-screen bg-[#050505] text-white">
+  return <main className="min-h-screen bg-page text-white">
     <StructuredData data={webPageData({ name: page.title, description: page.description, path: `/klubs/${encodeURIComponent(page.slug)}`, dateModified: new Date(page.updatedAt).toISOString() })} />
     <SiteHeader />
     <ClubPageContent title={page.title} description={page.description} bodyHtml={sanitizeRichText(page.body)} media={page.media} />

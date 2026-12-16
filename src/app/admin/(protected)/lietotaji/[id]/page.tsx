@@ -18,8 +18,8 @@ export default async function AdminUserCardPage({ params }: { params: Promise<{ 
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-club-navy">{user.displayName}</h1>
-      <p className="mb-6 text-sm text-slate-500">Lietotājvārds: <span className="font-semibold">{user.login}</span> (to nevar mainīt)</p>
+      <h1 className="mb-1 text-2xl font-extrabold text-fg">{user.displayName}</h1>
+      <p className="mb-6 text-sm text-fg-subtle">Lietotājvārds: <span className="font-semibold">{user.login}</span> (to nevar mainīt)</p>
       <UserForm mode="edit" user={{ id: user.id, displayName: user.displayName, email: user.email }} />
       <UserAccess
         key={user.id}

@@ -20,7 +20,7 @@ export default async function FutsalPage({ searchParams }: { searchParams: Promi
   const [futsalTeams, description] = await Promise.all([getFutsalTeams(), getFutsalDescription()]);
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
+    <main className="min-h-screen bg-page text-white">
       <SiteHeader />
       <InnerPageHero title="Futzāls" id="futsal-page-title" />
       <div className="pt-8 sm:pt-12">

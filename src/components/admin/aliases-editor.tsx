@@ -14,7 +14,7 @@ import { ALIAS_EFFECT } from "@/lib/admin-site-effects";
 type Alias = { id: number; kind: "name" | "external_id"; sourceType: string | null; value: string };
 type FormState = { error?: string } | undefined;
 
-const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-club-navy outline-none focus:border-club-red";
+const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-fg outline-none focus:border-brand";
 const SOURCE_LABELS: Record<string, string> = { lff: "LFF", viola: "Viola" };
 
 export function AliasesEditor({
@@ -48,9 +48,9 @@ export function AliasesEditor({
   return (
     <div className="max-w-2xl">
       <TableScroll size="plain">
-        <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+        <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-400">
+            <tr className="border-b border-line-strong text-fg-subtle">
               <th className="p-4 font-semibold">Variants {help}</th>
               <th className="p-4 font-semibold">Veids</th>
               <th className="p-4" />
@@ -58,9 +58,9 @@ export function AliasesEditor({
           </thead>
           <tbody>
             {aliases.map((alias) => (
-              <tr key={alias.id} className="border-b border-slate-100 last:border-0">
-                <td className="p-4 font-semibold text-club-navy">{alias.value}</td>
-                <td className="p-4 text-slate-500">
+              <tr key={alias.id} className="border-b border-line last:border-0">
+                <td className="p-4 font-semibold text-fg">{alias.value}</td>
+                <td className="p-4 text-fg-subtle">
                   {alias.kind === "name" ? "vārds" : `numurs (${SOURCE_LABELS[alias.sourceType ?? ""] ?? alias.sourceType})`}
                 </td>
                 <td className="p-4">
@@ -70,15 +70,15 @@ export function AliasesEditor({
             ))}
             {aliases.length === 0 && (
               <tr>
-                <td colSpan={3} className="p-8 text-center text-slate-400">Variantu vēl nav.</td>
+                <td colSpan={3} className="p-8 text-center text-fg-subtle">Variantu vēl nav.</td>
               </tr>
             )}
           </tbody>
         </table>
       </TableScroll>
 
-      <form ref={formRef} onSubmit={onSubmit} className="mt-6 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 shadow-sm">
-        <label className="block w-40 text-sm font-semibold text-club-navy">
+      <form ref={formRef} onSubmit={onSubmit} className="mt-6 flex flex-wrap items-end gap-3 rounded-xl bg-surface p-4 shadow-sm">
+        <label className="block w-40 text-sm font-semibold text-fg">
           Veids
           <select name="kind" value={kind} onChange={(event) => setKind(event.target.value as Alias["kind"])} className={FIELD_CLASS}>
             <option value="name">vārds</option>
@@ -86,7 +86,7 @@ export function AliasesEditor({
           </select>
         </label>
         {kind === "external_id" && (
-          <label className="block w-32 text-sm font-semibold text-club-navy">
+          <label className="block w-32 text-sm font-semibold text-fg">
             Avots
             <select name="sourceType" required defaultValue="lff" className={FIELD_CLASS}>
               <option value="lff">LFF</option>
@@ -94,14 +94,14 @@ export function AliasesEditor({
             </select>
           </label>
         )}
-        <label className="block min-w-48 flex-1 text-sm font-semibold text-club-navy">
+        <label className="block min-w-48 flex-1 text-sm font-semibold text-fg">
           Vērtība
           <input type="text" name="value" required className={FIELD_CLASS} />
         </label>
         <SaveButton label="+ Pievienot" {...saveButton} />
         {dialog}
       </form>
-      {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-club-red">{state.error}</p>}
+      {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{state.error}</p>}
     </div>
   );
 }

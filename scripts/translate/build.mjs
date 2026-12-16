@@ -67,5 +67,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const index = process.argv.indexOf("--out");
   const { outfile, builtFrom } = await buildTranslate(index === -1 ? {} : { outfile: path.resolve(process.argv[index + 1]) });
   console.log(`Built ${outfile} with schema 1.0.0 from olaine-database ${builtFrom.commit ?? builtFrom.version}`
-    + `${builtFrom.dirty ? " with uncommitted changes" : ""}, schema-sql.mjs ${builtFrom.sha256.slice(0, 12)}…`);
+    + `${builtFrom.dirty ? " with uncommitted changes" : ""}, schema statements ${builtFrom.sha256.slice(0, 12)}…`);
 }

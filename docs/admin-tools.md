@@ -12,19 +12,46 @@ on. A database over 200 MB is refused. Code: `src/lib/diagnostics/`.
 
 Every change of club data and every click on the sync, newest first, 200 at a time. Filters: table and record, who
 (an admin, the sync or one of its connections, the system) and period; a filtered view has its own address. Code:
-`src/lib/admin-journal.ts`.
+`src/lib/admin-journal.ts`. Sign-ins and sign-outs, changes of admin users and the sign-in attempt counters are not in it.
+
+## Unused photos («Neizmantotie foto», `/admin/foto`, owner only)
+
+Lists photo records that nothing refers to and files under the uploads folder that the database does not know, and
+lets the owner delete them (the rules, such as files older than an hour, are in `docs/hosting.md`, "Space"). Code:
+`src/app/admin/(protected)/foto/`.
 
 ## Style page («Stils», `/admin/stils`, owner only)
 
-Colours, type and shared components drawn by the site's own code with invented data; it reads and writes nothing. A
-change of look goes there in the same change. Two tests keep it complete (`npm test`):
+A catalog of the site's look drawn by its own code with invented data; it reads and writes nothing. It opens with
+«Mūsu stils» (the few colours, the two fonts and the five kinds of text), then one entry for each distinct element:
+buttons, fields, tables, cards, badges, notices and the public parts. The full lists a developer needs (every colour
+name, icons, weights, dividers) are in the closed block «Tehniskais saraksts» at the end. A change of look goes
+there in the same change. Three tests keep it honest (`npm test`):
 
 - `style-guide.test.ts`: every component of `src/components` is shown or listed with a reason in `coverage.ts`; every
-  text size, font weight, spacing step, icon and colour variable in use is listed or shown.
-- `style-guide-sizes.test.ts`: every size of an admin control has a sample in `sizes-data.ts` (or a reason), samples
-  still match the code, and the shared control heights are the agreed ones.
+  icon in use is shown, and every text size, font weight and spacing step in use is in the allowed lists of
+  `coverage.ts` (these are not drawn on the page).
+- `style-guide-colours.test.ts`: colours have names, one name is one colour, on every screen. The names live once, in
+  `:root` of `src/app/globals.css` (with a `--color-…` entry for Tailwind) and are listed in `colour-names.ts`, which
+  the page draws; the admin theme repaints no class; the few colours code cannot take from a name are in
+  `src/lib/colours.ts` and equal to the names; and no file writes a colour value or takes a class of the default
+  Tailwind palette (`bg-slate-400`, `text-red-600`): use a name, or add one to the three places above.
+- `style-guide-sizes.test.ts`: the shared control heights (`--control-sm` 28 px, `--control-md` 36 px in `:root`, used by the shared admin rules) are
+  the agreed ones and no admin control grows on a narrow screen.
+- `style-guide-sizes-text.test.ts`: big text sizes are named `text-display-<px>`, defined once in `globals.css` and
+  listed in `src/lib/sizes.ts` (the style page draws them); no class writes a text size as a loose `text-[Npx]`
+  (three relative sizes are the exception), and `cn()` (`src/lib/utils.ts`) knows the names, so a size and a colour on
+  one element do not cancel each other. The heights of buttons, fields and round buttons are the four
+  `control-sm|md|lg|xl` (28, 36, 40, 48 px; `h-control-md`, `size-control-lg`): no control takes `h-9`, `size-11` and the
+  like.
 
-Both lie beside the page in `src/app/admin/(protected)/stils/`.
+All of them lie beside the page in `src/app/admin/(protected)/stils/`.
+
+## Game page (`/speles/<id>`, opened from the admin)
+
+One game: the score, «Spēles gaita» (the protocol lines in the admin's order, with the score after each goal) and «Spēles protokols» (both lineups and coaches). Parts the protocol lacks are left out. The list of games (`/admin/speles`) and a game's card link to it. Cancelled, postponed and technical games open too, marked.
+
+The page is hidden, not protected: anyone with the address can open it, without signing in, and it names every person in the protocol, hidden people too. Nothing on the site links to it, it is not in the sitemap or the site search, and it asks search engines not to index it (`noindex`). `robots.txt` does not forbid it, so that crawlers can read that request.
 
 ## Photo upload window
 

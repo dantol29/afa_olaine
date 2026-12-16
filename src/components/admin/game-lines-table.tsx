@@ -12,9 +12,9 @@ const STATUS_LABELS: Record<string, string> = { normal: "", cancelled: "atcelta"
 export function GameLinesTable({ games, empty = "Spēļu nav." }: { games: GameLine[]; empty?: string }) {
   return (
     <TableScroll>
-      <table className="w-full overflow-hidden rounded-xl bg-white text-left text-sm shadow-sm">
+      <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
         <thead>
-          <tr className="border-b border-slate-200 text-slate-400">
+          <tr className="border-b border-line-strong text-fg-subtle">
             <th className="p-4 font-semibold">Datums</th>
             <th className="p-4 font-semibold">Spēle</th>
             <th className="p-4 font-semibold">Rezultāts</th>
@@ -23,19 +23,19 @@ export function GameLinesTable({ games, empty = "Spēļu nav." }: { games: GameL
         </thead>
         <tbody>
           {games.map((game) => (
-            <tr key={game.id} className="border-b border-slate-100 last:border-0">
-              <td className="whitespace-nowrap p-4 text-slate-500">{formatFullDate(game.date)} {game.startTime}</td>
-              <td className="p-4 font-semibold text-club-navy">
+            <tr key={game.id} className="border-b border-line last:border-0">
+              <td className="whitespace-nowrap p-4 text-fg-subtle">{formatFullDate(game.date)} {game.startTime}</td>
+              <td className="p-4 font-semibold text-fg">
                 <TextLink href={`/admin/speles/${game.id}`} className={GAME_TITLE_WRAP_CLASS}>{keepNumberWithName(`${game.home} — ${game.away}`)}</TextLink>
-                {STATUS_LABELS[game.status] && <span className="ml-2 text-xs font-normal text-club-red">{STATUS_LABELS[game.status]}</span>}
+                {STATUS_LABELS[game.status] && <span className="ml-2 text-xs font-normal text-brand">{STATUS_LABELS[game.status]}</span>}
               </td>
-              <td className="p-4 text-slate-500">{game.score ?? "—"}</td>
-              <td className="p-4 text-slate-500">{game.championship}</td>
+              <td className="p-4 text-fg-subtle">{game.score ?? "—"}</td>
+              <td className="p-4 text-fg-subtle">{game.championship}</td>
             </tr>
           ))}
           {games.length === 0 && (
             <tr>
-              <td colSpan={4} className="p-8 text-center text-slate-400">{empty}</td>
+              <td colSpan={4} className="p-8 text-center text-fg-subtle">{empty}</td>
             </tr>
           )}
         </tbody>

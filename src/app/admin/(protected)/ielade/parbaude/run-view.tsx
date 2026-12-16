@@ -38,30 +38,30 @@ export function RunView({ detail, planned, connections, progressOnly = false }: 
     <>
       {going && <RunRefresh />}
       <section aria-label="Ielādes gaita" className="mb-8">
-        <h2 className="mb-3 text-lg font-extrabold text-club-navy">Ielāde <span className="whitespace-nowrap">{formatRunTime(run.startedAt)} <HelpTip topic="run.progress" label="Ielādes gaita" /></span></h2>
-        <div className="rounded-xl bg-white p-5 text-sm shadow-sm">
-          <p role="status" className="font-semibold text-club-navy">
-            {going ? (stage ? <><Spinner className="mr-1.5 text-amber-500" />Notiek ielāde… lapa atjaunojas pati.</> : unknownProgressText(run.startedAt))
+        <h2 className="mb-3 text-lg font-extrabold text-fg">Ielāde <span className="whitespace-nowrap">{formatRunTime(run.startedAt)} <HelpTip topic="run.progress" label="Ielādes gaita" /></span></h2>
+        <div className="rounded-xl bg-surface p-5 text-sm shadow-sm">
+          <p role="status" className="font-semibold text-fg">
+            {going ? (stage ? <><Spinner className="mr-1.5 text-warning" />Notiek ielāde… lapa atjaunojas pati.</> : unknownProgressText(run.startedAt))
               : interrupted ? "Ielāde pārtraukta: nepabeidza stundas laikā."
                 : `Pabeigta — ${statusLabel(run, { sourceCount: detail.sourceRows.length })}${total && `; ${total}`} · ilgums ${formatDuration(run.startedAt, run.finishedAt)} · vēstule: ${mailLabel(run.emailStatus)}`}
           </p>
           {stage && <Stage stage={stage} />}
-          {run.errorText && <p className="mt-1 text-club-red">{run.errorText}</p>}
-          <ul className="mt-3 divide-y divide-slate-100">
+          {run.errorText && <p className="mt-1 text-brand">{run.errorText}</p>}
+          <ul className="mt-3 divide-y divide-line">
             {progress.map(({ sourceId, state, row, label }) => (
-              <li key={sourceId} className="py-2 text-slate-600">
-                <ConnectionLink entryId={connections.find((connection) => connection.id === sourceId)?.entryId} className="font-semibold text-club-navy">{nameOf(sourceId)}</ConnectionLink>
-                {" "}— <span className={state === "error" ? "font-semibold text-club-red" : "font-semibold text-club-navy"}>
-                  {(state === "list" || state === "protocols") && <Spinner className="mr-1.5 text-amber-500" />}{label}
+              <li key={sourceId} className="py-2 text-fg-subtle">
+                <ConnectionLink entryId={connections.find((connection) => connection.id === sourceId)?.entryId} className="font-semibold text-fg">{nameOf(sourceId)}</ConnectionLink>
+                {" "}— <span className={state === "error" ? "font-semibold text-brand" : "font-semibold text-fg"}>
+                  {(state === "list" || state === "protocols") && <Spinner className="mr-1.5 text-warning" />}{label}
                 </span>
                 {row && (state === "done" || state === "partial") && rowWritten(row)}
-                {row?.errorText && <span className="text-club-red">; {row.errorText}</span>}
+                {row?.errorText && <span className="text-brand">; {row.errorText}</span>}
               </li>
             ))}
-            {progress.length === 0 && <li className="py-2 text-slate-400">{going ? <Busy>Sagatavo avotus…</Busy> : "Šajā ielādē nebija neviena pieslēguma."}</li>}
+            {progress.length === 0 && <li className="py-2 text-fg-subtle">{going ? <Busy>Sagatavo avotus…</Busy> : "Šajā ielādē nebija neviena pieslēguma."}</li>}
           </ul>
         </div>
-        {!progressOnly && <p className="mt-2 text-xs"><TextLink href="/admin/ielade/parbaude" className="font-semibold text-club-red">Uz Pārbaudi</TextLink></p>}
+        {!progressOnly && <p className="mt-2 text-xs"><TextLink href="/admin/ielade/parbaude" className="font-semibold text-brand">Uz Pārbaudi</TextLink></p>}
       </section>
       {!going && !progressOnly && (
         <>
@@ -80,11 +80,11 @@ function written({ changes, asked, quiet }: SourceRunOutcome): string {
 
 function Stage({ stage }: { stage: RunStage }) {
   return (
-    <div className="mt-2 text-slate-600">
+    <div className="mt-2 text-fg-subtle">
       <p className="font-semibold">{stage.step}</p>
       {stage.percent !== null && (
-        <div role="progressbar" aria-label="Nolasītie protokoli" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stage.percent} className="my-1 h-2 max-w-md overflow-hidden rounded-full bg-slate-100">
-          <div className="h-full bg-amber-400" style={{ width: `${stage.percent}%` }} />
+        <div role="progressbar" aria-label="Nolasītie protokoli" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stage.percent} className="my-1 h-2 max-w-md overflow-hidden rounded-full bg-surface-raised">
+          <div className="h-full bg-warning" style={{ width: `${stage.percent}%` }} />
         </div>
       )}
       {stage.current && <p>{stage.current}</p>}
