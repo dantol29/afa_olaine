@@ -374,6 +374,12 @@ Always in this order, each step only after the previous one was accepted:
 (`source ~/nodevenv/repositories/<site folder>/24/bin/activate && cd ~/repositories/<site folder>`). The first time on
 a host the script is not there yet: `git pull` once by hand.
 
+- **`--branch <name>`, the test site only.** To try a work branch on the test site before it is merged: the branch must be
+  on `origin`, and the test site's folder must stand on it (switch once by hand: `git fetch origin`, then
+  `git checkout <name>`; the old script on the host does not know the option, so that first switch is by hand). The checks, the commits
+  "to come" and `git pull --ff-only origin <name>` then follow that branch, and the report says which one. With
+  `--role prod` any branch but `main` is refused: production is always updated from `main`. After the merge, put the test
+  site back on `main` (`git checkout main`) before its next run without `--branch`.
 - **Checks first, nothing changed in the site** (the report file is still written, and `git fetch` runs): the folder belongs to `--role`, Node 24, the site's environment is the active one
   (`check-hosting-env.mjs`), no local changes (Passenger's `tmp/` and a package-lock.json rewritten by the host's npm
   are allowed; the lock file is put back before the pull), branch `main` with no commits that `origin/main` lacks, no other build, at least 500 MB free on the volume, `git fetch`, the pinned

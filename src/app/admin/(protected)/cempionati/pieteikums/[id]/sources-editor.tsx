@@ -17,7 +17,7 @@ import { hasUnsavedLinks, SOURCE_TYPES, sourceType, sourceTypeLabel, TEAM_LINK_N
 import { createSource, deleteSource, updateSource } from "../../actions";
 
 // Avoti of an entry: each connection is a type (LFF, Viola) with the named links of that type and «Ielādēt
-// automātiski». The type is chosen once; another stage or type is a new connection. «Pārbaudīt tagad» opens the check
+// automātiski». The type is chosen once; another stage or type is a new connection. «Ielādēt…» opens the check
 // of this connection: it reads the saved links and writes nothing until «Saglabāt» there.
 
 type Source = {
@@ -65,7 +65,7 @@ function LinkFields({ typeKey, links }: { typeKey: string; links: Source["links"
 
 const CHECK_CLASS = "rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg transition hover:border-brand disabled:opacity-50";
 const SCHEDULE_LABEL = "Ielādēt automātiski";
-const SCHEDULE_HINT = "Ar atzīmi avotu lasa grafiks un «Palaist ielādi tagad»; bez tās — tikai ar roku, caur «Pārbaudīt tagad».";
+const SCHEDULE_HINT = "Ar atzīmi avotu lasa grafiks un «Palaist ielādi tagad»; bez tās — tikai ar roku, caur «Ielādēt…».";
 
 function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
   // The addresses as typed, once the admin touched one; compared with the saved ones. Forgotten after a save.
@@ -124,11 +124,11 @@ function SourceCard({ source, entryId }: { source: Source; entryId: number }) {
           <SaveButton label="Saglabāt" {...saveButton} />
           <span className="inline-flex items-center gap-1">
             {unsavedLinks ? (
-              <button type="button" disabled className={CHECK_CLASS}>Pārbaudīt tagad</button>
+              <button type="button" disabled className={CHECK_CLASS}>Ielādēt…</button>
             ) : (
-              <AppLink href={`/admin/ielade/parbaude/avots/${source.id}`} className={CHECK_CLASS}>Pārbaudīt tagad</AppLink>
+              <AppLink href={`/admin/ielade/parbaude/avots/${source.id}`} className={CHECK_CLASS}>Ielādēt…</AppLink>
             )}
-            <HelpTip topic="source.checkNow" label="Pārbaudīt tagad" />
+            <HelpTip topic="source.checkNow" label="Ielādēt…" />
           </span>
           {source.unfinished && (
             <TextLink href={`/admin/ielade/pieslegt/${source.id}`} className="text-sm font-semibold text-brand">Turpināt pieslēgšanu</TextLink>
@@ -177,7 +177,7 @@ function NewSourceForm({ entryId }: { entryId: number }) {
         <input type="checkbox" name="isScheduled" />
         <span><span className="whitespace-nowrap">{SCHEDULE_LABEL} <HelpTip topic="source.scheduled" label={SCHEDULE_LABEL} /></span></span>
       </label>
-      <p className="mt-1 text-xs text-fg-subtle">Jaunu avotu vispirms pārbaudiet ar «Pārbaudīt tagad», tad atzīmējiet.</p>
+      <p className="mt-1 text-xs text-fg-subtle">Jaunu avotu vispirms ielādējiet ar «Ielādēt…» (vispirms parādīs, kas mainīsies), tad atzīmējiet.</p>
       <SaveButton label="+ Pievienot" {...saveButton} className="mt-3" />
       {dialog}
       {state?.error && <p role="alert" className="mt-2 text-sm font-semibold text-brand">{state.error}</p>}

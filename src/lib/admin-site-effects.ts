@@ -50,7 +50,7 @@ const HOMEPAGE_PHOTO = "Mainīsies sākumlapas augšējais fona attēls.";
 const OPPONENT_LOGO = "Mainīsies pretinieka logo spēļu kartītēs; admina ieliktu logo ielāde nemaina, tikai iesaka.";
 const SCHEDULE: Effect = {
   on: "Avotu lasīs grafiks un «Palaist ielādi tagad»: ielāde pati pievienos un mainīs spēles.",
-  off: "Avotu lasīs tikai ar roku, caur «Pārbaudīt tagad».",
+  off: "Avotu lasīs tikai ar roku, caur «Ielādēt…».",
 };
 
 const status = (former: string, other: string) => byValue({ former }, other);

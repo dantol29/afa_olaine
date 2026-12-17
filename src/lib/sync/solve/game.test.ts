@@ -174,6 +174,12 @@ describe("planGroup on a known game: manual edits, the window and first fill", (
     assert.deepEqual(kinds(decisionOf([readOk(BLACK.sourceId, [observed({ status: "technical" })])], game(), IN_WINDOW, 41)), ["101:late_change:game:41|status"]);
   });
 
+  test("a stored technical result is not taken back by a list row without marks read without its protocol", () => {
+    const technical = game({ row: { status: "technical" } });
+    assert.deepEqual(kinds(decisionOf([readOk(BLACK.sourceId, [observed({ status: "normal" })])], technical, AFTER_WINDOW, 41)), []);
+    assert.deepEqual(updates(decisionOf([readOk(BLACK.sourceId, [observed({ status: "normal" })])], technical, AFTER_WINDOW, 41)), []);
+  });
+
   test("an unknown venue text changes nothing (the venue is asked about by name)", () => {
     assert.deepEqual(updates(decisionOf([readOk(BLACK.sourceId, [observed({ venueText: "Jauna halle" })])], game(), BEFORE, 41)), []);
     assert.deepEqual(updates(decisionOf([readOk(BLACK.sourceId, [observed({ venueText: OTHER_VENUE.name })])], game(), BEFORE, 41)), [{ kind: "update", fields: { venueId: OTHER_VENUE.id } }]);
@@ -473,5 +479,30 @@ describe("planGroup on a shared game: connections give different protocols", () 
     const choices = decision.proposals.filter((draft) => draft.kind === "sources_disagree");
     assert.equal(choices.length, 2);
     assert.deepEqual((choices[0].before as { deferred: unknown[] }).deferred, [waiting]);
+  });
+});
+
+describe("a «read again» ordered by the admin, a coach's card asked about before", () => {
+  const LATE = AFTER_WINDOW + 20 * 24 * 3600 * 1000;
+  const card = { kind: "yellow" as const, side: "home" as const, minute: 80, addedMinutes: null, second: null, sequence: 3 };
+  const source = observed({ score: { home: 0, away: 0 }, protocol: { kind: "read", protocol: protocol({
+    coaches: [{ side: "home", sequence: 0, name: "Ivars Treneris", roleText: "Galvenais treneris" }],
+    lineups: [{ side: "home", sequence: 0, person: { name: "Jānis Ozoliņš", personId: "511" }, isStarter: true, isCaptain: false, isGoalkeeper: false, number: 3 }],
+    events: [{ ...card, player: { name: "Ivars Treneris", personId: null }, secondPlayer: null }],
+  }) } });
+  const old = proposal({ id: 78, sourceId: BLACK.sourceId, gameId: 42, kind: "unknown_person", subjectKey: "who:game:42|event|player|home|x|0" });
+  const order = proposal({ id: 77, sourceId: BLACK.sourceId, gameId: 42, kind: "reread", subjectKey: "game:42|reread", after: { requestedAt: LATE - 1000, confirm: true } });
+
+  test("the stored protocol is already the rebuilt one: the old question is closed and the order applied", () => {
+    const first = decisionOf([readOk(BLACK.sourceId, [source])], snapshot({ games: [knownGame({ id: 42, row: { homeScore: 0, awayScore: 0 } })] }), LATE, 42);
+    const written = first.writes.find((write) => write.kind === "replaceProtocol");
+    assert.ok(written?.kind === "replaceProtocol");
+    const data = snapshot({ games: [knownGame({ id: 42, row: { homeScore: 0, awayScore: 0 }, protocol: written.protocol, protocolVersion: 900 })], proposals: [old, order] });
+    const plan = planRun([readOk(BLACK.sourceId, [source])], data, LATE);
+    const [decision] = plan.games;
+    assert.deepEqual(decision.applied, [{ sourceId: BLACK.sourceId, subjectKey: "game:42|reread", kind: "reread" }]);
+    // The card is not asked about again, and the sweep reaches the protocol, so the old question is closed there.
+    assert.ok(!decision.proposals.some((draft) => draft.subjectKey.startsWith("who:game:42|event|")));
+    assert.deepEqual(plan.sweep, [{ sourceId: BLACK.sourceId, scopes: [{ kind: "list" }, { kind: "protocol", gameId: 42 }] }]);
   });
 });

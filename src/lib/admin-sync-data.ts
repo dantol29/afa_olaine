@@ -22,7 +22,7 @@ import { type ConnectQuestion, type ConnectState, connectState, isUnfinished, st
 import { countRequestsSince } from "@/lib/admin-sync-requests";
 import type { HomeSource } from "@/lib/admin-sync/home-summary";
 import { failedInARow, STREAK_LIMIT, statsSince, summarizeWeek, type WeekTotals } from "@/lib/admin-sync/stats";
-import { sourceTypeLabel } from "@/lib/source-types";
+import { sourceTypeLabel, TEAM_LINK_NAME } from "@/lib/source-types";
 import { type GoalsRow, compareGoals, type OurPlayerGoals, type SourcePlayerGoals } from "@/lib/admin-sync/goals-compare";
 import { nameKey } from "@/lib/player-import";
 import { findCandidates } from "@/lib/preview/person-match";
@@ -57,7 +57,11 @@ export type AnswerOptions = {
 };
 
 const RUN_CHANGES_LIMIT = 500;
+/** How many closed proposals one screen adds: the first page, and each «Rādīt vēl». */
 export const CLOSED_LIMIT = 200;
+/** The closed states a list can be narrowed to, by the word in the address. */
+export const CLOSED_STATES = { piemerots: "applied", noraidits: "rejected", novecojis: "outdated" } as const;
+export type ClosedStateKey = keyof typeof CLOSED_STATES;
 const MAX_CANDIDATE_MARKS = 3;
 
 const byName = (a: Option, b: Option) => a.name.localeCompare(b.name, "lv");
@@ -224,13 +228,20 @@ async function loadLookups(views: readonly ProposalView[]): Promise<CardLookups>
     db.select({ id: venues.id, name: venues.name }).from(venues),
     currentCandidates(views), currentSidePlayers(views), existingPeopleOf(views), currentStaffNamesakes(views),
   ]);
-  const [subjects, lastSeenAt, turnedDown] = await Promise.all([subjectLookupsOf(views), lastSeenOf(views), turnedDownQuestions(db, views)]);
+  const [subjects, lastSeenAt, turnedDown, pageRows] = await Promise.all([
+    subjectLookupsOf(views), lastSeenOf(views), turnedDownQuestions(db, views),
+    gameIds.length === 0 ? [] : db.select({ gameId: gameSources.gameId, sourceId: gameSources.sourceId, type: sources.type, url: gameSources.url })
+      .from(gameSources).innerJoin(sources, eq(sources.id, gameSources.sourceId)).where(and(inArray(gameSources.gameId, gameIds), isNotNull(gameSources.url))),
+  ]);
+  const gamePages: Record<number, { sourceId: number; type: string; url: string }[]> = {};
+  for (const { gameId, sourceId, type, url } of pageRows) if (url) (gamePages[gameId] ??= []).push({ sourceId, type, url });
   return {
     connectionNames: Object.fromEntries(names),
-    connectionInfo: Object.fromEntries(connections.map((conn) => [conn.sourceId, { sportId: conn.sportId, championshipId: conn.championshipId, enabled: conn.enabled, type: conn.type }])),
+    connectionInfo: Object.fromEntries(connections.map((conn) => [conn.sourceId, { sportId: conn.sportId, championshipId: conn.championshipId, enabled: conn.enabled, type: conn.type, teamUrl: conn.links[TEAM_LINK_NAME] }])),
     gameLabels: Object.fromEntries(lines.map((line) => [line.id, `${formatFullDate(line.date)} ${line.startTime}, ${line.home} – ${line.away}`])),
     venueNames: Object.fromEntries(venueRows.map((row) => [row.id, row.name])),
-    personCandidates, sidePlayers, existingPeople, staffNamesakes, lastSeenAt, turnedDown, ...subjects,
+    gameSides: Object.fromEntries(lines.map((line) => [line.id, { home: line.home, away: line.away }])),
+    gamePages, personCandidates, sidePlayers, existingPeople, staffNamesakes, lastSeenAt, turnedDown, ...subjects,
   };
 }
 
@@ -256,10 +267,11 @@ export type ClosedProposal = {
   id: number; kind: ProposalKind; message: string | null; subject: CardSubject | null; status: string; version: string; connection: string; gameId: number | null; resolvedAt: number | null; lastSeenAt: number;
 };
 
-/** The latest answered, rejected and outdated proposals (newest first). */
-export async function loadClosedProposals(): Promise<ClosedProposal[]> {
+/** The latest answered, rejected and outdated proposals (newest first); `state` narrows them to one, `limit` is how many. */
+export async function loadClosedProposals({ state, limit = CLOSED_LIMIT }: { state?: ClosedStateKey; limit?: number } = {}): Promise<ClosedProposal[]> {
   const [rows, names] = await Promise.all([
-    db.select().from(syncProposals).where(ne(syncProposals.status, "open")).orderBy(desc(syncProposals.resolvedAt), desc(syncProposals.id)).limit(CLOSED_LIMIT),
+    db.select().from(syncProposals).where(state ? eq(syncProposals.status, CLOSED_STATES[state]) : ne(syncProposals.status, "open"))
+      .orderBy(desc(syncProposals.resolvedAt), desc(syncProposals.id)).limit(limit),
     loadConnectionNames(),
   ]);
   const views = rows.map((row) => viewOf(row));
@@ -299,11 +311,13 @@ export async function countIeladeTabs(now: number = Date.now()) {
 
 /** The numbers of the lists of Ieteikumi that are not the open one. */
 export async function countClosedLists() {
-  const [closed, deletedGames] = await Promise.all([
-    db.$count(syncProposals, ne(syncProposals.status, "open")),
+  const [applied, rejected, outdated, deletedGames] = await Promise.all([
+    db.$count(syncProposals, eq(syncProposals.status, "applied")),
+    db.$count(syncProposals, eq(syncProposals.status, "rejected")),
+    db.$count(syncProposals, eq(syncProposals.status, "outdated")),
     db.$count(syncIgnoredGames),
   ]);
-  return { closed, deletedGames };
+  return { closed: applied + rejected + outdated, byState: { piemerots: applied, noraidits: rejected, novecojis: outdated }, deletedGames };
 }
 
 // ---------------------------------------------------------------------------

@@ -16,11 +16,12 @@ import { loadClubPlayerChoices, loadGameCard, loadGameFormChoices, loadStaffChoi
 import { copiedGameValues, copySourceId } from "@/lib/admin-copy";
 import { loadRecordHistory } from "@/lib/admin-record-history";
 import { requireAdmin } from "@/lib/admin-session";
+import { RunButton } from "@/components/admin/sync/run-button";
 import { formatFullDate } from "@/lib/date-display";
 import { sourceTypeLabel } from "@/lib/source-types";
 import { cn } from "@/lib/utils";
 
-import { deleteGame } from "../actions";
+import { deleteGame, rereadProtocol } from "../actions";
 import { gameVersion, sidesVersion } from "../game-writes";
 import { deleteConsequence, deleteNote } from "../delete-texts";
 import { eventVersion, gameStaffVersion, lineupVersion, refereeVersion } from "../protocol-writes";
@@ -280,6 +281,14 @@ function SourcesTab({ card }: { card: GameCard }) {
           </tbody>
         </table>
       </TableScroll>
+      {card.sources.length > 0 && (
+        <div className="mt-3">
+          <RunButton
+            quiet label="Nolasīt protokolu vēlreiz" pendingLabel="Pieprasa..." action={rereadProtocol.bind(null, card.game.id)}
+            confirm={{ title: "Nolasīt protokolu vēlreiz?", text: "Protokolu nolasīs nākamā ielāde; avotam «tikai ar roku» tā jāpalaiž pašam. Saglabāto protokolu tā pati nepārraksta: atšķirības piedāvā Ieteikumos." }}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -5,6 +5,8 @@ import { AdminSwitch } from "@/components/admin/admin-switch";
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { AliasesEditor } from "@/components/admin/aliases-editor";
 import { ConnectionLink } from "@/components/admin/connection-link";
+import { CsvExportLink } from "@/components/admin/csv-export-link";
+import { PersonGames } from "@/components/admin/sync/person-games";
 import { CountLabel } from "@/components/admin/count-label";
 import { FormWithPreview } from "@/components/admin/form-preview";
 import { GameLinesTable } from "@/components/admin/game-lines-table";
@@ -15,6 +17,9 @@ import { PersonPhoto } from "@/components/admin/person-photo";
 import { RosterModeButton, RosterView } from "@/components/admin/roster-view";
 import { RowStatusBadge } from "@/components/admin/preview/person-question";
 import { PreviewRows } from "@/components/admin/preview/roster-preview";
+import { SeasonEntryTiles, SeasonTotalsTable } from "@/components/admin/season-overview";
+import { FoldingRows } from "@/components/admin/folding-rows";
+import { CoachHistory, CoverageTable, PlayerGamesTable, PlayerHistory, PlayerTotals, SeasonLeaders, SeasonPlayersTable, SeasonTotals } from "@/components/admin/season-stats";
 import { RunAlert } from "@/components/admin/sync/run-alert";
 import { NoLoadsLine, QuietRuns } from "@/components/admin/sync/run-groups";
 import { ConnectStepBar } from "@/components/admin/sync/connect-step-bar";
@@ -79,6 +84,64 @@ export function StyleComponents() {
               </tbody>
             </table>
           </TableScroll>
+        </Specimen>
+        <Specimen name="Cilvēka spēles ielādes rindā" source="components/admin/sync/person-games.tsx">
+          <PersonGames name="Jānis Paraugs" text="arī 2 spēlēs" games={[]} />
+        </Specimen>
+        <Specimen name="Tabulas lejupielāde" source="components/admin/csv-export-link.tsx">
+          <CsvExportLink href="/admin/stils" />
+        </Specimen>
+        <Specimen name="Datu pilnīgums" source="components/admin/season-stats.tsx">
+          <CoverageTable sort="season" href="/admin/stils" rows={[
+            { entryId: -1, entry: "AFA Olaine", championship: "Parauga līga", season: "2026", sport: "Futbols", games: 14, lineup: 14, starters: 6, substitutions: 0, assists: 9, scoringGames: 12 },
+          ]} />
+        </Specimen>
+        <Specimen name="Spēlētāja darbs kā treneris" source="components/admin/season-stats.tsx">
+          <CoachHistory rows={[
+            { entryId: -1, entry: "AFA Olaine", championship: "Parauga līga", season: "2026", sport: "Futbols", staffId: -1, role: "Galvenais treneris", games: 14, yellow: 1, red: 0 },
+          ]} />
+        </Specimen>
+        <Specimen name="Spēlētāja statistika pa sezonām" source="components/admin/season-stats.tsx">
+          <PlayerHistory playerId={-1} rows={[
+            { entryId: -1, entry: "AFA Olaine", championship: "Parauga līga", season: "2026", sport: "Futbols", isFriendly: false, games: 17, splitGames: 17, starts: 15, fromBench: 2, minutes: 1287, minuteGames: 15, goals: 4, yellow: 2, red: 0 },
+            { entryId: -2, entry: "AFA Olaine U18", championship: "Parauga turnīrs", season: "2025", sport: "Futbols", isFriendly: true, games: 3, splitGames: 0, starts: null, fromBench: null, minutes: null, minuteGames: 0, goals: 1, yellow: 0, red: 0 },
+          ]} />
+        </Specimen>
+        <Specimen name="Sezonas statistika: komandas kopsumma un spēlētāji ar kārtošanu" source="components/admin/season-stats.tsx">
+          <SeasonTotals totals={{ games: 18, wins: 6, draws: 1, losses: 11, scored: 37, conceded: 56 }} />
+          <SeasonTotals totals={{ games: 0, wins: 0, draws: 0, losses: 0, scored: 0, conceded: 0 }} gamesWithoutScore={14} />
+          <SeasonLeaders href="/admin/stils" players={[
+            { playerId: -1, name: "Parauga Spēlētājs", games: 17, splitGames: 17, starts: 9, fromBench: 8, minutes: 943, minuteGames: 17, goals: 4, yellow: 2, red: 0 },
+            { playerId: -2, name: "Otrs Paraugs", games: 3, splitGames: 3, starts: 0, fromBench: 3, minutes: 41, minuteGames: 2, goals: 0, yellow: 0, red: 0 },
+          ]} />
+          <SeasonPlayersTable sort="minutes" href="/admin/stils" players={[
+            { playerId: -1, name: "Parauga Spēlētājs", birthYear: "2008", games: 17, splitGames: 17, starts: 9, fromBench: 8, minutes: 943, minuteGames: 17, goals: 4, yellow: 2, red: 0 },
+            { playerId: -2, name: "Otrs Paraugs", birthYear: "2010", games: 3, splitGames: 3, starts: 0, fromBench: 3, minutes: 41, minuteGames: 2, goals: 0, yellow: 0, red: 0 },
+            { playerId: -3, name: "Trešais Paraugs", birthYear: "2009", games: 2, splitGames: 0, starts: null, fromBench: null, minutes: null, minuteGames: 0, goals: 1, yellow: 0, red: 0 },
+          ]} />
+        </Specimen>
+        <Specimen name="Sezonas kopsumma: čempionātu flīzes un izvēršamas rindas" source="components/admin/season-overview.tsx, folding-rows.tsx">
+          <SeasonEntryTiles entries={[{ entryId: -1, entry: "AFA Olaine", championship: "Parauga līga", isFriendly: false, totals: { games: 14, wins: 8, draws: 3, losses: 3, scored: 31, conceded: 17 } }]} />
+          <SeasonTotalsTable sort="minutes" href="/admin/stils" rows={[
+            { playerId: -1, name: "Parauga Spēlētājs", birthYear: "2008", games: 20, splitGames: 20, starts: 18, fromBench: 2, minutes: 1780, minuteGames: 20, goals: 13, yellow: 3, red: 0, parts: [
+              { entryId: -1, label: "Parauga līga", isFriendly: false, figures: { playerId: -1, games: 14, splitGames: 14, starts: 12, fromBench: 2, minutes: 1240, minuteGames: 14, goals: 9, yellow: 2, red: 0 } },
+              { entryId: -2, label: "Parauga kauss", isFriendly: false, figures: { playerId: -1, games: 6, splitGames: 6, starts: 6, fromBench: 0, minutes: 540, minuteGames: 6, goals: 4, yellow: 1, red: 0 } },
+            ] },
+          ]} />
+        </Specimen>
+        <Specimen name="Izvēršama rinda tabulā" source="components/admin/folding-rows.tsx">
+          <table className="w-full rounded-xl bg-surface text-left text-sm shadow-sm">
+            <FoldingRows search="paraugs" label="Atvērt" title="Rinda ar trīsstūri" cells={<td className="p-4 text-right text-fg">2</td>}>
+              <tr className="border-t border-line"><td colSpan={2} className="px-4 py-3 text-xs text-fg-subtle">Rinda zem tās</td></tr>
+            </FoldingRows>
+          </table>
+        </Specimen>
+        <Specimen name="Spēlētāja spēles turnīrā: kopsumma un saraksts" source="components/admin/season-stats.tsx">
+          <PlayerTotals player={{ playerId: -1, games: 2, splitGames: 2, starts: 1, fromBench: 1, minutes: 105, minuteGames: 2, goals: 1, yellow: 1, red: 0 }} />
+          <PlayerGamesTable sort="date" href="/admin/stils" games={[
+            { gameId: -1, date: "2026-12-12", opponent: "Parauga komanda", atHome: true, score: "2:1", role: "starter", onMinute: null, offMinute: 75, sentOff: false, minutes: 75, goals: 1, yellow: 0, red: 0 },
+            { gameId: -2, date: "2026-12-19", opponent: "Cita komanda", atHome: false, score: "1:3", role: "substitute", onMinute: 60, offMinute: null, sentOff: false, minutes: 30, goals: 0, yellow: 1, red: 0 },
+          ]} />
         </Specimen>
       </Section>
 

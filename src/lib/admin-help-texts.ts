@@ -38,7 +38,7 @@ export const HELP_TEXTS = {
     "\n" +
     "Zem rindas parādās tikai tas, kam vajag uzmanību. Avots ar «Ielādēt automātiski»: pēdējā ielāde ar kļūdu, daļēja vai pārtraukta, neveiksmes pēc kārtas, vēl nav bijusi sekmīga ielāde vai tās nav ilgāk par 48 stundām. Avots «tikai ar roku»: pēdējā ielāde ar kļūdu, daļēja vai pārtraukta. Jebkuram avotam: nepabeigta pieslēgšana, atvērti jautājumi. **Visa ielāde** — pati ielāde beidzās ar kļūdu vai tika pārtraukta.\n" +
     "\n" +
-    "Visi pieslēgumi, pēdējā ielāde pa avotiem un **Statistika** (pieslēgumu stāvoklis, pēdējās 7 dienas) — **Ielāde → Pārbaude** («Skatīt»).",
+    "Visi pieslēgumi, pēdējā ielāde pa avotiem un **Ielādes skaitļi** (pieslēgumu stāvoklis, pēdējās 7 dienas) — **Ielāde → Pārbaude** («Skatīt»).",
   "home.gamesWithoutScore":
     "Saraksts ar jau sākušām spēlēm, kurām vēl nav rezultāta, lai to var ātri ierakstīt.\n" +
     "\n" +
@@ -77,7 +77,7 @@ export const HELP_TEXTS = {
   "home.warnStale":
     "Automātiskai ielādei atzīmēts avots **48 stundas** nav nolasīts pilnībā (vai vēl nekad). Tā var būt kļūda avotā, mainīta lapas adrese vai neieslēgts grafiks.\n" +
     "\n" +
-    "Atveriet pieteikuma avotus, apskatiet pēdējās ielādes kļūdu un nospiediet «Pārbaudīt tagad». Avotus «tikai ar roku» un jaunākus par 48 stundām nerāda.",
+    "Atveriet pieteikuma avotus, apskatiet pēdējās ielādes kļūdu un nospiediet «Ielādēt…». Avotus «tikai ar roku» un jaunākus par 48 stundām nerāda.",
   "home.warnStandings":
     "Sākumlapā jābūt galvenā čempionāta tabulai, bet to nevar parādīt: LFF lapu neizdevās nolasīt vai tajā nav mūsu komandas. Apmeklētāji redz sākumlapu **bez tabulas**.\n" +
     "\n" +
@@ -369,7 +369,7 @@ export const HELP_TEXTS = {
     "Vai ielāde lasa šo avotu pati.\n" +
     "\n" +
     "- **Ar atzīmi (automātiski):** avotu lasa grafiks (ik pēc ~6 h) un «Palaist ielādi tagad». Ielāde pati pievieno un maina spēles, jautā par neskaidro un var atsūtīt vēstuli.\n" +
-    "- **Bez atzīmes (tikai ar roku):** tikai «Pārbaudīt tagad» → «Saglabāt».\n" +
+    "- **Bez atzīmes (tikai ar roku):** tikai «Ielādēt…» → «Saglabāt».\n" +
     "\n" +
     "Noņemot atzīmi, **atvērtie jautājumi un ieteikumi tiek aizvērti** kā novecojuši. Spēles un sākumlapas tabula paliek. Jaunu avotu vispirms pārbaudiet.",
   "source.checkNow":
@@ -655,13 +655,16 @@ export const HELP_TEXTS = {
     "\n" +
     "Visiem neatbildētajiem **atvērtās cilnes** «Nezināms pretinieks» vai «Nezināma vieta» izveido jaunu pretinieku vai vietu ar nosaukumu **tieši kā avotā**. Logā redzams saraksts.\n" +
     "\n" +
-    "**Pārskatiet to:** ja kāds no tiem jau ir datubāzē ar citu rakstību, radīsies dublikāts, un mājaslapā būs divi. Cilvēkus šādi neveido. Spēles izveido nākamā ielāde.",
+    "Rindas, kurām datubāzē ir ieraksts ar kopīgu vārdu (laukā rakstīts «līdzīgi»), šī poga neaiztiek. Kad palikušas tikai tādas, parādās «Izveidot arī līdzīgos»: apstiprinājuma logā pie katra nosaukuma redzams, kam tas līdzīgs.\n" +
+    "\n" +
+    "**Pārskatiet to:** ja kāds no tiem jau ir datubāzē ar pavisam citu rakstību, radīsies dublikāts, un mājaslapā būs divi. Cilvēkus šādi neveido. Spēles izveido nākamā ielāde.",
   "proposals.markAllNew":
     "Atzīmē «jauns» visiem cilvēkiem, **kuriem datubāzē nav līdzīga ieraksta**. Nekas vēl netiek saglabāts: noņemiet atzīmi izņēmumiem un spiediet «Saglabāt atbildes».\n" +
     "\n" +
     "Neatzīmē:\n" +
     "\n" +
     "- cilvēkus ar līdzīgiem ierakstiem — izvēlieties paši;\n" +
+    "- spēlētājus, kuru vārds jau ir «Vadībā» (avots bieži rāda treneri arī spēlētāju sarakstā);\n" +
     "- cilvēkus, kuru vārds no mūsu spēlētāja atšķiras tikai ar vienu burtu — rinda parāda, ar ko salīdzināt;\n" +
     "- spēlētājus bez dzimšanas datuma avotā;\n" +
     "- otru rindu ar to pašu vārdu, lai cilvēks netiktu izveidots divreiz.\n" +
@@ -725,13 +728,13 @@ export const HELP_TEXTS = {
   "suggestion.logo":
     "Logo ielikāt jūs, bet avotā ir cits. **Piemērot** — ielikt avota logo (redzams mājaslapā pie spēlēm); **Noraidīt** — paliek jūsu.",
   "suggestions.closed":
-    "Atbildēto un novecojušo jautājumu un ieteikumu vēsture (pēdējie 200).\n" +
+    "Atbildēto un novecojušo jautājumu un ieteikumu vēsture: vispirms jaunākie 200, **«Rādīt vēl»** pievieno vēl 200. Ar **Stāvoklis** var atstāt tikai vienu (piemēram, noraidītos).\n" +
     "\n" +
     "- **piemērots** — atbildēts vai ielāde izpildīja pati;\n" +
     "- **noraidīts** — jūs noraidījāt (arī pārējās vērtības «Avoti nesaskan»); vairs nejautās. **«Atvērt no jauna»** atgriež to atvērto sarakstā;\n" +
     "- **novecojis** — vairs nav aktuāls.",
   "suggestions.deletedGames":
-    "Spēles, kuras izdzēsāt un ielāde vairs neveido. **Atgriezt** — nākamā ielāde, kas lasa šo avotu, izveidos spēli no jauna (avotam «tikai ar roku» — pēc «Pārbaudīt tagad» → «Saglabāt»). Spēle bez numura avotā šeit nenonāk: to ielāde izveido atkal pati.",
+    "Spēles, kuras izdzēsāt un ielāde vairs neveido. **Atgriezt** — nākamā ielāde, kas lasa šo avotu, izveidos spēli no jauna (avotam «tikai ar roku» — pēc «Ielādēt…» → «Saglabāt»). Spēle bez numura avotā šeit nenonāk: to ielāde izveido atkal pati.",
   "history.list":
     "Pēdējo 7 dienu ielādes: no grafika, no pogas un saglabāšanas pēc pārbaudes; **«Rādīt vecākas»** pievieno vēl vismaz 7 dienas. Vairākas ielādes pēc kārtas bez izmaiņām ir viena rinda, ko var atvērt; citādi redzami tikai avoti ar izmaiņām vai kļūdām. **«Ielāžu nebija»** — vairāk nekā 12 stundas nesākās neviena ielāde. Vēstule pieminēta tikai tad, ja to neizdevās nosūtīt. Vienādas kļūdas pēc kārtas ir vienā rindā («no … līdz …, N reizes»). «Izmaiņas» atver šīs ielādes lapu.",
   "requests.filters":

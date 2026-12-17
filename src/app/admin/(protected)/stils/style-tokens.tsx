@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Bold, CalendarDays, CalendarPlus, Camera, Check, ChevronDown,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Bold, CalendarDays, CalendarPlus, Camera, ChartColumn, Check, ChevronDown,
   ChevronLeft, ChevronRight, CircleHelp, CircleSlash, CircleUserRound, Clock, Copy, DatabaseBackup, Expand, ExternalLink, FileText, Goal,
   Handshake, Heading2, Heading3, History, House, ImagePlus, Images, Inbox, Italic, Lightbulb, Link2, List, ListOrdered, LogOut,
   Mail, MapPin, Medal, Menu, Minus, Newspaper, Palette, Phone, Pilcrow, Play, Plus, Quote, Redo2, RefreshCw, RemoveFormatting,
@@ -15,7 +15,7 @@ import { FONT_WEIGHTS } from "./coverage";
 import { Section, Specimen } from "./section";
 
 const ICONS = {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Bold, CalendarDays, CalendarPlus, Camera, Check, ChevronDown,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Bold, CalendarDays, CalendarPlus, Camera, ChartColumn, Check, ChevronDown,
   ChevronLeft, ChevronRight, CircleHelp, CircleSlash, CircleUserRound, Clock, Copy, DatabaseBackup, Expand, ExternalLink, FileText, Goal,
   Handshake, Heading2, Heading3, History, House, ImagePlus, Images, Inbox, Italic, Lightbulb, Link2, List, ListOrdered, LogOut,
   Mail, MapPin, Medal, Menu, Minus, Newspaper, Palette, Phone, Pilcrow, Play, Plus, Quote, Redo2, RefreshCw, RemoveFormatting,

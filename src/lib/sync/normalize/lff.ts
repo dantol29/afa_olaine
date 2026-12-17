@@ -160,6 +160,7 @@ export function normalizeLffProtocol(protocol: LffProtocol): ObservedProtocol {
     referees: protocol.referees.map((referee) => ({ sequence: referee.sequence, name: referee.name, roleText: referee.roleText })),
     attendance: protocol.attendance,
     extraTime: protocol.extraTime,
+    decisionText: protocol.decisionText,
   };
 }
 
@@ -175,6 +176,11 @@ function side(club: LffFixture["home"]): ObservedSide {
   return { name: club.name, externalId: club.clubId, logoUrl: club.logoUrl };
 }
 
+/** A list row with no marks whose protocol page holds only a committee decision is an awarded result: «technical». */
+export function statusWithDecision(status: ObservedGame["status"], protocol: ObservedProtocol | null): ObservedGame["status"] {
+  return status === "normal" && protocol?.decisionText ? "technical" : status;
+}
+
 /** One row of the games list. Unknown marks give no status (the list is partial and says so). */
 export function normalizeLffFixture(fixture: LffFixture, sourceId: number, protocol: ProtocolRead): ObservedGame {
   const read = protocol.kind === "read" ? protocol.protocol : null;
@@ -182,7 +188,7 @@ export function normalizeLffFixture(fixture: LffFixture, sourceId: number, proto
     sourceId, sourceType: "lff", externalId: fixture.externalId,
     date: fixture.date, time: fixture.time, home: side(fixture.home), away: side(fixture.away),
     venueText: fixture.venueText, score: fixture.score, shootout: fixture.shootoutScore,
-    status: statusFromMarks(fixture.resultMarks),
+    status: statusWithDecision(statusFromMarks(fixture.resultMarks), read),
     round: fixture.roundText, protocolUrl: fixture.protocolUrl, protocol: read ? { kind: "read", protocol: read } : protocol,
   };
 }

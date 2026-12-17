@@ -1,11 +1,13 @@
 import { AdminSwitch } from "@/components/admin/admin-switch";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { ProposalsBoard } from "@/components/admin/sync/proposals-board";
+import { AppLink } from "@/components/app-link";
+import { QUIET_BUTTON } from "@/components/admin/admin-dialog";
 import { RunButton } from "@/components/admin/sync/run-button";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { requireAdmin } from "@/lib/admin-session";
-import { CLOSED_LIMIT, countClosedLists, countOpenProposals, loadClosedProposals, loadSuggestionBoard } from "@/lib/admin-sync-data";
+import { CLOSED_LIMIT, CLOSED_STATES, countClosedLists, type ClosedStateKey, countOpenProposals, loadClosedProposals, loadSuggestionBoard } from "@/lib/admin-sync-data";
 import { KIND_TITLES } from "@/lib/admin-sync/cards";
 import { MANUAL_SOURCE_HINT } from "@/lib/admin-sync/manual-source-hint";
 import { formatRunTime, PROPOSAL_STATUS_LABELS } from "@/lib/admin-sync/run-format";
@@ -26,9 +28,21 @@ const LISTS = [
   { key: "dzestas", label: "Dzēstās spēles", href: "/admin/ielade/ieteikumi?tab=dzestas" },
 ] as const;
 
-export default async function SuggestionsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+/** The most rows one screen of the closed list holds: «Rādīt vēl» stops there, the state filter narrows further. */
+const CLOSED_MAX = 5000;
+
+function closedStateOf(value: string | undefined): ClosedStateKey | undefined {
+  return value !== undefined && value in CLOSED_STATES ? (value as ClosedStateKey) : undefined;
+}
+
+function closedLimitOf(value: string | undefined): number {
+  const asked = Number(value);
+  return Number.isInteger(asked) && asked > CLOSED_LIMIT ? Math.min(asked, CLOSED_MAX) : CLOSED_LIMIT;
+}
+
+export default async function SuggestionsPage({ searchParams }: { searchParams: Promise<{ tab?: string; stavoklis?: string; limit?: string }> }) {
   await requireAdmin();
-  const { tab } = await searchParams;
+  const { tab, stavoklis, limit } = await searchParams;
   const active = LISTS.find((list) => list.key === tab)?.key ?? "atverti";
   const [open, other] = await Promise.all([countOpenProposals(), countClosedLists()]);
   const numbers = {
@@ -45,7 +59,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
         active={active}
         items={LISTS.map((list) => ({ ...list, ...numbers[list.key] }))}
       />
-      {active === "slegti" ? <ClosedList /> : active === "dzestas" ? <DeletedGamesList /> : <OpenBoard />}
+      {active === "slegti" ? <ClosedList state={closedStateOf(stavoklis)} limit={closedLimitOf(limit)} counts={other} /> : active === "dzestas" ? <DeletedGamesList /> : <OpenBoard />}
     </div>
   );
 }
@@ -89,11 +103,23 @@ async function OpenBoard() {
   return <ProposalsBoard cards={cards} options={options} batch={false} empty="Atvērtu ieteikumu nav." />;
 }
 
-async function ClosedList() {
-  const rows = await loadClosedProposals();
+const CLOSED_HREF = "/admin/ielade/ieteikumi?tab=slegti";
+
+async function ClosedList({ state, limit, counts }: { state: ClosedStateKey | undefined; limit: number; counts: Awaited<ReturnType<typeof countClosedLists>> }) {
+  const rows = await loadClosedProposals({ state, limit });
+  const total = state ? counts.byState[state] : counts.closed;
+  const filters = [
+    { key: "visi", label: "Visi", href: CLOSED_HREF, count: counts.closed },
+    ...(Object.keys(CLOSED_STATES) as ClosedStateKey[]).map((key) => ({
+      key, label: PROPOSAL_STATUS_LABELS[CLOSED_STATES[key]].replace(/^./, (letter) => letter.toUpperCase()), href: `${CLOSED_HREF}&stavoklis=${key}`, count: counts.byState[key],
+    })),
+  ];
+  const moreHref = `${CLOSED_HREF}${state ? `&stavoklis=${state}` : ""}&limit=${Math.min(limit + CLOSED_LIMIT, CLOSED_MAX)}`;
   return (
     <>
-    {rows.length === CLOSED_LIMIT && <p className="mb-3 text-sm text-fg-subtle">Rādīti pēdējie {CLOSED_LIMIT}.</p>}
+    <p className="mb-2 text-sm text-fg-subtle">Stāvoklis</p>
+    <AdminSwitch label="Stāvoklis" active={state ?? "visi"} items={filters} />
+    {total > rows.length && <p className="mb-3 text-sm text-fg-subtle">Rādīti {rows.length} no {total}.</p>}
       <TableScroll>
         <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
           <thead>
@@ -124,6 +150,7 @@ async function ClosedList() {
           </tbody>
         </table>
       </TableScroll>
+      {total > rows.length && rows.length < CLOSED_MAX && <p className="mt-4"><AppLink href={moreHref} className={QUIET_BUTTON}>Rādīt vēl {CLOSED_LIMIT}</AppLink></p>}
     </>
   );
 }

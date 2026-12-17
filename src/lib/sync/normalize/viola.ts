@@ -14,7 +14,7 @@ export function normalizeViolaGame(game: ViolaGame): ObservedProtocol {
       kind: EVENT_KIND[event.kind], side: event.side, minute: event.minute, addedMinutes: null, second: null,
       sequence: event.sequence, player: event.player, secondPlayer: event.secondPlayer,
     })),
-    lineups: null, coaches: [], referees: [], attendance: null, extraTime: undefined,
+    lineups: null, coaches: [], referees: [], attendance: null, extraTime: undefined, decisionText: null,
   };
 }
 

@@ -20,7 +20,7 @@ import {
 } from "../../../../test/sync-run";
 import { TEST_ADMIN_ID } from "../../../../test/db";
 
-// The check of one source on screen («Pārbaudīt tagad») and «Saglabāt» under it, and what a source read only by hand
+// The check of one source on screen («Ielādēt…») and «Saglabāt» under it, and what a source read only by hand
 // means for the runs. Invented pages; the clock is START (2026-06-01, 12:00 in Riga).
 
 const played: PageGame = {

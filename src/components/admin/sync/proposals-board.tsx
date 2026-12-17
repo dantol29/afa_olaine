@@ -17,6 +17,7 @@ import { ProposalInput } from "@/components/admin/sync/proposal-inputs";
 import { ProtocolDifference } from "@/components/admin/sync/protocol-diff";
 import { QuestionList } from "@/components/admin/sync/question-list";
 import { HelpTip } from "@/components/admin/help-tip";
+import { similarRecords } from "@/lib/admin-sync/similar";
 import type { AnswerOptions } from "@/lib/admin-sync-data";
 import { applyChanges, applyEffects, protocolMember } from "@/lib/admin-sync/answer-text";
 import { saveSummary, type SaveSummary } from "@/lib/admin-sync/questions";
@@ -223,7 +224,7 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
       </ConfirmDialog>
       <ConfirmDialog
         {...creating.dialogState}
-        title="Izveidot visus jaunos?"
+        title={creating.asked?.some((card) => similarRecords(card, options).length > 0) ? "Izveidot arī līdzīgos?" : "Izveidot visus jaunos?"}
         pendingLabel={savingText}
         confirmLabel="Izveidot"
         blocked={spent(creating.dialogState.error)}
@@ -235,7 +236,15 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
       >
         <p>Tiks izveidoti jauni ieraksti (vienāds nosaukums — vienreiz). Cilvēki šādi netiek veidoti.</p>
         <ul className="list-disc pl-5">
-          {creating.asked?.map((card) => <li key={card.key}>{card.kind === "unknown_venue" ? "vieta" : "pretinieks"}: {card.becomes ?? "—"}</li>)}
+          {creating.asked?.map((card) => {
+            const similar = similarRecords(card, options);
+            return (
+              <li key={card.key}>
+                {card.kind === "unknown_venue" ? "vieta" : "pretinieks"}: {card.becomes ?? "—"}
+                {similar.length > 0 && <span className="block text-xs text-fg-subtle">līdzīgi: {similar.map((record) => record.name).join(", ")}</span>}
+              </li>
+            );
+          })}
         </ul>
       </ConfirmDialog>
       <ConfirmDialog

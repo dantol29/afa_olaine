@@ -82,7 +82,7 @@ npm run local:snapshot -- restore full-demo
 - A connection has one setting, "Ielādēt automātiski" (off for a new one), in its card of the entry under
   **Čempionāti**. The schedule and "Palaist ielādi tagad" read the connections that have it; the others are read only
   by hand. Unticking it closes the connection's open questions and suggestions.
-- "Pārbaudīt tagad" (the connection's card, and **Ielāde → Pārbaude**) reads one connection and writes nothing: it
+- "Ielādēt…" (the connection's card, and **Ielāde → Pārbaude**) is the first step of loading one connection; it reads the connection and writes nothing: it
   lists the games read with what saving would do. Protocol pages are not read for the list. "Saglabāt" under it asks
   for confirmation, reads the list again and, only if nothing changed since, runs this one connection (no email).
 - "Palaist ielādi tagad" shows which connections it will read, then opens the page of the run, which follows it.

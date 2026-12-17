@@ -9,6 +9,7 @@ import { HelpTip } from "@/components/admin/help-tip";
 import { Busy } from "@/components/admin/spinner";
 import { KIND_HELP } from "@/components/admin/sync/kind-help";
 import { QuestionRow } from "@/components/admin/sync/question-row";
+import { similarRecords } from "@/lib/admin-sync/similar";
 import type { AnswerOptions } from "@/lib/admin-sync-data";
 import type { ProposalCard } from "@/lib/admin-sync/cards";
 import type { AnswerDraft } from "@/lib/admin-sync/drafts";
@@ -55,7 +56,12 @@ export function QuestionList({ cards, options, summary, pending, stale, messages
   const shown = cards.filter((card) => tabOf(card.kind) === active);
   const notes = personNotes(cards, draftOf, options.players);
   const marks = newPeopleToMark(shown, draftOf, options.players);
-  const newOnes = shown.filter((card) => (card.kind === "unknown_opponent" || card.kind === "unknown_venue") && draftOf(card) === null);
+  const unanswered = shown.filter((card) => (card.kind === "unknown_opponent" || card.kind === "unknown_venue") && draftOf(card) === null);
+  // A name that may already be in the database is answered one by one: a bulk create would double it.
+  // Counted as the button would tick them were their names not in «Vadība»: a row it skips anyway is not named here.
+  const inVadiba = newPeopleToMark(shown.map((card) => ({ ...card, inStaff: [] })), draftOf, options.players).length - marks.length;
+  const newOnes = unanswered.filter((card) => similarRecords(card, options).length === 0);
+  const lookalikeOnes = unanswered.filter((card) => !newOnes.includes(card));
   const shownIds = new Set(shown.map((card) => card.proposalId));
   const elsewhere = summary.items.filter((item) => !shownIds.has(item.proposalId)).length;
   const kinds = [...new Set(shown.map((card) => card.kind))];
@@ -95,6 +101,15 @@ export function QuestionList({ cards, options, summary, pending, stale, messages
               <HelpTip topic="proposals.markAllNew" label="Atzīmēt visus kā jaunus" />
             </span>
           )}
+          {/* Only when nothing else is left to create, and by its own name: these may be doubles. */}
+          {newOnes.length === 0 && lookalikeOnes.length > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <button type="button" disabled={pending} onClick={() => onCreateAll(lookalikeOnes)} className={BULK_CLASS}>
+                <CountLabel label="Izveidot arī līdzīgos" count={lookalikeOnes.length} />
+              </button>
+              <HelpTip topic="proposals.createAll" label="Izveidot arī līdzīgos" />
+            </span>
+          )}
           {newOnes.length > 0 && (
             <span className="inline-flex items-center gap-1">
               <button type="button" disabled={pending} onClick={() => onCreateAll(newOnes)} className={BULK_CLASS}>
@@ -109,6 +124,12 @@ export function QuestionList({ cards, options, summary, pending, stale, messages
           {elsewhere > 0 && ` Tostarp atbildes citās cilnēs: ${elsewhere}.`}
           {summary.unfinished.length > 0 && ` Nepabeigtas atbildes (trūkst datuma vai izvēles): ${summary.unfinished.length}, tās paliks atvērtas.`}
         </p>
+        {newOnes.length > 0 && lookalikeOnes.length > 0 && (
+          <p className="mt-1 text-xs text-fg-subtle">Rindas ar līdzīgiem ierakstiem ({lookalikeOnes.length}) «Izveidot visus jaunos» neaiztiek.</p>
+        )}
+        {marks.length > 0 && inVadiba > 0 && (
+          <p className="mt-1 text-xs text-fg-subtle">Vadībā esošos ({inVadiba}) «Atzīmēt visus kā jaunus» neaiztiek: atzīmējiet pats, ja cilvēks arī spēlē.</p>
+        )}
         {general}
         {hidden.map((card) => (
           <p key={card.key} className="mt-1 text-sm text-fg">

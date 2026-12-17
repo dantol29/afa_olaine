@@ -36,7 +36,7 @@ describe("very many identical rows", () => {
     context: { rosterRows: new Map(), rosterListed: new Map() }, answers: NO_ANSWERS,
   };
   const build = (name: string, personId: string | null) => {
-    const observedProtocol = { events: goals(name, personId), lineups: null, coaches: [], referees: [], attendance: null, extraTime: undefined };
+    const observedProtocol = { events: goals(name, personId), lineups: null, coaches: [], referees: [], attendance: null, extraTime: undefined, decisionText: null };
     const started = performance.now();
     const built = buildProtocol(observedProtocol, sides, ctx);
     return { built, took: performance.now() - started };
@@ -52,7 +52,7 @@ describe("very many identical rows", () => {
   test(`${EVENTS} identical events the source names itself, and some it does not: the questions know who is named`, () => {
     const events = [...goals("Kārlis Paraugs", "511").slice(0, EVENTS - 1), { ...goals("Kārlis Paraugs", null)[0], sequence: EVENTS }];
     const started = performance.now();
-    const built = buildProtocol({ events, lineups: null, coaches: [], referees: [], attendance: null, extraTime: undefined }, sides, ctx);
+    const built = buildProtocol({ events, lineups: null, coaches: [], referees: [], attendance: null, extraTime: undefined, decisionText: null }, sides, ctx);
     const took = performance.now() - started;
     assert.equal(built.rows.events.filter((row) => row.playerId === 11).length, EVENTS - 1);
     assert.equal(built.questions.length, 1);

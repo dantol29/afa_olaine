@@ -84,6 +84,16 @@ describe("protocol pages", () => {
     assert.deepEqual(none.state === "read" && none.games.map((row) => row.protocol.kind), ["skipped"]);
   });
 
+  test("a protocol page with only a committee decision makes the game technical; a real protocol leaves it as it is", async () => {
+    const fetcher = createMapFetcher({
+      [BLACK_TEAM_URL]: page([game, second]),
+      "https://lff.lv/speles/game-9001/": lffProtocolPage({ cid: CID, date: game.date, time: "10:00", home: CLUBS.black, away: CLUBS.opponent, score: [0, 3], events: [], decision: "LFF DK Lēmums Nr. 26/-01" }),
+      "https://lff.lv/speles/game-9002/": lffProtocolPage({ cid: CID, date: second.date, time: "10:00", home: CLUBS.black, away: CLUBS.opponent, score: [1, 0], events: [] }),
+    });
+    const read = await readConnection(black, fetcher, { wantsProtocol: () => true });
+    assert.deepEqual(read.state === "read" && read.games.map((row) => [row.externalId, row.status]), [["9001", "technical"], ["9002", "normal"]]);
+  });
+
   test("an address outside the source's host is not fetched", async () => {
     const fetcher = createMapFetcher({ [BLACK_TEAM_URL]: page([{ ...game, protocol: "https://example.com/speles/game-9001/" }]) });
     const read = await readConnection(black, fetcher, { wantsProtocol: () => true });

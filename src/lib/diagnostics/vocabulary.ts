@@ -23,7 +23,7 @@ export const PROPOSAL_KIND_MEANINGS: Readonly<Record<ProposalKind, string>> = {
   new_game_variant: "a new game with several possible readings: which one?",
   same_time: "two games of ours at the same time (identical rows: can be answered \"one game\"; otherwise rejectable only)",
   logo_manual: "the source has a new logo for an opponent; the logo is set by hand",
-  reread: "protocols must be read again after the admin said «this is our entry» (rejectable only)",
+  reread: "a protocol must be read again, asked by the admin or by «this is our entry» (rejectable only)",
 };
 
 export const VOCABULARY_MARKDOWN = `

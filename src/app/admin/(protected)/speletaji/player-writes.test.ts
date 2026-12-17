@@ -9,7 +9,7 @@ import { filesIn, journalMark, journalSince, journalSummary, placeFile, pngFile,
 import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
-import { addPlayerAlias, deletePlayer, deletePlayerAlias, savePlayer } from "./player-writes";
+import { addPlayerAlias, deletePlayer, deletePlayerAlias, savePlayer, setPlayersStatus } from "./player-writes";
 
 // A player's card: saves go through the write layer as the admin; a player is created and edited without any team
 // (required change 13). The main photo is a shared `photos` row, so replacing or unlinking it, or deleting the player,
@@ -189,5 +189,34 @@ describe("player variants", () => {
     assert.deepEqual(await deletePlayerAlias(number.ok.id, by), { ok: null });
     assert.deepEqual(journalSummary(await journalSince(mark)), ["player_aliases delete"]);
     assert.ok("ok" in await addPlayerAlias(second, formData({ kind: "external_id", sourceType: "lff", value: "12345" }), by));
+  });
+});
+
+describe("setPlayersStatus", () => {
+  const ticked = (status: string, ...ids: number[]) => {
+    const data = new FormData();
+    data.set("status", status);
+    for (const id of ids) data.append("playerId", String(id));
+    return data;
+  };
+
+  test("changes only those who differ, each journaled as the admin; a gone player is skipped", async () => {
+    const first = await createPlayer("Grupas Pirmais");
+    const second = await createPlayer("Grupas Otrais", { status: "former" });
+    const mark = await journalMark();
+    const result = await setPlayersStatus(ticked("former", first, second, first, 999_999), by);
+    assert.deepEqual(result, { ok: { changed: 1 } });
+    assert.deepEqual(journalSummary(await journalSince(mark)), ["players update"]);
+    assert.deepEqual([(await player(first)).status, (await player(second)).status], ["former", "former"]);
+  });
+
+  test("no status, nobody ticked or a broken id changes nothing", async () => {
+    const id = await createPlayer("Grupas Trešais");
+    const mark = await journalMark();
+    for (const data of [ticked("", id), ticked("retired", id), ticked("former"), ticked("former", -1)]) {
+      assert.ok("error" in await setPlayersStatus(data, by));
+    }
+    assert.deepEqual(await journalSince(mark), []);
+    assert.equal((await player(id)).status, "active");
   });
 });

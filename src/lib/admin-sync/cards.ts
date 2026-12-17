@@ -115,7 +115,12 @@ export type SubjectLookups = {
   rosterRowNames?: Readonly<Record<number, string>>;
   /** Staff named by the rows of a protocol replacement. */
   staffNames?: Readonly<Record<number, string>>;
+  /** Both teams of a game by name, by game id. */
+  gameSides?: Readonly<Record<number, { home: string; away: string }>>;
 };
+
+/** One game in whose protocol a person is named: what the protocol says there and the game's page on the source. */
+export type PersonAppearance = { gameId: number; label: string; facts: string; page?: { url: string; label: string } };
 
 /** One protocol a card offers against the stored one. */
 export type ProtocolMember = { proposalId: number; connection: string; diff: ProtocolDiff };
@@ -139,6 +144,8 @@ export type ProposalCard = {
   connections: string[];
   gameId: number | null;
   gameLabel: string | null;
+  /** For a person asked about in a game: that game on the source's site, where the answer can be checked. */
+  sourcePage?: { url: string; label: string };
   /** The text of the difference: "was" and "becomes"; null when the card has nothing to compare. */
   was: string | null;
   becomes: string | null;
@@ -153,7 +160,7 @@ export type ProposalCard = {
    */
   notCreated: { games: string[] | null } | null;
   /** For a person asked about in several places: the other questions, which this card's answer answers too. */
-  samePerson?: { questions: SeenQuestion[]; games: number };
+  samePerson?: { questions: SeenQuestion[]; games: number; appearances: PersonAppearance[] };
   /** The same question of other (enabled) connections, each with the version the admin sees: one rejection rejects them all. */
   duplicates: { proposalId: number; version: string }[];
 };
@@ -161,7 +168,7 @@ export type ProposalCard = {
 /** Everything the loader read besides the proposals themselves. */
 export type CardLookups = SubjectLookups & {
   connectionNames: Readonly<Record<number, string>>;
-  connectionInfo: Readonly<Record<number, { sportId: number; championshipId: number; enabled?: boolean; type?: string }>>;
+  connectionInfo: Readonly<Record<number, { sportId: number; championshipId: number; enabled?: boolean; type?: string; teamUrl?: string }>>;
   gameLabels: Readonly<Record<number, string>>;
   venueNames: Readonly<Record<number, string>>;
   /** Candidates of "Kas tas ir?" by proposal id, current at the time of showing. */
@@ -175,6 +182,8 @@ export type CardLookups = SubjectLookups & {
   staffNamesakes?: Readonly<Record<number, StaffNamesake[]>>;
   /** Questions of a protocol card that accepting it leaves out (rejected before), by proposal id. */
   turnedDown?: Readonly<Record<number, number>>;
+  /** The pages of a game on the sources' sites, by game id. */
+  gamePages?: Readonly<Record<number, { sourceId: number; type: string; url: string }[]>>;
   /** Our players of a game's sides, by game id (only the sides that are ours). */
   sidePlayers: Readonly<Record<number, { home: Option[] | null; away: Option[] | null }>>;
   /**
@@ -278,10 +287,30 @@ function samePersonDetails(view: ProposalView, input: CardInput, others: readonl
     if (theirs.type === "person") for (const candidate of theirs.candidates) if (!candidates.has(candidate.id)) candidates.set(candidate.id, candidate);
   }
   const games = new Set(others.flatMap((other) => (other.gameId === null || other.gameId === view.gameId ? [] : [other.gameId])));
-  return { input: { ...input, candidates: [...candidates.values()] }, samePerson: { questions: others.map((other) => ({ proposalId: other.id, version: other.version })), games: games.size } };
+  const questions = others.map((other) => ({ proposalId: other.id, version: other.version }));
+  return { input: { ...input, candidates: [...candidates.values()] }, samePerson: { questions, games: games.size, appearances: appearancesOf([view, ...others], lookups) } };
+}
+
+/** The person's games by date, the rows of one game joined; a question of a roster names no game. */
+function appearancesOf(views: readonly ProposalView[], lookups: CardLookups): PersonAppearance[] {
+  const byGame = new Map<number, { view: ProposalView; facts: string[] }>();
+  for (const view of views) {
+    if (view.gameId === null) continue;
+    const game = byGame.get(view.gameId) ?? { view, facts: [] };
+    const facts = personFacts(asRecord(view.after), undefined).filter((fact) => !SIDE_SET.has(fact) && fact !== NO_PROTOCOL_DATE).join(" · ");
+    if (!game.facts.includes(facts)) game.facts.push(facts);
+    byGame.set(view.gameId, game);
+  }
+  // A label is "dd.mm.yyyy time, home – away": the date sorts as year, month, day.
+  const order = (label: string) => `${label.slice(6, 10)}${label.slice(3, 5)}${label.slice(0, 2)}${label.slice(10)}`;
+  return [...byGame].map(([gameId, { view, facts }]) => ({
+    gameId, label: (lookups.gameLabels[gameId] ?? `spēle ${gameId}`).replace(", ", " · "), facts: facts.join("; "), page: sourcePageOf(view, lookups),
+  })).sort((a, b) => order(a.label).localeCompare(order(b.label)));
 }
 
 const SIDE_TEXTS: Readonly<Record<string, string>> = { home: "mājinieku pusē", away: "viesu pusē" };
+const SIDE_SET: ReadonlySet<string> = new Set(Object.values(SIDE_TEXTS));
+const NO_PROTOCOL_DATE = "dzimšanas datuma protokolā nav";
 
 function minuteText(content: Record<string, unknown>): string | null {
   const minute = asNumber(content.minute);
@@ -307,20 +336,39 @@ function staffNotes(view: ProposalView, lookups: CardLookups): string[] {
   });
 }
 
-function personDetails(view: ProposalView, lookups: CardLookups): Pick<ProposalCard, "origin" | "inStaff"> {
+/** The page the name was read from: the game's, of the asking connection or of another one that has it; for a name
+ *  from the list of players, the team's. */
+function sourcePageOf(view: ProposalView, lookups: CardLookups): ProposalCard["sourcePage"] {
+  if (view.subjectKey.startsWith(WHO_ENTRY_PREFIX)) {
+    const { teamUrl, type } = lookups.connectionInfo[view.sourceId] ?? {};
+    return teamUrl && type ? { url: teamUrl, label: sourceTypeLabel(type) } : undefined;
+  }
+  const pages = view.gameId === null ? [] : lookups.gamePages?.[view.gameId] ?? [];
+  const page = pages.find((candidate) => candidate.sourceId === view.sourceId) ?? pages[0];
+  return page && { url: page.url, label: sourceTypeLabel(page.type) };
+}
+
+function personDetails(view: ProposalView, lookups: CardLookups): Pick<ProposalCard, "origin" | "inStaff" | "sourcePage"> {
   if (view.kind !== "unknown_person" && view.kind !== "side_unknown") return {};
-  return { origin: originOf(view, lookups), inStaff: view.kind === "unknown_person" ? staffNotes(view, lookups) : [] };
+  return { sourcePage: sourcePageOf(view, lookups), origin: originOf(view, lookups), inStaff: view.kind === "unknown_person" ? staffNotes(view, lookups) : [] };
 }
 
 /** The facts of a person's row: a roster row has the date and the position, a protocol row what happened. */
-function personFacts(after: Record<string, unknown>): string[] {
+function personFacts(after: Record<string, unknown>, teams: { home: string; away: string } | undefined): string[] {
   const content = asRecord(after.content);
   const row = asRecord(asRecord(after.deferred).row);
-  const side = SIDE_TEXTS[asText(content.side)];
+  // A protocol stores an own goal on the side that got the goal; the person who scored it plays for the other one.
+  const creditedKey = asText(content.side);
+  const ownGoalAuthor = content.rowKind === "event" && content.kind === "own_goal" && content.role !== "second";
+  const sideKey = ownGoalAuthor ? (creditedKey === "home" ? "away" : creditedKey === "away" ? "home" : creditedKey) : creditedKey;
+  // With the team's name: «viesu pusē» alone reads as the opponent's, though we play away too.
+  const team = sideKey === "home" || sideKey === "away" ? teams?.[sideKey] : undefined;
+  const side = SIDE_TEXTS[sideKey] && team ? `${SIDE_TEXTS[sideKey]} (${team})` : SIDE_TEXTS[sideKey];
   const facts: (string | null | undefined)[] = [];
   switch (content.rowKind) {
     case "event":
       facts.push(`protokola notikums: ${EVENT_KIND_LABELS[asText(content.kind)] ?? asText(content.kind)}`, minuteText(content), side,
+        ownGoalAuthor && teams?.[creditedKey as "home" | "away"] ? `vārti ieskaitīti: ${teams[creditedKey as "home" | "away"]}` : null,
         content.role === "second" ? "otrs dalībnieks (piespēle / nomainītais)" : null);
       break;
     case "lineup": {
@@ -340,7 +388,7 @@ function personFacts(after: Record<string, unknown>): string[] {
       ];
     }
   }
-  return [...facts.filter((fact): fact is string => Boolean(fact)), "dzimšanas datuma protokolā nav"];
+  return [...facts.filter((fact): fact is string => Boolean(fact)), NO_PROTOCOL_DATE];
 }
 
 /**
@@ -352,7 +400,7 @@ export function subjectOf(view: ProposalView, lookups: SubjectLookups): CardSubj
     case "unknown_person": case "side_unknown": {
       const after = asRecord(view.after);
       const name = asText(asRecord(after.content).name) || asText(asRecord(asRecord(after.deferred).row).name);
-      return { name: name || null, facts: personFacts(after) };
+      return { name: name || null, facts: personFacts(after, view.gameId === null ? undefined : lookups.gameSides?.[view.gameId]) };
     }
     case "roster_missing": {
       const playerId = asNumber(asRecord(view.before).playerId);

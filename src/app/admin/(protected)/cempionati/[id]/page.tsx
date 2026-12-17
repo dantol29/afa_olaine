@@ -74,6 +74,7 @@ export default async function AdminChampionshipCardPage({
                   <th className="p-4 font-semibold">Kluba komandas</th>
                   <th className="p-4 font-semibold">Sastāvā</th>
                   <th className="p-4 font-semibold">Avoti</th>
+                  <th className="p-4 font-semibold">Statistika</th>
                 </tr>
               </thead>
               <tbody>
@@ -87,11 +88,14 @@ export default async function AdminChampionshipCardPage({
                     <td className="p-4 text-fg-subtle">
                       {entry.sources.map((source) => `${sourceTypeLabel(source.type)}${source.isScheduled ? "" : " (tikai ar roku)"}`).join(", ") || "—"}
                     </td>
+                    <td className="p-4">
+                      <TextLink href={`/admin/cempionati/pieteikums/${entry.id}/statistika`}>Skatīt</TextLink>
+                    </td>
                   </tr>
                 ))}
                 {championship.entries.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="p-8 text-center text-fg-subtle">Vēl nav neviena pieteikuma.</td>
+                    <td colSpan={5} className="p-8 text-center text-fg-subtle">Vēl nav neviena pieteikuma.</td>
                   </tr>
                 )}
               </tbody>

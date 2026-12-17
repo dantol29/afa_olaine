@@ -61,6 +61,7 @@ export default async function AdminEntryCardPage({
       <p className="mb-4 text-sm text-fg-subtle">
         <TextLink href={`/admin/cempionati/${entry.championshipId}`} className="font-semibold text-fg">{entry.championshipName}</TextLink>
         {" "}· {entry.sportName} · {entry.seasonName}
+        {" "}· <TextLink href={`/admin/cempionati/pieteikums/${entry.id}/statistika`} className="font-semibold">Sezonas statistika</TextLink>
       </p>
       {(await loadUnlinkedEntryTeams(entry)).map((team) => (
         <p key={team.teamId} role="status" className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-fg">

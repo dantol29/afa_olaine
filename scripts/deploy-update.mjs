@@ -2,7 +2,7 @@
 // written), then, one step after the other and each checked: a database copy, `git pull`, `npm install` when the
 // packages changed, `npm run db:migrate`, `npm run build:hosting`, and checks of the new build.
 //
-//   node scripts/deploy-update.mjs --role test|prod [--yes] [--dry-run]
+//   node scripts/deploy-update.mjs --role test|prod [--branch <name>, test only] [--yes] [--dry-run]
 //
 // Before every step that writes, it says what it will run and waits for `y` (`q` stops, `s` skips a step that is
 // safe to skip). `--yes` asks nothing but still stops at the first failure. `--dry-run` runs only the checks and
@@ -64,21 +64,27 @@ export function redactor(env = process.env) {
   };
 }
 
+const DEFAULT_BRANCH = "main";
+const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+
 export function parseArgs(argv) {
-  const options = { role: null, yes: false, dryRun: false, afterPull: false, from: null, log: null };
+  const options = { role: null, branch: DEFAULT_BRANCH, yes: false, dryRun: false, afterPull: false, from: null, log: null };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--yes") options.yes = true;
     else if (arg === "--dry-run") options.dryRun = true;
     else if (arg === "--after-pull") options.afterPull = true;
-    else if (["--role", "--from", "--log"].includes(arg)) {
+    else if (["--role", "--branch", "--from", "--log"].includes(arg)) {
       const value = argv[i + 1];
       if (!value || value.startsWith("--")) throw new Error(`${arg} needs a value.`);
-      options[{ "--role": "role", "--from": "from", "--log": "log" }[arg]] = value;
+      options[{ "--role": "role", "--branch": "branch", "--from": "from", "--log": "log" }[arg]] = value;
       i += 1;
-    } else throw new Error(`Unknown argument ${arg}. Use: --role test|prod [--yes] [--dry-run].`);
+    } else throw new Error(`Unknown argument ${arg}. Use: --role test|prod [--branch <name>] [--yes] [--dry-run].`);
   }
   if (!ROLES.includes(options.role)) throw new Error("Give the site: --role test or --role prod.");
+  if (!BRANCH_NAME.test(options.branch)) throw new Error(`"${options.branch}" is not a usable branch name.`);
+  // Production is only ever built from main: a work branch may be tried on the test site alone.
+  if (options.role === "prod" && options.branch !== DEFAULT_BRANCH) throw new Error(`--branch ${options.branch} is for the test site only; production is always updated from ${DEFAULT_BRANCH}.`);
   return options;
 }
 
@@ -224,7 +230,7 @@ export async function deployUpdate({
   print = (text) => console.log(text),
   onReport = () => {},
 }) {
-  const { role } = options;
+  const { role, branch } = options;
   const redact = redactor(env);
   const reportFile = options.log ?? path.join(home, REPORT_FOLDER, `${path.basename(root)}-${role}-${stamp(now())}.log`);
   const report = new Report({ file: reportFile, redact, now, print });
@@ -255,7 +261,7 @@ export async function deployUpdate({
     if (!options.afterPull && !options.dryRun) releaseLock = takeLock();
     if (!options.afterPull) {
       report.heading("Start");
-      report.write(`script: ${path.relative(root, argv1) || "deploy-update.mjs"}, role: ${role}, yes: ${options.yes}, dry-run: ${options.dryRun}`);
+      report.write(`script: ${path.relative(root, argv1) || "deploy-update.mjs"}, role: ${role}, branch: ${branch}, yes: ${options.yes}, dry-run: ${options.dryRun}`);
       report.write(`app folder name: ${path.basename(root)}`);
       report.write(`node ${nodeVersion}, platform ${process.platform}`);
       report.write(`started: ${now().toISOString()} UTC, ${riga(now())} Riga`);
@@ -297,12 +303,12 @@ export async function deployUpdate({
         }
         await step({
           name: "git pull",
-          why: `Brings ${facts.behind} new commit(s) from origin/main (fast-forward only).`,
-          command: ["git", ["pull", "--ff-only"]],
+          why: `Brings ${facts.behind} new commit(s) from origin/${branch} (fast-forward only).`,
+          command: ["git", ["pull", "--ff-only", "origin", branch]],
         });
         report.heading("Starting again with the pulled code");
         const code = restartSelf([
-          argv1, "--role", role, "--after-pull", "--from", facts.head, "--log", reportFile,
+          argv1, "--role", role, "--branch", branch, "--after-pull", "--from", facts.head, "--log", reportFile,
           ...(options.yes ? ["--yes"] : []),
         ]);
         return code;
@@ -388,9 +394,9 @@ export async function deployUpdate({
     if (dirty.length > 0) problems.push(`The folder has local changes: ${dirty.slice(0, 5).join("; ")}`);
     else note(`no local changes (tmp/ and a rewritten package-lock.json are normal on the host${lockModified ? "; the lock file is modified" : ""})`);
 
-    const branch = text(await git("branch", "--show-current"));
-    if (branch !== "main") problems.push(`The branch is "${branch}", not main.`);
-    else note("branch main");
+    const current = text(await git("branch", "--show-current"));
+    if (current !== branch) problems.push(`The folder is on the branch "${current}", not ${branch}.`);
+    else note(`branch ${branch}`);
 
     const builds = findBuilds();
     if (builds.length > 0) problems.push(`Another build is running (${builds.map((b) => `pid ${b.pid}, ${b.elapsed}`).join("; ")}). Wait for it to end, then run this again.`);
@@ -405,7 +411,7 @@ export async function deployUpdate({
     const fetched = await git("fetch", "origin");
     if (fetched.code !== 0) problems.push(`git fetch failed: ${text(fetched).slice(-300)}`);
     const head = text(await git("rev-parse", "--short", "HEAD"));
-    const target = text(await git("rev-parse", "--short", "origin/main"));
+    const target = text(await git("rev-parse", "--short", `origin/${branch}`));
     startHead = head;
     const count = async (range) => {
       const result = await git("rev-list", "--count", range);
@@ -415,13 +421,13 @@ export async function deployUpdate({
       }
       return Number(text(result));
     };
-    const behind = await count("HEAD..origin/main");
-    const ahead = await count("origin/main..HEAD");
-    if (ahead > 0) problems.push(`The folder has ${ahead} commit(s) that are not on origin/main.`);
-    report.write(`  git: HEAD ${head}, origin/main ${target}, behind ${behind}, ahead ${ahead}`);
-    if (behind > 0) report.write(`  commits to come:\n${text(await git("log", "--oneline", "HEAD..origin/main"))}`);
+    const behind = await count(`HEAD..origin/${branch}`);
+    const ahead = await count(`origin/${branch}..HEAD`);
+    if (ahead > 0) problems.push(`The folder has ${ahead} commit(s) that are not on origin/${branch}.`);
+    report.write(`  git: HEAD ${head}, origin/${branch} ${target}, behind ${behind}, ahead ${ahead}`);
+    if (behind > 0) report.write(`  commits to come:\n${text(await git("log", "--oneline", `HEAD..origin/${branch}`))}`);
 
-    const targetManifest = behind > 0 ? text(await git("show", "origin/main:package.json")) : readFileSync(path.join(root, "package.json"), "utf8");
+    const targetManifest = behind > 0 ? text(await git("show", `origin/${branch}:package.json`)) : readFileSync(path.join(root, "package.json"), "utf8");
     const pinned = pinnedPackage(targetManifest);
     let installed = null;
     const installedFile = path.join(root, "node_modules", "@olaine", "database", "package.json");

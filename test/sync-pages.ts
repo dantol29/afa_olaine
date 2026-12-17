@@ -122,6 +122,8 @@ function personHtml(person: PagePerson): string {
 export function lffProtocolPage(input: {
   cid: string; date: string; time: string; home: PageClub; away: PageClub; venue?: string; score: [number, number] | null;
   events: readonly PageEvent[]; referees?: readonly string[]; report?: PageReport;
+  /** An awarded result: the only tab holds this committee decision instead of a feed and lineups. */
+  decision?: string;
 }): string {
   const { year, month, day } = dateParts(input.date);
   const running = { home: 0, away: 0 };
@@ -147,20 +149,25 @@ export function lffProtocolPage(input: {
   const report = input.report ? reportTab(input.report, input.home, input.away) : "";
   const reportTabTitle = input.report ? `<li class="" data-content="tabContent_1_2" data-customid="protokols"><span>Spēles protokols</span></li>` : "";
   const score = input.score;
+  const decisionTabs = `<div class="pageClassic pageCompetition pageMatch"><div class="pageContainer"><div class="st1"><div class="tabbedContent"><div class="tabs"><ul><li class="" data-content="tabContent_1_1" data-customid="protokols"><span>Spēles protokols</span></li></ul></div>
+<div class="tabsContent">
+<div id="tabContent_1_1" class="">
+<div class="competitionContent matchreport autoScroll nomargin"><div class="teams clubs statusPLAYED supplement">${escape(input.decision ?? "")}</div></div>
+</div></div></div></div></div>`;
   return `<!DOCTYPE html>
 <html lang="lv"><head><meta charset="utf-8"><title>Sample page</title></head>
 <body><main>
 <div class="content  competition_${input.cid}">
 <div class="matchHeader"><div class="wrapInner"><div class="matchData"><ul><li class="date"><b>${day} ${month}</b> ${year} <b>${input.time}</b></li><li class="venue"><span class="stadium">${escape(input.venue ?? "Parauga stadions")}</span></li><li class="competition"><span>Parauga līga 2026 1. posms</span><span>1. kārta</span></li></ul></div><div class="resultContainer"><div class="line1"><div class="clubs"><div class="club1"><a href="${clubLink(input.home)}"><span>${escape(input.home.name)}</span><div class="logo"><img src="${LOGO}" alt="" /></div></a><div class="result"><div class="res">${score?.[0] ?? ""}</div></div></div><div class="separator"></div><div class="club2"><a href="${clubLink(input.away)}"><div class="logo"><img src="${LOGO}" alt="" /></div><span>${escape(input.away.name)}</span></a><div class="result"><div class="res">${score?.[1] ?? ""}</div></div></div></div></div><div class="line2"><div class="res1">${score?.[0] ?? ""}</div><div class="res2">${score?.[1] ?? ""}</div></div></div>
 <div class="officials"><div><ul>${referees}</ul></div></div></div></div>
-<div class="pageClassic pageCompetition pageMatch"><div class="pageContainer"><div class="st1"><div class="tabbedContent"><div class="tabs"><ul><li class="" data-content="tabContent_1_1" data-customid="gaita"><span>Spēles gaita</span></li>${reportTabTitle}</ul></div>
+${input.decision !== undefined ? decisionTabs : `<div class="pageClassic pageCompetition pageMatch"><div class="pageContainer"><div class="st1"><div class="tabbedContent"><div class="tabs"><ul><li class="" data-content="tabContent_1_1" data-customid="gaita"><span>Spēles gaita</span></li>${reportTabTitle}</ul></div>
 <div class="tabsContent">
 <div id="tabContent_1_1" class="">
 <div class="competitionContent matchprogress autoScroll nomargin"><div class="matchprogress reverse"><div class="tr separator"><h3>Spēle sākusies!</h3></div>
 ${feed}
 <div class="tr separator"><h3>Spēle beigusies!</h3></div></div></div>
 </div>
-${report}</div></div></div></div></div>
+${report}</div></div></div></div></div>`}
 </div>
 </main></body></html>`;
 }

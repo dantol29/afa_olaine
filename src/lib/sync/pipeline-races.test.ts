@@ -362,7 +362,7 @@ describe("a connection turned off during the run", () => {
     assert.deepEqual([orange?.status, orange?.errorText], ["partial", TURNED_OFF_TEXT]);
   });
 
-  test("«Pārbaudīt tagad» of a connection that is off is refused, and no run starts", async () => {
+  test("«Ielādēt…» of a connection that is off is refused, and no run starts", async () => {
     await turnOrangeOff();
     const before = (await runRows(world.main)).length;
     assert.deepEqual(await runOnce(world, { kind: "source", sourceId: world.sync.sources.orange }), { refused: "disabled" });

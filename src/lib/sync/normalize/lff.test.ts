@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { readSyncFixture, TEAM, TEAM_PAGE_URL } from "../../../../test/sync-fixtures";
+import type { ProtocolRead } from "../types";
 import { parseLffFixtures, type LffFixturesPage } from "../parsers/lff/fixtures";
 import { parseLffProtocol } from "../parsers/lff/protocol";
 import { parseLffRoster } from "../parsers/lff/roster";
@@ -33,6 +34,20 @@ describe("known result marks", () => {
     assert.ok(reading.problems.every((problem) => !problem.includes("lapošana")));
     const games = reading.fixtures.map((fixture) => normalizeLffFixture(fixture, 101, { kind: "skipped" }));
     assert.deepEqual(games.map((game) => [game.externalId, game.status]), [["7601", "technical"], ["7602", "postponed"], ["7603", "normal"]]);
+  });
+
+  test("a row with no mark whose protocol holds only a committee decision is technical; a mark or a real protocol is left as is", () => {
+    const page = read("team-result-marks.html");
+    const reading = readLffList(page, []);
+    assert.ok(reading.kind === "read");
+    const [marked, , plain] = reading.fixtures;
+    const protocol = (decisionText: string | null): ProtocolRead => ({
+      kind: "read", protocol: { events: null, lineups: null, coaches: [], referees: [], attendance: null, extraTime: false, decisionText },
+    });
+    assert.equal(normalizeLffFixture(plain, 101, protocol("LFF DK Lēmums Nr. 26/-01")).status, "technical");
+    assert.equal(normalizeLffFixture(plain, 101, protocol(null)).status, "normal");
+    assert.equal(normalizeLffFixture(plain, 101, { kind: "unread", reason: "x" }).status, "normal");
+    assert.equal(normalizeLffFixture(marked, 101, protocol("LFF DK Lēmums Nr. 26/-01")).status, "technical");
   });
 
   test("a page whose only unread entries are known marks is a full list", () => {

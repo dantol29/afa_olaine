@@ -141,7 +141,7 @@ export default async function AdminHomePage() {
       )}
 
       <Groups heading="Brīdinājumi" groups={warnings} urgent />
-      <Groups heading="Ieteikumi" groups={hints} />
+      <Groups heading="Padomi par datiem" groups={hints} />
     </div>
   );
 }

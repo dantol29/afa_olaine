@@ -25,8 +25,14 @@ const OWNER = "requireOwner";
 const REQUIRED: Record<string, Rule> = {
   "(protected)/cempionati/[id]/page.tsx": ADMIN,
   "(protected)/cempionati/actions.ts": ADMIN,
+  "(protected)/cempionati/dati/page.tsx": ADMIN,
+  "(protected)/cempionati/dati/csv/route.ts": { GET: OWNER, HEAD: { open: "answers 405 and reads nothing" } },
   "(protected)/cempionati/page.tsx": ADMIN,
   "(protected)/cempionati/pieteikums/[id]/page.tsx": ADMIN,
+  "(protected)/cempionati/pieteikums/[id]/statistika/csv/route.ts": { GET: OWNER, HEAD: { open: "answers 405 and reads nothing" } },
+  "(protected)/cempionati/pieteikums/[id]/statistika/[playerId]/csv/route.ts": { GET: OWNER, HEAD: { open: "answers 405 and reads nothing" } },
+  "(protected)/cempionati/pieteikums/[id]/statistika/page.tsx": ADMIN,
+  "(protected)/cempionati/pieteikums/[id]/statistika/[playerId]/page.tsx": ADMIN,
   "(protected)/cempionati/pieteikums/[id]/tabula/page.tsx": ADMIN,
   "(protected)/club-pages/[id]/page.tsx": ADMIN,
   "(protected)/club-pages/actions.ts": ADMIN,
@@ -73,6 +79,9 @@ const REQUIRED: Record<string, Rule> = {
   "(protected)/speles/[id]/page.tsx": ADMIN,
   "(protected)/speles/actions.ts": ADMIN,
   "(protected)/speles/page.tsx": ADMIN,
+  "(protected)/statistika/page.tsx": ADMIN,
+  "(protected)/statistika/csv/route.ts": { GET: OWNER, HEAD: { open: "answers 405 and reads nothing" } },
+  "(protected)/speletaji/[id]/statistika/csv/route.ts": { GET: OWNER, HEAD: { open: "answers 405 and reads nothing" } },
   "(protected)/speletaji/[id]/apvienot/page.tsx": ADMIN,
   "(protected)/speletaji/[id]/page.tsx": ADMIN,
   "(protected)/speletaji/actions.ts": ADMIN,
@@ -223,9 +232,13 @@ test("every admin action, page and route handler calls the guard the table requi
   assert.deepEqual(scan(SOURCE_ROOT, REQUIRED), []);
 });
 
-test("the one HEAD handler left open refuses with 405", () => {
-  const source = readFileSync(path.join(SOURCE_ROOT, "app/admin/(protected)/diagnostika/lejupielade/route.ts"), "utf8");
-  assert.match(source, /export function HEAD\(\) \{\n  return new Response\(null, \{ status: 405/);
+test("every HEAD handler left open refuses with 405", () => {
+  const open = Object.entries(REQUIRED).filter(([, need]) => typeof need === "object" && "HEAD" in need).map(([file]) => file);
+  assert.equal(open.length, 6);
+  for (const file of open) {
+    const source = readFileSync(path.join(SOURCE_ROOT, "app/admin", file), "utf8");
+    assert.match(source, /export function HEAD\(\) \{\n  return new Response\(null, \{ status: 405/, file);
+  }
 });
 
 test("the preview and the diagnostics are where the table says", () => {

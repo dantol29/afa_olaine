@@ -35,6 +35,7 @@ export default async function AdminChampionshipsPage() {
       <h1 className="mb-6 text-2xl font-extrabold text-fg">
         <CountLabel label="Čempionāti" count={groups.flatMap((group) => group.seasons).reduce((sum, season) => sum + season.championships.length, 0)} />
       </h1>
+      <p className="mb-4 text-sm"><TextLink href="/admin/cempionati/dati">Datu pilnīgums</TextLink></p>
       {groups.length === 0 && (
         <p className="rounded-xl bg-surface p-8 text-center text-sm text-fg-subtle shadow-sm">Vēl nav neviena sporta veida.</p>
       )}
@@ -46,10 +47,10 @@ export default async function AdminChampionshipsPage() {
               <CountLabel label={sport.name} count={seasons.reduce((sum, season) => sum + season.championships.length, 0)} />
             </h2>
             {seasons.length === 0 && <p className="text-sm text-fg-subtle">Šim sporta veidam vēl nav sezonu (tās pievieno sadaļā Sezonas).</p>}
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-2">
               {seasons.map((season, index) => (
-                <details key={season.id} open={season.isCurrent || (index === 0 && !seasons.some((other) => other.isCurrent))} className="relative" data-admin-search-group>
-                  <summary className="mb-3 cursor-pointer py-2 text-sm font-bold text-fg">
+                <details key={season.id} open={season.isCurrent || (index === 0 && !seasons.some((other) => other.isCurrent))} className="group relative open:mb-4" data-admin-search-group>
+                  <summary className="cursor-pointer py-2 text-sm font-bold text-fg group-open:mb-3">
                     <CountLabel label={season.name} count={season.championships.length} />
                     {season.isCurrent && <span className="ml-2 text-xs font-semibold text-brand">Sezona mājaslapā</span>}
                   </summary>

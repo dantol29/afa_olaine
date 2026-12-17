@@ -11,12 +11,13 @@ import { deletedHref, savedHref } from "@/lib/admin-saved";
 import { CLUB_CREST } from "@/lib/games-server";
 import { getLogoBorderStripe } from "@/lib/logo-color";
 import type { PreviewSide } from "@/lib/admin-preview";
+import type { ActionOutcome } from "@/lib/admin-sync/outcome";
 import { requireAdmin } from "@/lib/admin-session";
 import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
 import { saveOpponent } from "../pretinieki/opponent-writes";
-import { createFriendlyEntry as createFriendlyEntryRow, deleteGame as deleteGameRow, GAME_CHANGED_TEXT, type GameSaveResult, saveGame, saveQuickScore as saveQuickScoreRow, swapGameSides as swapGameSidesRow } from "./game-writes";
+import { createFriendlyEntry as createFriendlyEntryRow, deleteGame as deleteGameRow, GAME_CHANGED_TEXT, type GameSaveResult, orderProtocolReread, saveGame, saveQuickScore as saveQuickScoreRow, swapGameSides as swapGameSidesRow } from "./game-writes";
 import {
   saveGameStaffChanges as saveGameStaffRows, saveLineupChanges as saveLineupRows, saveProtocolChanges as saveProtocolRows,
 } from "./protocol-writes";
@@ -54,6 +55,15 @@ export async function updateGame(id: number, _prevState: GameFormState, formData
   const user = await requireAdmin();
   const result = await saveGame(id, formData, { userId: user.id, afterCommit: resetGamePages });
   return "error" in result ? formStateOf(result) : { message: "Saglabāts." };
+}
+
+/** "Nolasīt protokolu vēlreiz" of the game's card. */
+export async function rereadProtocol(gameId: number): Promise<ActionOutcome> {
+  const user = await requireAdmin();
+  const result = await orderProtocolReread(gameId, { userId: user.id, afterCommit: resetGamePages });
+  return "error" in result
+    ? { ok: false, message: result.error }
+    : { ok: true, message: "Pieprasīts: protokolu nolasīs nākamā ielāde." };
 }
 
 /** "Samainīt saimniekus un viesus" of the game's card. */

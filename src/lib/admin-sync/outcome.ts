@@ -40,7 +40,7 @@ export const OUTCOME_TEXTS = {
   reopened: "Atvērts no jauna: tas atkal ir atvērto sarakstā.",
   reopenDisabled: "Pieslēgums ir izslēgts: atvērt no jauna nevar.",
   batch: (applied: number) => `Saglabātas atbildes: ${applied}.`,
-  createdAll: (applied: number) => `Izveidoti jaunie: ${applied}. Lai spēles tiktu izveidotas, pie avota nospiediet «Pārbaudīt tagad» un «Saglabāt» vai palaidiet ielādi.`,
+  createdAll: (applied: number) => `Izveidoti jaunie: ${applied}. Lai spēles tiktu izveidotas, pie avota nospiediet «Ielādēt…» un «Saglabāt» vai palaidiet ielādi.`,
   nothingToCreate: "Nav neviena jauna pretinieka vai vietas, uz ko atbildēt.",
   started: "Ielāde sākta. Rezultāts būs redzams vēsturē.",
   saving: "Saglabāšana sākta.",

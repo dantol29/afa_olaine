@@ -214,7 +214,7 @@ async function duplicateWarnings(executor: Executor, entry: { id: number | null;
 }
 
 /** The smallest enabled connection the game is linked to: the "read again" belongs to it. */
-function rereadSourceOf(links: readonly { sourceId: number }[], enabled: ReadonlySet<number>): number | null {
+export function rereadSourceOf(links: readonly { sourceId: number }[], enabled: ReadonlySet<number>): number | null {
   const ids = links.map((link) => link.sourceId).filter((sourceId) => enabled.has(sourceId));
   return ids.length === 0 ? null : Math.min(...ids);
 }

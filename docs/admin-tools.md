@@ -47,6 +47,18 @@ there in the same change. Three tests keep it honest (`npm test`):
 
 All of them lie beside the page in `src/app/admin/(protected)/stils/`.
 
+## Statistics («Statistika», `/admin/statistika`, every admin)
+
+Figures are counted from the stored protocols; nothing is stored. Only normal and technical games count, friendlies stay out of the totals, and a technical result adds no invented goals.
+
+- **The season page** (`/admin/statistika`): choose a sport and a season; each entry (team in a championship) has a tile, and below them one table with every player's season total. A row unfolds into the player's figures per championship. A «mājaslapā» mark shows the season the public site shows. Minutes the protocol does not give are left out of the sum and said so («20 no 32 sp.»).
+- **One entry** (`/admin/cempionati/pieteikums/<id>/statistika`): the players' table with the team's leaders and officials and a player's games by number.
+- **Data completeness** («Datu pilnīgums», `/admin/cempionati/dati`, linked from the season page and from «Čempionāti»): per entry, how many games have lineups, starters, substitutions and assists.
+- **A player** (`/admin/speletaji/<id>`, tab «Statistika»): all their entries by sport.
+- The CSV downloads of these pages are for the owner only.
+
+A game that LFF decided by a committee decision (no protocol, only «LFF DK Lēmums Nr. …») is offered to the admin as «Tehniskais rezultāts» under «Ielāde» → «Ieteikumi»; it is never set by the load itself. A game's «Avoti» tab has «Nolasīt protokolu vēlreiz» to ask the next load to read a saved protocol again; it only proposes differences.
+
 ## Game page (`/speles/<id>`, opened from the admin)
 
 One game: the score, «Spēles gaita» (the protocol lines in the admin's order, with the score after each goal) and «Spēles protokols» (both lineups and coaches). Parts the protocol lacks are left out. The list of games (`/admin/speles`) and a game's card link to it. Cancelled, postponed and technical games open too, marked.

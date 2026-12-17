@@ -4,6 +4,9 @@ import { AppLink } from "@/components/app-link";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { AliasesEditor } from "@/components/admin/aliases-editor";
+import { CsvExportLink } from "@/components/admin/csv-export-link";
+import { CoachHistory, PlayerHistory } from "@/components/admin/season-stats";
+import { loadPlayerCoachHistory, loadPlayerHistory } from "@/lib/admin-season-stats";
 import { RecordHistory } from "@/components/admin/record-history";
 import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
@@ -27,6 +30,7 @@ const TABS = [
   { key: "komandas", label: "Komandas" },
   { key: "pieteikumi", label: "Pieteikumi" },
   { key: "speles", label: "Spēles" },
+  { key: "statistika", label: "Statistika" },
   { key: "varianti", label: "Varianti" },
   { key: "vesture", label: "Vēsture" },
 ] as const;
@@ -48,7 +52,7 @@ export default async function AdminPlayerCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
-  await requireAdmin();
+  const user = await requireAdmin();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
 
   if (id === "new") return <PlayerForm mode="create" />;
@@ -134,6 +138,7 @@ export default async function AdminPlayerCardPage({
       {active === "komandas" && <PlayerRosters playerId={player.id} />}
       {active === "pieteikumi" && <PlayerEntries playerId={player.id} />}
       {active === "speles" && <PlayerGames playerId={player.id} />}
+      {active === "statistika" && <PlayerStatistics playerId={player.id} canExport={user.role === "owner"} />}
       {active === "varianti" && (
         <AliasesEditor
           help={<HelpTip topic="player.aliases" label="Varianti" />}
@@ -226,10 +231,33 @@ async function PlayerEntries({ playerId }: { playerId: number }) {
   );
 }
 
+async function PlayerStatistics({ playerId, canExport }: { playerId: number; canExport: boolean }) {
+  const [rows, coachRows] = await Promise.all([loadPlayerHistory(playerId), loadPlayerCoachHistory(playerId)]);
+  if (rows.length === 0 && coachRows.length === 0) return <p className="text-sm text-fg-subtle">Spēlētājs vēl nav nevienas aizvadītas spēles protokolā.</p>;
+  return (
+    <div className="flex flex-col gap-6">
+      {canExport && rows.length > 0 && <p><CsvExportLink href={`/admin/speletaji/${playerId}/statistika/csv`} /></p>}
+      <PlayerHistory rows={rows} playerId={playerId} />
+      <CoachHistory rows={coachRows} />
+    </div>
+  );
+}
+
 /** The games whose lineup or protocol names the player, newest first. */
 async function PlayerGames({ playerId }: { playerId: number }) {
-  const { games } = await loadPlayerEntriesAndGames(playerId);
+  const { games, entries } = await loadPlayerEntriesAndGames(playerId);
   return (
+    <>
+    {entries.length > 0 && (
+      <p className="mb-4 flex flex-wrap gap-3 text-sm text-fg-subtle">
+        Statistika:
+        {entries.map((entry) => (
+          <TextLink key={entry.id} href={`/admin/cempionati/pieteikums/${entry.entryId}/statistika/${playerId}`}>
+            {entry.seasonName} · {entry.championshipName} · {entry.entryName}
+          </TextLink>
+        ))}
+      </p>
+    )}
     <TableScroll>
       <table className={TABLE_CLASS}>
         <thead>
@@ -262,5 +290,6 @@ async function PlayerGames({ playerId }: { playerId: number }) {
         </tbody>
       </table>
     </TableScroll>
+    </>
   );
 }

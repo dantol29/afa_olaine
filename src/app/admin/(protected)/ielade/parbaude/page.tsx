@@ -77,7 +77,7 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
             <RunAllButton sources={scheduled} />
           </div>
           <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-subtle">
-            <span className="inline-flex items-center gap-1">Pārbaudīt tagad <HelpTip topic="source.checkNow" label="Pārbaudīt tagad" /></span>
+            <span className="inline-flex items-center gap-1">Ielādēt… <HelpTip topic="source.checkNow" label="Ielādēt…" /></span>
             <span className="inline-flex items-center gap-1">automātiski / tikai ar roku <HelpTip topic="source.scheduled" label="automātiski / tikai ar roku" /></span>
             <span className="inline-flex items-center gap-1">Salīdzināt vārtus ar LFF <HelpTip topic="check.compareGoals" label="Salīdzināt vārtus ar LFF" /></span>
           </p>
@@ -105,7 +105,7 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
                     <TextLink href={`/admin/ielade/pieslegt/${connection.id}`} className="text-sm font-semibold text-brand">Turpināt pieslēgšanu</TextLink>
                   )}
                   {connection.type === "lff" && <GoalsCompareButton sourceId={connection.id} name={connection.entryName} />}
-                  <AppLink href={`/admin/ielade/parbaude/avots/${connection.id}`} className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg transition hover:border-brand">Pārbaudīt tagad</AppLink>
+                  <AppLink href={`/admin/ielade/parbaude/avots/${connection.id}`} className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-fg transition hover:border-brand">Ielādēt…</AppLink>
                 </span>
               </li>
             ))}
@@ -115,9 +115,9 @@ export default async function ParbaudePage({ searchParams }: { searchParams: Pro
     ),
     ielade: <Changes key="ielade" detail={detail} />,
     statistika: (
-      <section key="statistika" aria-label="Statistika" className="mb-8">
+      <section key="statistika" aria-label="Ielādes skaitļi" className="mb-8">
         <details>
-          <summary className="mb-3 text-lg font-extrabold text-fg"><h2 className="inline">Statistika</h2></summary>
+          <summary className="mb-3 text-lg font-extrabold text-fg"><h2 className="inline">Ielādes skaitļi</h2></summary>
           <SyncStatsPanel stats={stats} />
         </details>
       </section>

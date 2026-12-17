@@ -5,7 +5,7 @@ import { before, describe, test } from "node:test";
 
 import * as schema from "@/db/schema";
 import {
-  countOpenProposals, loadClosedProposals, loadConnectionRows, loadConnectionWizard, loadGoalsComparison, loadQuestionBoard, loadRunDetail, loadSuggestionBoard,
+  CLOSED_LIMIT, countClosedLists, countOpenProposals, loadClosedProposals, loadConnectionRows, loadConnectionWizard, loadGoalsComparison, loadQuestionBoard, loadRunDetail, loadSuggestionBoard,
   loadSyncStats,
 } from "@/lib/admin-sync-data";
 import { loadEntrySources } from "@/lib/admin-sports-data";
@@ -226,6 +226,18 @@ describe("closed proposals and the comparison", () => {
     assert.equal(closed[0].id, card.proposalId);
     assert.deepEqual([closed[0].status, closed[0].resolvedAt], ["rejected", 5000]);
     assert.match(closed[0].connection, /LFF/);
+  });
+
+  test("the closed list: narrowed to one state, a bigger limit shows more, and the counts add up", async () => {
+    const counts = await countClosedLists();
+    assert.equal(counts.closed, counts.byState.piemerots + counts.byState.noraidits + counts.byState.novecojis);
+    const rejected = await loadClosedProposals({ state: "noraidits" });
+    assert.equal(rejected.length, counts.byState.noraidits);
+    assert.ok(rejected.every((row) => row.status === "rejected"));
+    const all = await loadClosedProposals();
+    const one = await loadClosedProposals({ limit: 1 });
+    assert.equal(one.length, Math.min(1, counts.closed));
+    assert.equal(all.length, Math.min(CLOSED_LIMIT, counts.closed));
   });
 
   test("the goals of the team page against our protocols: per player, only of the games this connection links", async () => {

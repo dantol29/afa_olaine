@@ -6,6 +6,7 @@ import { canonicalJson, assignOccurrences, rowContentHash, sideGameKey, whoGameK
 import {
   matchSourcePlayer, matchSourceStaff, pendingNamesakes, type CandidateRosterRow, type PlayerMatchContext,
 } from "@/lib/sync/match/people";
+import { nameKey } from "@/lib/player-import";
 import { hasGameStarted } from "@/lib/rules/time";
 import type {
   KnownGame, ObservedPerson, ObservedProtocol, Occurrence, ProtocolEventRow, ProtocolLineupRow, ProtocolRows,
@@ -209,6 +210,26 @@ const opposite = (side: Side): Side => (side === "home" ? "away" : "home");
 /** The side of an event's author: an own goal is stored on the side it counts for, its author plays for the other. */
 export const authorSide = (kind: string, side: Side): Side => (kind === "own_goal" ? opposite(side) : side);
 
+const CARD_KINDS: ReadonlySet<string> = new Set(["yellow", "second_yellow", "red"]);
+
+/**
+ * A card of the game's own official who did not take the field: not in the line-up, or left on the bench. Without the
+ * side's line-up (and, for the bench, its substitutions) nobody can tell, so nothing is assumed. Who started is unknown (null) counts as having played.
+ */
+function isCoachCard(observed: ObservedProtocol, kind: string, side: Side, name: string): boolean {
+  if (!CARD_KINDS.has(kind)) return false;
+  const key = nameKey(name);
+  const same = (other: string | undefined) => other !== undefined && nameKey(other) === key;
+  if (!observed.coaches.some((coach) => coach.side === side && same(coach.name))) return false;
+  const lineup = (observed.lineups ?? []).filter((row) => row.side === side);
+  if (lineup.length === 0 || lineup.some((row) => row.isStarter !== false && same(row.person.name))) return false;
+  // Listed on the bench: only recorded substitutions show that he stayed there.
+  if (lineup.some((row) => same(row.person.name))
+    && !(observed.events ?? []).some((event) => event.kind === "substitution" && event.side === side && event.player && event.secondPlayer)) return false;
+  return !(observed.events ?? []).some((event) => !CARD_KINDS.has(event.kind) && event.side !== null
+    && ((authorSide(event.kind, event.side) === side && same(event.player?.name)) || (event.side === side && same(event.secondPlayer?.name))));
+}
+
 /**
  * Builds the protocol to store. Our sides' people are matched (reliable sign, else the applied answer of the same
  * occurrence, else a question); opponents stay text; lineups and staff are kept for our sides only; referees for all.
@@ -278,7 +299,8 @@ export function buildProtocol(observed: ObservedProtocol, sides: [SideMatch, Sid
     for (const [person, slot] of [[event.player, main], [event.secondPlayer, second]] as const) {
       if (!person || !slot) continue;
       const playsFor = slot.content.role === "main" ? authorSide(event.kind, event.side) : event.side;
-      if (ourEntry(sides, playsFor) === null) continue;
+      // A coach's card stays text: no question, and no player's figures get it.
+      if (ourEntry(sides, playsFor) === null || isCoachCard(observed, event.kind, playsFor, person.name)) continue;
       const match = matchSourcePlayer({ name: person.name, personId: person.personId, birthDate: null }, playerCtx(playsFor, new Set()));
       matches.set(slot, { playsFor, match });
       if (match.playerId === null) continue;
@@ -424,7 +446,6 @@ export const isEmptyProtocol = (rows: ProtocolRows) =>
   rows.events.length + rows.lineups.length + rows.staff.length + rows.referees.length === 0;
 
 const GOAL_KINDS = new Set(["goal", "penalty_goal", "penalty_goal_10m", "own_goal"]);
-const CARD_KINDS = new Set(["yellow", "second_yellow", "red"]);
 
 export type ProtocolCounts = { goals: number; cards: number; substitutions: number; lineups: number; staff: number; referees: number };
 

@@ -13,7 +13,7 @@ import { emptyTeamNames } from "./season-wizard-writes";
 // the draft seasons that wait to become current.
 
 export type WizardTeam = { id: number; name: string; isActive: boolean };
-export type WizardPlayerRow = { rowId: number; teamId: number; playerName: string; birthYear: number };
+export type WizardPlayerRow = { rowId: number; teamId: number; playerName: string; birthdate: string; birthYear: number };
 export type WizardDraft = { id: number; name: string; emptyTeams: string[] };
 
 export type WizardSetup = {
@@ -41,7 +41,7 @@ export async function loadWizardSetup(sportId: number): Promise<WizardSetup | nu
       .innerJoin(players, eq(players.id, teamRosters.playerId))
       .where(and(inArray(teamRosters.teamId, activeIds), eq(teamRosters.seasonId, sport.currentSeasonId), eq(teamRosters.hasLeft, false)));
     rows = found
-      .map(({ birthdate, ...row }) => ({ ...row, birthYear: Number(birthdate.slice(0, 4)) }))
+      .map((row) => ({ ...row, birthYear: Number(row.birthdate.slice(0, 4)) }))
       .sort((a, b) => compareLatvian(a.playerName, b.playerName) || a.rowId - b.rowId);
   }
 

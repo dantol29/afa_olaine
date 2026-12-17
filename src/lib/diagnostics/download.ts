@@ -31,8 +31,8 @@ export const CROSS_SITE_TEXT = "Kopiju var lejupielādēt tikai no administrāci
  * a typed address or a bookmark is "none"), so a page of another site cannot make the admin's browser start a heavy
  * export. A client that sends no such header (curl, older browsers) is let through: it still needs the session.
  */
-export function crossSiteRefusal(headers: Headers): Response | null {
+export function crossSiteRefusal(headers: Headers, text: string = CROSS_SITE_TEXT): Response | null {
   const site = headers.get("sec-fetch-site");
   if (site === null || site === "same-origin" || site === "none") return null;
-  return new Response(CROSS_SITE_TEXT, { status: 403, headers: TEXT_HEADERS });
+  return new Response(text, { status: 403, headers: TEXT_HEADERS });
 }

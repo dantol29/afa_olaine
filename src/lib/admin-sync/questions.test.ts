@@ -5,6 +5,7 @@ import { buildCards, type CardLookups, QUESTION_KINDS } from "@/lib/admin-sync/c
 import { type AnswerDraft } from "@/lib/admin-sync/drafts";
 import { checkSections, newPeopleToMark, newPersonDraft, PERSON_NOTES, personNotes, QUESTION_TABS, questionCountsText, questionTabs, saveSummary, similarNote, tabOf } from "@/lib/admin-sync/questions";
 import type { ProposalView } from "@/lib/sync/proposals/answer";
+import type { ProposalCard } from "@/lib/admin-sync/cards";
 
 // The question list of «Pārbaude»: tabs, the bulk tick of new people, the save window, where a person was read and the
 // namesakes in «Vadība». Names are invented.
@@ -139,4 +140,10 @@ test("a name one letter from a player's is not marked as new, and its row says w
   const cards = cardsOf([rosterPerson(1, "Anss Priedītis", "2011-01-02"), rosterPerson(2, "Juris Kļaviņš", "2010-05-05")]);
   assert.deepEqual(markedIds(newPeopleToMark(cards, none, players)), [2]);
   assert.deepEqual([...personNotes(cards, none, players)], [[1, similarNote(players)]]);
+});
+
+test("«Atzīmēt visus kā jaunus» leaves out a player whose name «Vadība» has", () => {
+  const card = { proposalId: 1, inStaff: ["Vadībā jau ir: Jānis Paraugs"], input: { type: "person", staff: false, name: "Jānis Paraugs", birthdate: "2000-01-01", candidates: [], newStatus: "active" } } as unknown as ProposalCard;
+  assert.equal(newPeopleToMark([card], () => null).length, 0);
+  assert.equal(newPeopleToMark([{ ...card, inStaff: [] }], () => null).length, 1);
 });

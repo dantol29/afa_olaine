@@ -40,7 +40,7 @@ export const orangeSide = () => side("AFA Parauga Orange", ORANGE.clubId);
 export const opponentSide = () => side(OPPONENT.name, OPPONENT.clubId);
 
 export function protocol(over: Partial<ObservedProtocol> = {}): ObservedProtocol {
-  return { events: [], lineups: [], coaches: [], referees: [], attendance: null, extraTime: false, ...over };
+  return { events: [], lineups: [], coaches: [], referees: [], attendance: null, extraTime: false, decisionText: null, ...over };
 }
 
 export function observed(over: Partial<ObservedGame> = {}): ObservedGame {

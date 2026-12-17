@@ -4,7 +4,7 @@
 // that fails only leaves that game's protocol unread. Every request is named by its purpose here and, when the caller
 // passes an observer, measured for the request log (an address refused before any request is logged as refused).
 import { isAllowedUrl, parseViolaTournamentLink, readableLink } from "@/lib/sync/registry";
-import { lffProtocolRead, lffRosterRead, normalizeLffFixture, readLffList } from "@/lib/sync/normalize/lff";
+import { lffProtocolRead, lffRosterRead, normalizeLffFixture, readLffList, statusWithDecision } from "@/lib/sync/normalize/lff";
 import { normalizeViolaRow, readViolaList, violaProtocolRead, violaTeams } from "@/lib/sync/normalize/viola";
 import { parseLffFixtures, type LffFixturesPage } from "@/lib/sync/parsers/lff/fixtures";
 import { parseLffTeamLink } from "@/lib/sync/parsers/lff/link";
@@ -122,7 +122,9 @@ export async function readProtocols(
       continue;
     }
     listener?.before(game);
-    games.push({ ...game, protocol: await readProtocol(conn, game, reader) });
+    const protocol = await readProtocol(conn, game, reader);
+    // The list was read without protocols; a protocol that holds only a committee decision makes the game «technical».
+    games.push({ ...game, protocol, status: statusWithDecision(game.status, protocol.kind === "read" ? protocol.protocol : null) });
     await listener?.after();
   }
   return { ...read, games };

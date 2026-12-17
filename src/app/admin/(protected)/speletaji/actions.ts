@@ -12,7 +12,7 @@ import { PUBLIC_CONTENT_CACHE_TAG } from "@/lib/public-data-cache";
 import { PAGES_AFTER_WRITE } from "@/lib/write/audit-write";
 
 import { mergedProfilePaths, mergePlayers as mergePlayerRows, planPlayerMerge as planPlayerMergeRows } from "./player-merge-writes";
-import { addPlayerAlias, deletePlayer as deletePlayerRow, deletePlayerAlias, savePlayer } from "./player-writes";
+import { addPlayerAlias, deletePlayer as deletePlayerRow, deletePlayerAlias, savePlayer, setPlayersStatus } from "./player-writes";
 
 /**
  * Runs after a committed write. Players show on /speletaji/<id>, on team pages (/komanda, /akademija, /futzals), in
@@ -41,6 +41,12 @@ export async function updatePlayer(id: number, _prevState: FormState, formData: 
   const result = await savePlayer(id, formData, { userId: user.id, afterCommit: resetPlayerPages });
   if ("error" in result) return result;
   redirect(savedHref("/admin/speletaji"));
+}
+
+export async function updatePlayersStatus(_prevState: { error?: string; message?: string } | undefined, formData: FormData) {
+  const user = await requireAdmin();
+  const result = await setPlayersStatus(formData, { userId: user.id, afterCommit: resetPlayerPages });
+  return "error" in result ? { error: result.error } : { message: `Statuss mainīts: ${result.ok.changed}.` };
 }
 
 export async function deletePlayer(id: number): Promise<FormState> {

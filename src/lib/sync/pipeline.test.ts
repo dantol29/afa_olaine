@@ -192,7 +192,7 @@ describe("the shared game of Black and Orange (correction 9)", () => {
     assert.deepEqual(await openProposals(), []);
   });
 
-  test("«Pārbaudīt tagad» of Black alone: a new shared game is created with Black's link, a change of a known one waits for Orange", async () => {
+  test("«Ielādēt…» of Black alone: a new shared game is created with Black's link, a change of a known one waits for Orange", async () => {
     await runOnce(world, { kind: "source", sourceId: world.sync.sources.black });
     const [derby] = await gamesOn("2026-06-06");
     assert.deepEqual(await linksOf(derby.id), [world.sync.sources.black]);

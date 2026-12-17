@@ -1,19 +1,25 @@
 import "server-only";
 
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { championships, entries, gameEvents, gameLineups, games, gameStaff, opponents, seasons, syncProposals } from "@/db/schema";
 import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
 import { describeClash, findGameClashes, type GameClash } from "@/lib/admin-game-clashes";
 import { oppositeSide, parseGameInput, parseQuickScore, type Side } from "@/lib/admin-input/games";
 import { versionOf } from "@/lib/preview/version";
-import { isGamePlayed } from "@/lib/rules/time";
+import { hasGameStarted, isGamePlayed } from "@/lib/rules/time";
 import { rememberDeletedGame } from "@/lib/sync/ignored-games";
+import { toStoredProposal, upsertProposal } from "@/lib/sync/proposals/store";
 import { turnedProposal } from "@/lib/sync/proposals/swap-sides";
+import { gameFieldKey } from "@/lib/sync/keys";
+import { readConnections, readKnownGame } from "@/lib/sync/snapshot";
+import { draft } from "@/lib/sync/solve/game";
+import { isRereadExpired } from "@/lib/sync/solve/protocol";
 import type { AdminWrite, AuditWriter } from "@/lib/write/audit-write";
 import type { Executor } from "@/lib/write/table-keys";
 
 import { createEntry } from "../cempionati/entry-writes";
+import { rereadSourceOf } from "../pretinieki/our-entry-writes";
 import { resolveVenue } from "../events/event-writes";
 
 // Saves of the game's header (Spēles), kept apart from the Server Actions so tests can run them. A game has two sides,
@@ -229,6 +235,30 @@ export async function removeGame(writer: AuditWriter, gameId: number): Promise<v
   if (!existing) return;
   await rememberDeletedGame(writer, gameId);
   await writer.remove(games, { id: gameId });
+}
+
+export const NOT_STARTED_TEXT = "Spēle vēl nav sākusies: protokolu nolasīs parastā ielāde.";
+export const NO_REREAD_SOURCE_TEXT = "Šai spēlei nav ieslēgta avota, no kura nolasīt protokolu.";
+const REREAD_MESSAGE = "Protokolu lūdza nolasīt vēlreiz: to izdarīs nākamā ielāde";
+
+/** "Nolasīt protokolu vēlreiz": the next load reads the game's protocol whatever its age (solve/game.ts). */
+export async function orderProtocolReread(gameId: number, by: AdminWrite, now = Date.now()): Promise<SaveResult<null>> {
+  return saveAsAdmin([], by, async (writer: AuditWriter) => {
+    const game = await requireGame(writer.tx, gameId);
+    if (!hasGameStarted(game, now)) throw new AdminInputError(NOT_STARTED_TEXT);
+    const enabled = new Set((await readConnections(writer.tx)).filter((conn) => conn.enabled).map((conn) => conn.sourceId));
+    const sourceId = rereadSourceOf((await readKnownGame(writer.tx, game)).links, enabled);
+    if (sourceId === null) throw new AdminInputError(NO_REREAD_SOURCE_TEXT);
+    // One already ordered reads the protocol as well; rewriting it would change what it may do with what it reads.
+    const open = await writer.tx.select().from(syncProposals)
+      .where(and(eq(syncProposals.gameId, gameId), eq(syncProposals.kind, "reread"), eq(syncProposals.status, "open")));
+    if (open.some((row) => !isRereadExpired(toStoredProposal(row), now))) return null;
+    // `confirm`: what differs is proposed, never written over the stored protocol (a change the admin turned down stays so).
+    await upsertProposal(writer.service, writer.tx, draft("reread", {
+      sourceId, gameId, subjectKey: gameFieldKey(gameId, "reread"), before: null, after: { requestedAt: now, confirm: true }, message: REREAD_MESSAGE,
+    }), now);
+    return null;
+  });
 }
 
 export async function deleteGame(gameId: number, by: AdminWrite): Promise<SaveResult<null>> {

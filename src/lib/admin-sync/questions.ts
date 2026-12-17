@@ -92,6 +92,9 @@ function canBeNew(card: PersonCard): boolean {
 const lookalikesOf = (card: PersonCard, players: readonly PickablePlayer[]) =>
   card.input.staff ? [] : lookalikes(players, card.input.name);
 
+/** A player's question about a name «Vadība» already has: often a coach the source lists among the players too. */
+const runsTheClub = (card: PersonCard) => !card.input.staff && (card.inStaff?.length ?? 0) > 0;
+
 /**
  * What «Atzīmēt visus kā jaunus» ticks: unanswered people with no similar record. Of questions that may be about one
  * person (a roster and a protocol, two rosters) only one is ticked — a row with a date first — so that nobody is
@@ -106,7 +109,7 @@ export function newPeopleToMark(
   const datedFirst = [...people].sort((a, b) => Number(a.input.birthdate === null) - Number(b.input.birthdate === null));
   for (const card of datedFirst) {
     if (draftOf(card) !== null || !canBeNew(card) || taken.some((other) => mayBeSame(card, other))) continue;
-    if (lookalikesOf(card, players).length > 0) continue;
+    if (lookalikesOf(card, players).length > 0 || runsTheClub(card)) continue;
     taken.push(card);
     marks.push({ card, draft: newPersonDraft(card.input) });
   }

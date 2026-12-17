@@ -12,6 +12,7 @@ import { announceSaved } from "@/components/admin/saved-notice";
 import { PREVIEW_BUTTON_CLASS, PREVIEW_SECONDARY_BUTTON_CLASS } from "@/components/admin/preview/roster-preview";
 import { HelpTip } from "@/components/admin/help-tip";
 import { Busy } from "@/components/admin/spinner";
+import { formatIsoBirthdate } from "@/lib/birthdate";
 import { inactiveTeamsNote, seasonChangeWarning } from "@/lib/admin-season-warning";
 import { type Choice, NOWHERE, outgrownRows, SAME_TEAM, targetOf, withoutOutgrown } from "@/lib/season-wizard-targets";
 
@@ -190,7 +191,7 @@ export function SeasonWizard({ setup }: { setup: WizardSetup }) {
                       const minYear = outgrown.get(row.rowId) ?? null;
                       return (
                         <li key={row.rowId} className="flex flex-wrap items-center gap-3 text-sm">
-                          <span className="w-56 text-fg">{row.playerName} <span className="text-fg-subtle">{row.birthYear}</span></span>
+                          <span className="w-56 text-fg">{row.playerName} <span className="text-fg-subtle">{formatIsoBirthdate(row.birthdate)}</span></span>
                           <select
                             aria-label={`${row.playerName}: kurp`}
                             value={own}

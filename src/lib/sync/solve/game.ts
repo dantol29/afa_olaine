@@ -14,8 +14,8 @@
 //   within FRESH_WINDOW_MS         → written (the protocol only when complete);
 //   after the window               → "late_change" ("protocol_changed" for the protocol).
 // A value the source does not give (null) never clears a stored one.
-// An open "read again" (`reread`, written by "Tā ir mūsu komanda" after a side moved from an opponent to our entry)
-// lifts the window for the protocol: what changed is the side, not the source, so a complete protocol replaces the
+// An open "read again" (`reread`, written by "Tā ir mūsu komanda" after a side moved from an opponent to our entry,
+// or by the game card's "Nolasīt protokolu vēlreiz") lifts the window for the protocol: what changed is not the source, so a complete protocol replaces the
 // stored one whatever the game's age; an incomplete or a manual one is proposed. Once the protocol was read and decided
 // on, the "read again" is closed as applied; not read, it stays open until REREAD_EXPIRY_DAYS, then it is closed as
 // outdated with a note. Pure.
@@ -448,7 +448,14 @@ function planKnownGame(group: GameGroup, known: KnownGame, snapshot: SyncSnapsho
 
   const everyoneSees = group.connections.length > 0 && group.connections.every((sourceId) =>
     group.context.states.get(sourceId)?.state === "read" && observed.has(sourceId));
-  const values = new Map(observers.map((sourceId) => [sourceId, sourceValues(observed.get(sourceId)!.game, snapshot.venues)]));
+  // An awarded result has no mark in the list: only its protocol page (a committee decision) says «technical». A list
+  // row without marks, read without its protocol, says nothing about a stored technical status, so it never offers
+  // to take it back.
+  const values = new Map(observers.map((sourceId) => {
+    const game = observed.get(sourceId)!.game;
+    const own = sourceValues(game, snapshot.venues);
+    return [sourceId, row.status === "technical" && game.status === "normal" && game.protocol.kind !== "read" ? { ...own, status: undefined } : own];
+  }));
   const update: Partial<GameValues> = {};
   const fieldRefs = (field: string) => openRefs(snapshot, (proposal) => proposal.subjectKey === gameFieldKey(known.id, field) && FIELD_PROPOSAL_KINDS.includes(proposal.kind));
   // A field this run cannot decide keeps its open proposals as they are (the sweep would otherwise close them).

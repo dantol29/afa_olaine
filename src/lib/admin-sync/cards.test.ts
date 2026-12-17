@@ -379,3 +379,44 @@ describe("questions that need all their answers", () => {
     assert.deepEqual(only(view("side_unknown", { gameId: 5, after: after("goal") })).input, { type: "side", home, away: null });
   });
 });
+
+test("a person's row of a game names the side's team and links the asking connection's page of the game", () => {
+  const person = view("unknown_person", { gameId: 5, after: { content: { rowKind: "event", name: "Pēteris Kalniņš", side: "away" }, deferred: null, candidates: [] } });
+  const [card] = buildCards([person], ["unknown_person"], {
+    ...lookups,
+    gameSides: { 5: { home: "Pretinieks", away: "AFA Olaine-2" } },
+    gamePages: { 5: [{ sourceId: person.sourceId + 1, type: "lff", url: "https://example.test/other" }, { sourceId: person.sourceId, type: "lff", url: "https://example.test/ours" }] },
+  });
+  assert.equal(card.sourcePage?.url, "https://example.test/ours");
+  assert.ok(card.subject?.facts.includes("viesu pusē (AFA Olaine-2)"));
+});
+
+test("a protocol row of an own goal names the team of the player, not the team that got the goal", () => {
+  const own = (role: string) => view("unknown_person", { gameId: 5, after: { content: { rowKind: "event", kind: "own_goal", role, name: "Deivs Paraugs", side: "home", minute: 13 }, deferred: null, candidates: [] } });
+  const sides = { ...lookups, gameSides: { 5: { home: "Pretinieks", away: "AFA Olaine-2" } } };
+  const [author] = buildCards([own("main")], ["unknown_person"], sides);
+  assert.ok(author.subject?.facts.includes("viesu pusē (AFA Olaine-2)"));
+  assert.ok(author.subject?.facts.includes("vārti ieskaitīti: Pretinieks"));
+  assert.ok(!author.subject?.facts.some((fact) => fact.includes("mājinieku")));
+  const [second] = buildCards([own("second")], ["unknown_person"], sides);
+  assert.ok(second.subject?.facts.includes("mājinieku pusē (Pretinieks)"));
+});
+
+test("one person's card lists the games by date, with what each protocol says and its page", () => {
+  const row = (gameId: number, content: Record<string, unknown>) => view("unknown_person", {
+    gameId, subjectKey: `who:game:${gameId}|${content.rowKind}`, after: { content: { name: "Jānis Paraugs", side: "away", ...content }, deferred: null, candidates: [] },
+  });
+  const [card] = buildCards([row(6, { rowKind: "lineup", number: 6 }), row(5, { rowKind: "event", kind: "yellow", minute: 80 })], ["unknown_person"], {
+    ...lookups, gamePages: { 5: [{ sourceId: 1, type: "lff", url: "https://example.test/5" }] },
+  });
+  const games = card.samePerson?.appearances ?? [];
+  assert.deepEqual(games.map((game) => game.gameId), [5, 6]);
+  assert.equal(games[0].page?.url, "https://example.test/5");
+  assert.equal(games[1].facts, "protokola sastāvs · numurs 6");
+});
+
+test("a name from the list of players links the team's page of the source", () => {
+  const person = view("unknown_person", { subjectKey: "who:entry:8|x", after: { content: { name: "Jānis Paraugs" }, candidates: [] } });
+  const [card] = buildCards([person], ["unknown_person"], { ...lookups, connectionInfo: { 1: { sportId: 10, championshipId: 20, type: "lff", teamUrl: "https://example.test/team" } } });
+  assert.equal(card.sourcePage?.url, "https://example.test/team");
+});

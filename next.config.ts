@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@olaine/database"],
+  // Development only: hosts (comma-separated) that may open the dev server, e.g. a phone on the same Wi-Fi.
+  allowedDevOrigins: process.env.DEV_ALLOWED_ORIGINS?.split(",").map((host) => host.trim()).filter(Boolean),
   async redirects() {
     return [
       { source: "/trenini", destination: "/kalendars", permanent: true },

@@ -3,14 +3,16 @@
 import { Fragment, type ReactNode, useState } from "react";
 
 import { HelpTip } from "@/components/admin/help-tip";
+import { PersonGames } from "@/components/admin/sync/person-games";
 import { KIND_HELP } from "@/components/admin/sync/kind-help";
 import { isRowInput, NewPersonFields, ProposalInput, RowInput } from "@/components/admin/sync/proposal-inputs";
-import { TextLink } from "@/components/admin/text-link";
+import { TEXT_LINK_CLASS, TextLink } from "@/components/admin/text-link";
 import type { AnswerOptions } from "@/lib/admin-sync-data";
 import { applyLabel, canApply, cardReady, draftReady, type ProposalCard } from "@/lib/admin-sync/cards";
 import type { AnswerDraft } from "@/lib/admin-sync/drafts";
 import { alsoText, newPersonDraft, rowName } from "@/lib/admin-sync/questions";
 import { STATUS_LABELS } from "@/lib/club-labels";
+import { cn } from "@/lib/utils";
 import type { ProposalKind } from "@/lib/sync/types";
 
 // One question of «Pārbaude» as one row: whom or what it is about with the key facts, the answer and the buttons (two
@@ -79,12 +81,14 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
     <li aria-label={label} className="px-3 py-2.5 sm:px-4">
       <div className="flex flex-col gap-2 md:grid md:grid-cols-[minmax(0,1fr)_16rem_auto] md:items-center md:gap-4">
         <div className="min-w-0">
-          <p className="break-words text-sm font-bold text-fg">
+          <div className="break-words text-sm font-bold text-fg">
             {help && !titled ? withHelp(name, help) : name}
-            {card.samePerson && <span className="ml-2 text-xs font-semibold text-fg-subtle">{alsoText(card.samePerson)}</span>}
+            {card.samePerson && (card.samePerson.games > 0
+              ? <PersonGames name={name} text={alsoText(card.samePerson)} games={card.samePerson.appearances} />
+              : <span className="ml-2 text-xs font-semibold text-fg-subtle">{alsoText(card.samePerson)}</span>)}
             {titled && <span className="ml-2 font-normal text-fg-subtle">{help ? withHelp(card.title, help) : card.title}</span>}
             {stale && <span className="ml-2 rounded-full bg-brand text-on-brand px-2 py-0.5 text-xs font-semibold">novecojis</span>}
-          </p>
+          </div>
           <p className="break-words text-xs text-fg-subtle">
             {factsOf(card).map((fact) => <Fragment key={fact}>{fact} · </Fragment>)}
             {card.gameId !== null && (
@@ -93,6 +97,13 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
                   {/* A person's row names the game briefly; a question about the game itself says it all. */}
                   {card.gameLabel === null ? `Spēle ${card.gameId}` : card.input.type === "person" ? `spēle ${whenOf(card.gameLabel)}` : card.gameLabel}
                 </TextLink>{" · "}
+              </>
+            )}
+            {card.sourcePage && (
+              <>
+                <a href={card.sourcePage.url} target="_blank" rel="noreferrer" className={cn("whitespace-nowrap font-semibold text-brand", TEXT_LINK_CLASS)}>
+                  {card.sourcePage.label} ↗
+                </a>{" · "}
               </>
             )}
             <span className="text-fg-subtle">{showConnection && `${card.connections.join(", ")} · `}№ {card.proposalId}</span>

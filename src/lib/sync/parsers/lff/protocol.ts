@@ -65,6 +65,8 @@ export type LffProtocol = {
   /** null: no lineups table. */
   lineups: { home: LffLineupRow[]; away: LffLineupRow[] } | null;
   coaches: { home: LffCoach[]; away: LffCoach[] };
+  /** «LFF DK Lēmums Nr. …»: the protocol tab holds only a decision of the disciplinary committee, no lineups and no feed (a result awarded at the table). Otherwise null. */
+  decisionText: SourceText | null;
 };
 export type LffProtocolExpectation = {
   cid: string;
@@ -364,6 +366,15 @@ function compareLineupsWithFeed(lineups: Lineups, events: LffEvent[]): Note[] {
   return [...differing].map(([kind, persons]) => ({ code: "lineupEventsDisagree" as const, detail: `${kind}: ${persons} persons differ` }));
 }
 
+const DECISION_WORD = "lemums";
+
+/** The protocol tab with a «supplement» line naming a decision and nothing of a game (no table of lineups, no feed block). */
+function readDecision($: CheerioAPI, lineupTab: Cheerio<AnyNode> | null, hasLineups: boolean, hasFeed: boolean): SourceText | null {
+  if (!lineupTab || hasLineups || hasFeed) return null;
+  const line = textOf(lineupTab.find(".matchreport .supplement").first());
+  return foldText(line).includes(DECISION_WORD) ? line : null;
+}
+
 export function parseLffProtocol(html: string, expect: LffProtocolExpectation): ParseResult<LffProtocol> {
   return guard(() => {
     const $ = loadWholePage(html);
@@ -468,6 +479,7 @@ export function parseLffProtocol(html: string, expect: LffProtocolExpectation): 
       events,
       lineups,
       coaches,
+      decisionText: readDecision($, lineupTab, lineups !== null, feedBlock !== undefined && feedBlock.length > 0),
     };
     return finish(data, unread, notes);
   });

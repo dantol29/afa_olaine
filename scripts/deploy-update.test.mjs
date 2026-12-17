@@ -9,7 +9,7 @@ const SECRET = "s3cr3t-value-123456";
 const MANIFEST = (version) => JSON.stringify({ dependencies: { "@olaine/database": `npm:@example/database@${version}` } });
 
 /** A fake hosting account with the test site's folder; `run` answers like git, df, npm and db-ops would. */
-function account({ role = "test", behind = 1, installed = "1.0.0-rc.1", pinned = "1.0.0", dirty = "", failing = {}, builds = [], dfFree = 5_242_880 } = {}) {
+function account({ role = "test", branch = "main", behind = 1, installed = "1.0.0-rc.1", pinned = "1.0.0", dirty = "", failing = {}, builds = [], dfFree = 5_242_880 } = {}) {
   const home = realpathSync(mkdtempSync(path.join(tmpdir(), "deploy-update-")));
   const folder = role === "test" ? "afa_olaine_test" : "afa_olaine";
   const root = path.join(home, "repositories", folder);
@@ -31,10 +31,10 @@ function account({ role = "test", behind = 1, installed = "1.0.0-rc.1", pinned =
     if (command === "git") {
       const [sub, ...rest] = args;
       if (sub === "status") return reply(0, dirty);
-      if (sub === "branch") return reply(0, "main\n");
+      if (sub === "branch") return reply(0, `${branch}\n`);
       if (sub === "fetch") return reply(0);
-      if (sub === "rev-parse") return reply(0, rest.includes("origin/main") ? "bbb2222\n" : "aaa1111\n");
-      if (sub === "rev-list") return reply(0, `${rest.includes("HEAD..origin/main") ? state.behind : 0}\n`);
+      if (sub === "rev-parse") return reply(0, rest.includes(`origin/${branch}`) ? "bbb2222\n" : "aaa1111\n");
+      if (sub === "rev-list") return reply(0, `${rest.includes(`HEAD..origin/${branch}`) ? state.behind : 0}\n`);
       if (sub === "log") return reply(0, "bbb2222 a new commit\n");
       if (sub === "show") return reply(0, MANIFEST(state.pinned));
       if (sub === "pull") { state.behind = 0; return reply(0, "Fast-forward\n"); }
@@ -79,7 +79,7 @@ function account({ role = "test", behind = 1, installed = "1.0.0-rc.1", pinned =
   return { home, root, calls, base, reportFile, state, report: () => readFileSync(reportFile, "utf8"), cleanup: () => rmSync(home, { recursive: true, force: true }) };
 }
 
-const opts = (a, extra = {}) => ({ role: "test", yes: true, dryRun: false, afterPull: false, from: null, log: a.reportFile, ...extra });
+const opts = (a, extra = {}) => ({ role: "test", branch: "main", yes: true, dryRun: false, afterPull: false, from: null, log: a.reportFile, ...extra });
 const writing = (calls) => calls.filter((c) => /db-ops\.mjs backup|git pull|npm install|db:migrate/.test(c));
 
 test("the redactor hides secret values, tokens and credentials in addresses and leaves normal text", () => {
@@ -97,6 +97,40 @@ test("arguments: a role is required, unknown words are refused", () => {
   assert.throws(() => parseArgs(["--role", "dev"]), /--role test or --role prod/);
   assert.throws(() => parseArgs(["--role", "test", "--force"]), /Unknown argument/);
   assert.throws(() => parseArgs(["--role"]), /needs a value/);
+});
+
+test("arguments: a work branch is for the test site only; production is always main", () => {
+  assert.equal(parseArgs(["--role", "test"]).branch, "main");
+  assert.equal(parseArgs(["--role", "test", "--branch", "season-stats"]).branch, "season-stats");
+  assert.equal(parseArgs(["--role", "prod", "--branch", "main"]).branch, "main");
+  assert.throws(() => parseArgs(["--role", "prod", "--branch", "season-stats"]), /test site only/);
+  assert.throws(() => parseArgs(["--role", "test", "--branch", "--yes"]), /needs a value/);
+  assert.throws(() => parseArgs(["--role", "test", "--branch", "-x"]), /needs a value|not a usable branch name/);
+  assert.throws(() => parseArgs(["--role", "test", "--branch", "a b;rm"]), /not a usable branch name/);
+});
+
+test("a work branch on the test site: checks and the pull follow that branch, and the restart keeps it", async () => {
+  const a = account({ branch: "season-stats" });
+  try {
+    let restartArgs = null;
+    const code = await deployUpdate({ ...a.base, options: opts(a, { branch: "season-stats" }), restartSelf: (args) => { restartArgs = args; return 0; } });
+    assert.equal(code, 0);
+    assert.ok(a.calls.includes("git pull --ff-only origin season-stats"));
+    assert.deepEqual(restartArgs.slice(restartArgs.indexOf("--branch"), restartArgs.indexOf("--branch") + 2), ["--branch", "season-stats"]);
+    assert.match(a.report(), /branch: season-stats/);
+  } finally { a.cleanup(); }
+});
+
+test("the folder must stand on the branch asked for: main is refused when a work branch is asked, and the other way round", async () => {
+  for (const [onBranch, asked] of [["main", "season-stats"], ["season-stats", "main"]]) {
+    const a = account({ branch: onBranch });
+    try {
+      const code = await deployUpdate({ ...a.base, options: opts(a, { branch: asked }) });
+      assert.equal(code, 1);
+      assert.deepEqual(writing(a.calls), []);
+      assert.match(a.report(), new RegExp(`on the branch "${onBranch}", not ${asked}`));
+    } finally { a.cleanup(); }
+  }
 });
 
 test("helpers read the pinned package and the free space", () => {
@@ -308,7 +342,7 @@ test("a rewritten package-lock.json is normal: it is put back before the pull, a
     const code = await deployUpdate({ ...a.base, options: opts(a), restartSelf: () => { restarted = true; return 0; } });
     assert.equal(code, 0, a.report());
     const checkout = a.calls.findIndex((c) => c === "git checkout -- package-lock.json");
-    const pull = a.calls.findIndex((c) => c === "git pull --ff-only");
+    const pull = a.calls.findIndex((c) => c === "git pull --ff-only origin main");
     assert.ok(checkout > -1 && pull > checkout);
     assert.equal(restarted, true);
   } finally { a.cleanup(); }

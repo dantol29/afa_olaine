@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { TEXT_LINK_CLASS } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { PlayerSearchBox } from "@/components/admin/sync/player-search-box";
+import { similarRecords } from "@/lib/admin-sync/similar";
 import type { AnswerOptions } from "@/lib/admin-sync-data";
 import type { Option, ProposalCard } from "@/lib/admin-sync/cards";
 import type { AnswerDraft } from "@/lib/admin-sync/drafts";
@@ -142,10 +143,12 @@ const OTHER_TEXT = "cits spēlētājs…";
 /** The id after the one-letter prefix of a select's value ("p12" → 12). */
 const idOf = (value: string) => Number(value.slice(1));
 
-function RowSelect({ label, value, onSelect, children }: { label: string; value: string; onSelect: (value: string) => void; children: ReactNode }) {
+function RowSelect({ label, hint, value, onSelect, children }: {
+  label: string; hint?: string; value: string; onSelect: (value: string) => void; children: ReactNode;
+}) {
   return (
     <select aria-label={label} value={value} onChange={(event) => onSelect(event.target.value)} className={ROW_FIELD_CLASS}>
-      <option value="">{label}</option>
+      <option value="">{hint ? `${label} · ${hint}` : label}</option>
       {children}
     </select>
   );
@@ -207,12 +210,28 @@ function PersonControl({ card, draft, onChange, label, options }: RowInputProps 
   );
 }
 
+/** «līdzīgi: 2» in the empty field, so that a record of nearly the same name is seen before «new» is chosen. */
+const similarHint = (similar: readonly Option[]) => (similar.length > 0 ? `līdzīgi: ${similar.length}` : undefined);
+
+/** The records of a list, the similar ones first in a group of their own. */
+function RecordOptions({ records, similar, prefix, label }: { records: readonly Option[]; similar: readonly Option[]; prefix: string; label: string }) {
+  const first = new Set(similar.map((record) => record.id));
+  const option = (record: Option) => <option key={record.id} value={`${prefix}${record.id}`}>{record.name}</option>;
+  return (
+    <>
+      {similar.length > 0 && <optgroup label="līdzīgi">{similar.map(option)}</optgroup>}
+      <optgroup label={label}>{records.filter((record) => !first.has(record.id)).map(option)}</optgroup>
+    </>
+  );
+}
+
 function OpponentControl({ card, draft, onChange, options }: RowInputProps & { card: ProposalCard & { input: { type: "opponent" } } }) {
   const { input } = card;
   const value = draft?.kind === "opponent" ? `o${draft.opponentId}` : draft?.kind === "entry" ? `e${draft.entryId}` : draft?.kind === "newOpponent" ? NEW_VALUE : "";
+  const similar = similarRecords(card, options);
   return (
     <RowSelect
-      label="kas tā ir?" value={value}
+      label="kas tā ir?" hint={similarHint(similar)} value={value}
       onSelect={(next) => onChange(next === "" ? null : next === NEW_VALUE ? { kind: "newOpponent" }
         : next.startsWith("o") ? { kind: "opponent", opponentId: idOf(next) } : { kind: "entry", entryId: idOf(next) })}
     >
@@ -220,21 +239,18 @@ function OpponentControl({ card, draft, onChange, options }: RowInputProps & { c
       <optgroup label="mūsu pieteikums">
         {(options.entries[input.championshipId] ?? []).map((entry) => <option key={entry.id} value={`e${entry.id}`}>{entry.name}</option>)}
       </optgroup>
-      <optgroup label="esošs pretinieks">
-        {(options.opponents[input.sportId] ?? []).map((opponent) => <option key={opponent.id} value={`o${opponent.id}`}>{opponent.name}</option>)}
-      </optgroup>
+      <RecordOptions records={options.opponents[input.sportId] ?? []} similar={similar} prefix="o" label="esošs pretinieks" />
     </RowSelect>
   );
 }
 
-function VenueControl({ draft, onChange, options }: RowInputProps) {
+function VenueControl({ card, draft, onChange, options }: RowInputProps) {
   const value = draft?.kind === "venue" ? `v${draft.venueId}` : draft?.kind === "newVenue" ? NEW_VALUE : "";
+  const similar = similarRecords(card, options);
   return (
-    <RowSelect label="kur tas ir?" value={value} onSelect={(next) => onChange(next === "" ? null : next === NEW_VALUE ? { kind: "newVenue" } : { kind: "venue", venueId: idOf(next) })}>
+    <RowSelect label="kur tas ir?" hint={similarHint(similar)} value={value} onSelect={(next) => onChange(next === "" ? null : next === NEW_VALUE ? { kind: "newVenue" } : { kind: "venue", venueId: idOf(next) })}>
       <option value={NEW_VALUE}>+ jauna vieta</option>
-      <optgroup label="esoša vieta">
-        {options.venues.map((venue) => <option key={venue.id} value={`v${venue.id}`}>{venue.name}</option>)}
-      </optgroup>
+      <RecordOptions records={options.venues} similar={similar} prefix="v" label="esoša vieta" />
     </RowSelect>
   );
 }

@@ -14,6 +14,7 @@ import { formatIsoBirthdate } from "@/lib/birthdate";
 import { type PersonStatus, STATUS_LABELS } from "@/lib/club-labels";
 
 import { checkPlayerDelete, deletePlayer } from "./actions";
+import { BulkStatus, PlayerTick, TickAllPlayers } from "./bulk-status";
 
 const STATUSES: PersonStatus[] = ["active", "former", "external"];
 const FIELD_CLASS = "mt-1.5 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-brand";
@@ -107,10 +108,13 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
           {filtered ? "Neviens spēlētājs neatbilst filtriem." : "Vēl nav neviena spēlētāja."}
         </p>
       ) : (
+        <>
+        <BulkStatus />
         <TableScroll>
           <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
             <thead>
               <tr className="border-b border-line-strong text-fg-subtle">
+                <th className="p-4"><TickAllPlayers /></th>
                 <th className="p-4 font-semibold">Foto</th>
                 <th className="p-4 font-semibold"><span className="whitespace-nowrap">Vārds {players.some((player) => player.hasNamesake) && <HelpTip topic="player.namesake" label="tāds pats vārds" />}</span></th>
                 <th className="p-4 font-semibold">Šīs sezonas komandas</th>
@@ -125,6 +129,9 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
                   data-admin-search-item={`${player.name} ${formatIsoBirthdate(player.birthdate)} ${player.currentTeams.join(" ")}`}
                   className="border-b border-line last:border-0"
                 >
+                  <td className="p-4">
+                    <PlayerTick id={player.id} name={player.name} status={player.status} />
+                  </td>
                   <td className="p-4">
                     <PersonPhoto src={player.photoUrl} name={player.name} />
                   </td>
@@ -148,6 +155,7 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
             </tbody>
           </table>
         </TableScroll>
+        </>
       )}
     </div>
   );

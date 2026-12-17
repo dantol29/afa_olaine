@@ -253,6 +253,16 @@ describe("parseLffProtocol on protocols with less on them", () => {
     assert.deepEqual(notesOf(result), []);
   });
 
+  test("a protocol page with only a committee decision has its text, no lineups and no feed, and the full protocol has none", () => {
+    const result = read("protocol-decision-only.html");
+    assert.equal(result.kind, "ok");
+    const data = dataOf(result);
+    assert.deepEqual([data.decisionText, data.lineups, data.events, data.coaches], ["LFF DK Lēmums Nr. 26/-01", null, null, { home: [], away: [] }]);
+    for (const name of ["protocol-full.html", "protocol-no-lineups.html", "protocol-future.html", "protocol-no-events.html"]) {
+      assert.equal(dataOf(read(name, name === "protocol-future.html" ? { ...EXPECT, date: "2027-12-12" } : EXPECT)).decisionText, null, name);
+    }
+  });
+
   test("a game in the future has no score, no feed and no lineups, and is ok", () => {
     const result = read("protocol-future.html", { ...EXPECT, date: "2027-12-12" });
     assert.equal(result.kind, "ok");

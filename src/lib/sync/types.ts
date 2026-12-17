@@ -51,6 +51,8 @@ export type ObservedProtocol = {
   /** null: the page has no lineups. */
   lineups: ObservedLineupRow[] | null;
   coaches: ObservedCoach[]; referees: ObservedReferee[]; attendance: number | null;
+  /** Only a decision of a disciplinary committee stands in place of the protocol (an awarded result): its text. Otherwise null. */
+  decisionText: SourceText | null;
   /** undefined: the source does not say (Viola has no extra time mark). */
   extraTime: boolean | undefined;
 };

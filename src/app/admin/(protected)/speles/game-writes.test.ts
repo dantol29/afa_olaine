@@ -19,7 +19,7 @@ import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
 import { GET as teamFeed } from "../../../kalendars/komanda/[file]/route";
 import { saveChampionship } from "../cempionati/championship-writes";
-import { createFriendlyEntry, deleteGame, gameVersion, saveGame, saveQuickScore } from "./game-writes";
+import { createFriendlyEntry, deleteGame, gameVersion, NO_REREAD_SOURCE_TEXT, NOT_STARTED_TEXT, orderProtocolReread, saveGame, saveQuickScore } from "./game-writes";
 import { saveGameEvent, saveLineupRow } from "../../../../../test/admin-rows";
 
 // The game's header on made-up data: what a manual game needs, what the form refuses, the date kept as ISO, an entry
@@ -341,5 +341,19 @@ describe("a card shown before someone else changed the game is refused", () => {
     const saved = await saveGame(id, formData({ ...card, version: reopened, round: "9. kārta", saveAnyway: "on" }), by);
     assert.ok("ok" in saved, JSON.stringify(saved));
     assert.equal((await gameRow(id)).date, date);
+  });
+});
+
+describe("«Nolasīt protokolu vēlreiz»", () => {
+  test("orders one «read again» for a played game with an enabled source, and refuses otherwise", async () => {
+    const id = await newGame({ date: days[18], startTime: "18:30" });
+    const later = Date.now() + 60 * MS_PER_DAY;
+    assert.deepEqual(await orderProtocolReread(id, by), { error: NOT_STARTED_TEXT });
+    assert.deepEqual(await orderProtocolReread(id, by, later), { error: NO_REREAD_SOURCE_TEXT });
+    const [source] = await db.insert(schema.sources).values({ entryId: data.entries.first, type: "viola", isEnabled: true, createdAt: Date.now() }).returning();
+    await db.insert(schema.gameSources).values({ gameId: id, sourceId: source.id, externalId: "9002", lastSeenAt: Date.now(), createdAt: Date.now() });
+    for (let time = 0; time < 2; time++) assert.deepEqual(await orderProtocolReread(id, by, later), { ok: null });
+    const orders = await db.select().from(schema.syncProposals).where(eq(schema.syncProposals.gameId, id));
+    assert.deepEqual(orders.map((row) => [row.kind, row.status, row.sourceId, JSON.parse(row.afterJson!)]), [["reread", "open", source.id, { confirm: true, requestedAt: later }]]);
   });
 });

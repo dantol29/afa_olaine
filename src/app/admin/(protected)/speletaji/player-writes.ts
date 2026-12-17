@@ -10,6 +10,7 @@ import {
 import { requireDeletable } from "@/lib/admin-delete-blockers";
 import { parseAliasInput } from "@/lib/admin-input/aliases";
 import { parsePlayerInput } from "@/lib/admin-input/players";
+import { isPersonStatus } from "@/lib/club-labels";
 import { isAllowedPosition } from "@/lib/player-positions";
 import type { AdminWrite } from "@/lib/write/audit-write";
 
@@ -44,6 +45,29 @@ export async function savePlayer(playerId: number | null, formData: FormData, by
       ? await writer.insert(players, { ...fields, photoId: photoId ?? null, createdAt: Date.now() })
       : await writer.update(players, { id: playerId }, { ...fields, photoId });
     return { id };
+  });
+}
+
+/**
+ * Sets one status on every ticked player of the list, in one write; each change is journaled. A player who has that
+ * status already, or is gone by now, is left alone.
+ */
+export async function setPlayersStatus(formData: FormData, by: AdminWrite): Promise<SaveResult<{ changed: number }>> {
+  const status = String(formData.get("status") ?? "");
+  if (!isPersonStatus(status)) return { error: "Izvēlieties statusu." };
+  const ids = [...new Set(formData.getAll("playerId").map(Number))];
+  if (ids.length === 0) return { error: "Atzīmējiet spēlētājus." };
+  if (!ids.every((id) => Number.isSafeInteger(id) && id > 0)) return { error: "Nederīgs spēlētāju saraksts." };
+
+  return saveAsAdmin([], by, async (writer) => {
+    let changed = 0;
+    for (const id of ids) {
+      const [existing] = await writer.tx.select({ status: players.status }).from(players).where(eq(players.id, id));
+      if (!existing || existing.status === status) continue;
+      await writer.update(players, { id }, { status });
+      changed += 1;
+    }
+    return { changed };
   });
 }
 

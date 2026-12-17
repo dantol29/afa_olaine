@@ -231,3 +231,28 @@ describe("needsProtocolRead", () => {
     assert.equal(needsProtocolRead({ score: { home: 2, away: 0 } }, game, hoursAfter("2026-05-02", "10:00", 24 * 15)), true);
   });
 });
+
+describe("a coach's card", () => {
+  const coach = { side: "home" as const, sequence: 0, name: "Ivars Treneris", roleText: "Galvenais treneris" };
+  const card = event(3, { kind: "yellow", player: { name: coach.name, personId: null } });
+  const build = (rows: ObservedLineupRow[], more: ObservedEvent[] = []) =>
+    buildProtocol(protocol({ coaches: [coach], events: [card, ...more], lineups: rows }), SIDES, ctx());
+  const asked = (built: ReturnType<typeof build>) => built.questions.filter((question) => question.content.rowKind === "event" && question.content.name === coach.name).length;
+  const other = lineup(0, "Jānis Ozoliņš", "511", 3);
+  const bench = { ...lineup(1, coach.name, null, 9), isStarter: false };
+
+  test("stays a name without a question when he is not in the line-up or stayed on the bench", () => {
+    const swap = event(4, { kind: "substitution", player: { name: "Jānis Ozoliņš", personId: "511" }, secondPlayer: { name: "Kārlis Paraugs", personId: null } });
+    for (const built of [build([other]), build([other, bench], [swap])]) {
+      assert.equal(asked(built), 0);
+      assert.deepEqual([built.rows.events[0].playerId, built.rows.events[0].playerName], [null, coach.name]);
+    }
+  });
+
+  test("is asked about as a player's when he took the field or there is no line-up", () => {
+    assert.equal(asked(build([other, { ...bench, isStarter: true }])), 1);
+    assert.equal(asked(build([other, bench], [event(4, { kind: "substitution", player: { name: "Jānis Ozoliņš", personId: "511" }, secondPlayer: { name: coach.name, personId: null } })])), 2);
+    assert.equal(asked(build([])), 1);
+    assert.equal(asked(build([other, bench])), 1, "a bench without substitutions tells nothing");
+  });
+});

@@ -1,4 +1,4 @@
-// What saving one connection's list would do, for the screen «Pārbaudīt tagad»: the games read, each with its state,
+// What saving one connection's list would do, for the screen «Ielādēt…»: the games read, each with its state,
 // the questions that would be asked, and a fingerprint of all of it. The same plan as a run makes (plan.ts), but from
 // the list alone: protocol pages are read only when saving, so what they add is not shown. Nothing is written; pure.
 import { fieldOf, KIND_TITLES, QUESTION_KINDS, SUGGESTION_KINDS, valueText } from "@/lib/admin-sync/cards";
