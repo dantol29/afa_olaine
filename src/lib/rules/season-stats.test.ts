@@ -125,7 +125,7 @@ test("data coverage counts every played game, also one with nothing written down
   const counts = dataCoverage(all, [line(1, 10, true), line(1, 11, false)], [
     event(1, "substitution", 11, 60, 10), event(1, "goal", 10, 5, 11),
   ]);
-  assert.deepEqual(counts, { games: 2, lineup: 1, starters: 1, substitutions: 1, assists: 1, scoringGames: 1 });
+  assert.deepEqual(counts, { games: 2, lineup: 1, starters: 1, substitutions: 1, assists: 1, scoringGames: 1, missing: { lineup: [2], starters: [2], substitutions: [2], assists: [] } });
   const rows = [counts, { ...counts, lineup: 2 }];
   assert.deepEqual(sortCoverage(rows, "lineup").map((row) => row.lineup), [2, 1]);
   assert.deepEqual(sortCoverage(rows, "season", true).map((row) => row.lineup), [2, 1]);
@@ -161,7 +161,7 @@ test("officials: games listed and the cards their name carries without a player"
     [{ gameId: 1, side: "home", staffId: 7, roleText: "Galvenais treneris" }, { gameId: 1, side: "away", staffId: 8, roleText: null }],
     new Map([[7, new Set(["ivars treneris"])]]),
   );
-  assert.deepEqual(rows, [{ staffId: 7, role: "Galvenais treneris", games: 1, yellow: 1, red: 0 }]);
+  assert.deepEqual(rows, [{ staffId: 7, role: "Galvenais treneris", games: 1, yellow: 1, red: 0, cards: [{ gameId: 1, date: game.date, kind: "yellow", minute: null }] }]);
 });
 
 test("a season's table sums a player's championships, lists a friendly one without counting it", () => {

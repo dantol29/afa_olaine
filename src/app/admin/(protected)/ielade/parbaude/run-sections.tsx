@@ -4,7 +4,7 @@ import { TextLink } from "@/components/admin/text-link";
 import { ProposalsBoard } from "@/components/admin/sync/proposals-board";
 import { HelpTip } from "@/components/admin/help-tip";
 import { JournalLines, JournalSubject } from "@/components/admin/journal-words";
-import { loadConnectionNames } from "@/lib/admin-journal";
+import { gameOfJournalRow, loadConnectionNames } from "@/lib/admin-journal";
 import { ACTOR_LABELS, formatJournalTime } from "@/lib/admin-journal-format";
 import { CHANGES_LIMIT, countOpenProposals, loadQuestionBoard, loadUnfinishedConnections, type RunDetail } from "@/lib/admin-sync-data";
 import { rigaIsoDate } from "@/lib/admin-sync/run-format";
@@ -64,7 +64,10 @@ export async function Changes({ detail }: { detail: RunDetail | undefined }) {
                 {detail.changes.map((row, index) => (
                   <tr key={row.id} className="border-b border-line align-top last:border-0">
                     <td className="whitespace-nowrap p-3 text-fg-subtle">{formatJournalTime(row.createdAt)}<span className="block text-xs">{ACTOR_LABELS[row.actor]} · {row.connection}</span></td>
-                    <td className="p-3"><JournalSubject entry={words[index]} /></td>
+                    <td className="p-3">
+                      <JournalSubject entry={words[index]} />
+                      {gameOfJournalRow(row) !== null && <TextLink href={`/admin/speles/${gameOfJournalRow(row)}`} className="text-xs font-semibold text-brand">Atvērt spēli</TextLink>}
+                    </td>
                     <td className="p-3 text-xs text-fg-subtle"><JournalLines entry={words[index]} /></td>
                   </tr>
                 ))}

@@ -135,7 +135,12 @@ async function ClosedList({ state, limit, counts }: { state: ClosedStateKey | un
                   {KIND_TITLES[row.kind]}
                   {row.subject && <span className="block font-semibold">{[row.subject.name, ...row.subject.facts].filter(Boolean).join(" · ")}</span>}
                   <span className="block text-xs text-fg-subtle">{[row.message, row.connection].filter(Boolean).join(" · ")}</span>
-                  {row.gameId !== null && <TextLink href={`/admin/zurnals?tabula=games&ieraksts=${row.gameId}`} className="text-xs font-semibold text-brand">Spēles žurnāls</TextLink>}
+                  {row.gameId !== null && (
+                    <span className="mt-1 flex flex-wrap gap-x-3">
+                      <TextLink href={`/admin/speles/${row.gameId}`} className="text-xs font-semibold text-brand">Atvērt spēli</TextLink>
+                      <TextLink href={`/admin/zurnals?tabula=games&ieraksts=${row.gameId}`} className="text-xs font-semibold text-brand">Spēles žurnāls</TextLink>
+                    </span>
+                  )}
                 </td>
                 <td className="p-3 text-fg-subtle">{PROPOSAL_STATUS_LABELS[row.status] ?? row.status}</td>
                 <td className="p-3 text-right">

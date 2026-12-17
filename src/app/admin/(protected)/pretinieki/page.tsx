@@ -10,17 +10,25 @@ import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { requireAdmin } from "@/lib/admin-session";
 import { countOpponentsBySport, loadOpponentList, loadSportTabs } from "@/lib/admin-sports-data";
+import { parseListSort, sortListRows } from "@/lib/list-sort";
+import { SortHeading } from "@/components/admin/season-stats";
 
 import { checkOpponentDelete, deleteOpponent } from "./actions";
 
 const LOGO_SIZE = 32;
+const SORTS = ["name", "games"] as const;
 
-export default async function AdminOpponentsPage({ searchParams }: { searchParams: Promise<{ veids?: string }> }) {
+export default async function AdminOpponentsPage({ searchParams }: { searchParams: Promise<{ veids?: string; sort?: string; dir?: string }> }) {
   await requireAdmin();
-  const { veids } = await searchParams;
+  const query = await searchParams;
+  const { veids } = query;
+  const { sort, reversed } = parseListSort(query, SORTS, "name");
   const sports = await loadSportTabs();
   const sport = sports.find((candidate) => String(candidate.id) === veids) ?? sports[0];
-  const [opponents, bySport] = await Promise.all([sport ? loadOpponentList(sport.id) : [], countOpponentsBySport()]);
+  const [loaded, bySport] = await Promise.all([sport ? loadOpponentList(sport.id) : [], countOpponentsBySport()]);
+  const sorting = { sort, reversed, href: sport ? `/admin/pretinieki?veids=${sport.id}` : "/admin/pretinieki", defaultSort: "name" };
+  const opponents = sort === "name" ? sortListRows(loaded, (opponent) => opponent.name, true, reversed)
+    : sortListRows(loaded, (opponent) => opponent.games, false, reversed);
 
   return (
     <div>
@@ -46,8 +54,8 @@ export default async function AdminOpponentsPage({ searchParams }: { searchParam
               <thead>
                 <tr className="border-b border-line-strong text-fg-subtle">
                   <th className="p-4 font-semibold">Logo</th>
-                  <th className="p-4 font-semibold">Nosaukums</th>
-                  <th className="p-4 font-semibold"><span className="whitespace-nowrap">Spēles <HelpTip topic="opponents.gamesColumn" label="Spēles" /></span></th>
+                  <SortHeading column="name" label="Nosaukums" sorting={sorting} firstAscending />
+                  <SortHeading column="games" label="Spēles" sorting={sorting} after={<HelpTip topic="opponents.gamesColumn" label="Spēles" />} />
                   <th className="p-4" />
                 </tr>
               </thead>
@@ -62,7 +70,7 @@ export default async function AdminOpponentsPage({ searchParams }: { searchParam
                     <td className="p-4 font-semibold text-fg">
                       <TextLink href={`/admin/pretinieki/${opponent.id}`}>{opponent.name}</TextLink>
                     </td>
-                    <td className="p-4 text-fg-subtle">{opponent.games}</td>
+                    <td className="p-4 text-fg-subtle">{opponent.games > 0 ? <TextLink href={`/admin/pretinieki/${opponent.id}?tab=speles`}>{opponent.games}</TextLink> : opponent.games}</td>
                     <td className="p-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <DeleteAction compact action={deleteOpponent.bind(null, opponent.id)} check={checkOpponentDelete.bind(null, opponent.id)} title={`Dzēst pretinieku „${opponent.name}”?`} />

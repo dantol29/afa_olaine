@@ -3,7 +3,7 @@ import { before, describe, test } from "node:test";
 
 import * as schema from "@/db/schema";
 import { lastSetterOf, loadRecordHistory } from "@/lib/admin-record-history";
-import { JOURNAL_PAGE_SIZE, loadJournal, parseJournalFilters, type JournalFilters } from "@/lib/admin-journal";
+import { gameOfJournalRow, JOURNAL_PAGE_SIZE, loadJournal, parseJournalFilters, type JournalFilters } from "@/lib/admin-journal";
 import { headline } from "@/lib/journal-words/describe";
 import { loadJournalEntries } from "@/lib/journal-words/lookup";
 import { withWrite } from "@/lib/write/audit-write";
@@ -136,4 +136,13 @@ describe("rows of a merge", () => {
     ]);
     assert.equal(await lastSetterOf(schema.opponents, 901, "logo_photo_id"), "sync");
   });
+});
+
+test("the game of a journal row: the game itself or a part of it, none for a deleted record or another table", () => {
+  const row = (table: string, recordKey: string, action: string, after: Record<string, unknown> | null = null, before: Record<string, unknown> | null = null) =>
+    ({ table, recordKey, action, after, before }) as never;
+  assert.equal(gameOfJournalRow(row("games", "12", "update")), 12);
+  assert.equal(gameOfJournalRow(row("game_events", "900", "create", { game_id: 12 })), 12);
+  assert.equal(gameOfJournalRow(row("game_events", "900", "delete", null, { game_id: 12 })), null);
+  assert.equal(gameOfJournalRow(row("players", "5", "update", { game_id: 12 })), null);
 });

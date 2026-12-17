@@ -136,7 +136,7 @@ export default async function AdminHomePage() {
               </li>
             ))}
           </ul>
-          {hiddenScorelessCount > 0 && <p className="mt-2 text-xs text-fg-subtle">un vēl {hiddenScorelessCount}</p>}
+          {hiddenScorelessCount > 0 && <p className="mt-2 text-xs text-fg-subtle"><TextLink href="/admin/speles?bezrez=1" className="font-semibold text-brand">un vēl {hiddenScorelessCount} — rādīt visas</TextLink></p>}
         </section>
       )}
 

@@ -7,7 +7,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
 import {
-  championships, entries, entryAliases, entryRosters, entryTeams, events, games, gameSources, opponentAliases, opponents, photos,
+  championships, entries, entryAliases, entryRosters, entryTeams, events, games, gameSources, gameStaff, opponentAliases, opponents, photos,
   players, seasons, sourceLinks, sources, sports, syncRuns, teamRosters, teams, venueAliases, venues,
 } from "@/db/schema";
 import { lastSetterOf } from "@/lib/admin-record-history";
@@ -65,6 +65,23 @@ export async function loadGameLines(condition: SQL | undefined, executor: Execut
     score: row.homeScore === null ? null : `${row.homeScore}:${row.awayScore}`,
     championship: row.championship,
   }));
+}
+
+/** The games of the entries this team is linked to (home or away), newest first. */
+export async function loadTeamGames(teamId: number): Promise<GameLine[]> {
+  const linked = (await db.select({ entryId: entryTeams.entryId }).from(entryTeams).where(eq(entryTeams.teamId, teamId))).map((row) => row.entryId);
+  if (linked.length === 0) return [];
+  return loadGameLines(or(inArray(games.homeEntryId, linked), inArray(games.awayEntryId, linked)));
+}
+
+/** The games with these ids, newest first. */
+export function loadGameLinesByIds(ids: number[]): Promise<GameLine[]> {
+  return ids.length === 0 ? Promise.resolve([]) : loadGameLines(inArray(games.id, ids));
+}
+
+/** The games whose protocol lists this official, newest first. */
+export function loadStaffGames(staffId: number): Promise<GameLine[]> {
+  return loadGameLines(inArray(games.id, db.select({ id: gameStaff.gameId }).from(gameStaff).where(eq(gameStaff.staffId, staffId))));
 }
 
 /** Whether any entry of the championship has a game (home or away). */

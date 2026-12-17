@@ -6,12 +6,21 @@ import { TextLink } from "@/components/admin/text-link";
 import { HelpTip } from "@/components/admin/help-tip";
 import { requireAdmin } from "@/lib/admin-session";
 import { loadVenueList } from "@/lib/admin-sports-data";
+import { parseListSort, sortListRows } from "@/lib/list-sort";
+import { SortHeading } from "@/components/admin/season-stats";
 
 import { checkVenueDelete, deleteVenue } from "./actions";
 
-export default async function AdminVenuesPage() {
+const SORTS = ["name", "games", "events"] as const;
+const HREF = "/admin/vietas";
+
+export default async function AdminVenuesPage({ searchParams }: { searchParams: Promise<{ sort?: string; dir?: string }> }) {
   await requireAdmin();
-  const venues = await loadVenueList();
+  const { sort, reversed } = parseListSort(await searchParams, SORTS, "name");
+  const sorting = { sort, reversed, href: HREF, defaultSort: "name" };
+  const loaded = await loadVenueList();
+  const venues = sort === "name" ? sortListRows(loaded, (venue) => venue.name, true, reversed)
+    : sortListRows(loaded, (venue) => venue[sort], false, reversed);
 
   return (
     <div>
@@ -29,10 +38,10 @@ export default async function AdminVenuesPage() {
         <table className="w-full overflow-hidden rounded-xl bg-surface text-left text-sm shadow-sm">
           <thead>
             <tr className="border-b border-line-strong text-fg-subtle">
-              <th className="p-4 font-semibold">Nosaukums</th>
+              <SortHeading column="name" label="Nosaukums" sorting={sorting} firstAscending />
               <th className="p-4 font-semibold">Adrese</th>
-              <th className="p-4 font-semibold"><span className="whitespace-nowrap">Spēles <HelpTip topic="venues.usageColumns" label="Spēles" /></span></th>
-              <th className="p-4 font-semibold">Pasākumi</th>
+              <SortHeading column="games" label="Spēles" sorting={sorting} after={<HelpTip topic="venues.usageColumns" label="Spēles" />} />
+              <SortHeading column="events" label="Pasākumi" sorting={sorting} />
               <th className="p-4" />
             </tr>
           </thead>
@@ -46,7 +55,7 @@ export default async function AdminVenuesPage() {
                   )}
                 </td>
                 <td className="p-4 text-fg-subtle">{venue.address ?? "—"}</td>
-                <td className="p-4 text-fg-subtle">{venue.games}</td>
+                <td className="p-4 text-fg-subtle">{venue.games > 0 ? <TextLink href={`/admin/vietas/${venue.id}?tab=speles`}>{venue.games}</TextLink> : venue.games}</td>
                 <td className="p-4 text-fg-subtle">{venue.events}</td>
                 <td className="p-4 text-right">
                   <div className="flex items-center justify-end gap-2">

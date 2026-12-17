@@ -70,7 +70,9 @@ function countedGames<Game extends SeasonGame, Event extends SeasonEvent>(allGam
 /** A game's official of one side, as the protocol lists them. */
 export type SeasonOfficial = { gameId: number; side: "home" | "away"; staffId: number; roleText: string | null };
 
-export type OfficialFigures = { staffId: number; role: string | null; games: number; yellow: number; red: number };
+/** A card an official got, with the game it was in (a second yellow counts as red). */
+export type OfficialCard = { gameId: number; date: string; kind: "yellow" | "red"; minute: number | null };
+export type OfficialFigures = { staffId: number; role: string | null; games: number; yellow: number; red: number; cards: OfficialCard[] };
 
 /**
  * Our officials over the games that count, with the cards their name carries without a player: a card of an official
@@ -86,7 +88,7 @@ export function officialFigures(
   for (const { game, ours } of counted) {
     const listed = officials.filter((row) => row.gameId === game.id && row.side === game.side);
     for (const staffId of new Set(listed.map((row) => row.staffId))) {
-      const row = figures.get(staffId) ?? { staffId, role: null, games: 0, yellow: 0, red: 0 };
+      const row = figures.get(staffId) ?? { staffId, role: null, games: 0, yellow: 0, red: 0, cards: [] };
       figures.set(staffId, row);
       row.games += 1;
       // The latest game's role.
@@ -94,6 +96,10 @@ export function officialFigures(
       const cards = ours.filter((event) => event.playerId === null && event.playerName !== null && names.get(staffId)?.has(nameKey(event.playerName)));
       row.yellow += cards.filter((event) => event.kind === "yellow").length;
       row.red += cards.filter((event) => event.kind === "red" || event.kind === "second_yellow").length;
+      for (const event of cards) {
+        if (event.kind === "yellow") row.cards.push({ gameId: game.id, date: game.date, kind: "yellow", minute: event.minute ?? null });
+        else if (event.kind === "red" || event.kind === "second_yellow") row.cards.push({ gameId: game.id, date: game.date, kind: "red", minute: event.minute ?? null });
+      }
     }
   }
   return [...figures.values()].sort((a, b) => b.games - a.games || a.staffId - b.staffId);
@@ -263,10 +269,17 @@ export function sortPlayerGames<Row extends PlayerGame & { atHome: boolean; scor
   return [...rows].sort((a, b) => compareFigures(value[sort](a), value[sort](b), reversed));
 }
 
+/** What a protocol can lack; each is a column of the data completeness table. */
+export const COVERAGE_GAPS = ["lineup", "starters", "substitutions", "assists"] as const;
+export type CoverageGap = (typeof COVERAGE_GAPS)[number];
+export const isCoverageGap = (value: unknown): value is CoverageGap => COVERAGE_GAPS.includes(value as CoverageGap);
+
 export type DataCoverage = {
   games: number; lineup: number; starters: number; substitutions: number; assists: number;
   /** Games where we scored: only there can an assist be written. */
   scoringGames: number;
+  /** The games that lack each thing (for assists: of the games where we scored), so the admin can open them. */
+  missing: Record<CoverageGap, number[]>;
 };
 
 /**
@@ -277,22 +290,23 @@ export type DataCoverage = {
 export function dataCoverage(
   allGames: readonly (SeasonGame & { over: boolean })[], lineups: readonly SeasonLineup[], events: readonly SeasonEvent[],
 ): DataCoverage {
-  const counts = { games: 0, lineup: 0, starters: 0, substitutions: 0, assists: 0, scoringGames: 0 };
+  const counts: DataCoverage = { games: 0, lineup: 0, starters: 0, substitutions: 0, assists: 0, scoringGames: 0, missing: { lineup: [], starters: [], substitutions: [], assists: [] } };
   for (const game of allGames) {
     const hasScore = game.homeScore !== null && game.awayScore !== null;
     if (game.status !== "normal" || (!hasScore && !game.over)) continue;
     const lineup = lineups.filter((row) => row.gameId === game.id && row.side === game.side);
     const ours = events.filter((event) => event.gameId === game.id && event.side === game.side);
     counts.games += 1;
-    if (lineup.length > 0) counts.lineup += 1;
-    if (lineup.length > 0 && lineup.every((row) => row.isStarter !== null)) counts.starters += 1;
+    if (lineup.length > 0) counts.lineup += 1; else counts.missing.lineup.push(game.id);
+    if (lineup.length > 0 && lineup.every((row) => row.isStarter !== null)) counts.starters += 1; else counts.missing.starters.push(game.id);
     const substitutions = ours.filter((event) => event.kind === "substitution");
     if (substitutions.length > 0 && substitutions.every((event) => event.playerId !== null && event.secondPlayerId !== null)) {
       counts.substitutions += 1;
-    }
+    } else counts.missing.substitutions.push(game.id);
     const goals = ours.filter((event) => PLAYER_GOAL_KINDS.has(event.kind));
     if (goals.length > 0) counts.scoringGames += 1;
     if (goals.some((event) => event.secondPlayerId !== null)) counts.assists += 1;
+    else if (goals.length > 0) counts.missing.assists.push(game.id);
   }
   return counts;
 }

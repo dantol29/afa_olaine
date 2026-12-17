@@ -59,6 +59,16 @@ export function parseJournalFilters(rawParams: Record<string, string | string[] 
   };
 }
 
+const GAME_PART_TABLE_NAMES = new Set(["game_events", "game_lineups", "game_staff", "game_referees", "game_sources"]);
+
+/** The game a journal row is about: the game itself, or a part of it (its snapshots carry the game's number). A row
+ *  that deleted the record has no game to open. */
+export function gameOfJournalRow(row: Pick<HistoryRow, "table" | "recordKey" | "action" | "before" | "after">): number | null {
+  if (row.action === "delete") return null;
+  const id = row.table === "games" ? Number(row.recordKey) : GAME_PART_TABLE_NAMES.has(row.table) ? Number((row.after ?? row.before)?.game_id) : NaN;
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 export type JournalRow = HistoryRow & {
   /** "LFF · AFA Olaine" for a row of the sync, else null. */
   connection: string | null;

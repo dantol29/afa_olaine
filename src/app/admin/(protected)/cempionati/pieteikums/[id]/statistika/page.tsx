@@ -44,7 +44,7 @@ export default async function AdminSeasonStatsPage({
         <p className="text-sm text-fg-subtle">Šim pieteikumam vēl nav aizvadītu spēļu.</p>
       ) : (
         <>
-          <SeasonTotals totals={totals} gamesWithoutScore={isScoreless && totals.games === 0 ? coverage.games : undefined} />
+          <SeasonTotals totals={totals} gamesWithoutScore={isScoreless && totals.games === 0 ? coverage.games : undefined} gamesHref={`/admin/cempionati/pieteikums/${entryId}?tab=speles`} />
           <p className="mb-5 text-xs text-fg-subtle">
             Aprēķināts pēc {coverage.games} spēlēm: sastāvs ir {coverage.withLineup}, maiņas {coverage.withSubstitutions}.
             „—” nozīmē, ka protokolā datu nav. Ja protokolā nav atzīmēts, kurš sāka, spēle skaitās visiem sastāvā.

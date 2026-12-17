@@ -8,6 +8,7 @@ import * as schema from "@/db/schema";
 import { insertDataset, type Dataset } from "../../test/dataset";
 import { applySchema, db } from "../../test/db";
 import { loadPlayerCoachHistory } from "./admin-season-stats";
+import { loadGameLinesByIds, loadStaffGames } from "./admin-sports-data";
 
 // A person who is a player and also an official: the player's page adds the figures of their «Vadība» record.
 
@@ -26,8 +27,21 @@ test("a player whose «Vadība» record is linked gets the official's games and 
   const rows = await loadPlayerCoachHistory(data.players.senior);
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].entryId, rows[0].games, rows[0].yellow, rows[0].red, rows[0].role], [data.entries.first, 1, 1, 0, "Galvenais treneris"]);
+  // The card says in which game and minute it was, so the page can link to the game.
+  assert.deepEqual(rows[0].cards.map((card) => [card.gameId, card.kind, card.minute]), [[data.games.homeWin, "yellow", 40]]);
 });
 
 test("a player with no linked «Vadība» record gets nothing", async () => {
   assert.deepEqual(await loadPlayerCoachHistory(data.players.goalkeeper), []);
+});
+
+test("the games of an official are those whose protocol lists them, with no other", async () => {
+  const lines = await loadStaffGames(data.staff.coach);
+  assert.deepEqual(lines.map((line) => line.id), [data.games.homeWin]);
+  assert.deepEqual(await loadStaffGames(-1), []);
+});
+
+test("games by id: the ones asked for, and nothing for an empty list", async () => {
+  assert.deepEqual((await loadGameLinesByIds([data.games.homeWin])).map((line) => line.id), [data.games.homeWin]);
+  assert.deepEqual(await loadGameLinesByIds([]), []);
 });

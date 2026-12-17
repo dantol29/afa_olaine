@@ -166,3 +166,12 @@ describe("the games list", () => {
     assert.equal((await find())?.isEditedByAdmin, false);
   });
 });
+
+describe("the list of played games without a score", () => {
+  test("the address filter turns on, and every game it lists has no score and has been played", async () => {
+    assert.equal(parseGameListFilters({ bezrez: "1" }).scoreless, true);
+    assert.equal(parseGameListFilters({}).scoreless, false);
+    const { rows } = await loadGameList(parseGameListFilters({ bezrez: "1", visi: "1" }));
+    assert.ok(rows.every((row) => row.score === null && row.date <= new Date().toISOString().slice(0, 10)));
+  });
+});

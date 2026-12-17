@@ -63,6 +63,20 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
             ))}
           </select>
         </label>
+        <label className="block text-sm font-semibold text-fg">
+          Pretinieks
+          <select name="pretinieks" defaultValue={filters.opponentId ?? ""} className={cn(FIELD_CLASS, "block")}>
+            <option value="">visi</option>
+            {choices.opponents.map((opponent) => <option key={opponent.id} value={opponent.id}>{opponent.name}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm font-semibold text-fg">
+          Vieta
+          <select name="vieta" defaultValue={filters.venueId ?? ""} className={cn(FIELD_CLASS, "block")}>
+            <option value="">visas</option>
+            {choices.venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+          </select>
+        </label>
         <PeriodFilter from={filters.from ?? ""} to={filters.to ?? ""} />
         <label className="block text-sm font-semibold text-fg">
           Stāvoklis
@@ -74,6 +88,10 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
         <label className="flex items-center gap-2 pb-2 text-sm text-fg">
           <input type="checkbox" name="visi" value="1" defaultChecked={filters.showAll} />
           <span>Rādīt <span className="whitespace-nowrap">visus <HelpTip topic="games.showAll" label="Rādīt visus" /></span></span>
+        </label>
+        <label className="flex items-center gap-2 pb-2 text-sm text-fg">
+          <input type="checkbox" name="bezrez" value="1" defaultChecked={filters.scoreless} />
+          <span>Tikai bez rezultāta</span>
         </label>
         <FilterSubmitButton />
       </form>

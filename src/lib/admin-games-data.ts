@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, count, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { db } from "@/db/client";
@@ -17,7 +17,7 @@ import { compareProtocolOrder } from "@/lib/admin-protocol-order";
 import { loadTeamOptions } from "@/lib/admin-club-data";
 import { CLUB_CREST } from "@/lib/games-server";
 import { compareLatvian, sortByName } from "@/lib/ordering";
-import { gameEnd } from "@/lib/rules/time";
+import { gameEnd, isGamePlayed } from "@/lib/rules/time";
 import { readProtocolManual } from "@/lib/sync/snapshot";
 import { MERGE_MARK_KEY } from "@/lib/write/merge-mark";
 import { GAME_PART_TABLES, tableName } from "@/lib/write/table-keys";
@@ -41,6 +41,10 @@ export type GameListFilters = {
   status: string | null;
   /** "Rādīt visus": also championships no longer current. */
   showAll: boolean;
+  /** Played games without a score (the ones «Sākums» counts); a championship that keeps no score has none. */
+  scoreless: boolean;
+  opponentId: number | null;
+  venueId: number | null;
 };
 
 function positiveId(raw: string | undefined): number | null {
@@ -59,6 +63,9 @@ export function parseGameListFilters(params: Record<string, string | undefined>)
     to: date(params.lidz),
     status: params.stavoklis && ["normal", "cancelled", "technical", "postponed"].includes(params.stavoklis) ? params.stavoklis : null,
     showAll: params.visi === "1",
+    scoreless: params.bezrez === "1",
+    opponentId: positiveId(params.pretinieks),
+    venueId: positiveId(params.vieta),
   };
 }
 
@@ -117,6 +124,11 @@ export async function loadGameList(filters: GameListFilters): Promise<{ rows: Ga
   if (filters.championshipId !== null) conditions.push(eq(championships.id, filters.championshipId));
   if (filters.from) conditions.push(gte(games.date, filters.from));
   if (filters.to) conditions.push(lte(games.date, filters.to));
+// Not-yet-played games have no score either: leave the far future out here, so the limit is not spent on it
+  // (a day of margin for the time zone; the exact start is judged below).
+  if (filters.scoreless) conditions.push(isNull(games.homeScore), eq(championships.isScoreless, false), lte(games.date, new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)));
+  if (filters.opponentId !== null) conditions.push(or(eq(games.homeOpponentId, filters.opponentId), eq(games.awayOpponentId, filters.opponentId))!);
+  if (filters.venueId !== null) conditions.push(eq(games.venueId, filters.venueId));
   if (filters.status) conditions.push(eq(games.status, filters.status as (typeof games.$inferSelect)["status"]));
   if (filters.teamId !== null) {
     const linked = (await db.select({ entryId: entryTeams.entryId }).from(entryTeams).where(eq(entryTeams.teamId, filters.teamId))).map((row) => row.entryId);
@@ -138,7 +150,10 @@ export async function loadGameList(filters: GameListFilters): Promise<{ rows: Ga
     .where(and(...conditions))
     .orderBy(desc(games.date), desc(games.startTime), desc(games.id))
     .limit(GAME_LIST_LIMIT + 1);
-  const shown = found.slice(0, GAME_LIST_LIMIT);
+  // «Played» is judged by the start in Riga, as «Sākums» does; the database cannot say it.
+  const now = Date.now();
+  const listed = filters.scoreless ? found.filter((row) => isGamePlayed(row, now)) : found;
+  const shown = listed.slice(0, GAME_LIST_LIMIT);
   const ids = shown.map((row) => row.id);
   const [sourceRows, edited] = await Promise.all([
     ids.length === 0 ? [] : db.selectDistinct({ gameId: gameSources.gameId, type: sources.type, numbered: sql<number>`${gameSources.externalId} is not null` }).from(gameSources)
@@ -146,7 +161,7 @@ export async function loadGameList(filters: GameListFilters): Promise<{ rows: Ga
     loadAdminEditedGameIds(ids),
   ]);
   return {
-    isTruncated: found.length > GAME_LIST_LIMIT,
+    isTruncated: listed.length > GAME_LIST_LIMIT,
     rows: shown.map((row) => ({
       id: row.id, date: row.date, startTime: row.startTime, status: row.status,
       home: row.homeEntry ?? row.homeOpponent ?? "", away: row.awayEntry ?? row.awayOpponent ?? "",
@@ -217,7 +232,7 @@ export async function loadGameFormChoices() {
 
 /** The teams the list filter offers, by sport; inactive ones only with "rādīt visus". */
 export async function loadGameFilterChoices(showAll: boolean) {
-  const [teamOptions, rows, { mainId }] = await Promise.all([
+  const [teamOptions, rows, { mainId }, opponentRows, venueRows] = await Promise.all([
     loadTeamOptions(),
     db.select({
       id: championships.id, name: championships.name, isCurrent: championships.isCurrent, seasonName: seasons.name, sportName: sports.name,
@@ -225,6 +240,8 @@ export async function loadGameFilterChoices(showAll: boolean) {
     })
       .from(championships).innerJoin(seasons, eq(seasons.id, championships.seasonId)).innerJoin(sports, eq(sports.id, seasons.sportId)),
     readHomeChoice(db),
+    db.select({ id: opponents.id, name: opponents.name }).from(opponents),
+    db.select({ id: venues.id, name: venues.name }).from(venues),
   ]);
   const compare = compareChampionshipList(mainId);
   const championshipRows = rows
@@ -233,6 +250,8 @@ export async function loadGameFilterChoices(showAll: boolean) {
   return {
     teams: teamOptions.filter((team) => showAll || team.isActive),
     championships: championshipRows.filter((championship) => showAll || championship.isCurrent),
+    opponents: sortByName(opponentRows, (row) => row.name),
+    venues: sortByName(venueRows, (row) => row.name),
   };
 }
 

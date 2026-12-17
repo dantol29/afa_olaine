@@ -93,12 +93,12 @@ export function StyleComponents() {
         </Specimen>
         <Specimen name="Datu pilnīgums" source="components/admin/season-stats.tsx">
           <CoverageTable sort="season" href="/admin/stils" rows={[
-            { entryId: -1, entry: "AFA Olaine", championship: "Parauga līga", season: "2026", sport: "Futbols", games: 14, lineup: 14, starters: 6, substitutions: 0, assists: 9, scoringGames: 12 },
+            { entryId: -1, entry: "AFA Olaine", championship: "Parauga līga", season: "2026", sport: "Futbols", games: 14, lineup: 14, starters: 6, substitutions: 0, assists: 9, scoringGames: 12, missing: { lineup: [], starters: [-1], substitutions: [-1], assists: [-1] } },
           ]} />
         </Specimen>
         <Specimen name="Spēlētāja darbs kā treneris" source="components/admin/season-stats.tsx">
           <CoachHistory rows={[
-            { entryId: -1, entry: "AFA Olaine", championship: "Parauga līga", season: "2026", sport: "Futbols", staffId: -1, role: "Galvenais treneris", games: 14, yellow: 1, red: 0 },
+            { entryId: -1, entry: "AFA Olaine", championship: "Parauga līga", season: "2026", sport: "Futbols", staffId: -1, role: "Galvenais treneris", games: 14, yellow: 1, red: 0, cards: [{ gameId: -1, date: "2026-05-16", kind: "yellow", minute: 80 }] },
           ]} />
         </Specimen>
         <Specimen name="Spēlētāja statistika pa sezonām" source="components/admin/season-stats.tsx">

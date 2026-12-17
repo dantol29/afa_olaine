@@ -2,11 +2,13 @@ import { notFound } from "next/navigation";
 
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { AliasesEditor } from "@/components/admin/aliases-editor";
+import { GameLinesTable } from "@/components/admin/game-lines-table";
 import { RecordHistory } from "@/components/admin/record-history";
 import { HelpTip } from "@/components/admin/help-tip";
 import { staff } from "@/db/schema";
 import { loadPlayerChoices, loadRoles, loadStaffCard, loadTeamOptions } from "@/lib/admin-club-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { loadStaffGames } from "@/lib/admin-sports-data";
 import { requireAdmin } from "@/lib/admin-session";
 import { formatIsoBirthdate } from "@/lib/birthdate";
 import { nameKey } from "@/lib/player-import";
@@ -19,6 +21,7 @@ import { StaffForm } from "./staff-form";
 const TABS = [
   { key: "pamati", label: "Pamati" },
   { key: "amati", label: "Amati" },
+  { key: "speles", label: "Spēles" },
   { key: "varianti", label: "Vārda varianti" },
   { key: "vesture", label: "Vēsture" },
 ] as const;
@@ -53,6 +56,7 @@ export default async function AdminStaffCardPage({
   const person = await loadStaffCard(staffId);
   if (!person) notFound();
   const active = TABS.find((candidate) => candidate.key === tab)?.key ?? "pamati";
+  const games = await loadStaffGames(person.id);
 
   return (
     <div>
@@ -62,7 +66,7 @@ export default async function AdminStaffCardPage({
         tabs={TABS.map((candidate) => ({
           ...candidate,
           href: `/admin/vadiba/${person.id}?tab=${candidate.key}`,
-          count: candidate.key === "amati" ? person.positions.length : candidate.key === "varianti" ? person.aliases.length : undefined,
+          count: candidate.key === "amati" ? person.positions.length : candidate.key === "speles" ? games.length : candidate.key === "varianti" ? person.aliases.length : undefined,
         }))}
       />
       {active === "pamati" && (
@@ -89,6 +93,7 @@ export default async function AdminStaffCardPage({
           teams={await loadTeamOptions()}
         />
       )}
+      {active === "speles" && <GameLinesTable games={games} empty="Nevienā protokolā šī persona nav norādīta." />}
       {active === "varianti" && (
         <AliasesEditor help={<HelpTip topic="staff.aliases" label="Varianti" />} aliases={person.aliases} addAction={addAlias.bind(null, person.id)} deleteAction={deleteAlias} />
       )}

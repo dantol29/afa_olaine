@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { TextLink } from "@/components/admin/text-link";
 import { formatFullDate } from "@/lib/date-display";
 import { outcomeLetter, partText } from "@/lib/season-stats-text";
-import { scoreMargin, seasonLeaders, sumFigures, type PlayerFigures, type LeaderFigure, type CoverageSort, type DataCoverage, type PlayerGame, type PlayerGameSort, type SeasonPlayer, type SeasonSort, type SeasonStats } from "@/lib/rules/season-stats";
+import { scoreMargin, seasonLeaders, sumFigures, type CoverageGap, type OfficialCard, type PlayerFigures, type LeaderFigure, type CoverageSort, type DataCoverage, type PlayerGame, type PlayerGameSort, type SeasonPlayer, type SeasonSort, type SeasonStats } from "@/lib/rules/season-stats";
 import type { CoachHistoryRow, SeasonOfficialRow } from "@/lib/admin-season-stats";
 import { cn } from "@/lib/utils";
 
@@ -27,8 +28,10 @@ type Sorting = { sort: string; reversed: boolean; defaultSort: string; href: str
 
 /** A column heading that sorts by its column: one press sorts, the next turns it round, the third goes back to the
  *  table's usual order. The usual column has only the last two. */
-export function SortHeading({ column, label, sorting, firstAscending = false, right = false }: {
+export function SortHeading({ column, label, sorting, firstAscending = false, right = false, after }: {
   column: string; label: string; sorting: Sorting; firstAscending?: boolean; right?: boolean;
+  /** Next to the heading, not part of the link (a help sign). */
+  after?: ReactNode;
 }) {
   const { sort, reversed, defaultSort, href } = sorting;
   const active = column === sort;
@@ -42,19 +45,20 @@ export function SortHeading({ column, label, sorting, firstAscending = false, ri
       <span className="whitespace-nowrap">
         <TextLink href={next}>{label}</TextLink>
         {active && (ascending ? " ↑" : " ↓")}
+        {after && <> {after}</>}
       </span>
     </th>
   );
 }
 
 /** A row of large figures over a statistics table. */
-function Figures({ figures }: { figures: readonly { label: string; value: number | string; note?: string }[] }) {
+function Figures({ figures }: { figures: readonly { label: string; value: number | string; note?: string; href?: string }[] }) {
   return (
     <dl className="mb-5 flex flex-wrap gap-6 rounded-xl bg-surface p-4 shadow-sm">
-      {figures.map(({ label, value, note }) => (
+      {figures.map(({ label, value, note, href }) => (
         <div key={label}>
           <dt className="text-xs font-semibold text-fg-subtle">{label}</dt>
-          <dd className="text-2xl font-extrabold tabular-nums text-fg">{value}</dd>
+          <dd className="text-2xl font-extrabold tabular-nums text-fg">{href ? <TextLink href={href}>{value}</TextLink> : value}</dd>
           {note && <dd className="text-xs text-fg-subtle">{note}</dd>}
         </div>
       ))}
@@ -63,10 +67,11 @@ function Figures({ figures }: { figures: readonly { label: string; value: number
 }
 
 /** Where not one score was kept (`gamesWithoutScore`) there are no results to show, only how many games there were. */
-export function SeasonTotals({ totals, gamesWithoutScore }: { totals: SeasonStats["totals"]; gamesWithoutScore?: number }) {
+/** `gamesHref`: where the games behind the first figure are listed. */
+export function SeasonTotals({ totals, gamesWithoutScore, gamesHref }: { totals: SeasonStats["totals"]; gamesWithoutScore?: number; gamesHref?: string }) {
   return (
-    <Figures figures={gamesWithoutScore !== undefined ? [{ label: "Spēles", value: gamesWithoutScore }] : [
-      { label: "Spēles", value: totals.games }, { label: "Uzvaras", value: totals.wins },
+    <Figures figures={gamesWithoutScore !== undefined ? [{ label: "Spēles", value: gamesWithoutScore, href: gamesHref }] : [
+      { label: "Spēles", value: totals.games, href: gamesHref }, { label: "Uzvaras", value: totals.wins },
       { label: "Neizšķirti", value: totals.draws }, { label: "Zaudējumi", value: totals.losses },
       { label: "Vārti", value: `${totals.scored}:${totals.conceded}` },
     ]} />
@@ -205,13 +210,16 @@ const COVERAGE_COLUMNS: { sort: CoverageSort; label: string }[] = [
 ];
 
 /** In every game — plain; in some — the brand colour, which is what asks for work; in none — quiet. */
-function Covered({ count, games }: { count: number; games: number }) {
+/** A number short of the games opens the list of the games that lack it. */
+function Covered({ count, games, listHref }: { count: number; games: number; listHref?: string }) {
   return (
     <td className={cn("p-4 text-right tabular-nums", count === games ? "text-fg" : count === 0 ? "text-fg-subtle" : "text-brand")}>
-      {count}
+      {listHref && count < games ? <TextLink href={listHref}>{count}</TextLink> : count}
     </td>
   );
 }
+
+const gapHref = (href: string, entryId: number, gap: CoverageGap) => `${href}?entry=${entryId}&kas=${gap}#trukst`;
 
 export function CoverageTable({ rows, sort, reversed = false, href }: {
   rows: readonly (DataCoverage & { entryId: number; entry: string; championship: string; season: string; sport: string })[];
@@ -241,12 +249,12 @@ export function CoverageTable({ rows, sort, reversed = false, href }: {
                 <span className="mt-1 block whitespace-nowrap text-xs font-normal text-fg-subtle">{row.sport} · {row.season} · {row.entry}</span>
               </td>
               <td className="p-4 text-right tabular-nums font-semibold text-fg">{row.games}</td>
-              <Covered count={row.lineup} games={row.games} />
-              <Covered count={row.starters} games={row.games} />
-              <Covered count={row.substitutions} games={row.games} />
+              <Covered count={row.lineup} games={row.games} listHref={gapHref(href, row.entryId, "lineup")} />
+              <Covered count={row.starters} games={row.games} listHref={gapHref(href, row.entryId, "starters")} />
+              <Covered count={row.substitutions} games={row.games} listHref={gapHref(href, row.entryId, "substitutions")} />
               {row.scoringGames === 0
                 ? <td className="p-4 text-right text-fg-subtle">—</td>
-                : <Covered count={row.assists} games={row.scoringGames} />}
+                : <Covered count={row.assists} games={row.scoringGames} listHref={gapHref(href, row.entryId, "assists")} />}
             </tr>
           ))}
         </tbody>
@@ -384,6 +392,21 @@ export function PlayerHistory({ rows, playerId }: { rows: readonly HistoryRow[];
 const COACH_HEADS = ["Spēles", "Dzeltenās", "Sarkanās"];
 
 /** The person's work as an official, under their figures as a player (a «Vadība» record linked to the player). */
+/** The games an official got a card in, each a link to the game; a dash when there are none. */
+export function OfficialCardLinks({ cards }: { cards: readonly OfficialCard[] }) {
+  if (cards.length === 0) return <span className="text-fg-subtle">—</span>;
+  return (
+    <>
+      {[...cards].sort((a, b) => a.date.localeCompare(b.date) || (a.minute ?? 0) - (b.minute ?? 0)).map((card, index) => (
+        <span key={`${card.gameId}-${index}`} className="block whitespace-nowrap">
+          <TextLink href={`/admin/speles/${card.gameId}`}>{formatFullDate(card.date)}</TextLink>
+          <span className="text-fg-subtle"> · {card.kind === "yellow" ? "dzeltenā" : "sarkanā"}{card.minute === null ? "" : `, ${card.minute}. min.`}</span>
+        </span>
+      ))}
+    </>
+  );
+}
+
 export function CoachHistory({ rows }: { rows: readonly CoachHistoryRow[] }) {
   if (rows.length === 0) return null;
   const sum = (key: "games" | "yellow" | "red") => rows.reduce((total, row) => total + row[key], 0);
@@ -396,6 +419,7 @@ export function CoachHistory({ rows }: { rows: readonly CoachHistoryRow[] }) {
             <tr className="border-b border-line-strong text-fg-subtle">
               <th className="p-4 font-semibold">Pieteikums</th>
               {COACH_HEADS.map((head) => <th key={head} className="whitespace-nowrap p-4 text-right font-semibold">{head}</th>)}
+              <th className="p-4 font-semibold">Kartītes</th>
             </tr>
           </thead>
           <tbody>
@@ -408,6 +432,7 @@ export function CoachHistory({ rows }: { rows: readonly CoachHistoryRow[] }) {
                 <td className="p-4 text-right tabular-nums text-fg">{row.games}</td>
                 <td className="p-4 text-right tabular-nums text-fg">{row.yellow}</td>
                 <td className="p-4 text-right tabular-nums text-fg">{row.red}</td>
+                <td className="p-4 text-fg"><OfficialCardLinks cards={row.cards} /></td>
               </tr>
             ))}
             <tr className="border-t border-line-strong">
@@ -415,6 +440,7 @@ export function CoachHistory({ rows }: { rows: readonly CoachHistoryRow[] }) {
               <td className="p-4 text-right tabular-nums text-fg">{sum("games")}</td>
               <td className="p-4 text-right tabular-nums text-fg">{sum("yellow")}</td>
               <td className="p-4 text-right tabular-nums text-fg">{sum("red")}</td>
+              <td className="p-4" />
             </tr>
           </tbody>
         </table>

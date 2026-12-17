@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { AdminSwitch } from "@/components/admin/admin-switch";
+import { GameLinesTable } from "@/components/admin/game-lines-table";
 import { TableScroll } from "@/components/admin/table-scroll";
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { RecordHistory } from "@/components/admin/record-history";
@@ -10,6 +11,7 @@ import { teams } from "@/db/schema";
 import { loadSportOptions, loadTeamCard, loadTeamLabels, loadTeamOptions, loadTeamPositions } from "@/lib/admin-club-data";
 import { loadCopySeasonChoices, loadRosterMemberships, loadRosterPlayerChoices, loadTeamRoster } from "@/lib/admin-player-data";
 import { loadRecordHistory } from "@/lib/admin-record-history";
+import { loadTeamGames } from "@/lib/admin-sports-data";
 import { requireAdmin } from "@/lib/admin-session";
 import { countTeamTabs } from "@/lib/admin-tab-counts";
 
@@ -21,6 +23,7 @@ const TABS = [
   { key: "pamati", label: "Pamati" },
   { key: "sastavs", label: "Sastāvs" },
   { key: "vadiba", label: "Vadība" },
+  { key: "speles", label: "Spēles" },
   { key: "vesture", label: "Vēsture" },
 ] as const;
 
@@ -43,6 +46,7 @@ export default async function AdminTeamCardPage({
   if (!team) notFound();
   const active = TABS.find((candidate) => candidate.key === tab)?.key ?? "pamati";
   const counted = await countTeamTabs(team.id, team.sportId, Number(sezona) || null);
+  const games = await loadTeamGames(team.id);
 
   return (
     <div>
@@ -57,12 +61,13 @@ export default async function AdminTeamCardPage({
         tabs={TABS.map((candidate) => ({
           ...candidate,
           href: `/admin/komandas/${team.id}?tab=${candidate.key}`,
-          count: candidate.key === "sastavs" ? counted.roster : candidate.key === "vadiba" ? counted.positions : undefined,
+          count: candidate.key === "sastavs" ? counted.roster : candidate.key === "vadiba" ? counted.positions : candidate.key === "speles" ? games.length : undefined,
         }))}
       />
       {active === "pamati" && <TeamForm mode="edit" team={team} sportOptions={sportOptions} />}
       {active === "sastavs" && <TeamRoster teamId={team.id} sportId={team.sportId} requestedSeasonId={Number(sezona) || null} counts={counted.bySeason} />}
       {active === "vadiba" && <TeamStaff teamId={team.id} />}
+      {active === "speles" && <GameLinesTable games={games} empty="Šai komandai vēl nav spēļu." />}
       {active === "vesture" && <RecordHistory card={{ table: "teams", key: String(team.id) }} rows={await loadRecordHistory(teams, team.id)} />}
     </div>
   );

@@ -54,7 +54,7 @@ describe("open questions and suggestions", () => {
 
 describe("the left menu", () => {
   test("the number of games is the number the Spēles screen opens with", async () => {
-    const list = await loadGameList({ teamId: null, championshipId: null, from: null, to: null, status: null, showAll: false });
+    const list = await loadGameList({ teamId: null, championshipId: null, from: null, to: null, status: null, showAll: false, scoreless: false, opponentId: null, venueId: null });
     assert.equal(list.isTruncated, false);
     assert.ok(list.rows.length > 0);
     assert.equal(await countDefaultGames(), list.rows.length);
