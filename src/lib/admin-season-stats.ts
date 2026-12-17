@@ -3,7 +3,7 @@ import "server-only";
 import { asc, eq, inArray, or } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { championships, entries, gameEvents, gameLineups, games, gameStaff, players, seasons, sports, staff, staffAliases } from "@/db/schema";
+import { championships, entries, gameEvents, gameLineups, games, gameStaff, players, seasons, sports, staff, staffAliases, teamRosters } from "@/db/schema";
 import { compareSeasonsFreshestFirst } from "@/lib/rules/player-display";
 import { loadEntryGames } from "@/lib/admin-sports-data";
 import { nameKey } from "@/lib/player-import";
@@ -47,6 +47,22 @@ export async function loadEntrySeasonStats(entryId: number): Promise<Omit<Season
       ...player, name: byId.get(player.playerId)?.name ?? "", birthYear: byId.get(player.playerId)?.birthdate.slice(0, 4) ?? "",
     })),
   };
+}
+
+/**
+ * For the «viesis» list on Pieteikums: how many games each player has in this entry, and whether the club already knows
+ * them (they sit in some team's roster of some season). The two facts tell the club's own players from those who came
+ * to a game or two.
+ */
+export async function loadEntryGuestFigures(entryId: number, playerIds: readonly number[]): Promise<{ playerId: number; games: number; isKnown: boolean }[]> {
+  if (playerIds.length === 0) return [];
+  const [stats, rosterRows] = await Promise.all([
+    loadEntrySeasonStats(entryId),
+    db.selectDistinct({ playerId: teamRosters.playerId }).from(teamRosters).where(inArray(teamRosters.playerId, [...playerIds])),
+  ]);
+  const gamesOf = new Map(stats.players.map((player) => [player.playerId, player.games]));
+  const known = new Set(rosterRows.map((row) => row.playerId));
+  return playerIds.map((playerId) => ({ playerId, games: gamesOf.get(playerId) ?? 0, isKnown: known.has(playerId) }));
 }
 
 export type SeasonOfficialRow = OfficialFigures & { name: string };

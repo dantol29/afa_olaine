@@ -345,8 +345,13 @@ export const HELP_TEXTS = {
   "entry.addToTeam":
     "Pieteikuma spēlētāji vēl nav komandas sastāvā šai sezonai, tāpēc ir atzīmēti „viesis”. Šeit atzīmētos pievieno izvēlētās komandas sastāvam (cilne Komandas → Sastāvs, šī pieteikuma sezona).\n" +
     "\n" +
+    "- **Spēles pieteikumā** — cik spēļu šim spēlētājam ir šajā pieteikumā; sarakstā visvairāk spēlējušie ir augšā. Kas spēlējis maz, bieži ir ielūgts spēlētājs.\n" +
+    "- **jau komandā** — spēlētājs jau ir kādas kluba komandas sastāvā kādā sezonā.\n" +
+    "- **Atzīmēt, ja spēles ≥** — kā sākumā tiek atzīmēti spēlētāji; skaitli var mainīt, atzīmes tad pārrēķinās (jūsu roku atzīmes pazūd). Ar atzīmi «arī tos, kas jau ir kādas komandas sastāvā» tie paliek atzīmēti arī ar mazāk spēlēm.\n" +
+    "- **slēpts** — spēlētājs vēl nav rādīts mājaslapā (parasti izveidots ielādē un nepārbaudīts).\n" +
+    "- **Vecuma robeža** — komandām ar vecumu nosaukumā (U17, U15…) to rēķina pēc kluba noteikuma: sezonas gads mīnus vecums (U17 vēl gadu vairāk). Vecākus spēlētājus („vecāks par …”) neatzīmē ne slieksnis, ne «jau komandā», ne «atzīmēt visus»; ar roku atzīmēt var. Komandām bez vecuma robežas nav.\n" +
+    "- Spēlētājus ar atzīmi «nav no kluba» sākumā neatzīmē, bet «atzīmēt visus» atzīmē arī tos.\n" +
     "- Komandu izvēlas no šim pieteikumam atzīmētajām; ja to ir divas, sadaliet spēlētājus pa divām reizēm.\n" +
-    "- Spēlētāji bez atzīmes „nav no kluba” ir atzīmēti jau iepriekš; viesus no citiem klubiem atzīmē tikai, ja tie tiešām ir jūsu.\n" +
     "- Jaunajām rindām nav numura, pozīcijas un foto; esošās rindas netiek mainītas, tāpēc darbību var atkārtot.",
   "entry.rosterAdd":
     "Ātri pievieno spēlētājus **tikai šim pieteikumam**; komandas sastāvs nemainās. Vispirms «Pārbaudīt» un atbildiet «Kas tas ir?».\n" +

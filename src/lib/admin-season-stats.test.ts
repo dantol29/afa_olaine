@@ -7,7 +7,7 @@ import * as schema from "@/db/schema";
 
 import { insertDataset, type Dataset } from "../../test/dataset";
 import { applySchema, db } from "../../test/db";
-import { loadPlayerCoachHistory } from "./admin-season-stats";
+import { loadEntryGuestFigures, loadPlayerCoachHistory } from "./admin-season-stats";
 import { loadGameLinesByIds, loadStaffGames } from "./admin-sports-data";
 
 // A person who is a player and also an official: the player's page adds the figures of their «Vadība» record.
@@ -44,4 +44,15 @@ test("the games of an official are those whose protocol lists them, with no othe
 test("games by id: the ones asked for, and nothing for an empty list", async () => {
   assert.deepEqual((await loadGameLinesByIds([data.games.homeWin])).map((line) => line.id), [data.games.homeWin]);
   assert.deepEqual(await loadGameLinesByIds([]), []);
+});
+
+test("the guests of an entry come with their games in it and whether any team's roster already has them", async () => {
+  const [stranger] = await db.insert(schema.players).values({ name: "Nezināmais Viesis", birthdate: "2010-01-01", status: "active", isVisible: false, createdAt: 0 }).returning();
+  const figures = await loadEntryGuestFigures(data.entries.first, [data.players.goalkeeper, stranger.id, data.players.namesakeOlder]);
+  assert.deepEqual(figures, [
+    { playerId: data.players.goalkeeper, games: 1, isKnown: true },
+    { playerId: stranger.id, games: 0, isKnown: false },
+    { playerId: data.players.namesakeOlder, games: 1, isKnown: true },
+  ]);
+  assert.deepEqual(await loadEntryGuestFigures(data.entries.first, []), []);
 });

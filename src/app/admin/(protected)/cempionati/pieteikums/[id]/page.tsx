@@ -18,7 +18,10 @@ import { requireAdmin } from "@/lib/admin-session";
 import { mainChangeOf, readHomeState } from "@/lib/home-championship-server";
 import { HOME_SPORT_KEY } from "@/lib/rules/home-championship";
 import { loadEntryCard, loadEntryGames, loadEntryRoster, loadEntrySources, loadMoveChoices, loadUnlinkedEntryTeams } from "@/lib/admin-sports-data";
+import { loadEntryGuestFigures } from "@/lib/admin-season-stats";
 import { countEntryTabs } from "@/lib/admin-tab-counts";
+import { compareLatvian } from "@/lib/ordering";
+import { minBirthYear } from "@/lib/rules/warnings";
 
 import { addEntryAlias, deleteEntry, deleteEntryAlias } from "../../actions";
 import { entryRosterVersion } from "../../entry-roster-writes";
@@ -99,10 +102,16 @@ async function EntryRosterTab({ entry }: { entry: NonNullable<Awaited<ReturnType
   const [rows, teamOptions] = await Promise.all([
     loadEntryRoster({ id: entry.id, seasonId: entry.seasonId, sportId: entry.sportId, teamIds: entry.teamIds }), loadTeamOptions(),
   ]);
-  const guests = rows.filter((row) => row.isGuest).map((row) => ({
+  const guestRows = rows.filter((row) => row.isGuest);
+  const figures = new Map((await loadEntryGuestFigures(entry.id, guestRows.map((row) => row.player.id))).map((figure) => [figure.playerId, figure]));
+  // Most games first (the club's own come first), then by name.
+  const guests = guestRows.map((row) => ({
     id: row.player.id, name: row.player.name, birthdate: row.player.birthdate, isExternal: row.player.status === "external",
+    isHidden: !row.player.isVisible, games: figures.get(row.player.id)?.games ?? 0, isKnown: figures.get(row.player.id)?.isKnown ?? false,
+  })).sort((a, b) => b.games - a.games || compareLatvian(a.name, b.name));
+  const teams = teamOptions.filter((team) => entry.teamIds.includes(team.id)).map((team) => ({
+    id: team.id, name: team.name, minBirthYear: minBirthYear(team.name, entry.seasonName, new Date().getFullYear()),
   }));
-  const teams = teamOptions.filter((team) => entry.teamIds.includes(team.id)).map((team) => ({ id: team.id, name: team.name }));
   return (
     <>
       <AddToTeamRoster entryId={entry.id} seasonName={entry.seasonName} guests={guests} teams={teams} />
