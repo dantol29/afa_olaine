@@ -16,7 +16,7 @@ import {
   deleteChampionship as deleteChampionshipRow, makeMainChampionship as makeMainChampionshipRow, saveChampionship,
 } from "./championship-writes";
 import {
-  previewEntryRoster as buildEntryRosterPlan, saveEntryRoster as saveEntryRosterRows, saveEntryRosterChanges as saveEntryRosterChangeRows,
+  addEntryPlayersToTeam as addEntryPlayersToTeamRows, previewEntryRoster as buildEntryRosterPlan, saveEntryRoster as saveEntryRosterRows, saveEntryRosterChanges as saveEntryRosterChangeRows,
 } from "./entry-roster-writes";
 import {
   addEntryAlias as addEntryAliasRow, createEntry as createEntryRow, deleteEntry as deleteEntryRow, deleteEntryAlias as deleteEntryAliasRow,
@@ -136,6 +136,18 @@ export async function previewEntryRoster(entryId: number, input: unknown): Promi
 export async function saveEntryRoster(entryId: number, submission: unknown): Promise<PreviewSaveResult> {
   const user = await requireAdmin();
   return saveEntryRosterRows(entryId, submission, { userId: user.id, afterCommit: resetChampionshipPages });
+}
+
+/** "Pievienot komandas sastāvam" on Pieteikums: the ticked players into a linked team's roster for the season. */
+export async function addEntryPlayersToTeam(entryId: number, _prevState: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireAdmin();
+  const result = await addEntryPlayersToTeamRows(entryId, formData, {
+    userId: user.id,
+    afterCommit: () => { resetChampionshipPages(); revalidatePath("/admin/komandas", "layout"); },
+  });
+  if ("error" in result) return result;
+  const { added, returned, already } = result.ok;
+  return { message: `Pievienoti: ${added}, atgriezušies: ${returned}, jau bija: ${already}.` };
 }
 
 /** "Saglabāt izmaiņas" of the roster tab. */

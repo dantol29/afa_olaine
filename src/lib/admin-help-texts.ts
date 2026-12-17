@@ -342,6 +342,12 @@ export const HELP_TEXTS = {
     "- **bijušais**, **(slēpts)** — no spēlētāja kartītes; mainiet tur.\n" +
     "\n" +
     "Sarakstu atver labošanai ar «Labot»; labojumi krājas līdz «Saglabāt izmaiņas», «Atcelt» tos atmet.",
+  "entry.addToTeam":
+    "Pieteikuma spēlētāji vēl nav komandas sastāvā šai sezonai, tāpēc ir atzīmēti „viesis”. Šeit atzīmētos pievieno izvēlētās komandas sastāvam (cilne Komandas → Sastāvs, šī pieteikuma sezona).\n" +
+    "\n" +
+    "- Komandu izvēlas no šim pieteikumam atzīmētajām; ja to ir divas, sadaliet spēlētājus pa divām reizēm.\n" +
+    "- Spēlētāji bez atzīmes „nav no kluba” ir atzīmēti jau iepriekš; viesus no citiem klubiem atzīmē tikai, ja tie tiešām ir jūsu.\n" +
+    "- Jaunajām rindām nav numura, pozīcijas un foto; esošās rindas netiek mainītas, tāpēc darbību var atkārtot.",
   "entry.rosterAdd":
     "Ātri pievieno spēlētājus **tikai šim pieteikumam**; komandas sastāvs nemainās. Vispirms «Pārbaudīt» un atbildiet «Kas tas ir?».\n" +
     "\n" +

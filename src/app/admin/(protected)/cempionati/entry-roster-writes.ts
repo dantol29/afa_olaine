@@ -1,10 +1,10 @@
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
-import { entries, entryRosters } from "@/db/schema";
+import { championships, entries, entryRosters, entryTeams } from "@/db/schema";
 import { type BatchSaveResult, saveBatch } from "@/lib/admin-batch";
-import { AdminInputError, type SaveResult } from "@/lib/admin-content-write";
+import { AdminInputError, saveAsAdmin, type SaveResult } from "@/lib/admin-content-write";
 import {
   type EntryRosterInput, parseEntryRosterInput, parseEntryRosterRowInput, parseEntryRosterSubmission,
 } from "@/lib/admin-input/entry-roster";
@@ -14,6 +14,8 @@ import {
 import { previewRoster, type RosterTarget, saveRosterPreview } from "@/lib/preview/roster-save";
 import { versionOf } from "@/lib/preview/version";
 import type { AdminWrite } from "@/lib/write/audit-write";
+
+import { type Placement, placeInRoster, requireTeamSeason } from "../komandas/roster-writes";
 
 // An entry's roster (Pieteikums), kept apart from the Server Actions so tests can run it. "Ielīmēt tekstu" and
 // "Pievienot manuāli" both go through the shared preview (src/lib/preview/roster-save.ts): such input has no
@@ -96,5 +98,36 @@ export function saveEntryRosterChanges(entryId: number, formData: FormData, by: 
         },
       },
     };
+  });
+}
+
+/**
+ * "Pievienot komandas sastāvam" on Pieteikums: the ticked players of the entry go into the roster of one of the
+ * entry's linked teams for the championship's season, by the group rule of the team's tab (a new row without number,
+ * position or photo; a row that exists is left alone, one marked "aizgājis" is brought back). Only players of this
+ * entry's roster can be ticked, and the team must be linked to the entry: the answer to "viesis".
+ */
+export async function addEntryPlayersToTeam(
+  entryId: number, formData: FormData, by: AdminWrite,
+): Promise<SaveResult<Record<Placement, number>>> {
+  const teamId = Number(formData.get("teamId"));
+  const playerIds = [...new Set(formData.getAll("playerId").map(Number))];
+  if (!Number.isSafeInteger(teamId) || teamId <= 0) return { error: "Jāizvēlas komanda." };
+  if (playerIds.length === 0 || playerIds.some((id) => !Number.isSafeInteger(id) || id <= 0)) return { error: "Jāatzīmē vismaz viens spēlētājs." };
+
+  return saveAsAdmin([], by, async (writer) => {
+    const [entry] = await writer.tx.select({ seasonId: championships.seasonId }).from(entries)
+      .innerJoin(championships, eq(championships.id, entries.championshipId)).where(eq(entries.id, entryId));
+    if (!entry) throw new AdminInputError("Pieteikums nav atrasts.");
+    const [link] = await writer.tx.select({ teamId: entryTeams.teamId }).from(entryTeams)
+      .where(and(eq(entryTeams.entryId, entryId), eq(entryTeams.teamId, teamId)));
+    if (!link) throw new AdminInputError("Komanda nav atzīmēta šajā pieteikumā.");
+    await requireTeamSeason(writer.tx, teamId, entry.seasonId);
+    const inEntry = await writer.tx.select({ playerId: entryRosters.playerId }).from(entryRosters)
+      .where(and(eq(entryRosters.entryId, entryId), inArray(entryRosters.playerId, playerIds)));
+    if (inEntry.length !== playerIds.length) throw new AdminInputError("Atzīmētie spēlētāji vairs nav pieteikumā. Atjaunojiet lapu.");
+    const counts: Record<Placement, number> = { added: 0, returned: 0, already: 0 };
+    for (const playerId of playerIds) counts[await placeInRoster(writer, playerId, teamId, entry.seasonId)] += 1;
+    return counts;
   });
 }

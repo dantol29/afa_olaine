@@ -11,7 +11,7 @@ import { journalMark, journalSince, journalSummary } from "../../../../../test/a
 import { applySchema, db, TEST_ADMIN_ID, insertTestAdmin } from "../../../../../test/db";
 import { type Dataset, insertDataset } from "../../../../../test/dataset";
 import { formData } from "../../../../../test/form";
-import { previewEntryRoster, saveEntryRoster } from "./entry-roster-writes";
+import { addEntryPlayersToTeam, previewEntryRoster, saveEntryRoster } from "./entry-roster-writes";
 import { createEntry } from "./entry-writes";
 import { removeEntryRosterRow, saveEntryRosterRow } from "../../../../../test/admin-rows";
 
@@ -203,5 +203,53 @@ describe("«Uzvārds pirmais» on an entry's pasted text", () => {
       [plan.rows[0].key]: { kind: "new", name: plan.rows[0].line.name, birthdate: "30.11.2011", status: "active", approximateDate: false },
     }), by));
     assert.equal(await db.$count(schema.players, eq(schema.players.name, "Nils Sarakstnieks")), 1);
+  });
+});
+
+describe("«Pievienot komandas sastāvam» on Pieteikums", () => {
+  async function linkedEntry(name: string, teamId: number | null, playerIds: number[]): Promise<number> {
+    const entryId = await newEntry(name);
+    if (teamId !== null) await db.insert(schema.entryTeams).values({ entryId, teamId });
+    if (playerIds.length > 0) await db.insert(schema.entryRosters).values(playerIds.map((playerId) => ({ entryId, playerId, createdAt: Date.now() })));
+    return entryId;
+  }
+  const ask = (entryId: number, teamId: number, playerIds: number[]) =>
+    addEntryPlayersToTeam(entryId, formData({ teamId: String(teamId), playerId: playerIds.map(String) }), by);
+  const teamRows = (playerId: number) => db.select().from(schema.teamRosters).where(and(
+    eq(schema.teamRosters.playerId, playerId), eq(schema.teamRosters.teamId, data.teams.footballU15), eq(schema.teamRosters.seasonId, data.seasons.football),
+  ));
+
+  test("a guest gets a row of the team's season without number, position or photo; one already there is left alone", async () => {
+    const entryId = await linkedEntry("AFA Olaine-V1", data.teams.footballU15, [data.players.senior, data.players.goalkeeper]);
+    const result = await ask(entryId, data.teams.footballU15, [data.players.senior, data.players.goalkeeper]);
+    assert.deepEqual(result, { ok: { added: 1, returned: 0, already: 1 } });
+    const [row] = await teamRows(data.players.senior);
+    assert.deepEqual([row.number, row.position, row.photoId, row.hasLeft], [null, null, null, false]);
+    const [kept] = await teamRows(data.players.goalkeeper);
+    assert.equal(kept.number, 1);
+  });
+
+  test("asked again nothing is added; a player who left the team comes back", async () => {
+    const entryId = await linkedEntry("AFA Olaine-V2", data.teams.footballU15, [data.players.senior]);
+    assert.deepEqual(await ask(entryId, data.teams.footballU15, [data.players.senior]), { ok: { added: 0, returned: 0, already: 1 } });
+    await db.update(schema.teamRosters).set({ hasLeft: true }).where(and(
+      eq(schema.teamRosters.playerId, data.players.senior), eq(schema.teamRosters.teamId, data.teams.footballU15),
+    ));
+    assert.deepEqual(await ask(entryId, data.teams.footballU15, [data.players.senior]), { ok: { added: 0, returned: 1, already: 0 } });
+    assert.equal((await teamRows(data.players.senior))[0].hasLeft, false);
+  });
+
+  test("a team the entry does not have, a player outside the entry and an empty ticking are refused and write nothing", async () => {
+    const withoutTeam = await linkedEntry("AFA Olaine-V3", null, [data.players.senior]);
+    const withTeam = await linkedEntry("AFA Olaine-V4", data.teams.footballU15, [data.players.senior]);
+    const before = await db.$count(schema.teamRosters);
+    for (const refused of [
+      await ask(withoutTeam, data.teams.footballU15, [data.players.senior]),
+      await ask(withTeam, data.teams.futsalU15, [data.players.senior]),
+      await ask(withTeam, data.teams.footballU15, [data.players.namesakeOlder]),
+      await ask(withTeam, data.teams.footballU15, []),
+      await ask(999999, data.teams.footballU15, [data.players.senior]),
+    ]) assert.ok("error" in refused, JSON.stringify(refused));
+    assert.equal(await db.$count(schema.teamRosters), before);
   });
 });

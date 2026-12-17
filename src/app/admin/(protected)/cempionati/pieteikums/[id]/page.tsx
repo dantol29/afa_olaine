@@ -24,6 +24,7 @@ import { addEntryAlias, deleteEntry, deleteEntryAlias } from "../../actions";
 import { entryRosterVersion } from "../../entry-roster-writes";
 import { EntryForm } from "./entry-form";
 import { EntryRosterEditor } from "./entry-roster-editor";
+import { AddToTeamRoster } from "./entry-team-roster";
 import { MoveEntryForm } from "./move-entry-form";
 import { SourcesEditor } from "./sources-editor";
 
@@ -79,13 +80,7 @@ export default async function AdminEntryCardPage({
         }))}
       />
       {active === "pamati" && <EntryBasics entry={entry} />}
-      {active === "pieteikums" && (
-        <EntryRosterEditor
-          entryId={entry.id}
-          rows={(await loadEntryRoster({ id: entry.id, seasonId: entry.seasonId, sportId: entry.sportId, teamIds: entry.teamIds }))
-            .map((row) => ({ ...row, version: entryRosterVersion(row) }))}
-        />
-      )}
+      {active === "pieteikums" && <EntryRosterTab entry={entry} />}
       {active === "avoti" && <SourcesTab entryId={entry.id} />}
       {active === "speles" && <GameLinesTable games={await loadEntryGames(entry.id)} empty="Šim pieteikumam vēl nav spēļu." />}
       {active === "varianti" && (
@@ -96,6 +91,23 @@ export default async function AdminEntryCardPage({
       )}
       {active === "vesture" && <RecordHistory card={{ table: "entries", key: String(entry.id) }} rows={await loadRecordHistory(entries, entry.id)} />}
     </div>
+  );
+}
+
+/** Pieteikums: the roster, and above it the way to put its "viesis" players into a linked team's roster. */
+async function EntryRosterTab({ entry }: { entry: NonNullable<Awaited<ReturnType<typeof loadEntryCard>>> }) {
+  const [rows, teamOptions] = await Promise.all([
+    loadEntryRoster({ id: entry.id, seasonId: entry.seasonId, sportId: entry.sportId, teamIds: entry.teamIds }), loadTeamOptions(),
+  ]);
+  const guests = rows.filter((row) => row.isGuest).map((row) => ({
+    id: row.player.id, name: row.player.name, birthdate: row.player.birthdate, isExternal: row.player.status === "external",
+  }));
+  const teams = teamOptions.filter((team) => entry.teamIds.includes(team.id)).map((team) => ({ id: team.id, name: team.name }));
+  return (
+    <>
+      <AddToTeamRoster entryId={entry.id} seasonName={entry.seasonName} guests={guests} teams={teams} />
+      <EntryRosterEditor entryId={entry.id} rows={rows.map((row) => ({ ...row, version: entryRosterVersion(row) }))} />
+    </>
   );
 }
 
