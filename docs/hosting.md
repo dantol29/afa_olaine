@@ -97,6 +97,8 @@ Set only in **Setup Node.js App** of each site. There are no `.env` files in the
   file; then send that process `kill -TERM <pid>` and check that Passenger started one with another number before
   pressing Start App. *Checked on production 2026-12-11:* the old number was replaced at once, the new process read the
   installed database.
+- `pgrep -f` does not find that process (Passenger renames it): use `ps`, as above. An answer `200` alone does not tell a
+  stopped site from a running one: read the page's `<title>` ("Index of /" = stopped).
 
 ## How terminal commands see the settings
 
@@ -363,9 +365,38 @@ Always in this order, each step only after the previous one was accepted:
 
 1. **Locally:** check everything on a copy of the data, including the move from the version production runs now and the
    way back.
-2. **Test site:** put a copy of production's database and photos on it, deploy the update there and check it.
+2. **Test site:** put a copy of production's database and photos on it (`node scripts/refresh-test-from-prod.mjs`, below), deploy the update there and check it.
 3. **Production:** update it with the same checked commands, **on its own database**. Never copy the test database to
    production: what was entered on production meanwhile would be lost, and the test site's trial edits would arrive.
+
+### A copy of production on the test site
+
+`node scripts/refresh-test-from-prod.mjs [--dry-run] [--yes]` (tests in `scripts/refresh-test-from-prod.test.mjs`).
+Run it in the **test** site's activated terminal. It refuses to run anywhere else. In order, each step checked:
+
+1. a `t0` snapshot of production (production keeps running and nothing in it changes; it is made in production's own
+   environment, not the test site's);
+2. finds the test site's one live Passenger process by its exact folder (`ps`; `pgrep` does not find it, Passenger
+   renames the process) and names it to `db-ops.mjs install --lingering-pid`;
+3. installs the snapshot on the test site (database and photos are replaced; `install` still refuses while a load is
+   running in the test database) and runs `check-install`;
+4. ends that process with `kill -TERM`; Passenger starts a new one that reads the installed database;
+5. asks the test site for its page and accepts only the site's own answer (200, 401, or the closed-site 503 "Apkope");
+   Apache's "Index of /" means the app is stopped.
+
+**No Stop App and no Start App.** This is allowed on the test site only: it has one user, who is not using it during the
+refresh, and its data can be made again by running the script. A live process could write into the old file for a moment
+before it is ended; on production that is not acceptable, so there the stopped application stays required (`install` is
+the only step that replaces the database file; an ordinary update does not, which is why production is not stopped for
+it). With two or more live processes of the test site the script stops without changing anything: stop the app in Setup
+Node.js App and follow "Restoring a copy" below.
+
+If the script stops after the install ("The copy IS installed"), the copy is in place: if the page is "Index of /", press
+Start App and check `/` again; do not repeat the install. The report is `~/deploy-logs/<site>-refresh-<UTC time>.log`.
+Then update the test site as usual (`deploy-update.mjs --role test [--branch <name>]`).
+
+When giving someone links to check on the test site, do not use record numbers (`/speles/41`): numbers differ between a
+local copy and the test site. Give menu paths.
 
 ### One command for the host steps
 
