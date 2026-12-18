@@ -42,7 +42,7 @@ type Mode = "roster" | "club" | "new";
 const FIELD_CLASS = "w-full rounded-lg border border-line-strong px-2 py-1.5 text-sm text-fg outline-none focus:border-brand";
 const MAX_SHOWN = 30;
 // One player is one <tr>: a table row where there is room, else two lines (number, name, actions; then the rest).
-const ROW_CLASS = "grid grid-cols-[3.5rem_minmax(0,1fr)_2.75rem_2.75rem] items-center gap-x-2 gap-y-1.5 border-b border-line px-3 py-2 last:border-0 @xl:table-row";
+const ROW_CLASS = "grid grid-cols-[3.5rem_minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1.5 border-b border-line px-3 py-2 last:border-0 @xl:table-row";
 const CELL_CLASS = "@xl:table-cell @xl:px-2 @xl:py-1.5 @xl:align-middle";
 const MODE_LABELS: Record<Mode, string> = { roster: "no pieteikuma sastāva", club: "cits kluba spēlētājs", new: "jauns spēlētājs" };
 
@@ -145,18 +145,18 @@ function Row({ row, name, editor }: { row: LineupRow; name: string; editor: Coll
         <RowMarks editor={editor} rowKey={key} version={row.version} />
         <RowError editor={editor} rowKey={key} />
       </td>
-      <td className={`col-start-2 row-start-2 ${CELL_CLASS}`}>
+      <td className={`col-span-2 col-start-1 row-start-2 ${CELL_CLASS}`}>
         <select form={editor.formId} disabled={isRemoved} name={rowField(key, "isStarter")} defaultValue={starterValue(row.isStarter)} aria-label={`Pamatsastāvā vai rezervē: ${row.name}`} data-change-label="Sastāvā" className={FIELD_CLASS}>
           <option value="">nav norādīts</option>
           <option value="1">pamatsastāvā</option>
           <option value="0">rezervē</option>
         </select>
       </td>
-      {([["isCaptain", "K", "Kapteinis", row.isCaptain, "col-start-3"], ["isGoalkeeper", "V", "Vārtsargs", row.isGoalkeeper, "col-start-4"]] as const).map(([field, letter, title, checked, column]) => (
+      {([["isCaptain", "Kapteinis", row.isCaptain, "col-start-3"], ["isGoalkeeper", "Vārtsargs", row.isGoalkeeper, "col-start-4"]] as const).map(([field, title, checked, column]) => (
         <td key={field} className={`row-start-2 ${column} ${CELL_CLASS} @xl:text-center`}>
           <label title={title} className="flex items-center justify-center gap-1 text-xs text-fg">
             <input form={editor.formId} disabled={isRemoved} type="checkbox" name={rowField(key, field)} defaultChecked={checked} aria-label={`${title}: ${row.name}`} data-change-label={title} className="size-4" />
-            <span aria-hidden="true" className="@xl:hidden">{letter}</span>
+            <span aria-hidden="true" className="@xl:hidden">{title}</span>
           </label>
         </td>
       ))}

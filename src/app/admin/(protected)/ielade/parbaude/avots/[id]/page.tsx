@@ -41,9 +41,9 @@ export default async function SourceCheckPage({ params }: { params: Promise<{ id
     <div className="max-w-5xl">
       <h1 className="mb-1 text-2xl font-extrabold text-fg">Ielāde</h1>
       <IeladeTabs active="parbaude" />
-      <h2 className="text-lg font-extrabold text-fg">Pārbaude: {sourceTypeLabel(connection.type)} · {connection.entryName}</h2>
+      <h2 className="text-lg font-extrabold text-fg">Mēģinājuma ielāde: {sourceTypeLabel(connection.type)} · {connection.entryName}</h2>
       <p className="mb-4 text-sm text-fg-subtle">
-        {connection.championshipName} · Pārbaude neko neieraksta. ·{" "}
+        {connection.championshipName} · Mēģinājums neko neieraksta. ·{" "}
         <TextLink href={`/admin/cempionati/pieteikums/${connection.entryId}?tab=avoti`} className="font-semibold text-brand">Labot avotu</TextLink>
       </p>
       {wizardHref && <ConnectStepBar current={1} />}

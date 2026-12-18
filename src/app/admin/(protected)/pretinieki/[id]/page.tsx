@@ -21,7 +21,7 @@ const TABS = [
   { key: "pamati", label: "Pamati" },
   { key: "varianti", label: "Varianti" },
   { key: "speles", label: "Spēles" },
-  { key: "musu", label: "Tā ir mūsu komanda" },
+  { key: "musu", label: "Mūsu komanda" },
   { key: "vesture", label: "Vēsture" },
 ] as const;
 

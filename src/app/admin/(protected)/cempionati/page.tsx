@@ -67,8 +67,8 @@ export default async function AdminChampionshipsPage() {
                         <tr className="border-b border-line-strong text-fg-subtle">
                           <th className="p-4 font-semibold"><span className="whitespace-nowrap">Čempionāts/pieteikums {season.id === firstSeasonId && <HelpTip topic="championships.table" label="Čempionātu tabula" />}</span></th>
                           <th className="p-4 font-semibold">Komandas</th>
-                          <th className="p-4 font-semibold">Spēlētāji</th>
                           <th className="p-4 font-semibold">Avots</th>
+                          <th className="p-4 font-semibold">Spēlētāji</th>
                           <th className="p-4 font-semibold">Spēles</th>
                           <th className="p-4" />
                         </tr>
@@ -139,12 +139,12 @@ function EntryRow({ entry, friendly }: { entry: Entry; friendly: boolean }) {
     <tr className="border-t border-line">
       <td className="py-3 pr-4 pl-8 font-semibold"><TextLink href={href("pamati")}>{entry.name}</TextLink></td>
       <td className="p-4 py-3"><TextLink href={href("pamati")} className={entry.teams.length === 0 ? gap : "text-fg-subtle"}>{entry.teams.join(", ") || "nav"}</TextLink></td>
-      <td className="p-4 py-3"><TextLink href={href("pieteikums")} className={entry.players === 0 && !friendly ? gap : "text-fg-subtle"}>{entry.players}</TextLink></td>
-      <td className="p-4 py-3 whitespace-nowrap">
+      <td className="p-4 py-3">
         <TextLink href={href("avoti")} className={entry.sources.length === 0 && !friendly ? gap : "text-fg-subtle"}>
           {entry.sources.map((source) => `${sourceTypeLabel(source.type)} · ${!source.isEnabled ? "izslēgts" : source.isScheduled ? "automātiski" : "ar roku"}`).join(", ") || "nav"}
         </TextLink>
       </td>
+      <td className="p-4 py-3"><TextLink href={href("pieteikums")} className={entry.players === 0 && !friendly ? gap : "text-fg-subtle"}>{entry.players}</TextLink></td>
       <td className="p-4 py-3"><TextLink href={href("speles")} className="text-fg-subtle">{entry.games}</TextLink></td>
       <td />
     </tr>

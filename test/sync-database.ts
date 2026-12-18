@@ -1,11 +1,14 @@
 // A database for the sync pipeline tests: the invented dataset plus one championship with two of our entries (Black and
 // Orange), their LFF connections, opponents, a venue and players with their LFF numbers. Every name is made up. The
 // numbers of clubs and stages are the ones of test/sync-builders.ts, so the pages of test/sync-pages.ts fit.
+import { eq } from "drizzle-orm";
+
 import * as schema from "@/db/schema";
 import { BLACK, lffTeamUrl, OPPONENT, ORANGE, OTHER_OPPONENT, VENUE } from "./sync-builders";
 import type { PageClub } from "./sync-pages";
 import type { Dataset } from "./dataset";
 
+const DAY = 24 * 60 * 60 * 1000;
 const at = { createdAt: Date.UTC(2026, 0, 1) };
 
 type Database = Parameters<typeof import("./dataset").insertDataset>[0];
@@ -27,9 +30,16 @@ export const PEOPLE = {
   orangePlayer: { name: "Ojārs Oranžais", lffId: "70003", birthdate: "2012-01-11" },
 } as const;
 
-/** `orangeFirst`: Orange's connection gets the smaller id, so it is read first (the queue goes by connection id). */
-export async function insertSyncData(db: Database, data: Dataset, options: { orangeFirst?: boolean } = {}) {
+/** `realClock`: the test's games are dated from the real clock, so the football season is named by years around today.
+ *  `orangeFirst`: Orange's connection gets the smaller id, so it is read first (the queue goes by connection id). */
+export async function insertSyncData(db: Database, data: Dataset, options: { orangeFirst?: boolean; realClock?: boolean } = {}) {
   const one = async <Row>(rows: Promise<Row[]>) => (await rows)[0];
+  if (options.realClock) {
+    // Games placed by the real clock (yesterday, in two weeks) must stay inside the season's years whatever the date
+    // of the run: a season named by a fixed year would warn "year does not match the season" across New Year.
+    const startYear = new Date(Date.now() - DAY).getUTCFullYear();
+    await db.update(schema.seasons).set({ name: `${startYear}/${startYear + 1}` }).where(eq(schema.seasons.id, data.seasons.football));
+  }
   const championship = await one(db.insert(schema.championships).values({ seasonId: data.seasons.football, name: "Parauga līga 2026 1. posms", ...at }).returning());
   const black = await one(db.insert(schema.entries).values({ championshipId: championship.id, name: CLUBS.black.name, ...at }).returning());
   const orange = await one(db.insert(schema.entries).values({ championshipId: championship.id, name: CLUBS.orange.name, ...at }).returning());

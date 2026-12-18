@@ -144,7 +144,9 @@ export type ProposalCard = {
   connections: string[];
   gameId: number | null;
   gameLabel: string | null;
-  /** For a person asked about in a game: that game on the source's site, where the answer can be checked. */
+  /** The team, championship and season of the connection that asks: which of the club's competitions this is. */
+  context?: string;
+  /** The game on the source's site (for a person, the list of players), where the answer can be checked. */
   sourcePage?: { url: string; label: string };
   /** The text of the difference: "was" and "becomes"; null when the card has nothing to compare. */
   was: string | null;
@@ -169,6 +171,8 @@ export type ProposalCard = {
 export type CardLookups = SubjectLookups & {
   connectionNames: Readonly<Record<number, string>>;
   connectionInfo: Readonly<Record<number, { sportId: number; championshipId: number; enabled?: boolean; type?: string; teamUrl?: string }>>;
+  /** "U15 · U-15 Meistarības B grupa · 2025" by connection: the competition a question belongs to. */
+  connectionContext?: Readonly<Record<number, string>>;
   gameLabels: Readonly<Record<number, string>>;
   venueNames: Readonly<Record<number, string>>;
   /** Candidates of "Kas tas ir?" by proposal id, current at the time of showing. */
@@ -230,9 +234,11 @@ export function fieldOf(subjectKey: string): string | null {
 }
 
 /** One side of a difference as text: a venue by its name, a protocol by its counts, anything else as it is. */
+const GAME_STATUS_WORDS: Record<string, string> = { normal: "normāla", cancelled: "atcelta", technical: "tehniskais rezultāts", postponed: "pārcelta" };
 export function valueText(field: string | null, value: unknown, venueNames: CardLookups["venueNames"]): string {
   if (field === "protocol") return protocolSummary(isRecord(value) && "rows" in value ? value.rows : value);
   if (field === "venueId" && typeof value === "number") return venueNames[value] ?? `vieta ${value}`;
+  if (field === "status" && typeof value === "string") return GAME_STATUS_WORDS[value] ?? value;
   return plainValueText(value);
 }
 
@@ -346,6 +352,36 @@ function sourcePageOf(view: ProposalView, lookups: CardLookups): ProposalCard["s
   const pages = view.gameId === null ? [] : lookups.gamePages?.[view.gameId] ?? [];
   const page = pages.find((candidate) => candidate.sourceId === view.sourceId) ?? pages[0];
   return page && { url: page.url, label: sourceTypeLabel(page.type) };
+}
+
+/**
+ * The game on the source's site for a card that is not about a person: the stored game's page, or, for a game that does
+ * not exist yet, the page the source's own row carried.
+ */
+const isWebAddress = (value: string) => /^https?:\/\//.test(value);
+
+function gamePageOf(members: readonly ProposalView[], lookups: CardLookups): ProposalCard["sourcePage"] {
+  const view = members[0];
+  if (view.gameId !== null) {
+    const pages = (lookups.gamePages?.[view.gameId] ?? []).filter((candidate) => isWebAddress(candidate.url));
+    const page = pages.find((candidate) => candidate.sourceId === view.sourceId) ?? pages[0];
+    if (page) return { url: page.url, label: sourceTypeLabel(page.type) };
+  }
+  // Each member names its own source's page, so a link is labelled by the connection that gave it.
+  for (const member of members) {
+    const type = lookups.connectionInfo[member.sourceId]?.type;
+    if (type === undefined) continue;
+    const url = [...observationsOf(member), ...asList(asRecord(member.before).games).filter(isRecord)]
+      .map((row) => asText(row.protocolUrl)).find(isWebAddress);
+    if (url) return { url, label: sourceTypeLabel(type) };
+  }
+  return undefined;
+}
+
+/** The competitions of every connection that asks the card (one, usually), so a shared question does not look like one team's. */
+function contextOf(members: readonly ProposalView[], lookups: CardLookups): string | undefined {
+  const texts = [...new Set(members.flatMap((member) => lookups.connectionContext?.[member.sourceId] ?? []))];
+  return texts.length === 0 ? undefined : texts.join(" / ");
 }
 
 function personDetails(view: ProposalView, lookups: CardLookups): Pick<ProposalCard, "origin" | "inStaff" | "sourcePage"> {
@@ -623,7 +659,8 @@ export function buildCards(views: readonly ProposalView[], kinds: readonly Propo
       key, kind: view.kind, title: KIND_TITLES[view.kind], message: noteOf(view.kind, view.message), subject: subjectOf(view, lookups), proposalId: view.id, version: view.version,
       connections: [...new Set(names)], gameId: view.gameId, gameLabel: view.gameId === null ? null : lookups.gameLabels[view.gameId] ?? null,
       ...textsOf(view, lookups, members), ...samePersonDetails(view, inputOf(view, lookups, members), samePerson, lookups), duplicates: members.slice(1).map((member) => ({ proposalId: member.id, version: member.version })),
-      notCreated: notCreatedOf(members), ...personDetails(view, lookups), ...protocolOf(view, lookups, members), ...seenOf(members, lookups),
+      notCreated: notCreatedOf(members), context: contextOf(members, lookups),
+      ...(view.kind === "unknown_person" || view.kind === "side_unknown" ? {} : { sourcePage: gamePageOf(members, lookups) }), ...personDetails(view, lookups), ...protocolOf(view, lookups, members), ...seenOf(members, lookups),
     };
   });
 }

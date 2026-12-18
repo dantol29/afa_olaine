@@ -75,7 +75,7 @@ before(async () => {
   await applySchema();
   await insertTestAdmin();
   data = await insertDataset(db);
-  sync = await insertSyncData(db, data);
+  sync = await insertSyncData(db, data, { realClock: true });
   const at = { createdAt: Date.UTC(2026, 0, 1) };
   [{ id: duplicateOpponent }] = await db.insert(schema.opponents).values({ sportId: data.sports.football, name: DUPLICATE.name, ...at }).returning();
   [{ id: whiteOpponent }] = await db.insert(schema.opponents).values({ sportId: data.sports.football, name: WHITE.name, ...at }).returning();

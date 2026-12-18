@@ -117,8 +117,6 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
                 <th className="p-4"><TickAllPlayers /></th>
                 <th className="p-4 font-semibold">Foto</th>
                 <th className="p-4 font-semibold"><span className="whitespace-nowrap">Vārds {players.some((player) => player.hasNamesake) && <HelpTip topic="player.namesake" label="tāds pats vārds" />}</span></th>
-                <th className="p-4 font-semibold">Šīs sezonas komandas</th>
-                <th className="p-4 font-semibold">Statuss</th>
                 <th className="p-4" />
               </tr>
             </thead>
@@ -138,13 +136,12 @@ export default async function AdminPlayersPage({ searchParams }: { searchParams:
                   <td className="p-4 font-semibold text-fg">
                     <TextLink href={`/admin/speletaji/${player.id}`}>{player.name}</TextLink>
                     <span className="mt-1 block text-xs font-normal text-fg-subtle">
-                      {formatIsoBirthdate(player.birthdate)}
+                      {formatIsoBirthdate(player.birthdate)} · {STATUS_LABELS[player.status]}
                       {player.hasNamesake && <span className="ml-2 font-semibold text-brand">tāds pats vārds</span>}
-                      {!player.isVisible && <span className="ml-2">slēpts mājaslapā</span>}
+                      {!player.isVisible && <span className="block">slēpts mājaslapā</span>}
                     </span>
+                    <span className="mt-1 block text-xs font-normal text-fg-subtle">{player.currentTeams.length > 0 ? player.currentTeams.join(", ") : "nav komandas"}</span>
                   </td>
-                  <td className="p-4 text-fg-subtle">{player.currentTeams.length > 0 ? player.currentTeams.join(", ") : "—"}</td>
-                  <td className="p-4 text-fg-subtle">{STATUS_LABELS[player.status]}</td>
                   <td className="p-4 text-right">
                     <div className="flex items-center justify-end gap-2">
                       <DeleteAction compact action={deletePlayer.bind(null, player.id)} check={checkPlayerDelete.bind(null, player.id)} title={`Dzēst spēlētāju „${player.name}”?`} />

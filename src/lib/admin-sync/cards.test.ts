@@ -14,6 +14,8 @@ import {
 const lookups: CardLookups = {
   connectionNames: { 1: "LFF · Black", 2: "LFF · Orange" },
   connectionInfo: { 1: { sportId: 10, championshipId: 20, enabled: true }, 2: { sportId: 10, championshipId: 20, enabled: true }, 3: { sportId: 10, championshipId: 20, enabled: false } },
+  connectionContext: { 1: "U15 · U-15 Meistarības B grupa · 2025" },
+  gamePages: { 5: [{ sourceId: 1, type: "lff", url: "https://lff.lv/speles/black-orange-1/" }] },
   gameLabels: { 5: "2026-06-06 11:00, Black – Orange", 6: "2026-06-07 12:00, Black – Svešie" },
   venueNames: { 3: "Olaines laukums" },
   personCandidates: { 40: [{ id: 9, name: "Pēteris Kalniņš", birthdate: "2012-03-05", marks: ["datums aptuvens"] }] },
@@ -419,4 +421,48 @@ test("a name from the list of players links the team's page of the source", () =
   const person = view("unknown_person", { subjectKey: "who:entry:8|x", after: { content: { name: "Jānis Paraugs" }, candidates: [] } });
   const [card] = buildCards([person], ["unknown_person"], { ...lookups, connectionInfo: { 1: { sportId: 10, championshipId: 20, type: "lff", teamUrl: "https://example.test/team" } } });
   assert.equal(card.sourcePage?.url, "https://example.test/team");
+});
+
+describe("every card says which competition it is from and where to check it on the source", () => {
+  const withType: CardLookups = { ...lookups, connectionInfo: { ...lookups.connectionInfo, 1: { ...lookups.connectionInfo[1], type: "lff" } } };
+  const pageOf = (proposal: ProposalView) => buildCards([proposal], PROPOSAL_KINDS, withType)[0].sourcePage;
+  const observation = { sourceId: 1, date: "2026-06-06", time: "16:00", home: "Black", away: "Svešie", venueId: null, venueText: null, protocolUrl: "https://lff.lv/speles/black-svesie-2/" };
+
+  test("the competition of the asking connection is on every card", () => {
+    for (const kind of ["no_venue", "unknown_opponent", "manual_differs", "roster_missing"] as const) assert.equal(only(view(kind)).context, "U15 · U-15 Meistarības B grupa · 2025", kind);
+    assert.equal(buildCards([view("no_venue", { sourceId: 2 })], PROPOSAL_KINDS, lookups)[0].context, undefined, "a connection with no known entry says nothing");
+  });
+
+  test("a card about a stored game links its page on the source", () => {
+    assert.deepEqual(only(view("game_missing", { gameId: 5 })).sourcePage, { url: "https://lff.lv/speles/black-orange-1/", label: "LFF" });
+  });
+
+  test("a game that does not exist yet links the page its own row carried", () => {
+    assert.deepEqual(pageOf(view("no_venue", { after: { observations: [observation] } })), { url: "https://lff.lv/speles/black-svesie-2/", label: "LFF" });
+  });
+
+  test("a name waiting for an answer links the page of one of the games that wait for it", () => {
+    assert.equal(pageOf(view("unknown_opponent", { after: { name: "Svešie" }, before: { games: [observation] } }))?.url, "https://lff.lv/speles/black-svesie-2/");
+  });
+
+  test("a card shared by two connections names both competitions and labels a page by the connection that gave it", () => {
+    const shared: CardLookups = {
+      ...withType, connectionContext: { 1: "U15 · A grupa · 2025", 2: "U17 · B grupa · 2025" },
+      connectionInfo: { ...withType.connectionInfo, 2: { ...withType.connectionInfo[2], type: "viola" } },
+    };
+    const first = view("unknown_opponent", { subjectKey: "opponent:shared", after: { name: "Svešie" }, before: { games: [{ ...observation, protocolUrl: undefined }] } });
+    const second = view("unknown_opponent", { sourceId: 2, subjectKey: "opponent:shared", after: { name: "Svešie" }, before: { games: [observation] } });
+    const [card] = buildCards([first, second], PROPOSAL_KINDS, shared);
+    assert.equal(card.context, "U15 · A grupa · 2025 / U17 · B grupa · 2025");
+    assert.deepEqual(card.sourcePage, { url: "https://lff.lv/speles/black-svesie-2/", label: "Viola" });
+  });
+
+  test("an address that is not a web page is never linked", () => {
+    assert.equal(pageOf(view("no_venue", { after: { observations: [{ ...observation, protocolUrl: "javascript:alert(1)" }] } })), undefined);
+  });
+
+  test("no page is made up when the source gave none", () => {
+    assert.equal(pageOf(view("no_venue", { after: { observations: [{ ...observation, protocolUrl: undefined }] } })), undefined);
+    assert.equal(only(view("roster_missing")).sourcePage, undefined);
+  });
 });

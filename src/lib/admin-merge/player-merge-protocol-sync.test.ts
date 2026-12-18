@@ -77,7 +77,7 @@ before(async () => {
   await applySchema();
   await insertTestAdmin();
   const data = await insertDataset(db);
-  sync = await insertSyncData(db, data);
+  sync = await insertSyncData(db, data, { realClock: true });
   kept = sync.players.midfielder;
   harness = createHarness(db);
   harness.clock = Date.now();

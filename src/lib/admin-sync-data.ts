@@ -4,8 +4,8 @@ import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, max, n
 
 import { db } from "@/db/client";
 import {
-  auditLog, championships, entries, entryRosters, gameEvents, games, gameSources, opponents, playerAliases, players, sources, staff, staffAliases, staffPositions,
-  staffRoles, syncIgnoredGames, syncProposals, syncRuns, teams, venues,
+  auditLog, championships, entries, entryRosters, entryTeams, gameEvents, games, gameSources, opponents, playerAliases, players, sources, staff, staffAliases, staffPositions,
+  seasons, staffRoles, syncIgnoredGames, syncProposals, syncRuns, teams, venues,
 } from "@/db/schema";
 import { loadGameLines } from "@/lib/admin-sports-data";
 import { formatFullDate } from "@/lib/date-display";
@@ -196,6 +196,22 @@ async function lastSeenOf(views: readonly ProposalView[]): Promise<NonNullable<C
   return Object.fromEntries(rows.map((row) => [row.id, row.lastSeenAt]));
 }
 
+/** "U15 · U-15 Meistarības B grupa · 2025" of each connection: the team (or the entry's name), the championship and the season. */
+async function loadConnectionContexts(): Promise<Record<number, string>> {
+  const [rows, teamRows] = await Promise.all([
+    db.select({ sourceId: sources.id, entryId: entries.id, entry: entries.name, championship: championships.name, season: seasons.name }).from(sources)
+      .innerJoin(entries, eq(entries.id, sources.entryId)).innerJoin(championships, eq(championships.id, entries.championshipId))
+      .innerJoin(seasons, eq(seasons.id, championships.seasonId)),
+    db.select({ entryId: entryTeams.entryId, name: teams.name }).from(entryTeams).innerJoin(teams, eq(teams.id, entryTeams.teamId)).orderBy(asc(teams.id)),
+  ]);
+  return Object.fromEntries(rows.map((row) => {
+    const own = teamRows.filter((team) => team.entryId === row.entryId).map((team) => team.name).join(", ");
+    const team = own || row.entry;
+    // A senior team is named after its league ("1. līga · 1. līga"): the name once is enough.
+    return [row.sourceId, [...(nameKey(team) === nameKey(row.championship) ? [] : [team]), row.championship, row.season].join(" · ")];
+  }));
+}
+
 /** The names behind the ids a proposal carries (a missing roster row, a changed number or position, protocol rows). */
 async function subjectLookupsOf(views: readonly ProposalView[]): Promise<SubjectLookups> {
   const inProtocols = protocolRowPeople(views);
@@ -237,6 +253,7 @@ async function loadLookups(views: readonly ProposalView[]): Promise<CardLookups>
   for (const { gameId, sourceId, type, url } of pageRows) if (url) (gamePages[gameId] ??= []).push({ sourceId, type, url });
   return {
     connectionNames: Object.fromEntries(names),
+    connectionContext: await loadConnectionContexts(),
     connectionInfo: Object.fromEntries(connections.map((conn) => [conn.sourceId, { sportId: conn.sportId, championshipId: conn.championshipId, enabled: conn.enabled, type: conn.type, teamUrl: conn.links[TEAM_LINK_NAME] }])),
     gameLabels: Object.fromEntries(lines.map((line) => [line.id, `${formatFullDate(line.date)} ${line.startTime}, ${line.home} – ${line.away}`])),
     venueNames: Object.fromEntries(venueRows.map((row) => [row.id, row.name])),

@@ -4,7 +4,7 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { applyOne, createAllNew, rejectGroup, saveAnswers } from "@/app/admin/(protected)/ielade/actions";
-import { TextLink } from "@/components/admin/text-link";
+import { TEXT_LINK_CLASS, TextLink } from "@/components/admin/text-link";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { NO_ANSWER_TEXT, useConfirmStep } from "@/components/admin/confirmed-action";
 import { DisabledReason } from "@/components/admin/disabled-reason";
@@ -17,6 +17,7 @@ import { ProposalInput } from "@/components/admin/sync/proposal-inputs";
 import { ProtocolDifference } from "@/components/admin/sync/protocol-diff";
 import { QuestionList } from "@/components/admin/sync/question-list";
 import { HelpTip } from "@/components/admin/help-tip";
+import { cn } from "@/lib/utils";
 import { similarRecords } from "@/lib/admin-sync/similar";
 import type { AnswerOptions } from "@/lib/admin-sync-data";
 import { applyChanges, applyEffects, protocolMember } from "@/lib/admin-sync/answer-text";
@@ -156,9 +157,14 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
             </div>
             {card.subject && <Subject subject={card.subject} />}
             {card.message && <p className="mt-1 text-xs text-fg-subtle">{card.message}</p>}
-            {card.gameId !== null && (
+            {card.context && <p className="mt-1 text-xs text-fg-subtle">{card.context}</p>}
+            {(card.gameId !== null || card.sourcePage) && (
               <p className="mt-1 text-xs">
-                <TextLink href={`/admin/speles/${card.gameId}`} className="font-semibold text-brand">{card.gameLabel ?? `Spēle ${card.gameId}`}</TextLink>
+                {card.gameId !== null && <TextLink href={`/admin/speles/${card.gameId}`} className="font-semibold text-brand">{card.gameLabel ?? `Spēle ${card.gameId}`}</TextLink>}
+                {card.gameId !== null && card.sourcePage && <span className="text-fg-subtle"> · </span>}
+                {card.sourcePage && (
+                  <a href={card.sourcePage.url} target="_blank" rel="noreferrer" className={cn("whitespace-nowrap font-semibold text-brand", TEXT_LINK_CLASS)}>{card.sourcePage.label} ↗</a>
+                )}
               </p>
             )}
             {card.seen && <p className="mt-1 text-xs text-fg-subtle">Avots redzēja: {card.seen}</p>}
@@ -220,7 +226,7 @@ export function ProposalsBoard({ cards, options, batch, empty, inSteps = false, 
         {rejecting.asked && <p className="font-semibold">{cardName(rejecting.asked)}</p>}
         {rejecting.asked?.input.type === "pick" && <p>Tiek noraidīta tikai izvēlētā vērtība: {picked(rejecting.asked)?.valueText}.</p>}
         {rejecting.asked && <NotCreated card={rejecting.asked} />}
-        <p>Nekas netiek mainīts. To pašu ar tādu pašu saturu vairs nejautās; atvērt no jauna var sadaļā «Ieteikumi» → «Slēgtie».</p>
+        {rejecting.asked?.kind === "reread" ? <p>Atkārtota nolasīšana tiks atcelta: nākamā ielāde šo spēli vēlreiz nelasīs. Atvērt no jauna var sadaļā «Ieteikumi» → «Slēgtie».</p> : <p>Nekas netiek mainīts. To pašu ar tādu pašu saturu vairs nejautās; atvērt no jauna var sadaļā «Ieteikumi» → «Slēgtie».</p>}
       </ConfirmDialog>
       <ConfirmDialog
         {...creating.dialogState}

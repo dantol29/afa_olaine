@@ -121,8 +121,8 @@ export default async function AdminGamesPage({ searchParams }: { searchParams: P
                 data-admin-search-item={`${game.home} ${game.away} ${game.championship} ${game.venue} ${formatFullDate(game.date)}`}
                 className="border-b border-line last:border-0"
               >
-                <td className="whitespace-nowrap p-4 text-fg-subtle">{formatFullDate(game.date)} {game.startTime}</td>
-                <td className="p-4 font-semibold text-fg">
+                <td className="whitespace-nowrap p-4 text-fg-subtle">{formatFullDate(game.date)}<span className="block">{game.startTime}</span></td>
+                <td className="min-w-48 p-4 font-semibold text-fg">
                   <TextLink href={`/admin/speles/${game.id}`} className={GAME_TITLE_WRAP_CLASS}>{keepNumberWithName(`${game.home} — ${game.away}`)}</TextLink>
                   {game.status !== "normal" && <span className="ml-2 text-xs font-normal text-brand">{STATUS_LABELS[game.status]?.toLowerCase()}</span>}
                 </td>

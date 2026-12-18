@@ -98,7 +98,7 @@ before(async () => {
   await applySchema();
   await insertTestAdmin();
   data = await insertDataset(db);
-  sync = await insertSyncData(db, data);
+  sync = await insertSyncData(db, data, { realClock: true });
   const at = { createdAt: Date.UTC(2026, 0, 1) };
   [{ id: duplicateVenue }] = await db.insert(schema.venues).values({ name: DUPLICATE_VENUE, ...at }).returning();
   [{ id: otherVenue }] = await db.insert(schema.venues).values({ name: OTHER_VENUE, ...at }).returning();

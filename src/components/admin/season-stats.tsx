@@ -111,8 +111,9 @@ const GAME_COLUMNS: { sort: PlayerGameSort; label: string; right?: boolean }[] =
 /** Win, draw or loss for us: the score alone is written home first and does not say. */
 function Outcome({ margin }: { margin: number | null }) {
   if (margin === null) return null;
-  const [letter, word] = outcomeLetter(margin);
-  return <abbr title={word} className="ml-2 text-xs font-semibold text-fg-subtle no-underline">{letter}</abbr>;
+  const [, word] = outcomeLetter(margin);
+  const tone = margin > 0 ? "text-success" : margin < 0 ? "text-danger-bright" : "text-fg-subtle";
+  return <span className={cn("block text-xs font-semibold", tone)}>{word}</span>;
 }
 
 export function PlayerGamesTable({ games, sort, reversed = false, href }: {
@@ -143,7 +144,7 @@ export function PlayerGamesTable({ games, sort, reversed = false, href }: {
                 </span>
               </td>
               <td className="p-4 text-right tabular-nums text-fg">
-                <span className="whitespace-nowrap">{game.score ?? "—"} <Outcome margin={scoreMargin(game)} /></span>
+                <span className="whitespace-nowrap">{game.score ?? "—"}<Outcome margin={scoreMargin(game)} /></span>
               </td>
               <td className="p-4 text-fg-muted"><span className="whitespace-nowrap">{partText(game)}</span></td>
               <td className="p-4 text-right tabular-nums font-semibold text-fg">{game.minutes ?? "—"}</td>

@@ -63,5 +63,5 @@ export async function findBlockingReferences(executor: Executor, table: SQLiteTa
 
 /** "sastāvi: 3, raksti: 1" — the blocking references in one line. */
 export function describeReferences(references: readonly BlockingReference[]): string {
-  return references.map((reference) => `${reference.label}: ${reference.count}`).join(", ");
+  return [...new Set(references.map((reference) => `${reference.label}: ${reference.count}`))].join(", ");
 }

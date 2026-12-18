@@ -9,6 +9,7 @@ import { saveSourceCheck } from "@/app/admin/(protected)/ielade/actions";
 import { PRIMARY_BUTTON, QUIET_BUTTON } from "@/components/admin/admin-dialog";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { HelpTip } from "@/components/admin/help-tip";
+import { formatFullDate } from "@/lib/date-display";
 import { Busy } from "@/components/admin/spinner";
 import { questionCountsText } from "@/lib/admin-sync/questions";
 import { runHref } from "@/lib/admin-sync/run-href";
@@ -130,7 +131,7 @@ export function SourceCheck({ sourceId, preview, runningSince, wizardHref }: {
             <tbody>
               {preview.rows.map((row) => (
                 <tr key={row.key} className="border-b border-line align-top last:border-0">
-                  <td className="whitespace-nowrap p-3 text-fg-subtle">{row.date} {row.time ?? "--:--"}</td>
+                  <td className="whitespace-nowrap p-3 text-fg-subtle">{formatFullDate(row.date)} {row.time ?? "--:--"}</td>
                   <td className="p-3">
                     <span className="font-semibold">{row.home} – {row.away}</span>
                     {row.venue && <span className="block text-xs text-fg-subtle">{row.venue}</span>}

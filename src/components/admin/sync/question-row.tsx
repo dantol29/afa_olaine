@@ -30,6 +30,9 @@ const EMPTY_FACTS: ReadonlySet<string> = new Set(["pozīcijas avotā nav", "dzim
 /** "date time" of a game's text "date time, home – away". */
 const whenOf = (game: string) => game.split(",")[0];
 
+/** A piece of the grey line that moves to the next line whole instead of breaking in the middle of a name. */
+const KEEP_TOGETHER = "inline-block max-w-full align-top";
+
 /** The «?» after a text, kept on one line with its last word so that it never wraps alone. */
 function withHelp(text: string, help: ReactNode) {
   const cut = text.lastIndexOf(" ") + 1;
@@ -38,7 +41,7 @@ function withHelp(text: string, help: ReactNode) {
 
 /** What helps to answer: what the source says of a person, or the games that wait for a name. */
 function factsOf(card: ProposalCard): string[] {
-  const facts = [...(card.origin ? [card.origin] : []), ...(card.subject?.facts ?? []).filter((fact) => !EMPTY_FACTS.has(fact))];
+  const facts = [...(card.context ? [card.context] : []), ...(card.origin ? [card.origin] : []), ...(card.subject?.facts ?? []).filter((fact) => !EMPTY_FACTS.has(fact))];
   const games = isRowInput(card.input.type) ? card.notCreated?.games : undefined;
   // The day and time only: the row's name already says who waits.
   if (games?.length) facts.push(games.length === 1 ? `gaida spēle ${whenOf(games[0])}` : `gaida spēles (${games.length}), pirmā ${whenOf(games[0])}`);
@@ -90,10 +93,10 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
             {stale && <span className="ml-2 rounded-full bg-brand text-on-brand px-2 py-0.5 text-xs font-semibold">novecojis</span>}
           </div>
           <p className="break-words text-xs text-fg-subtle">
-            {factsOf(card).map((fact) => <Fragment key={fact}>{fact} · </Fragment>)}
+            {factsOf(card).map((fact) => <Fragment key={fact}><span className={KEEP_TOGETHER}>{fact}</span>{" · "}</Fragment>)}
             {card.gameId !== null && (
               <>
-                <TextLink href={`/admin/speles/${card.gameId}`} title={card.gameLabel ?? undefined} className="font-semibold text-brand">
+                <TextLink href={`/admin/speles/${card.gameId}`} title={card.gameLabel ?? undefined} className={cn(KEEP_TOGETHER, "font-semibold text-brand")}>
                   {/* A person's row names the game briefly; a question about the game itself says it all. */}
                   {card.gameLabel === null ? `Spēle ${card.gameId}` : card.input.type === "person" ? `spēle ${whenOf(card.gameLabel)}` : card.gameLabel}
                 </TextLink>{" · "}
@@ -106,7 +109,7 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
                 </a>{" · "}
               </>
             )}
-            <span className="text-fg-subtle">{showConnection && `${card.connections.join(", ")} · `}№ {card.proposalId}</span>
+            <span className={cn(KEEP_TOGETHER, "text-fg-subtle")}>{showConnection && `${card.connections.join(", ")} · `}№ {card.proposalId}</span>
           </p>
           {card.message && <p className="text-xs text-fg-subtle">{card.message}</p>}
           {card.inStaff?.map((line) => <p key={line} className="text-xs font-semibold text-fg">{line}</p>)}
@@ -121,7 +124,7 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
                 {fieldsOpen ? "Aizvērt" : "Labot"}
               </button>
             )}
-            {card.input.type === "rejectOnly" && <span className="text-xs text-fg-subtle">Šo var tikai noraidīt: nekas netiek mainīts.</span>}
+            {card.input.type === "rejectOnly" && <span className="text-xs text-fg-subtle">{card.kind === "reread" ? "Šo var tikai noraidīt: nolasīšana vēlreiz tiks atcelta." : "Šo var tikai noraidīt: nekas netiek mainīts."}</span>}
           </div>
           <div className="flex shrink-0 items-center justify-end gap-2">
             {canApply(card) && (
@@ -133,6 +136,7 @@ export function QuestionRow({ card, showConnection, options, draft, note, stale,
           </div>
         </div>
       </div>
+      {canApply(card) && !ready && <p className="mt-1 text-xs text-fg-subtle">Vispirms izvēlieties atbildi</p>}
       {edited && !fieldsOpen && (
         <p className="mt-1 text-xs text-fg-subtle">
           Izveidos: {newPerson.name}{newPerson.kind === "newPlayer" && `, dz. ${newPerson.birthdate}`}, {STATUS_LABELS[newPerson.status]}
